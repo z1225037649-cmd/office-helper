@@ -1,0 +1,157 @@
+{
+  "passed": true,
+  "startedAtUtc": "2026-11-29T17:09:47.487089+00:00",
+  "finishedAtUtc": "2026-11-29T17:09:47.678012+00:00",
+  "method": {
+    "runtime": "3.12.14",
+    "parser": "Python standard-library csv.reader(strict=True)",
+    "encoding": "utf-8-sig",
+    "coverage": "Every fixture data record and archived CSV data record; no sampling.",
+    "productCodeUsed": false,
+    "officeUiUsed": false,
+    "downloadsFileRead": false,
+    "filesWrittenByVerifier": 0
+  },
+  "inputArguments": {
+    "archive": "output/verification/acceptance-resume-20261129-r1/cleaning-log-100002.csv",
+    "fixture": "output/s1-boundary-r3-limits-20261129/limit-cleaning-log.csv",
+    "identities": "output/s1-boundary-r3-limits-20261129/identities.json",
+    "script": "C:/Users/user/Desktop/mimo/office-helper/output/verification/acceptance-cleaning-csv-readonly-20261130-r1/verify_cleaning_csv_readonly.py"
+  },
+  "identitiesBefore": {
+    "archive": {
+      "bytes": 6778014,
+      "sha256": "d173082b5961729276d3287e77826900930fee50532c819a7f4ab953c80fbbab",
+      "utf8Bom": true,
+      "mtimeNs": 1795963140762753800
+    },
+    "fixture": {
+      "bytes": 400018,
+      "sha256": "06dcf387b121e61b847f136839c47bc1580a0b41257df2cfe0e27594bf817779",
+      "utf8Bom": false,
+      "mtimeNs": 1795889658860516000
+    },
+    "identities": {
+      "bytes": 5947,
+      "sha256": "d0c40b502b2e0930682cf4c432b2cc91c7b072929c1b9f465dd4b79dd81c0b6b",
+      "utf8Bom": false,
+      "mtimeNs": 1795889658952195000
+    },
+    "script": {
+      "bytes": 7249,
+      "sha256": "a98db7dad4a839914461f45c8a4d4588866e84234abc72017f18d6f6b77f1f7f",
+      "utf8Bom": false,
+      "mtimeNs": 1795972094299308100
+    }
+  },
+  "identitiesAfter": {
+    "archive": {
+      "bytes": 6778014,
+      "sha256": "d173082b5961729276d3287e77826900930fee50532c819a7f4ab953c80fbbab",
+      "utf8Bom": true,
+      "mtimeNs": 1795963140762753800
+    },
+    "fixture": {
+      "bytes": 400018,
+      "sha256": "06dcf387b121e61b847f136839c47bc1580a0b41257df2cfe0e27594bf817779",
+      "utf8Bom": false,
+      "mtimeNs": 1795889658860516000
+    },
+    "identities": {
+      "bytes": 5947,
+      "sha256": "d0c40b502b2e0930682cf4c432b2cc91c7b072929c1b9f465dd4b79dd81c0b6b",
+      "utf8Bom": false,
+      "mtimeNs": 1795889658952195000
+    },
+    "script": {
+      "bytes": 7249,
+      "sha256": "a98db7dad4a839914461f45c8a4d4588866e84234abc72017f18d6f6b77f1f7f",
+      "utf8Bom": false,
+      "mtimeNs": 1795972094299308100
+    }
+  },
+  "observed": {
+    "fixtureDataRecords": 50001,
+    "archiveDataRecords": 100002,
+    "archiveLogicalRecordsIncludingHeader": 100003
+  },
+  "checks": [
+    {
+      "id": "archive_original_bytes_and_sha256",
+      "passed": true
+    },
+    {
+      "id": "archive_retains_utf8_bom",
+      "passed": true
+    },
+    {
+      "id": "fixture_original_bytes_and_sha256",
+      "passed": true
+    },
+    {
+      "id": "fixture_manifest_has_one_named_entry",
+      "passed": true,
+      "matches": 1
+    },
+    {
+      "id": "fixture_identity_matches_original_manifest",
+      "passed": true
+    },
+    {
+      "id": "fixture_header_exact",
+      "passed": true
+    },
+    {
+      "id": "fixture_data_record_count",
+      "passed": true,
+      "observed": 50001
+    },
+    {
+      "id": "fixture_every_record_has_exact_two_original_values",
+      "passed": true,
+      "checkedRecords": 50001,
+      "mismatches": 0
+    },
+    {
+      "id": "archive_header_exact",
+      "passed": true
+    },
+    {
+      "id": "archive_data_record_count",
+      "passed": true,
+      "observed": 100002
+    },
+    {
+      "id": "archive_every_record_has_eight_columns",
+      "passed": true,
+      "checkedRecords": 100002,
+      "mismatches": 0
+    },
+    {
+      "id": "archive_every_record_matches_exact_order_and_values",
+      "passed": true,
+      "checkedRecords": 100002,
+      "mismatches": 0,
+      "firstMismatchDataRows": []
+    },
+    {
+      "id": "archive_unchanged_during_recheck",
+      "passed": true
+    },
+    {
+      "id": "fixture_unchanged_during_recheck",
+      "passed": true
+    },
+    {
+      "id": "identities_unchanged_during_recheck",
+      "passed": true
+    },
+    {
+      "id": "script_unchanged_during_recheck",
+      "passed": true
+    }
+  ],
+  "checkCount": 16,
+  "failedCheckCount": 0,
+  "scope": "New read-only archived-file recheck of the fixed synthetic 50001-record fixture. Does not rerun or replace the historical Downloads-dependent 34/34 result, prove native UI behavior, or accept a new release."
+}

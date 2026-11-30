@@ -1,0 +1,36 @@
+{
+  "recordedAt": "2026-11-30T01:33:59.2841835+08:00",
+  "scope": "Source frozen before first developer-pane preview/confirm in fresh R10 native Word copy",
+  "files": [
+    {
+      "path": "src/adapters/office/heading-ooxml.ts",
+      "bytes": 49234,
+      "sha256": "12565755d7de52aeca5712a5d90621af2c2eca3f1c043f4793d2fa9092161517"
+    },
+    {
+      "path": "src/adapters/office/heading-ooxml.test.ts",
+      "bytes": 94708,
+      "sha256": "c6aaffa930a18b07d90ea7c8fb5f72ca5b630644952061a608eb53d49867b627"
+    },
+    {
+      "path": "src/core/contracts.ts",
+      "bytes": 10546,
+      "sha256": "a9e6a87ddad56be98b64bc1f5402dda6937ed562e2dead02aae495f0d3da0990"
+    },
+    {
+      "path": "src/core/document-style-diagnostic.ts",
+      "bytes": 38345,
+      "sha256": "4f933767ac0d09825db5409dfc01382b3b86b3b64083fd524493db6d2a4172bd"
+    },
+    {
+      "path": "tests/unit/document-style-diagnostic.test.ts",
+      "bytes": 50836,
+      "sha256": "0860921a3cf1aeda616ccd2f18710ae31e60892cb67d6b4e12b222709c6c4735"
+    },
+    {
+      "path": "src/adapters/office/document-styles.test.ts",
+      "bytes": 77850,
+      "sha256": "ae8ac0e01c1ae6a749a781311f933180ebeef48d949fe79ba359a90aa11286f6"
+    }
+  ]
+}

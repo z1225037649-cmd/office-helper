@@ -1,0 +1,453 @@
+{
+  "schemaVersion": 1,
+  "archiveId": "native-repair-followup-20261129-r2",
+  "recordedForDate": "2026-11-29",
+  "timezone": "Asia/Shanghai",
+  "status": "diagnosis-recorded-native-acceptance-not-passed",
+  "acceptancePassed": false,
+  "scope": {
+    "createdFiles": ["README.md", "observations.json"],
+    "acceptanceRegisterChanged": false,
+    "uiActionsPerformedByArchiver": false,
+    "officeActionsPerformedByArchiver": false,
+    "serviceActionsPerformedByArchiver": false,
+    "diagnosticRunsReplayedByArchiver": false
+  },
+  "updatePolicy": {
+    "mode": "append-history",
+    "futureUpdatesArray": "updates",
+    "preservePriorObservations": true,
+    "newPassRequiresNewIndependentRunAndNativeEvidence": true,
+    "note": "后续观察追加记录；保留本轮失败、限制和来源，不将只读诊断或旧页面失败改写为通过。"
+  },
+  "sources": [
+    {
+      "id": "word-event-log",
+      "type": "direct-readonly-file-parse",
+      "path": "heading-events.jsonl",
+      "snapshot": {
+        "sha256": "88d3ce450b20aafb0185120891d38cd7be6b2d1a2477c488f6c79618a4059dcd",
+        "bytes": 21672,
+        "eventCount": 20,
+        "firstEventAt": "2026-11-29T08:27:30.123Z",
+        "lastEventAt": "2026-11-29T08:42:17.581Z",
+        "hashScope": "本次读取快照；若日志后续追加，不能把该哈希当作追加后的整份文件哈希。"
+      }
+    },
+    {
+      "id": "instrumentation-config",
+      "type": "direct-readonly-file-parse",
+      "path": "instrumentation.json"
+    },
+    {
+      "id": "root-native-observations",
+      "type": "root-operator-reported-firsthand-ui-observation",
+      "receivedOn": "2026-11-29",
+      "scope": [
+        "WPS主窗口、承载进程和另存为命中检查",
+        "按协议激活刷新后的重试及窗口清单",
+        "此前打印框已由Escape关闭",
+        "HMR后旧Word页面failed及返回隔离导航",
+        "未另存、未退出、未丢弃、未杀进程及样本/锁保留",
+        "新8090临时服务停止及生产修复待新run验证"
+      ],
+      "independentlyReplayedByArchiver": false
+    }
+  ],
+  "observations": [
+    {
+      "id": "word-readonly-diagnostics",
+      "sourceIds": ["word-event-log", "instrumentation-config"],
+      "kind": "readonly-diagnostic-evidence",
+      "runs": [
+        {
+          "run": "heading-77b524f3-1413-43d6-821d-a495966c1022",
+          "claimAt": "2026-11-29T08:27:30.260Z",
+          "r1At": "2026-11-29T08:27:30.777Z",
+          "r2At": "2026-11-29T08:27:31.257Z",
+          "diffAt": "2026-11-29T08:27:31.285Z",
+          "completeAt": "2026-11-29T08:27:31.415Z",
+          "readonly": true,
+          "outcome": "readonly-drift",
+          "acceptancePassed": false,
+          "paragraphCount": 12,
+          "metadataEqualWithinRun": true,
+          "metadataSha256": "cbfcc3d9e845b7c618323e63dc290b016adac93f40f18dae7356fe81dd91d06c",
+          "documentIdEqualWithinRun": true,
+          "candidateIndices": [0, 1, 2, 3, 4, 8, 9, 10, 11],
+          "writableIndices": [0, 1, 2, 3, 4, 9],
+          "contextIndices": [8, 10, 11],
+          "writableFingerprintDriftCount": 6,
+          "contextFingerprintDriftCount": 3,
+          "selectionDigestDrifted": true,
+          "revisionDigestDrifted": true,
+          "reportedDifferenceCount": 3,
+          "differenceLimit": 3,
+          "reportedDifferenceWritableIndices": [0, 1, 2],
+          "reportedRegion": "support",
+          "semanticDifferenceLocationRecorded": false,
+          "s1Executed": false
+        },
+        {
+          "run": "heading-d1a51a15-4eb8-4e7d-b2e7-2c968e81c6b1",
+          "claimAt": "2026-11-29T08:36:01.529Z",
+          "r1At": "2026-11-29T08:36:01.855Z",
+          "r2At": "2026-11-29T08:36:02.170Z",
+          "diffAt": "2026-11-29T08:36:02.202Z",
+          "completeAt": "2026-11-29T08:36:02.283Z",
+          "readonly": true,
+          "outcome": "readonly-drift",
+          "acceptancePassed": false,
+          "paragraphCount": 12,
+          "metadataEqualWithinRun": true,
+          "metadataSha256": "cbfcc3d9e845b7c618323e63dc290b016adac93f40f18dae7356fe81dd91d06c",
+          "documentIdEqualWithinRun": true,
+          "candidateIndices": [0, 1, 2, 3, 4, 8, 9, 10, 11],
+          "writableIndices": [0, 1, 2, 3, 4, 9],
+          "contextIndices": [8, 10, 11],
+          "writableFingerprintDriftCount": 6,
+          "contextFingerprintDriftCount": 3,
+          "selectionDigestDrifted": true,
+          "revisionDigestDrifted": true,
+          "reportedDifferenceCount": 3,
+          "differenceLimit": 3,
+          "reportedDifferenceWritableIndices": [0, 1, 2],
+          "reportedRegion": "support",
+          "semanticDifferenceLocationRecorded": true,
+          "reportedSemanticLocation": {
+            "part": "/word/settings.xml",
+            "namespace": "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
+            "elementPath": ["settings", "rsids", "rsid"],
+            "attribute": "val",
+            "displayPath": "w:settings/w:rsids/w:rsid/@w:val",
+            "beforeClassification": "hex8",
+            "afterClassification": "hex8",
+            "beforeLength": 8,
+            "afterLength": 8,
+            "scope": "仅本轮限量报告的前三条首差"
+          },
+          "s1Executed": false
+        }
+      ],
+      "standardWordDocumentPi": {
+        "observed": true,
+        "evidenceStages": ["heading-snapshot-state", "heading-snapshot-probe"],
+        "sampledIndices": [0, 1],
+        "xmlDeclaration": true,
+        "leadingPiCountPerSample": 1,
+        "target": "mso-application",
+        "standardWordDocument": true,
+        "nonLeadingPiRecorded": false,
+        "provesFailureRootCause": false,
+        "provesRepairPassed": false
+      },
+      "limitations": [
+        "metadata摘要一致不等于完整OOXML一致。",
+        "差异摘要最多三条，不能断言不存在后续差异，不能断言所有漂移都只有rsid。",
+        "changedParagraphs和rawOnlyDrift空数组不是完整文档不变证明。",
+        "本轮S1未执行，没有标题应用、恢复或保存通过证据。",
+        "已定位被报告的差异位置，但尚未证明此前原生确认拒绝的完整根因。"
+      ]
+    },
+    {
+      "id": "word-old-page-hmr-failure",
+      "sourceIds": ["word-event-log", "root-native-observations"],
+      "run": "heading-d1a51a15-4eb8-4e7d-b2e7-2c968e81c6b1",
+      "eventAt": "2026-11-29T08:42:17.574Z",
+      "stage": "heading-snapshot-stopped",
+      "phase": "fixture-guard",
+      "code": "DIAGNOSTIC_STOPPED",
+      "readonly": true,
+      "followingFailureAt": "2026-11-29T08:42:17.581Z",
+      "followingFailureMessage": "这一步没有完成。请检查文件是否打开，再试一次。",
+      "followingFailureDetail": "标题快照只读诊断已安全停止，请查看限量stage摘要。",
+      "rootObservedPageStatusAfterHmr": "failed",
+      "rootReturnedByContextMenuToIsolatedNavigation": true,
+      "rootStayedOnIsolatedNavigation": true,
+      "newIndependentRun": false,
+      "newClaimAtThisTime": false,
+      "acceptancePassed": false,
+      "interpretation": "HMR后旧页面失败/安全停止；不是生产修复后的新独立run结果。"
+    },
+    {
+      "id": "wps-cross-process-save-as-blocker",
+      "sourceIds": ["root-native-observations"],
+      "kind": "root-observed-native-ui-blocker",
+      "mainWindowId": 529678,
+      "selectedTargetProcess": "wps.exe",
+      "sheetAndFileMenuProcess": "et.exe",
+      "attemptedAction": "点击另存为",
+      "reportedHitTestError": "point over et.exe not target wps.exe",
+      "activatedAndRefreshedAccordingToProtocol": true,
+      "retryStillBlocked": true,
+      "independentEtTargetInWindowList": false,
+      "earlierPrintDialog": {
+        "closed": true,
+        "closedWith": "Escape",
+        "currentBlocker": false
+      },
+      "completedActions": {
+        "saveAs": false,
+        "exit": false,
+        "discardUnsavedContent": false,
+        "killProcess": false
+      },
+      "preservedState": {
+        "old858UnsavedSamplePreserved": true,
+        "new8090TemporaryServiceStopped": true,
+        "new8090LockPreserved": true,
+        "new8090RunReplayed": false,
+        "configuredWpsRun": "8090d61fd07ea324bf544c0bd0a72c13"
+      },
+      "acceptancePassed": false,
+      "interpretation": "当前障碍为跨进程目标命中限制；不能再归因为仍受旧打印框阻挡。未完成另存或新的WPS功能验收。",
+      "provesExportContentFailure": false
+    }
+  ],
+  "productionRepair": {
+    "sourceIds": ["root-native-observations"],
+    "handledByAnotherAgent": true,
+    "statusAtRecord": "in-progress-not-yet-passed-by-new-run",
+    "newIndependentRunPassed": false,
+    "nativeApplyPassed": false,
+    "nativeRecoveryPassed": false
+  },
+  "updates": [
+    {
+      "id": "update-1-third-readonly-diagnostic",
+      "recordedForDate": "2026-11-29",
+      "source": {
+        "type": "direct-readonly-file-parse",
+        "path": "heading-events.jsonl",
+        "snapshot": {
+          "sha256": "6bcb24a22720c81b692ee629694a695daf99140f3329b545a953b24ce24de591",
+          "bytes": 31691,
+          "eventCount": 28,
+          "lastEventAt": "2026-11-29T08:51:22.397Z",
+          "preservesEarlierTwentyEventSnapshotAsHistory": true
+        }
+      },
+      "run": "heading-fb1fbb0c-4b53-4663-b1ba-222b0d726ec9",
+      "claimAt": "2026-11-29T08:51:21.590Z",
+      "r1At": "2026-11-29T08:51:21.930Z",
+      "r2At": "2026-11-29T08:51:22.253Z",
+      "diffAt": "2026-11-29T08:51:22.314Z",
+      "completeAt": "2026-11-29T08:51:22.397Z",
+      "readonly": true,
+      "outcome": "readonly-drift",
+      "acceptancePassed": false,
+      "s1Executed": false,
+      "paragraphCount": 12,
+      "metadataEqualWithinRun": true,
+      "metadataSha256": "cbfcc3d9e845b7c618323e63dc290b016adac93f40f18dae7356fe81dd91d06c",
+      "documentIdEqualWithinRun": true,
+      "candidateIndices": [0, 1, 2, 3, 4, 8, 9, 10, 11],
+      "writableIndices": [0, 1, 2, 3, 4, 9],
+      "writableFingerprintsAllStable": true,
+      "writableFingerprintDriftCount": 0,
+      "contextIndices": [8, 10, 11],
+      "stableContextIndices": [8, 10],
+      "driftedContextIndices": [11],
+      "contextFingerprintDriftCount": 1,
+      "selectionDigestDrifted": true,
+      "revisionDigestDrifted": true,
+      "reportedDifferenceCount": 2,
+      "differenceLimit": 3,
+      "reportedDifferences": [
+        {
+          "field": "context-fingerprint",
+          "index": 11,
+          "path": "/3/1/3/0/3/0/3/0/3/2/2/0/2",
+          "region": "whole-package",
+          "before": {
+            "length": 188040,
+            "sha256": "636e93fdd6836f27ebf47e2b6f86820225334514fbcd2f0679ab39f1ecf23eec"
+          },
+          "after": {
+            "length": 188040,
+            "sha256": "d411b4b19586238b14ea9d3c483de95f95d5dee77dbdd7b133f7ad5cb7ce0ae9"
+          },
+          "semanticLocationAsLogged": {
+            "part": "/word/document.xml",
+            "displayElementPath": "w:document/w:body/w:sectPr",
+            "attributeNamespace": "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
+            "attributeLocalName": "other",
+            "unknownName": {
+              "length": 75,
+              "sha256": "a2c855a87a6e4ee886c49ffe6106b064c8f2ebb0bfed06cb3ac067d214460f0c"
+            },
+            "beforeClassification": "hex8",
+            "afterClassification": "hex8",
+            "beforeLength": 8,
+            "afterLength": 8
+          },
+          "attributeIdentityConfirmation": {
+            "source": "root-operator-confirmation-in-task-assignment",
+            "attribute": "w:rsidSect",
+            "notStoredAsPlaintextNameInRawEvent": true
+          }
+        },
+        {
+          "field": "revision",
+          "path": "/",
+          "beforeSha256": "05c09c56ad42b23ecff8c0685f844d207ad0c3c8409be021eba0da4342c434d6",
+          "afterSha256": "7c28e717ec73afa7f1035cd637eb834231a8f40dd141a564a67b9fcd4107f0c2"
+        }
+      ],
+      "rawOnlyDriftIndices": [0, 1, 2, 3, 4, 9],
+      "changedParagraphsAsLogged": [],
+      "limitations": [
+        "writable规范化指纹稳定不等于原始OOXML摘要稳定。",
+        "首差定位不证明context11内部不存在后续差异。",
+        "S1未执行，没有标题应用、恢复、保存或整组原生验收通过证据。"
+      ]
+    },
+    {
+      "id": "update-2-repair-agent-static-freeze-report",
+      "recordedForDate": "2026-11-29",
+      "source": {
+        "type": "collaboration-completion-report-relayed-by-root",
+        "independentArchivedTestReportAvailableAtRecord": false,
+        "fullStaticArchiveToBeProducedSeparatelyByRoot": true,
+        "testsRerunByArchiver": false
+      },
+      "evidenceClass": "targeted-static-report-not-native-evidence",
+      "reportedResults": {
+        "helperPassed": 159,
+        "helperTotal": 159,
+        "adapterPassed": 33,
+        "adapterTotal": 33,
+        "totalPassed": 192,
+        "totalTests": 192,
+        "typecheckPassed": true,
+        "threeFilePrettierPassed": true,
+        "diffCheckPassed": true
+      },
+      "fileIdentities": [
+        {
+          "path": "src/adapters/office/heading-ooxml.ts",
+          "reportedFrozenSha256": "4E9EE59741107A9E1381751DF5C7DEE91FB21F1866AB5BB9CF8C13657ECA89AC",
+          "readonlyCurrentHashMatched": true
+        },
+        {
+          "path": "src/adapters/office/heading-ooxml.test.ts",
+          "reportedFrozenSha256": "CB8598752A425459D91FD9B836E9704949E1A8E33981742C25CD8B85354B8F1C",
+          "readonlyCurrentHashMatched": true
+        },
+        {
+          "path": "src/adapters/office/document-styles.test.ts",
+          "reportedFrozenSha256": "01D818719D97720720C70D2D85ABB9A437597138C3498984AF2D14C8AA5E5002",
+          "readonlyCurrentHashMatched": true
+        }
+      ],
+      "hashVerificationType": "direct-readonly-file-hashing-by-archiver",
+      "provesNativeAcceptancePassed": false,
+      "thirdReadonlyRunAcceptancePassed": false,
+      "priorWpsBlockerSuperseded": false,
+      "acceptanceRegisterChanged": false,
+      "uiOrServiceActionsPerformed": false,
+      "note": "静态结果来自协作回报；哈希只证明本次读取时文件身份一致。192项通过不覆盖原生应用/恢复与WPS缺口。"
+    },
+    {
+      "id": "update-3-fourth-readonly-comparison-not-reproduced",
+      "recordedForDate": "2026-11-29",
+      "source": {
+        "type": "direct-readonly-file-parse",
+        "path": "heading-events.jsonl",
+        "snapshot": {
+          "sha256": "984e56f722090440c3df0560a8634f75b54281d46164f0472bb8019c36956690",
+          "bytes": 43416,
+          "eventCount": 38,
+          "lastEventAt": "2026-11-29T09:01:55.561Z",
+          "hashScope": "本次读取快照；此前20条和28条快照继续作为历史保留。"
+        }
+      },
+      "run": "heading-1a2e83d1-0508-48d5-8576-7c938f9cc4dd",
+      "claimAt": "2026-11-29T09:01:54.423Z",
+      "r1At": "2026-11-29T09:01:54.766Z",
+      "r2At": "2026-11-29T09:01:55.095Z",
+      "s1At": "2026-11-29T09:01:55.439Z",
+      "completeAt": "2026-11-29T09:01:55.561Z",
+      "readonly": true,
+      "phases": ["R1-readonly", "R2-readonly", "S1-strict"],
+      "s1Executed": true,
+      "s1Readonly": true,
+      "comparisons": [
+        {
+          "comparison": "R1-to-R2",
+          "at": "2026-11-29T09:01:55.127Z",
+          "equal": true,
+          "differences": [],
+          "differenceLimit": 3,
+          "rawOnlyDrift": [0, 1, 2, 3, 4, 9],
+          "changedParagraphs": []
+        },
+        {
+          "comparison": "R2-to-S1",
+          "at": "2026-11-29T09:01:55.480Z",
+          "equal": true,
+          "differences": [],
+          "differenceLimit": 3,
+          "rawOnlyDrift": [0, 1, 2, 3, 4, 9],
+          "changedParagraphs": []
+        }
+      ],
+      "paragraphCount": 12,
+      "metadataEqualAcrossThreeStates": true,
+      "metadataSha256": "cbfcc3d9e845b7c618323e63dc290b016adac93f40f18dae7356fe81dd91d06c",
+      "writableIndices": [0, 1, 2, 3, 4, 9],
+      "contextIndices": [8, 10, 11],
+      "writableFingerprintsStableAcrossThreeStates": true,
+      "contextFingerprintsStableAcrossThreeStates": true,
+      "documentIdEqualAcrossThreeStates": true,
+      "selectionDigestEqualAcrossThreeStates": true,
+      "revisionDigestEqualAcrossThreeStates": true,
+      "outcome": "not-reproduced",
+      "acceptancePassed": false,
+      "nativeApplyExecuted": false,
+      "nativeRecoveryExecuted": false,
+      "wpsBlockerSuperseded": false,
+      "interpretation": "本次只读规范化快照比较没有复现漂移；不是功能或整组原生验收通过。",
+      "limitations": [
+        "S1-strict仍为只读检查，不是标题应用或恢复。",
+        "两个比较均有rawOnlyDrift，不能声称原始OOXML字节完全一致。",
+        "acceptancePassed保持false，既有原生功能缺口未被该只读结论覆盖。"
+      ]
+    },
+    {
+      "id": "update-4-exact-app-vite-instrumentation-restoration",
+      "recordedForDate": "2026-11-29",
+      "source": {
+        "type": "direct-readonly-file-parse-and-hash-verification",
+        "restorationRecordPath": "instrumentation-restored.json",
+        "restorationRecordSha256": "c6e21a0a0ccb0e49bcd4ff841c45feae12bc15e9c784abb7e613c1a189620fb1",
+        "baselineRecordPath": "instrumentation.json"
+      },
+      "restorationRecordAt": "2026-11-29T17:03:34.3825019+08:00",
+      "recordedExactOriginalHashesRestored": true,
+      "recordedBeforeProductApply": true,
+      "recordedMatchesBeforeValue": 1,
+      "files": [
+        {
+          "path": "src/ui/App.tsx",
+          "originalBaselineSha256": "13A9C5F0D74954F4341434482FD9AF7331CC1ED95EB8BE20B89013683AAB0061",
+          "restorationRecordMatchesBaseline": true,
+          "readonlyCurrentSha256": "13A9C5F0D74954F4341434482FD9AF7331CC1ED95EB8BE20B89013683AAB0061",
+          "readonlyCurrentHashMatchesRestorationRecord": true
+        },
+        {
+          "path": "vite.config.ts",
+          "originalBaselineSha256": "D30679DBE17D277F8BA2B331AE262A3A5AE77414F778A3E37C3132B4210DB8BD",
+          "restorationRecordMatchesBaseline": true,
+          "readonlyCurrentSha256": "D30679DBE17D277F8BA2B331AE262A3A5AE77414F778A3E37C3132B4210DB8BD",
+          "readonlyCurrentHashMatchesRestorationRecord": true
+        }
+      ],
+      "restorationPerformedByArchiver": false,
+      "productApplyPerformedByArchiver": false,
+      "uiOrServiceActionsPerformedByArchiver": false,
+      "provesNativeAcceptancePassed": false,
+      "note": "仅证明本次只读核验时App/Vite与插桩前身份一致；beforeProductApply为源记录的时序声明，不是新的产品应用通过证据。"
+    }
+  ]
+}

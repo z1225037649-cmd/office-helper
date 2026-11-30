@@ -1,0 +1,92 @@
+﻿ M package-lock.json
+ M package.json
+ M "portable/\344\275\277\347\224\250\350\257\264\346\230\216.txt"
+ M scripts/build-portable.mjs
+ M scripts/prepare-extended-check.mjs
+ M scripts/prepare-native-check.mjs
+ M src/adapters/mock/adapter.ts
+ M src/adapters/office/adapter.ts
+ M src/adapters/office/document-styles.test.ts
+ M src/adapters/office/format.test.ts
+ M src/adapters/office/spacing.test.ts
+ M src/adapters/office/spacing.ts
+ M src/adapters/office/tasks.test.ts
+ M src/adapters/office/tasks.ts
+ M src/adapters/wps/adapter.ts
+ M src/adapters/wps/bridge.ts
+ M src/adapters/wps/document-styles.test.ts
+ M src/adapters/wps/document-styles.ts
+ M src/adapters/wps/print-preview.test.ts
+ M src/adapters/wps/print-preview.ts
+ M src/adapters/wps/sheet-details.ts
+ M src/adapters/wps/tasks.test.ts
+ M src/adapters/wps/tasks.ts
+ M src/core/contracts.ts
+ M src/core/runner.ts
+ M src/dev/extended-check-host.ts
+ M src/dev/extended-check-session.ts
+ M src/dev/extended-check-spec.ts
+ M src/dev/extended-check.ts
+ M src/dev/native-check.ts
+ M src/dev/word-format-check.ts
+ M src/features/average-selection/feature.ts
+ M src/features/bid-checklist/analyze.test.ts
+ M src/features/bid-checklist/analyze.ts
+ M src/features/bid-checklist/feature.test.ts
+ M src/features/bid-checklist/feature.ts
+ M src/features/check-records/feature.ts
+ M src/features/document-styles/analyze.test.ts
+ M src/features/document-styles/analyze.ts
+ M src/features/document-styles/feature.ts
+ M src/features/sheet-batch/analyze.ts
+ M src/features/sheet-batch/consolidate.ts
+ M src/features/sheet-batch/delimited.ts
+ M src/features/sheet-batch/index.test.ts
+ M src/features/sheet-batch/index.ts
+ M src/features/sheet-batch/types.ts
+ M src/features/sheet-batch/validate.ts
+ M src/ui/App.tsx
+ M src/ui/DemoDocument.tsx
+ M src/ui/FeatureForms.tsx
+ M src/ui/SheetBatchTool.tsx
+ M src/ui/styles.css
+ M tests/portable/package.test.mjs
+ M tests/portable/verify-release-runtime.mjs
+ M tests/portable/verify-release.py
+ M tests/unit/average-selection.test.ts
+ M tests/unit/bid-checklist.test.ts
+ M tests/unit/document-styles.test.ts
+ M tests/unit/extended-check-fixture.test.mjs
+ M tests/unit/extended-check.test.ts
+ M tests/unit/runner.test.ts
+?? scripts/prepare-s1-boundary-fixtures.mjs
+?? scripts/prepare-s1-fixtures.mjs
+?? src/adapters/office/heading-ooxml.test-support.ts
+?? src/adapters/office/heading-ooxml.test.ts
+?? src/adapters/office/heading-ooxml.ts
+?? src/adapters/office/paragraph-lifecycle.test.ts
+?? src/dev/extended-check-batch.ts
+?? src/dev/word-heading-check.test.ts
+?? src/dev/word-heading-check.ts
+?? src/features/bid-checklist/association.test.ts
+?? src/features/bid-checklist/association.ts
+?? src/features/bid-checklist/materials.test.ts
+?? src/features/bid-checklist/materials.ts
+?? src/features/bid-checklist/scope.ts
+?? src/features/sheet-batch/SOURCES.md
+?? src/features/sheet-batch/cleaning.test.ts
+?? src/features/sheet-batch/cleaning.ts
+?? src/features/sheet-batch/limits.test.ts
+?? src/features/sheet-batch/limits.ts
+?? src/features/sheet-batch/provenance.ts
+?? src/features/sheet-batch/records.test.ts
+?? src/features/sheet-batch/records.ts
+?? src/features/sheet-batch/xlsx-mapping.ts
+?? src/features/sheet-batch/xlsx.test.ts
+?? src/features/sheet-batch/xlsx.ts
+?? tests/portable/package-zip.test.mjs
+?? tests/unit/bid-checklist-form.test.ts
+?? tests/unit/bid-checklist-oracle.test.ts
+?? tests/unit/extended-check-batch.test.ts
+?? tests/unit/prepare-native-run-directory.test.mjs
+?? tests/unit/prepare-s1-boundary-fixtures.test.mjs

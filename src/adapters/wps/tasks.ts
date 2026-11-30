@@ -328,8 +328,8 @@ export function readWpsSheetLayout(app: WpsApplication, range: WpsSelection): Sh
     headerBold,
     merged,
     protected: app.ActiveWorkbook!.ReadOnly! || sheet.ProtectContents!,
-    firstRow: range.Row,
-    firstColumn: range.Column,
+    firstRow: range.Row - 1,
+    firstColumn: range.Column - 1,
     sheetName: sheet.Name,
   };
 }
@@ -342,6 +342,179 @@ type PrintState = {
   FitToPagesTall: number | false;
 };
 const printKeys = ['PrintArea', 'Orientation', 'Zoom', 'FitToPagesWide', 'FitToPagesTall'] as const;
+type PrintProperty = (typeof printKeys)[number];
+const printFailureStages = [
+  'write',
+  'layout-readback',
+  'dimensions-readback',
+  'identity-check',
+  'content-readback',
+  'print-readback',
+  'layout-match',
+  'print-match',
+] as const;
+const printErrorKinds = [
+  'host-error',
+  'type-error',
+  'range-error',
+  'unavailable',
+  'stale-selection',
+  'unknown',
+] as const;
+type PrintWriteStep = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+type PrintProgress = {
+  stage: (typeof printFailureStages)[number];
+  property: PrintProperty | 'none';
+  // Current/most recently attempted assignment, not a count of successful writes.
+  writeStep: PrintWriteStep;
+};
+type PrintDiagnosticValues = {
+  PrintArea: string;
+  Orientation: number | 'unknown';
+  Zoom: number | false | 'unknown';
+  FitToPagesWide: number | false | 'unknown';
+  FitToPagesTall: number | false | 'unknown';
+};
+export type WpsPrintDiagnostic = PrintProgress & {
+  version: 1;
+  errorKind: (typeof printErrorKinds)[number];
+  before: PrintDiagnosticValues;
+  desired: PrintDiagnosticValues;
+  actual: PrintDiagnosticValues;
+};
+
+/** Diagnostics accept only an unqualified A1 cell/range; never a sheet/book name or path. */
+function diagnosticPrintArea(value: unknown): string {
+  if (value === 'unknown' || value === 'redacted' || value === '') return value;
+  if (typeof value !== 'string') return 'unknown';
+  if (value.length > 32) return 'redacted';
+  const match =
+    /^\$?([A-Za-z]{1,3})\$?([1-9]\d{0,6})(?::\$?([A-Za-z]{1,3})\$?([1-9]\d{0,6}))?$/u.exec(value);
+  if (!match) return 'redacted';
+  for (const [column, row] of [
+    [match[1]!, match[2]!],
+    [match[3], match[4]],
+  ]) {
+    if (!column || !row) continue;
+    let index = 0;
+    for (const character of column.toUpperCase()) index = index * 26 + character.charCodeAt(0) - 64;
+    if (index > 16384 || Number(row) > 1048576) return 'redacted';
+  }
+  return value;
+}
+
+function diagnosticPrintNumber(value: unknown): number | 'unknown' {
+  return typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= 1_000_000
+    ? value
+    : 'unknown';
+}
+
+/** Each native getter is attempted once and independently, even after another getter fails. */
+function diagnosticPrintValues(read: (key: PrintProperty) => unknown): PrintDiagnosticValues {
+  const safeRead = (key: PrintProperty): unknown => {
+    try {
+      return read(key);
+    } catch {
+      return undefined;
+    }
+  };
+  const scale = (key: 'Zoom' | 'FitToPagesWide' | 'FitToPagesTall') => {
+    const value = safeRead(key);
+    return value === false ? false : diagnosticPrintNumber(value);
+  };
+  return {
+    PrintArea: diagnosticPrintArea(safeRead('PrintArea')),
+    Orientation: diagnosticPrintNumber(safeRead('Orientation')),
+    Zoom: scale('Zoom'),
+    FitToPagesWide: scale('FitToPagesWide'),
+    FitToPagesTall: scale('FitToPagesTall'),
+  };
+}
+
+function printErrorKind(error: unknown): WpsPrintDiagnostic['errorKind'] {
+  try {
+    if (error instanceof HelperError) {
+      if (error.code === 'UNAVAILABLE') return 'unavailable';
+      if (error.code === 'STALE_SELECTION') return 'stale-selection';
+    }
+    if (error instanceof TypeError) return 'type-error';
+    if (error instanceof RangeError) return 'range-error';
+    return error instanceof Error ? 'host-error' : 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
+/** Exact own data fields only: do not invoke accessors, toJSON or native object coercion. */
+function diagnosticRecord(
+  value: unknown,
+  keys: readonly string[],
+): Record<string, unknown> | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const prototype: unknown = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) return undefined;
+  if (Reflect.ownKeys(value).length !== keys.length) return undefined;
+  const record: Record<string, unknown> = {};
+  for (const key of keys) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor || !('value' in descriptor) || !descriptor.enumerable) return undefined;
+    record[key] = descriptor.value;
+  }
+  return record;
+}
+
+/** Development reporting boundary: copy only this bounded schema, never the error itself. */
+export function readWpsPrintDiagnostic(error: unknown): WpsPrintDiagnostic | undefined {
+  try {
+    if (!error || (typeof error !== 'object' && typeof error !== 'function')) return undefined;
+    const descriptor = Object.getOwnPropertyDescriptor(error, 'printDiagnostic');
+    if (!descriptor || !('value' in descriptor)) return undefined;
+    const record = diagnosticRecord(descriptor.value, [
+      'version',
+      'stage',
+      'property',
+      'writeStep',
+      'errorKind',
+      'before',
+      'desired',
+      'actual',
+    ]);
+    if (
+      !record ||
+      record.version !== 1 ||
+      !(printFailureStages as readonly unknown[]).includes(record.stage) ||
+      !([...printKeys, 'none'] as readonly unknown[]).includes(record.property) ||
+      !(printErrorKinds as readonly unknown[]).includes(record.errorKind) ||
+      typeof record.writeStep !== 'number' ||
+      !Number.isInteger(record.writeStep) ||
+      record.writeStep < 0 ||
+      record.writeStep > 6
+    )
+      return undefined;
+    const values = (raw: unknown): PrintDiagnosticValues | undefined => {
+      const fields = diagnosticRecord(raw, printKeys);
+      if (!fields) return undefined;
+      const copy = diagnosticPrintValues((key) => fields[key]);
+      return printKeys.every((key) => fields[key] === copy[key]) ? copy : undefined;
+    };
+    const before = values(record.before);
+    const desired = values(record.desired);
+    const actual = values(record.actual);
+    if (!before || !desired || !actual) return undefined;
+    return {
+      version: 1,
+      stage: record.stage as WpsPrintDiagnostic['stage'],
+      property: record.property as WpsPrintDiagnostic['property'],
+      writeStep: record.writeStep as PrintWriteStep,
+      errorKind: record.errorKind as WpsPrintDiagnostic['errorKind'],
+      before,
+      desired,
+      actual,
+    };
+  } catch {
+    return undefined;
+  }
+}
 
 function orientationEnum(app: WpsApplication, key: 'xlLandscape' | 'xlPortrait'): number {
   const value = app.Enum?.[key] ?? app.Enum?.XlPageOrientation?.[key];
@@ -350,28 +523,39 @@ function orientationEnum(app: WpsApplication, key: 'xlLandscape' | 'xlPortrait')
   return value;
 }
 
-function printState(setup: WpsPageSetup | undefined): PrintState {
+function printState(
+  setup: WpsPageSetup | undefined,
+  reading?: (key: PrintProperty) => void,
+): PrintState {
+  const read = <Key extends PrintProperty>(key: Key): PrintState[Key] => {
+    reading?.(key);
+    return setup![key] as PrintState[Key];
+  };
   if (
     !setup ||
-    typeof setup.PrintArea !== 'string' ||
-    typeof setup.Orientation !== 'number' ||
-    !Number.isFinite(setup.Orientation) ||
+    typeof read('PrintArea') !== 'string' ||
+    typeof read('Orientation') !== 'number' ||
+    !Number.isFinite(read('Orientation')) ||
     !(
-      setup.Zoom === false ||
-      (typeof setup.Zoom === 'number' && Number.isFinite(setup.Zoom) && setup.Zoom > 0)
+      read('Zoom') === false ||
+      (typeof read('Zoom') === 'number' &&
+        Number.isFinite(read('Zoom')) &&
+        (read('Zoom') as number) > 0)
     ) ||
-    ![setup.FitToPagesWide, setup.FitToPagesTall].every(
-      (value) =>
-        value === false || (typeof value === 'number' && Number.isInteger(value) && value >= 0),
-    )
+    ![read('FitToPagesWide'), read('FitToPagesTall')].every((value, index) => {
+      reading?.(index === 0 ? 'FitToPagesWide' : 'FitToPagesTall');
+      return (
+        value === false || (typeof value === 'number' && Number.isInteger(value) && value >= 0)
+      );
+    })
   )
     throw unavailable('当前版本无法完整读取页面设置，不能安全写入或恢复。');
   return {
-    PrintArea: setup.PrintArea,
-    Orientation: setup.Orientation,
-    Zoom: setup.Zoom,
-    FitToPagesWide: setup.FitToPagesWide!,
-    FitToPagesTall: setup.FitToPagesTall!,
+    PrintArea: read('PrintArea'),
+    Orientation: read('Orientation'),
+    Zoom: read('Zoom'),
+    FitToPagesWide: read('FitToPagesWide'),
+    FitToPagesTall: read('FitToPagesTall'),
   };
 }
 
@@ -431,6 +615,29 @@ function layoutProperty(
   return type === 'sheet.wrap' ? 'wrapText' : 'headerBold';
 }
 
+type RowState = { height: number; hidden: boolean };
+
+/** WrapText may resize entire rows, including cells outside the selected columns. */
+function readWrapRows(range: WpsSelection): RowState[] {
+  const [rows] = dimensions(range);
+  const sheet = range.Worksheet;
+  if (!sheet?.Range || !Number.isSafeInteger(range.Row) || range.Row! < 1)
+    throw unavailable('无法读取逐行行高与隐藏状态，未启用自动换行。');
+  return Array.from({ length: rows }, (_, r) => {
+    const row = sheet.Range!(`A${range.Row! + r}`);
+    const hidden = nativeBoolean(row.EntireRow?.Hidden);
+    const height = row.RowHeight;
+    if (
+      typeof height !== 'number' ||
+      !Number.isFinite(height) ||
+      height < 0 ||
+      (!hidden && height === 0)
+    )
+      throw unavailable('无法准确读取逐行行高，未启用自动换行。');
+    return { height, hidden };
+  });
+}
+
 type SheetChange = {
   token: string;
   documentId: string;
@@ -440,7 +647,8 @@ type SheetChange = {
   before: SheetLayoutSnapshot;
   after: SheetLayoutSnapshot;
 } & (
-  | { type: 'sheet.autofit' | 'sheet.wrap' | 'sheet.header' }
+  | { type: 'sheet.autofit' | 'sheet.header' }
+  | { type: 'sheet.wrap'; beforeRows: RowState[]; afterRows: RowState[] }
   | { type: 'sheet.print'; setup: WpsPageSetup; beforePrint: PrintState; afterPrint: PrintState }
 );
 
@@ -541,6 +749,7 @@ export class WpsTasks {
       throw unavailable('选区包含非有限数值，不能安全修改格式。');
     const before = readWpsSheetLayout(app, range);
     assertEditable(before);
+    const beforeRows = plan.type === 'sheet.wrap' ? readWrapRows(range) : undefined;
     if (plan.type === 'sheet.autofit' && typeof range.Columns?.AutoFit !== 'function')
       throw unavailable('当前版本没有可用的列宽自适应接口。');
     const beforePrint =
@@ -552,26 +761,59 @@ export class WpsTasks {
           Orientation: orientationEnum(app, 'xlLandscape'),
           Zoom: false,
           FitToPagesWide: 1,
-          FitToPagesTall: false,
+          FitToPagesTall: 0,
         }
       : undefined;
     this.clear();
     this.host.invalidateText();
     let after: SheetLayoutSnapshot;
     let afterPrint: PrintState | undefined;
+    let afterRows: RowState[] | undefined;
+    const printProgress: PrintProgress = { stage: 'write', property: 'none', writeStep: 0 };
+    const printStage = (stage: PrintProgress['stage']) => {
+      printProgress.stage = stage;
+      printProgress.property = 'none';
+    };
     try {
-      if (plan.type === 'sheet.print') this.writePrint(setup!, desiredPrint!);
+      if (plan.type === 'sheet.print')
+        this.writePrint(setup!, desiredPrint!, (property, writeStep) => {
+          printProgress.property = property;
+          printProgress.writeStep = writeStep;
+        });
       else this.writeLayout(range, plan.type);
+      printStage('layout-readback');
       after = readWpsSheetLayout(app, range);
+      if (plan.type === 'sheet.wrap') {
+        afterRows = readWrapRows(range);
+        if (
+          afterRows.some(
+            (row, r) =>
+              row.hidden !== beforeRows![r]!.hidden ||
+              (row.hidden && row.height !== beforeRows![r]!.height),
+          )
+        )
+          throw stale();
+      }
+      printStage('dimensions-readback');
       const [rows, columns] = dimensions(range);
-      if (
-        this.host.documentId(app) !== expected.documentId ||
-        !same(readWpsValues(range, rows, columns), expected.values)
-      )
-        throw stale();
+      printStage('identity-check');
+      if (this.host.documentId(app) !== expected.documentId) throw stale();
+      printStage('content-readback');
+      if (!same(readWpsValues(range, rows, columns), expected.values)) throw stale();
       if (plan.type === 'sheet.print') {
-        afterPrint = printState(setup);
-        if (!same(after, before) || !this.printMatches(afterPrint, desiredPrint!)) throw stale();
+        printStage('print-readback');
+        afterPrint = printState(setup, (key) => {
+          printProgress.property = key;
+        });
+        printStage('layout-match');
+        if (!same(after, before)) throw stale();
+        printStage('print-match');
+        if (
+          !this.printMatches(afterPrint, desiredPrint!, (key) => {
+            printProgress.property = key;
+          })
+        )
+          throw stale();
       } else {
         const key = layoutProperty(plan.type);
         const projected = { ...before, [key]: after[key] };
@@ -583,11 +825,23 @@ export class WpsTasks {
         )
           throw stale();
       }
-    } catch {
-      throw new HelperError(
+    } catch (error) {
+      const failure = new HelperError(
         'INVALID_PLAN',
         'WPS 可能已部分修改，但读回核对未通过。请检查原范围并使用 WPS 原生撤销；助手没有可用的恢复凭证。',
       );
+      if (plan.type === 'sheet.print')
+        Object.assign(failure, {
+          printDiagnostic: {
+            version: 1,
+            ...printProgress,
+            errorKind: printErrorKind(error),
+            before: diagnosticPrintValues((key) => beforePrint![key]),
+            desired: diagnosticPrintValues((key) => desiredPrint![key]),
+            actual: diagnosticPrintValues((key) => setup?.[key]),
+          } satisfies WpsPrintDiagnostic,
+        });
+      throw failure;
     }
     const token = `wps-task:${crypto.randomUUID()}`;
     const base = {
@@ -608,11 +862,13 @@ export class WpsTasks {
             beforePrint: beforePrint!,
             afterPrint: afterPrint!,
           }
-        : { ...base, type: plan.type };
+        : plan.type === 'sheet.wrap'
+          ? { ...base, type: plan.type, beforeRows: beforeRows!, afterRows: afterRows! }
+          : { ...base, type: plan.type };
     const messages = {
       'sheet.autofit': '已对选区所涉及的整列自适应列宽，可恢复各列原宽度。',
       'sheet.wrap':
-        '已对选区启用自动换行。恢复仅恢复各格原换行属性；WPS 自动调整的行高请在原生界面检查。',
+        '已对选区启用自动换行，可恢复各格原换行属性及可见行原行高。隐藏行保持隐藏且不写入行高；隐藏行内部高度请在 WPS 原生界面检查。',
       'sheet.header': '已加粗选区首行，可逐格恢复原粗细。',
       'sheet.print':
         '已设置当前选区为打印区域、横向、宽 1 页和高自动。请在 WPS 按 Ctrl+P 打开原生打印预览，核对纸张、分页及缩放后自行打印；助手没有打印或测算页数。',
@@ -694,22 +950,58 @@ export class WpsTasks {
       }
   }
 
-  private writePrint(setup: WpsPageSetup, values: PrintState): void {
-    // Zoom=false must precede the fit-to-page values; never call PrintOut.
-    setup.PrintArea = values.PrintArea;
-    setup.Orientation = values.Orientation;
-    setup.Zoom = false;
-    setup.FitToPagesWide = values.FitToPagesWide;
-    setup.FitToPagesTall = values.FitToPagesTall;
-    setup.Zoom = values.Zoom;
+  private writePrint(
+    setup: WpsPageSetup,
+    values: PrintState,
+    writing?: (key: PrintProperty, step: Exclude<PrintWriteStep, 0>) => void,
+    keys: readonly PrintProperty[] = printKeys,
+  ): void {
+    if (keys.includes('PrintArea')) {
+      writing?.('PrintArea', 1);
+      setup.PrintArea = values.PrintArea;
+    }
+    if (keys.includes('Orientation')) {
+      writing?.('Orientation', 2);
+      setup.Orientation = values.Orientation;
+    }
+    const fit = keys.includes('FitToPagesWide') || keys.includes('FitToPagesTall');
+    // Zoom=false must precede fit values. Do not repeat it after the final height:
+    // desktop bridges can coerce false page counts or reset a linked fit property.
+    if (fit || (keys.includes('Zoom') && values.Zoom === false)) {
+      writing?.('Zoom', 3);
+      setup.Zoom = false;
+    }
+    if (fit) {
+      writing?.('FitToPagesWide', 4);
+      setup.FitToPagesWide = values.FitToPagesWide === false ? 0 : values.FitToPagesWide;
+      writing?.('FitToPagesTall', 5);
+      setup.FitToPagesTall = values.FitToPagesTall === false ? 0 : values.FitToPagesTall;
+    }
+    if ((fit || keys.includes('Zoom')) && values.Zoom !== false) {
+      writing?.('Zoom', 6);
+      setup.Zoom = values.Zoom;
+    }
   }
 
-  private printMatches(actual: PrintState, expected: PrintState): boolean {
-    return printKeys.every((key) =>
-      key === 'FitToPagesTall' || key === 'FitToPagesWide'
-        ? (actual[key] || 0) === (expected[key] || 0)
-        : actual[key] === expected[key],
-    );
+  private printPropertyMatches<Key extends PrintProperty>(
+    key: Key,
+    actual: PrintState[Key],
+    expected: PrintState[Key],
+  ): boolean {
+    return key === 'FitToPagesTall' || key === 'FitToPagesWide'
+      ? (actual === false ? 0 : actual) === (expected === false ? 0 : expected)
+      : actual === expected;
+  }
+
+  private printMatches(
+    actual: PrintState,
+    expected: PrintState,
+    checking?: (key: PrintProperty) => void,
+  ): boolean {
+    return printKeys.every((key) => {
+      checking?.(key);
+      return this.printPropertyMatches(key, actual[key], expected[key]);
+    });
   }
 
   async undo(receipt: ChangeReceipt): Promise<void> {
@@ -745,14 +1037,19 @@ export class WpsTasks {
     let desiredPrint: PrintState | undefined;
     let printRestoreKeys: (typeof printKeys)[number][] = [];
     const projected = this.layoutRestoration(change, current);
+    if (change.type === 'sheet.wrap' && !same(readWrapRows(change.range), change.afterRows))
+      throw new HelperError(
+        'STALE_SELECTION',
+        '原范围的行高或隐藏状态后来又被修改，不能覆盖新的修改。',
+      );
     if (change.type === 'sheet.print') {
       const currentPrint = printState(change.setup);
       desiredPrint = { ...currentPrint };
       printRestoreKeys = printKeys.filter(
-        (key) => !Object.is(change.beforePrint[key], change.afterPrint[key]),
+        (key) => !this.printPropertyMatches(key, change.beforePrint[key], change.afterPrint[key]),
       );
       for (const key of printRestoreKeys) {
-        if (!Object.is(currentPrint[key], change.afterPrint[key]))
+        if (!this.printPropertyMatches(key, currentPrint[key], change.afterPrint[key]))
           throw new HelperError(
             'STALE_SELECTION',
             '要恢复的打印属性后来又被修改，不能覆盖新设置。',
@@ -765,21 +1062,28 @@ export class WpsTasks {
     }
     try {
       if (change.type === 'sheet.print') {
-        // Assign only changed properties; keep subsequent user edits to untouched settings.
-        for (const key of printRestoreKeys) {
-          if (key === 'PrintArea') change.setup.PrintArea = desiredPrint!.PrintArea;
-          else if (key === 'Orientation') change.setup.Orientation = desiredPrint!.Orientation;
-          else if (key === 'Zoom') change.setup.Zoom = desiredPrint!.Zoom;
-          else if (key === 'FitToPagesWide')
-            change.setup.FitToPagesWide = desiredPrint!.FitToPagesWide;
-          else change.setup.FitToPagesTall = desiredPrint!.FitToPagesTall;
-        }
+        // Linked scaling setters need the companion fit value reasserted; desiredPrint
+        // already preserves later edits to properties this receipt did not change.
+        this.writePrint(change.setup, desiredPrint!, undefined, printRestoreKeys);
       } else this.restoreLayout(change.range, change.type, current, projected);
+      if (change.type === 'sheet.wrap') {
+        // A WrapText restore can resize a row again. Restore visible heights last;
+        // assigning a hidden row's height may unhide it, so never write that property.
+        const actualRows = readWrapRows(change.range);
+        for (let r = 0; r < actualRows.length; r++) {
+          const before = change.beforeRows[r]!;
+          if (actualRows[r]!.hidden !== before.hidden) throw stale();
+          if (!before.hidden && actualRows[r]!.height !== before.height)
+            sheet.Range!(`A${change.range.Row! + r}`).RowHeight = before.height;
+        }
+        if (!same(readWrapRows(change.range), change.beforeRows)) throw stale();
+      }
       const after = readWpsSheetLayout(app, change.range);
       if (
         !same(after, projected) ||
         !same(readWpsValues(change.range, rows, columns), change.values) ||
-        (change.type === 'sheet.print' && !same(printState(change.setup), desiredPrint))
+        (change.type === 'sheet.print' &&
+          !this.printMatches(printState(change.setup), desiredPrint!))
       )
         throw stale();
     } catch {

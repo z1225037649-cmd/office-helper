@@ -84,6 +84,9 @@ function result(message: string, outcome: ChangeReceipt['outcome'] = 'guidance')
   return { token: crypto.randomUUID(), message, canUndo: false, outcome };
 }
 
+const printRestorationReason =
+  'Excel 打印接口可能省略未启用的百分比或适配页数，无法可靠读取并完整恢复这些原值。本次仅提供原生指引，不自动修改打印设置。';
+
 /** Native range/identity ownership stays here, including reports whose selection later changes. */
 export class OfficeTasks {
   private readonly origins = new Map<string, Origin>();
@@ -442,8 +445,8 @@ export class OfficeTasks {
           printArea: '',
           orientation: '',
           zoom: false,
-          fitWide: 0,
-          fitTall: 0,
+          fitWide: Number.NaN,
+          fitTall: Number.NaN,
         };
       } else {
         const layout = range.worksheet.pageLayout;
@@ -452,27 +455,23 @@ export class OfficeTasks {
         area.load(['isNullObject', 'address']);
         await context.sync();
         const zoom = structuredClone(layout.zoom);
-        if (
-          !zoom ||
-          !['Portrait', 'Landscape'].includes(layout.orientation) ||
-          !(
-            (typeof zoom.scale === 'number' && zoom.scale >= 10 && zoom.scale <= 400) ||
-            [zoom.horizontalFitToPages, zoom.verticalFitToPages].some(
-              (value) => typeof value === 'number' && Number.isInteger(value) && value >= 0,
-            )
-          )
-        )
-          unavailable(
-            '无法读取可安全恢复的打印缩放原值，请按 Ctrl+P 在 Excel 原生界面设置和核对。',
-          );
         details.zoom = zoom;
         details.printSettings = {
-          available: true,
+          // PageLayoutZoomOptions exposes the active scaling mode, not a reliable
+          // round-trip of both active and inactive settings. Even three numeric
+          // properties do not provide an explicit mode or restoration guarantee.
+          available: false,
+          reason: printRestorationReason,
           printArea: area.isNullObject ? '' : area.address,
           orientation: layout.orientation,
-          zoom: typeof zoom.scale === 'number' ? zoom.scale : false,
-          fitWide: zoom.horizontalFitToPages ?? 0,
-          fitTall: zoom.verticalFitToPages ?? 0,
+          zoom: typeof zoom?.scale === 'number' ? zoom.scale : false,
+          // NaN is an unavailable-only sentinel, never the real "automatic" 0.
+          // Consumers must branch on available:false before displaying values;
+          // JSON turns NaN into null but preserves that non-executable branch.
+          fitWide:
+            typeof zoom?.horizontalFitToPages === 'number' ? zoom.horizontalFitToPages : Number.NaN,
+          fitTall:
+            typeof zoom?.verticalFitToPages === 'number' ? zoom.verticalFitToPages : Number.NaN,
         };
       }
     }
@@ -507,7 +506,7 @@ export class OfficeTasks {
         !expected.printSettings?.available)
     )
       return result(
-        '当前宿主无法安全设置打印。请返回原始选区，依次选择「页面布局 → 打印区域 → 设置打印区域」，方向选「横向」，缩放设「宽度 1 页、高度 自动」；按 Ctrl+P 核对实际页数、范围和纸张，再由你确认打印。助手没有提交打印。',
+        `${expected.printSettings?.reason ?? printRestorationReason}请返回原始选区，依次选择「页面布局 → 打印区域 → 设置打印区域」，方向选「横向」，缩放设「宽度 1 页、高度 自动」；按 Ctrl+P 核对实际页数、范围和纸张，再由你确认打印。助手没有提交打印。`,
       );
     if (plan.type === 'sheet.print' ? !expected.printSettings?.available : !expected.sheetLayout)
       unavailable('预览缺少原始布局或打印设置，请重新预览。');
@@ -574,15 +573,12 @@ export class OfficeTasks {
     range: Excel.Range,
     plan: SheetPlan,
     restore?: SelectionSnapshot,
-    zoom?: Excel.PageLayoutZoomOptions,
+    _zoom?: Excel.PageLayoutZoomOptions,
   ): Promise<void> {
     if (plan.type === 'sheet.print') {
-      range.worksheet.pageLayout.setPrintArea(restore ? restore.printSettings!.printArea : range);
-      range.worksheet.pageLayout.orientation = (restore?.printSettings?.orientation ??
-        'Landscape') as Excel.PageOrientation;
-      range.worksheet.pageLayout.zoom = restore
-        ? { ...zoom! }
-        : { horizontalFitToPages: 1, verticalFitToPages: 0 };
+      // Fail closed even if a caller bypasses the unavailable preview. Reading
+      // and writing only the API projection cannot preserve inactive settings.
+      unavailable(printRestorationReason);
     } else if (plan.type === 'sheet.autofit') {
       if (!restore) range.format.autofitColumns();
       else

@@ -1,0 +1,30 @@
+{
+  "passed": false,
+  "checks": {
+    "fixedTwelveParagraphs": true,
+    "firstThreeAppliedHeadings": true,
+    "otherAppliedStylesPreserved": true,
+    "allAppliedTextsPreserved": true,
+    "appliedNonStyleParagraphContentPreserved": false,
+    "appliedWholeBodyExceptParagraphStylesPreserved": false,
+    "appliedTrackedStructurePreserved": true,
+    "appliedTablesPreserved": true,
+    "appliedSectionPropertiesPreserved": true,
+    "restoredAllStyles": true,
+    "restoredAllTexts": true,
+    "restoredParagraphContent": false,
+    "restoredWholeBodyExceptParagraphStyles": false,
+    "restoredWholeBodyCanonicalOriginPreserved": false,
+    "restoredTrackedStructure": true,
+    "restoredTables": true,
+    "restoredSectionProperties": true,
+    "savedApplyDiffersFromBefore": true,
+    "savedRestoreDiffersFromApply": true,
+    "word/comments.xml:applied": true,
+    "word/comments.xml:restored": true,
+    "word/footnotes.xml:applied": false,
+    "word/footnotes.xml:restored": false,
+    "word/endnotes.xml:applied": false,
+    "word/endnotes.xml:restored": false
+  }
+}

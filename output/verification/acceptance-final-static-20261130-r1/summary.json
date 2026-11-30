@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "root": "C:\\Users\\user\\Desktop\\mimo\\office-helper",
+  "output": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\acceptance-final-static-20261130-r1",
+  "startedAt": "2026-11-29T17:34:03.210Z",
+  "finishedAt": "2026-11-29T17:34:25.464Z",
+  "timeZoneForDisplay": "Asia/Shanghai",
+  "purpose": "Fresh full static validation of current source after first-confirm diagnosis and evidence-backed fixes; isolated Vite production build. Native acceptance is recorded separately. No portable package or release build.",
+  "formatFileCount": 89,
+  "validationSourceFileCount": 149,
+  "validationBeforeAggregateSha256": "17cc3c792474934546fbc71419e9dea9d13df3459d210d16623e8f5871355c56",
+  "validationAfterAggregateSha256": "17cc3c792474934546fbc71419e9dea9d13df3459d210d16623e8f5871355c56",
+  "validationSourceUnchanged": true,
+  "validationChanges": [],
+  "commands": [
+    {
+      "id": "typecheck",
+      "display": "npm run typecheck",
+      "exitCode": 0
+    },
+    {
+      "id": "test",
+      "display": "npm test -- --reporter=default --reporter=json --outputFile=output/verification/acceptance-final-static-20261130-r1/vitest.json",
+      "exitCode": 0
+    },
+    {
+      "id": "prettier",
+      "display": "Prettier --check original 87 files plus 2 new diagnostic files",
+      "exitCode": 0
+    },
+    {
+      "id": "diff-check",
+      "display": "git diff --check",
+      "exitCode": 0
+    },
+    {
+      "id": "isolated-production-build",
+      "display": "vite build --outDir output/verification/acceptance-final-static-20261130-r1/production-build",
+      "exitCode": 0
+    }
+  ],
+  "tests": {
+    "success": true,
+    "files": 47,
+    "passedFiles": 47,
+    "totalTests": 1954,
+    "passedTests": 1954,
+    "failedTests": 0,
+    "pendingTests": 0
+  },
+  "productionDiagnosticCheck": {
+    "javascriptFiles": 9,
+    "markers": [
+      "[DEV heading-selection",
+      "[DEV heading-undo",
+      "runner-pre-execute",
+      "adapter-before-apply",
+      "before-undo-assert"
+    ],
+    "hits": [],
+    "passed": true,
+    "limitation": "Marker absence verifies development-only message/callsite removal; not a native Word execution or full portable release check."
+  },
+  "overallPassed": true
+}

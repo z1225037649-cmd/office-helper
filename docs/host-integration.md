@@ -1,6 +1,33 @@
 # 宿主接入
 
-本页记录源码开发接入。普通试用用户请按 [便携版说明](./portable.md) 解压并双击启动，无需安装 Node.js。WPS 平均值已在本机12.1.0.19770开发任务窗格实机验收；Office适配器已实现但本机受登录／产品授权提示阻挡，未实机验收。便携ZIP尚未重打包该功能。其他宿主仍按各自记录判定；详见 [验证记录](./verification.md)。
+本页记录源码开发接入。普通试用用户请按 [便携版说明](./portable.md) 解压并双击启动，无需安装 Node.js。不同阶段的实机结果与产物分别记录，不互相代替；最终产物身份及验证结果见 [验证记录](./verification.md)。
+
+## 2026-11-28：0.2.3 候选包接入边界
+
+- 本机Office `16.0.20625.20142`的Word／Excel已可连接，WPS为`12.1.0.29690`。Office开发3443与便携18766证书独立；本轮用户亲自确认便携Office授权后，5.1只读Inspect显示有效且受信任、`reason:ready`，严格TLS的32项HTTP／HTTPS核验通过。
+- Word 格式专项 r7 已于 `2026-11-27T17:07:25.970Z` **实机通过**，清理和最终结果均为 `restored:true`；独立复核覆盖 26 条连续事件、无失败及完整 13 项 coverage，详见 [验证记录](./verification.md)。最新 1,209 项源码测试、TypeScript 和 67 项便携隔离检查通过；这些不代替 Word 扩展矩阵或便携真实界面流程。
+- Office 打印接口可能省略未启用的缩放值，无法完整读取并可靠恢复；最新源码已改为**原生指引、不自动写打印设置**。旧 run 的 API 投影通过不能视为自动打印通过，WPS 仍按实际能力分别判断。
+- **0.2.3 候选包已包含上述修复**；本轮重新通过类型检查、1,209 项源码测试、67 项便携隔离检查、生产构建、43 文件静态核验、微软清单及 37 项 HTTP 检查。151 个构建输入与旧 0.2.1／0.2.2 产物哈希保持一致，见 [验证记录](./verification.md)。
+- Excel 查重漏填及 C5／D6／C9／C10 定位已实机通过，隐藏行保持隐藏；副本与 PDF 确认为指引。WPS 新 run `83c736b354f3f0726b858349cec1f54f` 的正常入口显示 `Main resource content verification failed: http://127.0.0.1:5173/wps/sheet/index.html`，未领取矩阵或执行 case；本轮未绕过校验或关闭无关未保存文件。
+- 从0.2.3包内新样本实际连接便携Word／Excel：Word选区7字符／18磅，Excel四数字平均112.625、预览取消及结果正确。旧用户目录样本仍引用0.2.1.0，未覆盖，升级体验另列缺口。启动器停止后18765／18766／5173／3443无监听；证据见`output/verification/overall-acceptance-20261128-8849f478/`和[验证记录](verification.md)。授权前证书缺失／TLS失败是保留的历史，不能继续写成当前阻挡。
+- WPS后续run `58dcfba2a4c188cd1b66c2d9099c9a2c`仍未出现任务窗格、0 claim／0 case，原调试器错误无新时间戳。该轮服务停止、锁保留，正常退出重开前需用户处理无关未保存“工作簿2”。四宿主完整矩阵、便携完整流程及[一阶段业务子项](phase1-acceptance-register.md)仍未完成，原测试注册和样本保留。
+
+## 上一轮本机接入检查点（已由上方收尾状态更新）
+
+以下为上一轮检查时的环境和原始结论；其中“源码冻结”“未实施修复”及服务清理状态只描述当时阶段。
+
+- 本机 Office `16.0.20625.20142` 的 Word 当前可编辑，WPS 为 `12.1.0.29690`。下方旧设备登录／授权阻挡及换设备记录属于历史，不是本机当前阻挡。
+- 用户已亲自安装 Office HTTPS 3443 开发证书，`office-addin-dev-certs verify` 退出码为 0；真实 Word 已通过 3443 连接并记录 `host-connected`。本轮初次 `HOST_CONNECTION` 后已成功连通，不再作为当前连接阻挡。便携 HTTPS 18766 的证书与开发配置独立，仍未验证。
+- Word 格式专项全选三段正文后已记录 `selection-verified` 与 `claim`，随后在 `word-format-fixture-verified` 之前的只读阶段出现 `ItemNotFound`；尚未进入格式写入验收，专项未通过。最新只读对照中，原适配器和 raw tracked range 的第二次段落读取均在 `ParagraphCollection.getItem` 报 `ItemNotFound`；fresh `getRange('Whole').paragraphs` 连续三次读取通过，每次 `count:3`、`textMatches:true`，track／read／compare（`Equal`）／untrack 也通过。
+- 上述仅为开发源只读对照，日志没有逐项格式值，不能据此认定格式一致、写入或 undo 通过。最小候选方向是让 writable 读取使用 fresh range；源码保持冻结，本轮未实施修复。本轮最终证据已追加归档到 `output/verification/office-resume-20261127-2210/`，含 72 条最终事件和 4,497 字节只读探针，旧检查点及 `output/native/results.jsonl` 保留；详细文件、run 与时间见 [验证记录](./verification.md)。
+- Office Excel 平均值专项于 `2026-11-27T14:54:27.020Z` 实机 `passed`：4 个单元格的平均值为 112.625、合计为 450.5，`cancelled:true`、`canUndo:false`、`readonly:true`；这是只读查询专项，不包含 undo。
+- Office Excel 扩展 run `04b9939b8c8468dd894d03c99702ed7d` 的 fixture、表头 preview／cancel／confirm／undo，以及打印 preview／cancel／confirm／undo 已记录自动 `passed`。原生打印界面人工观察到 B3:F10、横向、宽 1 页、高空白（自动），预览共 1 页；长备注受原列宽限制截断，排版质量未通过。undo 后已核对原生打印区域 B3:D6、纵向、85%；未启用的 fit 界面字段为宽 1 页、高空白，与磁盘夹具原宽 2／高 3 不同，缺少操作前界面对照，不能归因于本轮功能变更。API 不可见的未启用字段是否完整保留仍未验证。
+- 该 run 的人工打印补证已记录，summary 为 `incomplete`（`evidenceCount:12`、`pending:null`、`undo:null`）。随后人工停止执行后续功能，session 的 stopped 状态未设置，不记作 `failed` 或自动 `stopped`；查重漏填／导出未验。代码复核确认恢复保留、写回并比对 API 原始 `zoom`，snapshot 将 `null`／`undefined` fit 归为 0；这些不能替代原生未启用字段的验证。下一步应使用独立控制副本和新 run 比较操作前后界面及 API。以上为开发源局部结果，不代表完整扩展矩阵或便携包验收通过；详细时间与范围见 [验证记录](./verification.md)。
+- 本轮清理已完成：专用 Excel 样本选择“不保存”后正常关闭，观察到 Excel 空白；两个隔离注册已注销并复核，普通共享入口保留。自启 session 92800 经 Ctrl+C 停止，3443 无监听；Word 格式、平均值和本轮两份 Office 扩展夹具的磁盘哈希均与原始一致。冻结输入 146／146、`dist` 23／23 匹配，候选包身份未变。
+- WPS 文字通知已实机 `passed`；另存副本和 PDF 动作仍为 `guidance`。PDF 文件虽有独立核验，也不等于助手导出动作已原生完成。
+- WPS 表格列宽自适应的 preview、cancel、confirm、undo 已实机 `passed`，B:F 显示工作表第 2–6 列已核对。旧换行撤销日志未观测行高，不能作为完整恢复证据；逐行行高／隐藏状态保护及诊断已补入，产品和诊断定向测试分别 **140/140、67/67**，实机重验仍待完成。只验证可观察行高和隐藏状态，不验证隐藏行内部高度。
+- 此前 WPS 阶段未执行表头、打印、查重漏填和表格导出。WPS 行高重验阶段，`sky.launch_app` 报 `computer-use request budget exhausted` 后已停止该阶段实机操作；新 run `8de811034e3647342c5cdb2f541a5dbd` 未 claim，44566 专项服务已停止，该 run 不得重放。
+- 最终 TypeScript、生产构建、**1,111 项 Vitest**及**67 项便携隔离检查**通过，新候选包静态与 37 项 HTTP 检查通过。本机无可复用便携证书，**18766 HTTPS 未验证**；3443 开发证书已验证，两者独立。产物身份和完整证据见 [验证记录](./verification.md)；真实宿主总验收仍未完成，没有提交、推送或发布 Release。
 
 | 项目           | 源码开发版                                | Windows 便携版                                            |
 | -------------- | ----------------------------------------- | --------------------------------------------------------- |
@@ -16,7 +43,7 @@
 ## Microsoft Office
 
 1. 安装依赖：`npm ci`。
-2. 前期Office接入环境曾获用户授权，通过微软 `office-addin-dev-certs` 安装30天开发证书。新设备已检测到Word／Excel，但该机开发证书不受信任，不能据历史记录或便携证书状态认定开发接入已配置；需单独检查开发证书及信任。证书文件位于对应用户的 `.office-addin-dev-certs` 目录；`npm run dev:office` 读取其中的 `localhost.key` 和 `localhost.crt`。
+2. 运行 `npx office-addin-dev-certs verify` 检查开发证书；当前本机已由用户本人安装，验证退出码为 0。若新设备缺少证书，需用户本人运行 `npx office-addin-dev-certs install --days 30` 并自行处理系统信任提示，不得自动安装或更改信任。历史设备的安装记录或便携证书状态不能代替此检查。证书文件位于对应用户的 `.office-addin-dev-certs` 目录；`npm run dev:office` 读取其中的 `localhost.key` 和 `localhost.crt`。
 3. 运行 `npm run setup:office` 注册 `manifests/office/manifest.xml`，并生成 `output/samples/OfficeHelper-Sample.docx`、`OfficeHelper-Sample.xlsx`。已有同名试用文件会保留，避免覆盖试用内容。
 4. 运行 `npm run dev:office`，保持 https://localhost:3443 服务运行。
 5. 用 Word／Excel 打开相应试用文件，从加载项入口使用侧边栏。Word 先选中文字，再预览并确认字号修改；Excel 选中金额区域查看合计。
@@ -57,9 +84,9 @@ WPS 12.1.0.19770 的文字与表格基础链路为历史通过记录；本轮当
 
 Word 新增格式使用独立专项：运行 `node scripts/prepare-native-check.mjs --word-format`，生成 `.local/office-word-format-check.xml` 与 `output/native/word-format/OfficeHelper-Native-Test.docx`，不会重写正在使用的 WPS 样本或更换已有测试令牌。样本三段初始行距为1／1.5／2倍，首行缩进为0／12／−12磅，且左右缩进各不相同；诊断必须核对正文及这些原始格式后才修改。使用携带本地测试令牌的HTTPS开发服务，在真实Word中打开该样本并侧载专项清单，选中完整三段正文。诊断覆盖字号、加粗／取消加粗、居中、倍数行距、首行缩进、取消与恢复，以及部分选字、选区变化、过期预览、恢复冲突和插入光标拒绝；只有 `word-format-passed` 且 `restored:true` 才计为专项通过，普通 `passed` 的 `coverage:font-size-only` 不覆盖这些功能。
 
-前一设备在2026-11-27无可用桌面Word，桌面授权未确认。用户已授权上传专用DOCX及测试清单；实际DOCX已上传Word网页版，阅读成功，编辑初始化失败，清单尚未上传、专项未运行。成功标准需同时有 `word-format-cleanup-verified`、`word-format-passed` 且 `restored:true`，目前均无记录。当时HTTPS证书仅在工作区 `.local/word-format-certs/` 生成，有效期7天，未安装到系统信任库；临时配置为 `.local/word-format.vite.config.ts`。网页编辑失败可用移除自动加载项关联的相同正文DOCX隔离排查，尚未确定原因。
+历史设备记录：前一设备在2026-11-27无可用桌面Word，桌面授权未确认。用户当时授权上传专用DOCX及测试清单；实际DOCX已上传Word网页版，阅读成功，编辑初始化失败，清单尚未上传、专项未运行。成功标准需同时有 `word-format-cleanup-verified`、`word-format-passed` 且 `restored:true`，该阶段均无记录。当时HTTPS证书仅在工作区 `.local/word-format-certs/` 生成，有效期7天，未安装到系统信任库；临时配置为 `.local/word-format.vite.config.ts`。网页编辑失败可用移除自动加载项关联的相同正文DOCX隔离排查，当时尚未确定原因。
 
-同日换设备续做，已检测到Word／Excel `16.0.20625.20108`。本机已有便携证书有效且受信任，已复用于18766打包服务检查，没有重新安装或迁移私钥。开发3443证书不受信任，不能与便携配置混同。Office `/x` 专用样本启动可见窗口试验已有结果，但 Office 登录／授权提示仍阻挡新加载项测试；该限制不影响 WPS 表格平均值专项通过。
+历史换设备记录：同日另一设备检测到 Word／Excel `16.0.20625.20108`，当时已有便携证书有效且受信任，复用于18766打包服务检查，没有重新安装或迁移私钥。该设备开发3443证书不受信任，不能与便携配置混同。Office `/x` 专用样本启动可见窗口试验已有结果，但当时登录／授权提示阻挡新加载项测试；该历史限制不影响当时 WPS 表格平均值专项通过，也不代表本页顶部的本机当前状态。
 
 测试结束只对本次切换过的宿主恢复正常注册（Office 使用 `npm run setup:office`，WPS 使用 `npm run setup:wps`）；移除服务终端的 `HELPER_NATIVE_TEST_TOKEN` 环境变量并重启服务。生产构建不包含诊断页面。
 

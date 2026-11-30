@@ -1,0 +1,6 @@
+[
+  "src/core/contracts.ts",
+  "src/features/check-records/feature.ts",
+  "src/ui/App.tsx",
+  "vite.config.ts"
+]

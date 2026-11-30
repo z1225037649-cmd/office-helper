@@ -1,5 +1,11 @@
 import { FileText, Table2, ChevronDown, Check } from 'lucide-react';
-import type { DocumentKind, SelectionSnapshot } from '../core/contracts';
+import type { CellValue, DocumentKind, SelectionSnapshot } from '../core/contracts';
+
+function displayCellValue(value: CellValue | undefined) {
+  if (value instanceof Date)
+    return Number.isFinite(value.getTime()) ? value.toISOString() : '无效日期';
+  return value;
+}
 
 interface Props {
   selection?: SelectionSnapshot;
@@ -168,7 +174,7 @@ export function DemoDocument({
                             : undefined,
                       }}
                     >
-                      {selection?.values?.[index]?.[0]}
+                      {displayCellValue(selection?.values?.[index]?.[0])}
                     </td>
                     <td>已登记</td>
                   </tr>

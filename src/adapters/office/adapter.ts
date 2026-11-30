@@ -12,6 +12,7 @@ import type {
   TextActionPlan,
 } from '../../core/contracts';
 import { isExtendedPlan } from '../../core/contracts';
+import { headingSelectionDiagnostic } from '../../core/document-style-diagnostic';
 import { HelperError } from '../../core/errors';
 import {
   MAX_SELECTION_CELLS,
@@ -22,7 +23,17 @@ import {
   assertSelectionLimit,
 } from '../../core/selection';
 import { projectTextPlan, textPlanMessage, validateTextSelection } from '../../core/text-format';
-import { explicitMultipleSpacing } from './spacing';
+import { explicitMultipleSpacing, hasSupportedSpacingContext } from './spacing';
+import {
+  inspectHeadingOoxml,
+  headingOoxmlRejectionReason,
+  fingerprintHeadingContext,
+  replaceHeadingStyle,
+  replaceHeadingStyleForWrite,
+  type HeadingOoxmlState,
+  type HeadingStyleOrigin,
+  type SafeHeadingStyle,
+} from './heading-ooxml';
 import { OfficeTasks, officeTaskCapabilities } from './tasks';
 
 interface WordTarget {
@@ -41,8 +52,170 @@ interface WordDocumentStyleChange {
   before: SelectionSnapshot;
   after: SelectionSnapshot;
   plan: Extract<TextActionPlan, { type: 'text.documentStyles' }>;
+  origins: { paragraphIndex: number; origin: HeadingStyleOrigin; fingerprint: string }[];
 }
 type WordChangeState = WordChange | WordDocumentStyleChange;
+
+type HeadingWritePhase =
+  'write-pre-read' | 'write-compare' | 'insert-queue' | 'insert-sync' | 'readback' | 'final-assert';
+interface HeadingWriteProgress {
+  phase: HeadingWritePhase;
+  paragraphIndex: number | null;
+  insertQueued: boolean;
+  insertSyncCompleted: boolean;
+}
+
+// Temporary DEV-only failure metadata. Never serialize native error messages,
+// document content, XML, paths, stacks, or arbitrary native error properties.
+function headingDiagnosticProperty(value: unknown, property: string): unknown {
+  try {
+    return value !== null && (typeof value === 'object' || typeof value === 'function')
+      ? Reflect.get(value, property)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function headingDiagnosticValue(value: unknown, allowed: readonly string[]): string {
+  if (typeof value === 'string')
+    return allowed.includes(value)
+      ? value
+      : `redacted(string,length=${Math.min(value.length, 9999)}${value.length > 9999 ? '+' : ''})`;
+  return value === undefined ? 'absent' : value === null ? 'null' : typeof value;
+}
+
+function headingWriteDiagnostic(progress: HeadingWriteProgress, error: unknown): string {
+  const code = headingDiagnosticValue(headingDiagnosticProperty(error, 'code'), [
+    'InvalidArgument',
+    'InvalidObjectPath',
+    'GeneralException',
+    'NotImplemented',
+    'InvalidOperation',
+    'AccessDenied',
+    'ItemNotFound',
+    'UnsupportedOperation',
+    'NotSupported',
+    'ApiNotFound',
+    'STALE_SELECTION',
+    'UNAVAILABLE',
+    'INVALID_PLAN',
+  ]);
+  const errorLocation = headingDiagnosticValue(
+    headingDiagnosticProperty(headingDiagnosticProperty(error, 'debugInfo'), 'errorLocation'),
+    [
+      'Range.insertOoxml',
+      'Range.getOoxml',
+      'Range.insertText',
+      'RequestContext.sync',
+      'context.sync',
+      'Paragraph.getRange',
+      'ParagraphCollection.items',
+      'Document.changeTrackingMode',
+    ],
+  );
+  return ` [DEV heading-write phase=${progress.phase} paragraphIndex=${progress.paragraphIndex} insertQueued=${progress.insertQueued} insertSyncCompleted=${progress.insertSyncCompleted} code=${code} errorLocation=${errorLocation}]`;
+}
+
+function headingFinalDiagnostic(
+  projected: SelectionSnapshot,
+  actual: SelectionSnapshot,
+  assignments: Extract<TextActionPlan, { type: 'text.documentStyles' }>['assignments'],
+  beforeXml: Map<number, HeadingOoxmlState>,
+  afterXml: Map<number, HeadingOoxmlState>,
+  afterContexts: Map<number, string>,
+): string {
+  const expectedParagraphs = projected.documentParagraphs ?? [];
+  const actualParagraphs = actual.documentParagraphs ?? [];
+  let firstField = 'none';
+  let firstParagraphIndex: number | null = null;
+  // These are field names from selectionKey, never field values. The actual
+  // assertion below remains authoritative; diagnostics cannot admit a write.
+  for (const field of [
+    'documentId',
+    'kind',
+    'targetId',
+    'text',
+    'fontSize',
+    'bold',
+    'paragraphs',
+    'documentParagraphs',
+    'values',
+    'cellTypes',
+    'rowScope',
+    'sheetLayout',
+    'printSettings',
+  ] as const) {
+    if (JSON.stringify(projected[field]) === JSON.stringify(actual[field])) continue;
+    firstField = field;
+    if (field === 'documentParagraphs') {
+      if (expectedParagraphs.length !== actualParagraphs.length) {
+        firstField = 'documentParagraphs.length';
+        firstParagraphIndex = Math.min(expectedParagraphs.length, actualParagraphs.length);
+      } else {
+        for (let index = 0; index < expectedParagraphs.length; index++) {
+          const expected = expectedParagraphs[index]!;
+          const current = actualParagraphs[index]!;
+          const changed = (['index', 'text', 'style', 'isListItem', 'inTable'] as const).find(
+            (key) => expected[key] !== current[key],
+          );
+          if (changed) {
+            firstField = `documentParagraphs.${changed}`;
+            firstParagraphIndex = index;
+            break;
+          }
+        }
+      }
+    }
+    break;
+  }
+  const equalParagraphField = (field: 'text' | 'isListItem' | 'inTable') =>
+    expectedParagraphs.length === actualParagraphs.length &&
+    expectedParagraphs.every(
+      (paragraph, index) => paragraph[field] === actualParagraphs[index]![field],
+    );
+  const safeStyle = (style: unknown) =>
+    style === undefined
+      ? 'absent'
+      : typeof style === 'string' &&
+          ['Normal', 'Title', 'Subtitle', 'Heading1', 'Heading2', 'Heading3', 'Other'].includes(
+            style,
+          )
+        ? style
+        : 'Other';
+  const targets = assignments.slice(0, 3).map(({ paragraphIndex, style }) => {
+    const previous = beforeXml.get(paragraphIndex);
+    const current = afterXml.get(paragraphIndex);
+    return {
+      index: paragraphIndex,
+      expected: safeStyle(style),
+      actual: safeStyle(actualParagraphs[paragraphIndex]?.style),
+      readback: current ? 'writable' : afterContexts.has(paragraphIndex) ? 'context' : 'unproven',
+      originMatchesPlanned:
+        previous && current
+          ? current.origin.styleId === previous.styleIds[style] &&
+            current.origin.hadParagraphProperties
+          : null,
+      originUnchanged:
+        previous && current
+          ? JSON.stringify(current.origin) === JSON.stringify(previous.origin)
+          : null,
+    };
+  });
+  // Only enums, bounded paragraph indices/counts and booleans leave this helper.
+  return ` [DEV heading-final ${JSON.stringify({
+    firstField,
+    firstParagraphIndex,
+    documentIdEqual: projected.documentId === actual.documentId,
+    expectedCount: expectedParagraphs.length,
+    actualCount: actualParagraphs.length,
+    textEqual: equalParagraphField('text'),
+    listEqual: equalParagraphField('isListItem'),
+    tableEqual: equalParagraphField('inTable'),
+    targets,
+    omittedTargets: Math.max(0, assignments.length - targets.length),
+  })}]`;
+}
 
 function builtInParagraphStyle(style: string): BuiltInParagraphStyle {
   const value = style.replace(/[\s_-]/gu, '').toLocaleLowerCase();
@@ -69,6 +242,8 @@ function readCellTypes(value: unknown): CellType[][] | undefined {
           return 'number';
         case 'Boolean':
           return 'boolean';
+        case 'Date':
+          return 'date';
         case 'Error':
           return 'error';
         default:
@@ -218,10 +393,23 @@ export class OfficeAdapter implements HostAdapter {
         this.writeFormat(target.range, state.paragraphs, plan);
         await context.sync();
         const after = await this.snapshot(context, undoTarget);
-        assertSameSelection(
-          { ...projectTextPlan(expected, plan), revision: after.revision },
-          after,
-        );
+        const projected = projectTextPlan(expected, plan);
+        if (plan.type === 'paragraph.spacing' || plan.type === 'paragraph.indent') {
+          const property = plan.type === 'paragraph.spacing' ? 'lineSpacing' : 'firstLineIndent';
+          for (const [index, paragraph] of (projected.paragraphs ?? []).entries()) {
+            const actual = after.paragraphs?.[index]?.[property];
+            // Word serializes these native numeric properties at single precision.
+            // Only this operation's written property may differ by less than 0.001 pt.
+            if (
+              Number.isFinite(paragraph[property]) &&
+              typeof actual === 'number' &&
+              Number.isFinite(actual) &&
+              Math.abs(paragraph[property] - actual) < 0.001
+            )
+              paragraph[property] = actual;
+          }
+        }
+        assertSameSelection({ ...projected, revision: after.revision }, after);
         const token = crypto.randomUUID();
         this.change = { token, target: undoTarget, before: expected, plan, after };
         return { token, message: textPlanMessage(plan), canUndo: true };
@@ -246,24 +434,51 @@ export class OfficeAdapter implements HostAdapter {
       throw new HelperError('EXPIRED_TASK', '这次修改已无法从助手中恢复。');
     if (!('target' in change)) {
       await Word.run(async (context) => {
-        const current = await this.documentStyleSnapshot(context);
-        assertSameSelection(change.after, current);
-        const paragraphs = context.document.body.paragraphs;
-        paragraphs.load('items');
-        await context.sync();
-        for (const { paragraphIndex } of change.plan.assignments) {
-          const before = change.before.documentParagraphs?.[paragraphIndex];
-          const paragraph = paragraphs.items[paragraphIndex];
-          if (!before || !paragraph || before.style !== 'Normal')
+        const current = await this.documentStyleState(context);
+        try {
+          assertSameSelection(change.after, current.snapshot);
+        } catch (error) {
+          if (
+            import.meta.env.DEV &&
+            error instanceof HelperError &&
+            error.code === 'STALE_SELECTION'
+          ) {
             throw new HelperError(
-              'STALE_SELECTION',
-              '原段落样式无法准确恢复，请使用 Word 的撤销。',
+              error.code,
+              error.message +
+                headingSelectionDiagnostic(change.after, current.snapshot, 'before-undo-assert'),
             );
-          paragraph.styleBuiltIn = before.style;
+          }
+          throw error;
         }
-        await context.sync();
-        const restored = await this.documentStyleSnapshot(context);
-        assertSameSelection(change.before, restored);
+        const prepared = change.origins.map(({ paragraphIndex, origin, fingerprint }) => {
+          const state = current.xml.get(paragraphIndex);
+          if (!state || state.fingerprint !== fingerprint)
+            throw new HelperError('STALE_SELECTION', '标题段落的格式或结构已改变，无法安全恢复。');
+          const replacement = replaceHeadingStyle(state.xml, origin);
+          // Prove every target has a strictly recognized native merge carrier
+          // before any undo write; the writer must re-prove its fresh package.
+          replaceHeadingStyleForWrite(state.xml, origin);
+          return { paragraphIndex, state, replacement };
+        });
+        // No reusable receipt survives an uncertain/partial native write.
+        this.change = undefined;
+        try {
+          for (const target of prepared)
+            await this.writeHeadingOoxml(
+              context,
+              target.paragraphIndex,
+              target.state,
+              target.replacement,
+            );
+          const restored = await this.documentStyleState(context);
+          assertSameSelection(change.before, restored.snapshot);
+        } catch {
+          throw new HelperError(
+            'INVALID_PLAN',
+            '标题恢复可能已部分执行，读回核对未通过。请检查全文，并使用 Word 原生撤销。',
+          );
+        }
       });
       this.change = undefined;
       return;
@@ -310,14 +525,35 @@ export class OfficeAdapter implements HostAdapter {
   }
 
   private async documentStyleSnapshot(context: Word.RequestContext): Promise<SelectionSnapshot> {
+    // BID uses the same read-only paragraph snapshot. Unsupported heading XML
+    // must not prevent text extraction or change the document's review settings.
+    return (await this.documentStyleState(context, false)).snapshot;
+  }
+
+  private async documentStyleState(
+    context: Word.RequestContext,
+    requirePreservation = true,
+  ): Promise<{
+    snapshot: SelectionSnapshot;
+    xml: Map<number, HeadingOoxmlState>;
+    contexts: Map<number, string>;
+  }> {
     const collection = context.document.body.paragraphs;
     collection.load('items');
+    if (requirePreservation) context.document.load('changeTrackingMode');
     await context.sync();
+    if (requirePreservation && context.document.changeTrackingMode !== 'Off')
+      throw new HelperError(
+        'UNAVAILABLE',
+        '全文标题操作暂不支持开启修订的文档，请保留原修订设置并使用 Word 原生样式功能。',
+      );
     if (collection.items.length > MAX_DOCUMENT_PARAGRAPHS)
       throw new HelperError('SELECTION_TOO_LARGE', '全文段落超出本次安全检查上限。');
-    for (const paragraph of collection.items)
-      paragraph.load(['text', 'styleBuiltIn', 'isListItem', 'tableNestingLevel']);
-    await context.sync();
+    for (let start = 0; start < collection.items.length; start += 100) {
+      for (const paragraph of collection.items.slice(start, start + 100))
+        paragraph.load(['text', 'styleBuiltIn', 'isListItem', 'tableNestingLevel']);
+      await context.sync();
+    }
     let textLength = 0;
     const documentParagraphs = collection.items.map((paragraph, index) => {
       const text = paragraph.text;
@@ -332,16 +568,151 @@ export class OfficeAdapter implements HostAdapter {
     });
     if (textLength > MAX_DOCUMENT_TEXT)
       throw new HelperError('SELECTION_TOO_LARGE', '全文字符数超出本次安全检查上限。');
+    const xml = new Map<number, HeadingOoxmlState>();
+    const contexts = new Map<number, string>();
+    const documentStyleReadDiagnostics: NonNullable<
+      SelectionSnapshot['documentStyleReadDiagnostics']
+    > = [];
+    let xmlLength = 0;
+    // Include eligible Normal and existing headings in the preview revision so
+    // format-only edits are detected before apply and before undo. Read-only
+    // callers can still extract complex paragraphs. Only assigned targets must
+    // be writable; unrelated complex paragraphs receive a read-only full proof.
+    const candidates = documentParagraphs.filter(
+      (paragraph) =>
+        paragraph.text.trim() &&
+        !paragraph.isListItem &&
+        !paragraph.inTable &&
+        ['Normal', 'Heading1', 'Heading2', 'Heading3'].includes(paragraph.style),
+    );
+    try {
+      for (let start = 0; start < candidates.length; start += 20) {
+        const pending = candidates.slice(start, start + 20).map((paragraph) => ({
+          paragraph,
+          result: collection.items[paragraph.index]!.getRange(Word.RangeLocation.whole).getOoxml(),
+        }));
+        await context.sync();
+        for (const { paragraph, result } of pending) {
+          xmlLength += result.value.length;
+          if (xmlLength > 16_000_000)
+            throw new HelperError(
+              'SELECTION_TOO_LARGE',
+              '标题段落 XML 超出本次安全核验上限，尚未开始写入。',
+            );
+          try {
+            xml.set(
+              paragraph.index,
+              inspectHeadingOoxml(
+                result.value,
+                paragraph.text,
+                paragraph.style as SafeHeadingStyle,
+              ),
+            );
+          } catch (error) {
+            if (import.meta.env.DEV)
+              documentStyleReadDiagnostics.push({
+                index: paragraph.index,
+                reason: headingOoxmlRejectionReason(error),
+              });
+            try {
+              contexts.set(paragraph.index, fingerprintHeadingContext(result.value));
+            } catch {
+              if (requirePreservation) throw error;
+              // A write cannot match a preview with incomplete XML proofs.
+            }
+          }
+        }
+      }
+    } catch (error) {
+      if (requirePreservation) {
+        if (error instanceof HelperError) throw error;
+        throw new HelperError('UNAVAILABLE', '无法完整读取标题段落 XML，本组尚未写入。');
+      }
+      // Native XML availability is not a prerequisite for read-only BID text.
+      // A later strict write cannot match this incomplete preview revision.
+      xml.clear();
+      contexts.clear();
+      documentStyleReadDiagnostics.length = 0;
+    }
     const snapshot: SelectionSnapshot = {
       ...this.documentIdentity(),
       kind: 'text',
       targetId: 'document-body',
       targetLabel: `全文（${documentParagraphs.length} 个段落）`,
-      revision: JSON.stringify(documentParagraphs),
+      revision: JSON.stringify({
+        paragraphs: documentParagraphs,
+        structures: [...xml].map(([index, state]) => [index, state.origin, state.fingerprint]),
+        contexts: [...contexts],
+      }),
       documentParagraphs,
+      ...(import.meta.env.DEV && documentStyleReadDiagnostics.length
+        ? { documentStyleReadDiagnostics }
+        : {}),
     };
     assertSelectionLimit(snapshot);
-    return snapshot;
+    return { snapshot, xml, contexts };
+  }
+
+  private async writeHeadingOoxml(
+    context: Word.RequestContext,
+    paragraphIndex: number,
+    expected: HeadingOoxmlState,
+    replacement: string,
+    reportProgress?: (progress: HeadingWriteProgress) => void,
+  ): Promise<void> {
+    reportProgress?.({
+      phase: 'write-pre-read',
+      paragraphIndex,
+      insertQueued: false,
+      insertSyncCompleted: false,
+    });
+    // Reacquire after each replacement; never reuse a paragraph proxy whose
+    // collection may have been invalidated by an earlier insertion.
+    const paragraphs = context.document.body.paragraphs;
+    paragraphs.load('items');
+    context.document.load('changeTrackingMode');
+    await context.sync();
+    const paragraph = paragraphs.items[paragraphIndex];
+    if (!paragraph || context.document.changeTrackingMode !== 'Off')
+      throw new HelperError('STALE_SELECTION', '段落或修订状态已改变，请重新检查全文。');
+    const range = paragraph.getRange(Word.RangeLocation.whole);
+    const result = range.getOoxml();
+    await context.sync();
+    reportProgress?.({
+      phase: 'write-compare',
+      paragraphIndex,
+      insertQueued: false,
+      insertSyncCompleted: false,
+    });
+    const current = inspectHeadingOoxml(result.value);
+    if (
+      current.fingerprint !== expected.fingerprint ||
+      JSON.stringify(current.origin) !== JSON.stringify(expected.origin)
+    )
+      throw new HelperError('STALE_SELECTION', '标题段落的格式或结构已改变，请重新检查全文。');
+    // Transform the just-read package, not an old paragraph/body snapshot.
+    const planned = inspectHeadingOoxml(replacement);
+    const replacementXml = replaceHeadingStyleForWrite(current.xml, planned.origin);
+    reportProgress?.({
+      phase: 'insert-queue',
+      paragraphIndex,
+      insertQueued: false,
+      insertSyncCompleted: false,
+    });
+    range.insertOoxml(replacementXml, Word.InsertLocation.replace);
+    reportProgress?.({
+      phase: 'insert-sync',
+      paragraphIndex,
+      insertQueued: true,
+      insertSyncCompleted: false,
+    });
+    await context.sync();
+    reportProgress?.({
+      phase: 'insert-sync',
+      paragraphIndex,
+      insertQueued: true,
+      insertSyncCompleted: true,
+    });
   }
 
   private async applyDocumentStyles(
@@ -352,23 +723,109 @@ export class OfficeAdapter implements HostAdapter {
       throw new HelperError('UNAVAILABLE', '当前 Word 版本暂不支持全文标题样式。');
     validateTextSelection(plan, expected);
     return Word.run(async (context) => {
-      const before = await this.documentStyleSnapshot(context);
-      assertSameSelection(expected, before);
-      const paragraphs = context.document.body.paragraphs;
-      paragraphs.load('items');
-      await context.sync();
+      const beforeState = await this.documentStyleState(context);
+      const before = beforeState.snapshot;
+      try {
+        assertSameSelection(expected, before);
+      } catch (error) {
+        if (import.meta.env.DEV && error instanceof HelperError && error.code === 'STALE_SELECTION')
+          throw new HelperError(
+            error.code,
+            error.message + headingSelectionDiagnostic(expected, before, 'adapter-before-apply'),
+          );
+        throw error;
+      }
+      const prepared = plan.assignments.map(({ paragraphIndex, style }) => {
+        const state = beforeState.xml.get(paragraphIndex);
+        const styleId = state?.styleIds[style];
+        if (!state || !styleId)
+          throw new HelperError(
+            'UNAVAILABLE',
+            '当前文档没有可验证的目标内置标题定义，本组尚未写入。',
+          );
+        const replacement = replaceHeadingStyle(state.xml, {
+          styleId,
+          hadParagraphProperties: true,
+        });
+        const planned = inspectHeadingOoxml(replacement);
+        if (planned.fingerprint !== state.fingerprint)
+          throw new HelperError('UNAVAILABLE', '目标标题 XML 无法证明仅改变样式，本组尚未写入。');
+        // Check the whole group before its first write. This insertion-only
+        // form is never fed back into the single-paragraph planning reader.
+        replaceHeadingStyleForWrite(state.xml, planned.origin);
+        return { paragraphIndex, state, replacement };
+      });
       const previous = this.change;
       this.change = undefined;
       if (previous) this.releaseChange(previous);
+      let progress: HeadingWriteProgress = {
+        phase: 'write-pre-read',
+        paragraphIndex: null,
+        insertQueued: false,
+        insertSyncCompleted: false,
+      };
+      const reportProgress = import.meta.env.DEV
+        ? (current: HeadingWriteProgress) => {
+            progress = current;
+          }
+        : undefined;
+      let finalDiagnostic = '';
       try {
-        for (const { paragraphIndex, style } of plan.assignments)
-          paragraphs.items[paragraphIndex]!.styleBuiltIn = style;
-        await context.sync();
-        const after = await this.documentStyleSnapshot(context);
+        for (const target of prepared)
+          await this.writeHeadingOoxml(
+            context,
+            target.paragraphIndex,
+            target.state,
+            target.replacement,
+            reportProgress,
+          );
+        reportProgress?.({ ...progress, phase: 'readback', paragraphIndex: null });
+        const afterState = await this.documentStyleState(context);
+        const after = afterState.snapshot;
+        reportProgress?.({ ...progress, phase: 'final-assert', paragraphIndex: null });
         const projected = projectTextPlan(before, plan);
+        if (import.meta.env.DEV) {
+          try {
+            finalDiagnostic = headingFinalDiagnostic(
+              projected,
+              after,
+              plan.assignments,
+              beforeState.xml,
+              afterState.xml,
+              afterState.contexts,
+            );
+          } catch {
+            finalDiagnostic = ' [DEV heading-final unavailable]';
+          }
+        }
         assertSameSelection({ ...projected, revision: after.revision }, after);
+        const assigned = new Set(prepared.map(({ paragraphIndex }) => paragraphIndex));
+        if (afterState.xml.size !== beforeState.xml.size)
+          throw new HelperError('INVALID_PLAN', '标题应用后的安全段落范围保留核验失败。');
+        if (JSON.stringify([...afterState.contexts]) !== JSON.stringify([...beforeState.contexts]))
+          throw new HelperError('INVALID_PLAN', '标题应用后的其他复杂正文结构保留核验失败。');
+        for (const [paragraphIndex, state] of beforeState.xml) {
+          reportProgress?.({ ...progress, phase: 'final-assert', paragraphIndex });
+          const actual = afterState.xml.get(paragraphIndex);
+          if (
+            actual?.fingerprint !== state.fingerprint ||
+            (!assigned.has(paragraphIndex) &&
+              JSON.stringify(actual.origin) !== JSON.stringify(state.origin))
+          )
+            throw new HelperError('INVALID_PLAN', '标题应用后的分页、直接格式或结构保留核验失败。');
+        }
         const token = crypto.randomUUID();
-        this.change = { token, before, after, plan };
+        this.change = {
+          token,
+          before,
+          after,
+          plan,
+          origins: prepared.map(({ paragraphIndex, state }) => ({
+            paragraphIndex,
+            origin: state.origin,
+            fingerprint: state.fingerprint,
+          })),
+        };
         return {
           token,
           message: textPlanMessage(plan),
@@ -377,7 +834,8 @@ export class OfficeAdapter implements HostAdapter {
       } catch (error) {
         throw new HelperError(
           'INVALID_PLAN',
-          '标题样式可能已部分修改，读回核对未通过。请检查全文，并使用 Word 原生撤销。',
+          '标题样式可能已部分修改，读回核对未通过。请检查全文，并使用 Word 原生撤销。' +
+            (import.meta.env.DEV ? headingWriteDiagnostic(progress, error) + finalDiagnostic : ''),
         );
       }
     });
@@ -401,10 +859,12 @@ export class OfficeAdapter implements HostAdapter {
     };
     assertSelectionLimit(snapshot);
     let paragraphs: Word.Paragraph[] = [];
+    if (!snapshot.text?.trim()) return { snapshot, paragraphs };
     if (writable) {
       snapshot.bold =
         typeof target.range.font.bold === 'boolean' ? target.range.font.bold : undefined;
-      const collection = target.range.paragraphs;
+      // Rebuild paragraph item paths on each read of the tracked selection.
+      const collection = target.range.getRange(Word.RangeLocation.whole).paragraphs;
       collection.load('items');
       await context.sync();
       if (collection.items.length > MAX_SELECTION_PARAGRAPHS)
@@ -421,10 +881,15 @@ export class OfficeAdapter implements HostAdapter {
           'isListItem',
         ]);
       const xml = target.range.getOoxml();
+      // A partial selection may omit pPr. Prove the native properties from the
+      // same complete paragraphs we will write, without expanding the selection.
+      const paragraphXml = paragraphs.map((p) => p.getRange(Word.RangeLocation.whole).getOoxml());
       await context.sync();
-      const spacing = explicitMultipleSpacing(
-        xml.value,
-        paragraphs.map((p) => p.lineSpacing),
+      const supportedContext = hasSupportedSpacingContext(xml.value);
+      const spacing = paragraphs.map(
+        (p, i) =>
+          supportedContext &&
+          explicitMultipleSpacing(paragraphXml[i]!.value, [p.lineSpacing])[0] === true,
       );
       snapshot.paragraphs = paragraphs.map((p, i) => ({
         text: p.text,

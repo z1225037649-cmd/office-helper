@@ -1,0 +1,342 @@
+{
+  "schema": 1,
+  "kind": "native-wps-text-followup",
+  "observedAt": "2026-11-28T18:07:12.936+08:00",
+  "overallAcceptance": "incomplete",
+  "run": {
+    "id": "a10f9aeff6d210d5df6bb73c232e6d10",
+    "matrix": "wps-text",
+    "host": "wps",
+    "hostVersion": "WPS Office 12.1.0.29690",
+    "fixturePath": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\native\\extended\\a10f9aeff6d210d5df6bb73c232e6d10\\fixtures\\wps-text\\OfficeHelper-Extended-Test.docx",
+    "configuredFixtureSha256": "bd6e184c529c99e90d220a6f600902939d1e2f764e6d339d8ebd8ba23d035812",
+    "readOnlyRecheckSha256": "bd6e184c529c99e90d220a6f600902939d1e2f764e6d339d8ebd8ba23d035812",
+    "windowTitle": "OfficeHelper-Extended-Test.docx - WPS Office"
+  },
+  "versionContext": {
+    "execution": "Working-tree WPS extended diagnostic; not a portable-package run.",
+    "candidateVersion": "0.2.3",
+    "candidateRebuilt": false,
+    "published": false,
+    "productSourceEditedInThisNativeFollowup": false,
+    "priorFilenameChange": {
+      "files": [
+        "scripts/prepare-extended-check.mjs",
+        "src/dev/extended-check-spec.ts",
+        "tests/unit/extended-check-fixture.test.mjs",
+        "tests/unit/extended-check.test.ts"
+      ],
+      "specLastWrittenAt": "2026-11-28T17:02:26+08:00",
+      "uiReloadObserved": false,
+      "targetedTestsPreviouslyPassed": 94,
+      "typecheckPreviouslyPassed": true,
+      "fullSuiteRerunAfterFilenameChange": false,
+      "patchSha256": "b5d45d4a51ba37adfd75f54e9bd0b43662ac3665bd21e419d1bf715fa1338fea"
+    }
+  },
+  "nativeEvents": {
+    "source": "output/native/results.jsonl",
+    "snapshot": "wps-text-events-20261128-a10f9aef.json",
+    "firstLine": 535,
+    "lastLine": 566,
+    "events": 32,
+    "claim": 1,
+    "extendedCase": 31,
+    "passed": 23,
+    "unsupported": 2,
+    "manualRequired": 1,
+    "manual": 4,
+    "failed": 1,
+    "extendedSummary": 0,
+    "filter": {
+      "suite": "extended",
+      "host": "wps",
+      "matrix": "wps-text",
+      "runId": "a10f9aeff6d210d5df6bb73c232e6d10",
+      "runAlternatives": [
+        "a10f9aeff6d210d5df6bb73c232e6d10",
+        "extended:a10f9aeff6d210d5df6bb73c232e6d10:wps-text"
+      ]
+    },
+    "finalFailure": {
+      "line": 566,
+      "at": "2026-11-28T10:00:57.803Z",
+      "check": "operation",
+      "status": "failed",
+      "reason": "原生文件身份已改变。",
+      "code": ""
+    },
+    "summaryPresent": false,
+    "finalPendingAndUndoSnapshot": "not collected because the session stopped"
+  },
+  "checks": {
+    "fixture": {
+      "status": "passed",
+      "line": 536
+    },
+    "document.saveCopy": {
+      "previewCancelExpiredAndStale": "passed",
+      "confirm": {
+        "status": "unsupported",
+        "outcome": "guidance",
+        "line": 544,
+        "at": "2026-11-28T09:10:55.043Z"
+      },
+      "automaticConfirmAttempts": 1,
+      "serviceCopyVerificationExecuted": false,
+      "serviceCopyVerificationEventPresent": false
+    },
+    "document.exportPdf": {
+      "previewCancelExpiredAndStale": "passed",
+      "confirm": {
+        "status": "unsupported",
+        "outcome": "guidance",
+        "line": 552,
+        "at": "2026-11-28T09:32:40.898Z"
+      },
+      "automaticConfirmAttempts": 1,
+      "serviceFileVerification": {
+        "status": "manual-required",
+        "line": 553
+      }
+    },
+    "document.notice": {
+      "previewCancelExpiredAndStale": "passed",
+      "confirm": {
+        "status": "passed",
+        "line": 561,
+        "at": "2026-11-28T09:44:15.629Z",
+        "sourceUnchanged": true,
+        "newUnsavedDocument": true
+      },
+      "previewReturnAndEditParametersExecuted": false
+    }
+  },
+  "manualOutputs": {
+    "docx": {
+      "path": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\native\\extended\\a10f9aeff6d210d5df6bb73c232e6d10\\results\\wps-text\\Extended-a10f9aeff6d210d5df6bb73c232e6d10-wps-text.docx",
+      "method": "WPS native F12 Save As to the configured unique output path; compatibility prompt confirmed for this new test copy.",
+      "bytes": 10007,
+      "sha256": "577c89335df964d1b4d56a1b7e740e59663c35201144e63f7489375fc2ad6a42",
+      "mtime": "2026-11-28T09:58:16.206Z",
+      "displayAfterSave": {
+        "observed": true,
+        "pageIndicator": "1/1",
+        "allFourFixtureLinesVisible": true,
+        "contentClipped": false
+      },
+      "nativeReopenedFromDisk": false,
+      "independentReadOnlyPackageAudit": {
+        "observedAt": "2026-11-28T18:04:11.4227775+08:00",
+        "bytes": 10007,
+        "zipEntries": 16,
+        "coreOoxmlPartsPresentAndXmlParseable": true,
+        "bodyParagraphCount": 4,
+        "bodyExactlyEqualsFixture": true,
+        "method": "Independent read-only shared file stream and ZIP/XML inspection."
+      },
+      "collision": {
+        "sameNamePromptObserved": true,
+        "replaceClicked": false,
+        "createAdditionalCopyClicked": false,
+        "cancelClicked": true,
+        "outerSaveAsCancelled": true,
+        "bytesAndSha256UnchangedAfterCancel": true,
+        "sessionManualEventPresent": false
+      },
+      "serviceReadOnlyVerification": {
+        "executed": false,
+        "reason": "capture rejected changed native identity before local verify-copy was called."
+      }
+    },
+    "pdf": {
+      "path": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\native\\extended\\a10f9aeff6d210d5df6bb73c232e6d10\\results\\wps-text\\Extended-a10f9aeff6d210d5df6bb73c232e6d10-wps-text.pdf",
+      "bytes": 59088,
+      "sha256": "d7e1fd06be93b0983f9e49384dd9c421699fd785341de6c1a1a6ce4c8a295e9e",
+      "mtime": "2026-11-28T09:32:40.689Z",
+      "method": "Host produced the file during the sole automatic confirm, which still reported unsupported/guidance; no second export.",
+      "serviceVerificationStatus": "manual-required",
+      "serviceVerificationLine": 553,
+      "nativeOpen": {
+        "method": "WPS native Ctrl+O with the complete output path",
+        "pageIndicator": "1/1",
+        "allFourFixtureLinesVisible": true,
+        "contentClipped": false,
+        "manualEventLine": 564
+      },
+      "leftOpen": true
+    }
+  },
+  "uiObservation": {
+    "manualEvents": [562, 563, 564, 565],
+    "nativeDialogCancel": {
+      "observed": true,
+      "line": 562
+    },
+    "nativeWrongDirectoryCancel": {
+      "observed": true,
+      "line": 563,
+      "directory": "results/office-text",
+      "wrongDirectoryWriteObserved": false
+    },
+    "notice": {
+      "independentTab": "文字文稿1",
+      "unsavedDotVisible": true,
+      "pageIndicator": "1/1",
+      "title": "扩展诊断通知 a10f9aeff6d210d5df6bb73c232e6d10",
+      "time": "2026年11月28日 09:00（测试数据）",
+      "location": "隔离验收室（测试数据）",
+      "body": "OFFICE_HELPER_EXTENDED_TEST_V1\nRUN=a10f9aeff6d210d5df6bb73c232e6d10\nMATRIX=wps-text",
+      "contact": "测试联系人，不发送通知",
+      "allFieldsVisible": true,
+      "sent": false,
+      "saved": false,
+      "closed": false,
+      "manualEventLine": 565
+    },
+    "afterSaveAs": {
+      "copyBecameActiveDocument": true,
+      "fixtureReopenedUsingNativeCtrlO": true,
+      "fixtureFourLinesVisible": true,
+      "copyFileVerificationClickProducedOperationFailure": true,
+      "operationControlsDisabled": true
+    },
+    "screenshots": "Observed directly through the Windows computer-use tool; no standalone screenshot artifact was created."
+  },
+  "identityFailure": {
+    "interpretation": "Current native document identity differs from the identity captured at initialize. Existing protection stopped the diagnostic session.",
+    "identityComposition": "WPS adapter session UUID + ActiveWindow.Hwnd + FullName/Name",
+    "specificChangedComponent": "unknown; previous and current identity strings were not logged",
+    "copyCorruptionEstablished": false,
+    "sourceModifiedEstablished": false,
+    "sourceReferenceRebound": false,
+    "codeReferences": [
+      "src/dev/extended-check-session.ts:72",
+      "src/dev/extended-check-session.ts:98",
+      "src/dev/extended-check-session.ts:111",
+      "src/dev/extended-check-session.ts:345",
+      "src/adapters/wps/adapter.ts:494"
+    ],
+    "workflowGap": "The manual Save As path can replace the original document identity, but the diagnostic has no terminal file-only evidence phase."
+  },
+  "preservation": {
+    "fixturePathSavedOrOverwritten": false,
+    "fixtureFinalHashMatchesConfiguredBaseline": true,
+    "allFourFixtures": [
+      {
+        "matrix": "office-text",
+        "path": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\native\\extended\\a10f9aeff6d210d5df6bb73c232e6d10\\fixtures\\office-text\\OfficeHelper-Extended-Test.docx",
+        "bytes": 1278,
+        "configuredSha256": "3f5d223c5eb2fbc23bc213de30d5cbad09bd0e27ee87d1cc064b92690df042c8",
+        "sha256": "3f5d223c5eb2fbc23bc213de30d5cbad09bd0e27ee87d1cc064b92690df042c8",
+        "matchesConfiguredBaseline": true,
+        "mtime": "2026-11-28T08:47:48.908Z"
+      },
+      {
+        "matrix": "office-sheet",
+        "path": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\native\\extended\\a10f9aeff6d210d5df6bb73c232e6d10\\fixtures\\office-sheet\\OfficeHelper-Extended-Test.xlsx",
+        "bytes": 3661,
+        "configuredSha256": "068202cccfa6027f4377e0b017cd6b24e9ca45824b89c58a11def1822b029a88",
+        "sha256": "068202cccfa6027f4377e0b017cd6b24e9ca45824b89c58a11def1822b029a88",
+        "matchesConfiguredBaseline": true,
+        "mtime": "2026-11-28T08:47:48.922Z"
+      },
+      {
+        "matrix": "wps-text",
+        "path": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\native\\extended\\a10f9aeff6d210d5df6bb73c232e6d10\\fixtures\\wps-text\\OfficeHelper-Extended-Test.docx",
+        "bytes": 1276,
+        "configuredSha256": "bd6e184c529c99e90d220a6f600902939d1e2f764e6d339d8ebd8ba23d035812",
+        "sha256": "bd6e184c529c99e90d220a6f600902939d1e2f764e6d339d8ebd8ba23d035812",
+        "matchesConfiguredBaseline": true,
+        "mtime": "2026-11-28T08:47:48.928Z"
+      },
+      {
+        "matrix": "wps-sheet",
+        "path": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\native\\extended\\a10f9aeff6d210d5df6bb73c232e6d10\\fixtures\\wps-sheet\\OfficeHelper-Extended-Test.xlsx",
+        "bytes": 3657,
+        "configuredSha256": "3d96925e8cd4e2e986a756b3d895e6911b0a44877214a8ffafab53e82fa34a2f",
+        "sha256": "3d96925e8cd4e2e986a756b3d895e6911b0a44877214a8ffafab53e82fa34a2f",
+        "matchesConfiguredBaseline": true,
+        "mtime": "2026-11-28T08:47:48.941Z"
+      }
+    ],
+    "outputInventory": [
+      {
+        "matrix": "office-text",
+        "files": []
+      },
+      {
+        "matrix": "office-sheet",
+        "files": []
+      },
+      {
+        "matrix": "wps-text",
+        "files": [
+          {
+            "name": "Extended-a10f9aeff6d210d5df6bb73c232e6d10-wps-text.docx",
+            "bytes": 10007,
+            "sha256": "577c89335df964d1b4d56a1b7e740e59663c35201144e63f7489375fc2ad6a42",
+            "mtime": "2026-11-28T09:58:16.206Z"
+          },
+          {
+            "name": "Extended-a10f9aeff6d210d5df6bb73c232e6d10-wps-text.pdf",
+            "bytes": 59088,
+            "sha256": "d7e1fd06be93b0983f9e49384dd9c421699fd785341de6c1a1a6ce4c8a295e9e",
+            "mtime": "2026-11-28T09:32:40.689Z"
+          },
+          {
+            "name": "~$tended-a10f9aeff6d210d5df6bb73c232e6d10-wps-text.docx",
+            "bytes": 162,
+            "sha256": "87d6e08ee7961b5cd2f249961b111ca60c3136632de7020ea28e6909628d07c6",
+            "mtime": "2026-11-28T09:58:16.210Z"
+          }
+        ]
+      },
+      {
+        "matrix": "wps-sheet",
+        "files": []
+      }
+    ],
+    "outputOwnerFileRetained": true,
+    "oldWpsSheetRun": "760071f9e7969784d3392bc16196eed1",
+    "oldWpsSheetRecoveryStateTouched": false,
+    "officeExcelWorkbooksClosedOrSaved": false,
+    "excelWindowCountRetained": 4,
+    "wpsTabsRetained": [
+      "old WPS sheet recovery document",
+      "saved DOCX copy",
+      "dedicated DOCX fixture",
+      "文字文稿1 unsaved notice",
+      "PDF result"
+    ]
+  },
+  "runHandling": {
+    "replayed": false,
+    "sessionStoppedAfterFailure": true,
+    "failureRetried": false,
+    "manualRecordsAddedAfterFailure": false,
+    "summaryInvokedAfterFailure": false,
+    "servicePid": 26608,
+    "serviceStopped": true,
+    "shutdownObservedAt": "2026-11-28T18:03:32.5861940+08:00",
+    "port5173Listening": false,
+    "startupLock": "output/native/extended/a10f9aeff6d210d5df6bb73c232e6d10/server-wps.lock",
+    "lockRetained": true,
+    "lockPid": 26608,
+    "hostApplicationsStopped": false,
+    "wpsSheetMatrix": {
+      "claim": 0,
+      "case": 0,
+      "reason": "Legacy same-name workbook blocked this matrix; it was not exercised."
+    }
+  },
+  "scopeLimitations": [
+    "This fixed WPS text sample covers only saveCopy, exportPdf and notice diagnostics; it does not close any of the fifteen S1 business subitems.",
+    "Manual file creation and package checks do not change automatic unsupported/guidance results.",
+    "The DOCX copy was observed after Save As and independently inspected as a ZIP/XML file, but it was not separately reopened from disk before the diagnostic session stopped.",
+    "No manual.copy-file, manual.native-collision-cancel or DOCX output-scope-location event was appended after failure, and no extended-summary was generated.",
+    "The notice preview-return-and-edit-parameters product path was not executed because diagnostic parameters were fixed.",
+    "Disk hashes cannot establish continuity of the original native window or prove all layout characteristics.",
+    "Office entry remains blocked by existing Excel instances; WPS sheet print recovery and broader host/business matrices remain incomplete."
+  ]
+}

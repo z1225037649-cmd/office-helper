@@ -17,7 +17,7 @@ import {
 import { ReadOnlyAdapter } from '../shared/read-only-adapter';
 import { getWpsApplication, type WpsApplication, type WpsDocument, type WpsRange } from './bridge';
 import { validateResize } from '../shared/resize';
-import { projectTextPlan, textPlanMessage, validateTextSelection } from '../../core/text-format';
+import { textPlanMessage, validateTextSelection } from '../../core/text-format';
 import { readWpsSheetDetails } from './sheet-details';
 import { readWpsPrintSettings, readWpsSheetLayout, readWpsValues, WpsTasks } from './tasks';
 import {
@@ -31,6 +31,7 @@ import {
   isWpsNormalStyle,
   nativeWpsStyle,
   readWpsDocumentStyles,
+  requireWpsDocumentStylePreservation,
   supportsWpsDocumentStyles,
   type WpsDocumentStyleState,
 } from './document-styles';
@@ -346,15 +347,8 @@ export class WpsAdapter extends ReadOnlyAdapter {
         throw new HelperError('UNAVAILABLE', '文档已关闭、只读或受保护，无法恢复样式。');
       const current = await this.readSelection({ includeDocumentParagraphs: true });
       assertSameSelection(documentChange.after, current);
-      for (const { paragraphIndex } of documentChange.plan.assignments) {
-        const target = documentChange.state.targets[paragraphIndex];
-        if (!target) throw new HelperError('STALE_SELECTION', '原段落已改变，请使用 WPS 的撤销。');
-        target.range.Style = target.nativeStyle;
-      }
-      const restored = await this.readSelection({ includeDocumentParagraphs: true });
-      assertSameSelection(documentChange.before, restored);
-      this.documentStyleChange = undefined;
-      return;
+      // Never restore with an unverified Style setter, including retained old receipts.
+      requireWpsDocumentStylePreservation();
     }
     const change = this.change;
     if (!change || change.token !== receipt.token)
@@ -441,48 +435,14 @@ export class WpsAdapter extends ReadOnlyAdapter {
       documentParagraphs: state.paragraphs,
     };
     assertSameSelection(expected, before);
-    this.change = undefined;
-    this.documentStyleChange = undefined;
-    this.tasks.clear();
-    try {
-      for (const { paragraphIndex, style } of plan.assignments) {
-        const target = state.targets[paragraphIndex];
-        if (!target || !isWpsNormalStyle(app, target.nativeStyle))
-          throw new HelperError('STALE_SELECTION', '标题段落样式已改变，请重新预览。');
-        target.range.Style = nativeWpsStyle(app, style);
-      }
-      const afterState = readWpsDocumentStyles(app, doc);
-      const after: SelectionSnapshot = {
-        ...this.documentIdentityFields(app, doc),
-        kind: 'text',
-        targetId: 'document-body',
-        targetLabel: `全文（${afterState.paragraphs.length} 个段落）`,
-        revision: JSON.stringify(afterState.paragraphs),
-        documentParagraphs: afterState.paragraphs,
-      };
-      const projected = projectTextPlan(before, plan);
-      assertSameSelection({ ...projected, revision: after.revision }, after);
-      const token = `wps-document-styles:${crypto.randomUUID()}`;
-      this.documentStyleChange = {
-        token,
-        documentId: expected.documentId,
-        before,
-        after,
-        plan,
-        state,
-      };
-      return {
-        token,
-        canUndo: true,
-        message: textPlanMessage(plan),
-      };
-    } catch (error) {
-      if (error instanceof HelperError) throw error;
-      throw new HelperError(
-        'INVALID_PLAN',
-        '标题样式可能已部分修改，读回核对未通过。请检查全文，并使用 WPS 原生撤销。',
-      );
+    // Validate the whole group before any mutation or clearing another action's receipt.
+    for (const { paragraphIndex, style } of plan.assignments) {
+      const target = state.targets[paragraphIndex];
+      if (!target || !isWpsNormalStyle(app, target.nativeStyle))
+        throw new HelperError('STALE_SELECTION', '标题段落样式已改变，请重新预览。');
+      nativeWpsStyle(app, style);
     }
+    requireWpsDocumentStylePreservation();
   }
 
   private documentIdentityFields(app: WpsApplication, doc: WpsDocument) {

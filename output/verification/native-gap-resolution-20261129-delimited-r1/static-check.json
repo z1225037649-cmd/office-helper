@@ -1,0 +1,1007 @@
+{
+  "generatedAt": "2026-11-29T14:18:50.5513561+08:00",
+  "timeZone": "Asia/Shanghai",
+  "status": "passed-static",
+  "scope": "Independent static verification of real taskpane XLSX/CSV downloads; no native application claim.",
+  "methods": {
+    "xlsx": ".NET ZipArchive and XML; no product reader/exporter",
+    "csv": "Independent strict four-state CSV parser: start, unquoted, quoted, afterQuote; double quotes, embedded line breaks and CRLF record separators handled separately."
+  },
+  "identities": [
+    {
+      "role": "xlsx-real-download",
+      "path": "C:\\Users\\user\\Downloads\\合并结果 (5).xlsx",
+      "bytes": 9583,
+      "sha256": "e338337fb471a9dca6260d750a7cfbfe3ffe0fbedaefacfec68599fcaea59474"
+    },
+    {
+      "role": "xlsx-archived-copy",
+      "path": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\native-gap-resolution-20261129-delimited-r1\\Excel-delimited-real-download.xlsx",
+      "bytes": 9583,
+      "sha256": "e338337fb471a9dca6260d750a7cfbfe3ffe0fbedaefacfec68599fcaea59474"
+    },
+    {
+      "role": "csv-real-download",
+      "path": "C:\\Users\\user\\Downloads\\合并结果.csv",
+      "bytes": 380,
+      "sha256": "5e522600423f35be532d8cb6eb86027bf3360a620e138c79c2e1a82811a6971d"
+    },
+    {
+      "role": "csv-archived-copy",
+      "path": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\native-gap-resolution-20261129-delimited-r1\\Excel-delimited-real-download.csv",
+      "bytes": 380,
+      "sha256": "5e522600423f35be532d8cb6eb86027bf3360a620e138c79c2e1a82811a6971d"
+    }
+  ],
+  "identicalOriginalAndCopy": {
+    "xlsx": true,
+    "csv": true
+  },
+  "oracle": {
+    "path": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\s1-boundary-r3-limits-20261129\\oracle.json",
+    "sha256": "888f7ef19933f4c765d9119c59877684ca28214b9e18d5d54fa5f96bf34ac705",
+    "section": "delimited"
+  },
+  "xlsx": {
+    "sheetCount": 1,
+    "sheetName": "合并结果",
+    "sheetPart": "xl/worksheets/sheet1.xml",
+    "range": "A1:J5",
+    "logicalCellCount": 50,
+    "storedCellCount": 42,
+    "missingCellsTreatedAsEmpty": [
+      "F2",
+      "F3",
+      "D4",
+      "E4",
+      "C5",
+      "D5",
+      "E5",
+      "F5"
+    ],
+    "checked": 50,
+    "passed": 50,
+    "mismatches": [],
+    "cells": [
+      {
+        "cell": "A1",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "编号",
+        "expectedType": "text",
+        "expectedValue": "编号",
+        "pass": true
+      },
+      {
+        "cell": "B1",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "姓名",
+        "expectedType": "text",
+        "expectedValue": "姓名",
+        "pass": true
+      },
+      {
+        "cell": "C1",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "备注",
+        "expectedType": "text",
+        "expectedValue": "备注",
+        "pass": true
+      },
+      {
+        "cell": "D1",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "来源文件",
+        "expectedType": "text",
+        "expectedValue": "来源文件",
+        "pass": true
+      },
+      {
+        "cell": "E1",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "来源文件（工具生成）",
+        "expectedType": "text",
+        "expectedValue": "来源文件（工具生成）",
+        "pass": true
+      },
+      {
+        "cell": "F1",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "部门",
+        "expectedType": "text",
+        "expectedValue": "部门",
+        "pass": true
+      },
+      {
+        "cell": "G1",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "来源文件（工具生成 2）",
+        "expectedType": "text",
+        "expectedValue": "来源文件（工具生成 2）",
+        "pass": true
+      },
+      {
+        "cell": "H1",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "来源工作表",
+        "expectedType": "text",
+        "expectedValue": "来源工作表",
+        "pass": true
+      },
+      {
+        "cell": "I1",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "来源范围",
+        "expectedType": "text",
+        "expectedValue": "来源范围",
+        "pass": true
+      },
+      {
+        "cell": "J1",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "原始记录号",
+        "expectedType": "text",
+        "expectedValue": "原始记录号",
+        "pass": true
+      },
+      {
+        "cell": "A2",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "0001",
+        "expectedType": "text",
+        "expectedValue": "0001",
+        "pass": true
+      },
+      {
+        "cell": "B2",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "Alice",
+        "expectedType": "text",
+        "expectedValue": "Alice",
+        "pass": true
+      },
+      {
+        "cell": "C2",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "quoted,comma",
+        "expectedType": "text",
+        "expectedValue": "quoted,comma",
+        "pass": true
+      },
+      {
+        "cell": "D2",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "business-a",
+        "expectedType": "text",
+        "expectedValue": "business-a",
+        "pass": true
+      },
+      {
+        "cell": "E2",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "business-b",
+        "expectedType": "text",
+        "expectedValue": "business-b",
+        "pass": true
+      },
+      {
+        "cell": "F2",
+        "present": false,
+        "storageType": "absent",
+        "actualType": "empty",
+        "actualValue": null,
+        "expectedType": "empty",
+        "expectedValue": null,
+        "pass": true
+      },
+      {
+        "cell": "G2",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "boundary-utf8.csv",
+        "expectedType": "text",
+        "expectedValue": "boundary-utf8.csv",
+        "pass": true
+      },
+      {
+        "cell": "H2",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "",
+        "expectedType": "text",
+        "expectedValue": "",
+        "pass": true
+      },
+      {
+        "cell": "I2",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "",
+        "expectedType": "text",
+        "expectedValue": "",
+        "pass": true
+      },
+      {
+        "cell": "J2",
+        "present": true,
+        "storageType": "",
+        "actualType": "number",
+        "actualValue": "1",
+        "expectedType": "number",
+        "expectedValue": "1",
+        "pass": true
+      },
+      {
+        "cell": "A3",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "0002",
+        "expectedType": "text",
+        "expectedValue": "0002",
+        "pass": true
+      },
+      {
+        "cell": "B3",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "Lin",
+        "expectedType": "text",
+        "expectedValue": "Lin",
+        "pass": true
+      },
+      {
+        "cell": "C3",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "first\nsecond",
+        "expectedType": "text",
+        "expectedValue": "first\nsecond",
+        "pass": true
+      },
+      {
+        "cell": "D3",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "0",
+        "expectedType": "text",
+        "expectedValue": "0",
+        "pass": true
+      },
+      {
+        "cell": "E3",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "false",
+        "expectedType": "text",
+        "expectedValue": "false",
+        "pass": true
+      },
+      {
+        "cell": "F3",
+        "present": false,
+        "storageType": "absent",
+        "actualType": "empty",
+        "actualValue": null,
+        "expectedType": "empty",
+        "expectedValue": null,
+        "pass": true
+      },
+      {
+        "cell": "G3",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "boundary-utf8.csv",
+        "expectedType": "text",
+        "expectedValue": "boundary-utf8.csv",
+        "pass": true
+      },
+      {
+        "cell": "H3",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "",
+        "expectedType": "text",
+        "expectedValue": "",
+        "pass": true
+      },
+      {
+        "cell": "I3",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "",
+        "expectedType": "text",
+        "expectedValue": "",
+        "pass": true
+      },
+      {
+        "cell": "J3",
+        "present": true,
+        "storageType": "",
+        "actualType": "number",
+        "actualValue": "2",
+        "expectedType": "number",
+        "expectedValue": "2",
+        "pass": true
+      },
+      {
+        "cell": "A4",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "0003",
+        "expectedType": "text",
+        "expectedValue": "0003",
+        "pass": true
+      },
+      {
+        "cell": "B4",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "Zhang",
+        "expectedType": "text",
+        "expectedValue": "Zhang",
+        "pass": true
+      },
+      {
+        "cell": "C4",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "甲\t乙",
+        "expectedType": "text",
+        "expectedValue": "甲\t乙",
+        "pass": true
+      },
+      {
+        "cell": "D4",
+        "present": false,
+        "storageType": "absent",
+        "actualType": "empty",
+        "actualValue": null,
+        "expectedType": "empty",
+        "expectedValue": null,
+        "pass": true
+      },
+      {
+        "cell": "E4",
+        "present": false,
+        "storageType": "absent",
+        "actualType": "empty",
+        "actualValue": null,
+        "expectedType": "empty",
+        "expectedValue": null,
+        "pass": true
+      },
+      {
+        "cell": "F4",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "财务",
+        "expectedType": "text",
+        "expectedValue": "财务",
+        "pass": true
+      },
+      {
+        "cell": "G4",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "boundary-utf16be.tsv",
+        "expectedType": "text",
+        "expectedValue": "boundary-utf16be.tsv",
+        "pass": true
+      },
+      {
+        "cell": "H4",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "",
+        "expectedType": "text",
+        "expectedValue": "",
+        "pass": true
+      },
+      {
+        "cell": "I4",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "",
+        "expectedType": "text",
+        "expectedValue": "",
+        "pass": true
+      },
+      {
+        "cell": "J4",
+        "present": true,
+        "storageType": "",
+        "actualType": "number",
+        "actualValue": "1",
+        "expectedType": "number",
+        "expectedValue": "1",
+        "pass": true
+      },
+      {
+        "cell": "A5",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "0007",
+        "expectedType": "text",
+        "expectedValue": "0007",
+        "pass": true
+      },
+      {
+        "cell": "B5",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "张三",
+        "expectedType": "text",
+        "expectedValue": "张三",
+        "pass": true
+      },
+      {
+        "cell": "C5",
+        "present": false,
+        "storageType": "absent",
+        "actualType": "empty",
+        "actualValue": null,
+        "expectedType": "empty",
+        "expectedValue": null,
+        "pass": true
+      },
+      {
+        "cell": "D5",
+        "present": false,
+        "storageType": "absent",
+        "actualType": "empty",
+        "actualValue": null,
+        "expectedType": "empty",
+        "expectedValue": null,
+        "pass": true
+      },
+      {
+        "cell": "E5",
+        "present": false,
+        "storageType": "absent",
+        "actualType": "empty",
+        "actualValue": null,
+        "expectedType": "empty",
+        "expectedValue": null,
+        "pass": true
+      },
+      {
+        "cell": "F5",
+        "present": false,
+        "storageType": "absent",
+        "actualType": "empty",
+        "actualValue": null,
+        "expectedType": "empty",
+        "expectedValue": null,
+        "pass": true
+      },
+      {
+        "cell": "G5",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "boundary-gb18030.csv",
+        "expectedType": "text",
+        "expectedValue": "boundary-gb18030.csv",
+        "pass": true
+      },
+      {
+        "cell": "H5",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "",
+        "expectedType": "text",
+        "expectedValue": "",
+        "pass": true
+      },
+      {
+        "cell": "I5",
+        "present": true,
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "",
+        "expectedType": "text",
+        "expectedValue": "",
+        "pass": true
+      },
+      {
+        "cell": "J5",
+        "present": true,
+        "storageType": "",
+        "actualType": "number",
+        "actualValue": "1",
+        "expectedType": "number",
+        "expectedValue": "1",
+        "pass": true
+      }
+    ],
+    "formulaNodes": 0,
+    "formulaParts": [
+      {
+        "part": "xl/worksheets/sheet1.xml",
+        "formulaNodes": 0
+      }
+    ]
+  },
+  "csv": {
+    "bytes": 380,
+    "encoding": "Strict UTF-8",
+    "bom": true,
+    "bomHex": "EF BB BF",
+    "logicalRowsIncludingHeader": 5,
+    "logicalDataRows": 4,
+    "fieldCounts": [
+      10,
+      10,
+      10,
+      10,
+      10
+    ],
+    "quotedFields": 3,
+    "outsideQuoteRecordSeparators": 5,
+    "checked": 50,
+    "passed": 50,
+    "mismatches": [],
+    "fields": [
+      {
+        "logicalRow": 1,
+        "column": 1,
+        "actualValue": "编号",
+        "expectedValue": "编号",
+        "pass": true
+      },
+      {
+        "logicalRow": 1,
+        "column": 2,
+        "actualValue": "姓名",
+        "expectedValue": "姓名",
+        "pass": true
+      },
+      {
+        "logicalRow": 1,
+        "column": 3,
+        "actualValue": "备注",
+        "expectedValue": "备注",
+        "pass": true
+      },
+      {
+        "logicalRow": 1,
+        "column": 4,
+        "actualValue": "来源文件",
+        "expectedValue": "来源文件",
+        "pass": true
+      },
+      {
+        "logicalRow": 1,
+        "column": 5,
+        "actualValue": "来源文件（工具生成）",
+        "expectedValue": "来源文件（工具生成）",
+        "pass": true
+      },
+      {
+        "logicalRow": 1,
+        "column": 6,
+        "actualValue": "部门",
+        "expectedValue": "部门",
+        "pass": true
+      },
+      {
+        "logicalRow": 1,
+        "column": 7,
+        "actualValue": "来源文件（工具生成 2）",
+        "expectedValue": "来源文件（工具生成 2）",
+        "pass": true
+      },
+      {
+        "logicalRow": 1,
+        "column": 8,
+        "actualValue": "来源工作表",
+        "expectedValue": "来源工作表",
+        "pass": true
+      },
+      {
+        "logicalRow": 1,
+        "column": 9,
+        "actualValue": "来源范围",
+        "expectedValue": "来源范围",
+        "pass": true
+      },
+      {
+        "logicalRow": 1,
+        "column": 10,
+        "actualValue": "原始记录号",
+        "expectedValue": "原始记录号",
+        "pass": true
+      },
+      {
+        "logicalRow": 2,
+        "column": 1,
+        "actualValue": "0001",
+        "expectedValue": "0001",
+        "pass": true
+      },
+      {
+        "logicalRow": 2,
+        "column": 2,
+        "actualValue": "Alice",
+        "expectedValue": "Alice",
+        "pass": true
+      },
+      {
+        "logicalRow": 2,
+        "column": 3,
+        "actualValue": "quoted,comma",
+        "expectedValue": "quoted,comma",
+        "pass": true
+      },
+      {
+        "logicalRow": 2,
+        "column": 4,
+        "actualValue": "business-a",
+        "expectedValue": "business-a",
+        "pass": true
+      },
+      {
+        "logicalRow": 2,
+        "column": 5,
+        "actualValue": "business-b",
+        "expectedValue": "business-b",
+        "pass": true
+      },
+      {
+        "logicalRow": 2,
+        "column": 6,
+        "actualValue": "",
+        "expectedValue": "",
+        "pass": true
+      },
+      {
+        "logicalRow": 2,
+        "column": 7,
+        "actualValue": "boundary-utf8.csv",
+        "expectedValue": "boundary-utf8.csv",
+        "pass": true
+      },
+      {
+        "logicalRow": 2,
+        "column": 8,
+        "actualValue": "",
+        "expectedValue": "",
+        "pass": true
+      },
+      {
+        "logicalRow": 2,
+        "column": 9,
+        "actualValue": "",
+        "expectedValue": "",
+        "pass": true
+      },
+      {
+        "logicalRow": 2,
+        "column": 10,
+        "actualValue": "1",
+        "expectedValue": "1",
+        "pass": true
+      },
+      {
+        "logicalRow": 3,
+        "column": 1,
+        "actualValue": "0002",
+        "expectedValue": "0002",
+        "pass": true
+      },
+      {
+        "logicalRow": 3,
+        "column": 2,
+        "actualValue": "Lin",
+        "expectedValue": "Lin",
+        "pass": true
+      },
+      {
+        "logicalRow": 3,
+        "column": 3,
+        "actualValue": "first\nsecond",
+        "expectedValue": "first\nsecond",
+        "pass": true
+      },
+      {
+        "logicalRow": 3,
+        "column": 4,
+        "actualValue": "0",
+        "expectedValue": "0",
+        "pass": true
+      },
+      {
+        "logicalRow": 3,
+        "column": 5,
+        "actualValue": "false",
+        "expectedValue": "false",
+        "pass": true
+      },
+      {
+        "logicalRow": 3,
+        "column": 6,
+        "actualValue": "",
+        "expectedValue": "",
+        "pass": true
+      },
+      {
+        "logicalRow": 3,
+        "column": 7,
+        "actualValue": "boundary-utf8.csv",
+        "expectedValue": "boundary-utf8.csv",
+        "pass": true
+      },
+      {
+        "logicalRow": 3,
+        "column": 8,
+        "actualValue": "",
+        "expectedValue": "",
+        "pass": true
+      },
+      {
+        "logicalRow": 3,
+        "column": 9,
+        "actualValue": "",
+        "expectedValue": "",
+        "pass": true
+      },
+      {
+        "logicalRow": 3,
+        "column": 10,
+        "actualValue": "2",
+        "expectedValue": "2",
+        "pass": true
+      },
+      {
+        "logicalRow": 4,
+        "column": 1,
+        "actualValue": "0003",
+        "expectedValue": "0003",
+        "pass": true
+      },
+      {
+        "logicalRow": 4,
+        "column": 2,
+        "actualValue": "Zhang",
+        "expectedValue": "Zhang",
+        "pass": true
+      },
+      {
+        "logicalRow": 4,
+        "column": 3,
+        "actualValue": "甲\t乙",
+        "expectedValue": "甲\t乙",
+        "pass": true
+      },
+      {
+        "logicalRow": 4,
+        "column": 4,
+        "actualValue": "",
+        "expectedValue": "",
+        "pass": true
+      },
+      {
+        "logicalRow": 4,
+        "column": 5,
+        "actualValue": "",
+        "expectedValue": "",
+        "pass": true
+      },
+      {
+        "logicalRow": 4,
+        "column": 6,
+        "actualValue": "财务",
+        "expectedValue": "财务",
+        "pass": true
+      },
+      {
+        "logicalRow": 4,
+        "column": 7,
+        "actualValue": "boundary-utf16be.tsv",
+        "expectedValue": "boundary-utf16be.tsv",
+        "pass": true
+      },
+      {
+        "logicalRow": 4,
+        "column": 8,
+        "actualValue": "",
+        "expectedValue": "",
+        "pass": true
+      },
+      {
+        "logicalRow": 4,
+        "column": 9,
+        "actualValue": "",
+        "expectedValue": "",
+        "pass": true
+      },
+      {
+        "logicalRow": 4,
+        "column": 10,
+        "actualValue": "1",
+        "expectedValue": "1",
+        "pass": true
+      },
+      {
+        "logicalRow": 5,
+        "column": 1,
+        "actualValue": "0007",
+        "expectedValue": "0007",
+        "pass": true
+      },
+      {
+        "logicalRow": 5,
+        "column": 2,
+        "actualValue": "张三",
+        "expectedValue": "张三",
+        "pass": true
+      },
+      {
+        "logicalRow": 5,
+        "column": 3,
+        "actualValue": "",
+        "expectedValue": "",
+        "pass": true
+      },
+      {
+        "logicalRow": 5,
+        "column": 4,
+        "actualValue": "",
+        "expectedValue": "",
+        "pass": true
+      },
+      {
+        "logicalRow": 5,
+        "column": 5,
+        "actualValue": "",
+        "expectedValue": "",
+        "pass": true
+      },
+      {
+        "logicalRow": 5,
+        "column": 6,
+        "actualValue": "",
+        "expectedValue": "",
+        "pass": true
+      },
+      {
+        "logicalRow": 5,
+        "column": 7,
+        "actualValue": "boundary-gb18030.csv",
+        "expectedValue": "boundary-gb18030.csv",
+        "pass": true
+      },
+      {
+        "logicalRow": 5,
+        "column": 8,
+        "actualValue": "",
+        "expectedValue": "",
+        "pass": true
+      },
+      {
+        "logicalRow": 5,
+        "column": 9,
+        "actualValue": "",
+        "expectedValue": "",
+        "pass": true
+      },
+      {
+        "logicalRow": 5,
+        "column": 10,
+        "actualValue": "1",
+        "expectedValue": "1",
+        "pass": true
+      }
+    ],
+    "features": {
+      "quotedCommaField": {
+        "cell": "C2",
+        "value": "quoted,comma",
+        "rawTokenPresent": true,
+        "pass": true
+      },
+      "embeddedLineFeed": {
+        "cell": "C3",
+        "value": "first\nsecond",
+        "rawQuotedTokenPresent": true,
+        "pass": true
+      },
+      "embeddedTab": {
+        "cell": "C4",
+        "value": "甲\t乙",
+        "rawQuotedTokenPresent": true,
+        "pass": true
+      },
+      "chinese": {
+        "name": "张三",
+        "department": "财务",
+        "pass": true
+      },
+      "leadingZeroIds": {
+        "values": [
+          "0001",
+          "0002",
+          "0003",
+          "0007"
+        ],
+        "pass": true
+      },
+      "zeroFalseText": {
+        "values": [
+          "0",
+          "false"
+        ],
+        "pass": true
+      },
+      "provenanceLogicalRows": {
+        "values": [
+          "1",
+          "2",
+          "1",
+          "1"
+        ],
+        "pass": true
+      },
+      "sourceCollision": {
+        "businessColumnD": "来源文件",
+        "businessColumnE": "来源文件（工具生成）",
+        "generatedColumnG": "来源文件（工具生成 2）",
+        "businessD2": "business-a",
+        "businessE2": "business-b",
+        "pass": true
+      }
+    },
+    "typeSemantics": "CSV has text fields and no native number/boolean/date types. Leading zeros, 0 and false are preserved in the actual field strings. Excel automatic import inference is a separate native-host behavior and is not reported as file data loss."
+  },
+  "nativeUiVerified": false
+}

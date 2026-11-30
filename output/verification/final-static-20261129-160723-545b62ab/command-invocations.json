@@ -1,0 +1,92 @@
+{
+  "provenance": "Exact executable/argument arrays reconstructed from verify.ps1 and this run commands.json; no checks rerun.",
+  "invocations": [
+    {
+      "executable": "npm.cmd",
+      "arguments": [
+        "test",
+        "--",
+        "--reporter=default",
+        "--reporter=json",
+        "--outputFile=C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\final-static-20261129-160723-545b62ab\\vitest.json"
+      ],
+      "workingDirectory": "C:\\Users\\user\\Desktop\\mimo\\office-helper",
+      "log": "npm-test.log",
+      "startedAt": "2026-11-29T16:07:24.5567528+08:00",
+      "completedAt": "2026-11-29T16:07:39.9314837+08:00",
+      "exitCode": 0
+    },
+    {
+      "executable": "npm.cmd",
+      "arguments": [
+        "run",
+        "typecheck"
+      ],
+      "workingDirectory": "C:\\Users\\user\\Desktop\\mimo\\office-helper",
+      "log": "typecheck.log",
+      "startedAt": "2026-11-29T16:07:39.9386287+08:00",
+      "completedAt": "2026-11-29T16:07:47.2567794+08:00",
+      "exitCode": 0
+    },
+    {
+      "executable": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\node_modules\\.bin\\prettier.cmd",
+      "arguments": [
+        "--check",
+        "src/adapters/office/adapter.ts",
+        "src/adapters/office/heading-ooxml.ts",
+        "src/adapters/office/heading-ooxml.test.ts",
+        "src/adapters/office/heading-ooxml.test-support.ts",
+        "src/adapters/office/document-styles.test.ts",
+        "src/core/runner.ts",
+        "tests/unit/runner.test.ts",
+        "src/adapters/wps/adapter.ts",
+        "src/adapters/wps/document-styles.ts",
+        "src/adapters/wps/document-styles.test.ts",
+        "src/adapters/wps/bridge.ts",
+        "src/adapters/wps/tasks.ts",
+        "src/adapters/wps/tasks.test.ts",
+        "src/adapters/wps/print-preview.ts",
+        "src/adapters/wps/print-preview.test.ts",
+        "src/dev/extended-check-session.ts",
+        "src/dev/extended-check-spec.ts",
+        "tests/unit/extended-check.test.ts"
+      ],
+      "workingDirectory": "C:\\Users\\user\\Desktop\\mimo\\office-helper",
+      "log": "scoped-prettier.log",
+      "startedAt": "2026-11-29T16:07:47.2621293+08:00",
+      "completedAt": "2026-11-29T16:07:49.1878916+08:00",
+      "exitCode": 0
+    },
+    {
+      "executable": "git",
+      "arguments": [
+        "diff",
+        "--check",
+        "--",
+        "src/adapters/office/adapter.ts",
+        "src/adapters/office/heading-ooxml.ts",
+        "src/adapters/office/heading-ooxml.test.ts",
+        "src/adapters/office/heading-ooxml.test-support.ts",
+        "src/adapters/office/document-styles.test.ts",
+        "src/core/runner.ts",
+        "tests/unit/runner.test.ts",
+        "src/adapters/wps/adapter.ts",
+        "src/adapters/wps/document-styles.ts",
+        "src/adapters/wps/document-styles.test.ts",
+        "src/adapters/wps/bridge.ts",
+        "src/adapters/wps/tasks.ts",
+        "src/adapters/wps/tasks.test.ts",
+        "src/adapters/wps/print-preview.ts",
+        "src/adapters/wps/print-preview.test.ts",
+        "src/dev/extended-check-session.ts",
+        "src/dev/extended-check-spec.ts",
+        "tests/unit/extended-check.test.ts"
+      ],
+      "workingDirectory": "C:\\Users\\user\\Desktop\\mimo\\office-helper",
+      "log": "scoped-diff-check.log",
+      "startedAt": "2026-11-29T16:07:49.1908868+08:00",
+      "completedAt": "2026-11-29T16:07:49.2766858+08:00",
+      "exitCode": 0
+    }
+  ]
+}

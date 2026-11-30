@@ -1,0 +1,1497 @@
+{
+  "generatedAtUtc": "2026-11-29T08:02:14.824598+00:00",
+  "method": "Independent Python standard-library ZIP/XML/CSV parsing. No production module imported. Files not modified.",
+  "nativeUiClaim": "None. Parent agent performed downloads; this report establishes saved-file static correctness only and does not establish Excel/WPS rendering or reopen behavior.",
+  "inputIdentity": {
+    "expected": {
+      "name": "boundary-offset.xlsx",
+      "bytes": 12005,
+      "sha256": "b5bd040bba156858ed1455933b03b5a45249f1bd0261cce5594881c9f8cd626e"
+    },
+    "actual": {
+      "name": "boundary-offset.xlsx",
+      "bytes": 12005,
+      "sha256": "b5bd040bba156858ed1455933b03b5a45249f1bd0261cce5594881c9f8cd626e"
+    },
+    "passed": true
+  },
+  "downloadIdentities": [
+    {
+      "name": "批量清洗结果 (1).xlsx",
+      "bytes": 10149,
+      "sha256": "bd94984158736af9b6ace17858c5cbdba8dd3e2d137b7ad5e0f4fd917ae3e201"
+    },
+    {
+      "name": "批量清洗结果.csv",
+      "bytes": 759,
+      "sha256": "a16a7cc052972d340d66b40f6cb5a139eeb540defb6afcf9441b277b19fa5bdc"
+    },
+    {
+      "name": "批量清洗变更记录 (1).xlsx",
+      "bytes": 9465,
+      "sha256": "3aa5942965c6105eb2e33b5e94c6833af8a503c8eb444df6b7fef5c37f830bb6"
+    },
+    {
+      "name": "批量清洗变更记录.csv",
+      "bytes": 475,
+      "sha256": "4076850921036be7345b04bff97dc97c5d4cd4865020af90fb4296576e911238"
+    }
+  ],
+  "downloadIdentitiesAfterAudit": [
+    {
+      "name": "批量清洗结果 (1).xlsx",
+      "bytes": 10149,
+      "sha256": "bd94984158736af9b6ace17858c5cbdba8dd3e2d137b7ad5e0f4fd917ae3e201"
+    },
+    {
+      "name": "批量清洗结果.csv",
+      "bytes": 759,
+      "sha256": "a16a7cc052972d340d66b40f6cb5a139eeb540defb6afcf9441b277b19fa5bdc"
+    },
+    {
+      "name": "批量清洗变更记录 (1).xlsx",
+      "bytes": 9465,
+      "sha256": "3aa5942965c6105eb2e33b5e94c6833af8a503c8eb444df6b7fef5c37f830bb6"
+    },
+    {
+      "name": "批量清洗变更记录.csv",
+      "bytes": 475,
+      "sha256": "4076850921036be7345b04bff97dc97c5d4cd4865020af90fb4296576e911238"
+    }
+  ],
+  "outputFilesUnchanged": true,
+  "derivedChanges": [
+    {
+      "sheet": "Offset Data",
+      "row": 4,
+      "column": "客户",
+      "before": " Alice ",
+      "after": "Alice",
+      "rule": "trim-text-whitespace"
+    },
+    {
+      "sheet": "Offset Data",
+      "row": 4,
+      "column": "备注",
+      "before": " first\nline ",
+      "after": "first\nline",
+      "rule": "trim-text-whitespace"
+    },
+    {
+      "sheet": "Offset Data",
+      "row": 5,
+      "column": "备注",
+      "before": "   ",
+      "after": "",
+      "rule": "blank-text-to-empty"
+    },
+    {
+      "sheet": "Offset Data",
+      "row": 6,
+      "column": "日期",
+      "before": " 2026-11-28 ",
+      "after": "2026-11-28",
+      "rule": "trim-text-whitespace"
+    }
+  ],
+  "oracleChangesMatch": true,
+  "cleanXlsx": {
+    "sheetNames": [
+      "合并结果"
+    ],
+    "dimension": "A1:K8",
+    "checkedCells": 88,
+    "passedCells": 88,
+    "unexpectedCells": [],
+    "cells": [
+      {
+        "cell": "A1",
+        "expected": "客户",
+        "expectedType": "str",
+        "value": "客户",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "B1",
+        "expected": "编号",
+        "expectedType": "str",
+        "value": "编号",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "C1",
+        "expected": "联系方式",
+        "expectedType": "str",
+        "value": "联系方式",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "D1",
+        "expected": "金额",
+        "expectedType": "str",
+        "value": "金额",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "E1",
+        "expected": "日期",
+        "expectedType": "str",
+        "value": "日期",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "F1",
+        "expected": "备注",
+        "expectedType": "str",
+        "value": "备注",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "G1",
+        "expected": "来源文件",
+        "expectedType": "str",
+        "value": "来源文件",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "H1",
+        "expected": "来源文件（工具生成）",
+        "expectedType": "str",
+        "value": "来源文件（工具生成）",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "I1",
+        "expected": "来源工作表",
+        "expectedType": "str",
+        "value": "来源工作表",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "J1",
+        "expected": "来源范围",
+        "expectedType": "str",
+        "value": "来源范围",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "K1",
+        "expected": "原始记录号",
+        "expectedType": "str",
+        "value": "原始记录号",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "A2",
+        "expected": "Alice",
+        "expectedType": "str",
+        "value": "Alice",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "B2",
+        "expected": "0001",
+        "expectedType": "str",
+        "value": "0001",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "C2",
+        "expected": "0013800000001",
+        "expectedType": "str",
+        "value": "0013800000001",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "D2",
+        "expected": 0,
+        "expectedType": "int",
+        "value": 0,
+        "type": "int",
+        "xmlType": "n",
+        "passed": true
+      },
+      {
+        "cell": "E2",
+        "expected": "2024-02-29",
+        "expectedType": "str",
+        "value": "2024-02-29",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "F2",
+        "expected": "first\nline",
+        "expectedType": "str",
+        "value": "first\nline",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "G2",
+        "expected": null,
+        "expectedType": "NoneType",
+        "value": null,
+        "type": "NoneType",
+        "xmlType": "absent",
+        "passed": true
+      },
+      {
+        "cell": "H2",
+        "expected": "boundary-offset.xlsx",
+        "expectedType": "str",
+        "value": "boundary-offset.xlsx",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "I2",
+        "expected": "Offset Data",
+        "expectedType": "str",
+        "value": "Offset Data",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "J2",
+        "expected": "B3:G7",
+        "expectedType": "str",
+        "value": "B3:G7",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "K2",
+        "expected": 4,
+        "expectedType": "int",
+        "value": 4,
+        "type": "int",
+        "xmlType": "n",
+        "passed": true
+      },
+      {
+        "cell": "A3",
+        "expected": "alice",
+        "expectedType": "str",
+        "value": "alice",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "B3",
+        "expected": "0002",
+        "expectedType": "str",
+        "value": "0002",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "C3",
+        "expected": "0013800000001",
+        "expectedType": "str",
+        "value": "0013800000001",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "D3",
+        "expected": false,
+        "expectedType": "bool",
+        "value": false,
+        "type": "bool",
+        "xmlType": "b",
+        "passed": true
+      },
+      {
+        "cell": "E3",
+        "expected": "2024-02-30",
+        "expectedType": "str",
+        "value": "2024-02-30",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "F3",
+        "expected": "",
+        "expectedType": "str",
+        "value": "",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "G3",
+        "expected": null,
+        "expectedType": "NoneType",
+        "value": null,
+        "type": "NoneType",
+        "xmlType": "absent",
+        "passed": true
+      },
+      {
+        "cell": "H3",
+        "expected": "boundary-offset.xlsx",
+        "expectedType": "str",
+        "value": "boundary-offset.xlsx",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "I3",
+        "expected": "Offset Data",
+        "expectedType": "str",
+        "value": "Offset Data",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "J3",
+        "expected": "B3:G7",
+        "expectedType": "str",
+        "value": "B3:G7",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "K3",
+        "expected": 5,
+        "expectedType": "int",
+        "value": 5,
+        "type": "int",
+        "xmlType": "n",
+        "passed": true
+      },
+      {
+        "cell": "A4",
+        "expected": "Bob",
+        "expectedType": "str",
+        "value": "Bob",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "B4",
+        "expected": "0003",
+        "expectedType": "str",
+        "value": "0003",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "C4",
+        "expected": "0013800000003",
+        "expectedType": "str",
+        "value": "0013800000003",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "D4",
+        "expected": 12,
+        "expectedType": "int",
+        "value": 12,
+        "type": "int",
+        "xmlType": "n",
+        "passed": true
+      },
+      {
+        "cell": "E4",
+        "expected": "2026-11-28",
+        "expectedType": "str",
+        "value": "2026-11-28",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "F4",
+        "expected": "N/A",
+        "expectedType": "str",
+        "value": "N/A",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "G4",
+        "expected": null,
+        "expectedType": "NoneType",
+        "value": null,
+        "type": "NoneType",
+        "xmlType": "absent",
+        "passed": true
+      },
+      {
+        "cell": "H4",
+        "expected": "boundary-offset.xlsx",
+        "expectedType": "str",
+        "value": "boundary-offset.xlsx",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "I4",
+        "expected": "Offset Data",
+        "expectedType": "str",
+        "value": "Offset Data",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "J4",
+        "expected": "B3:G7",
+        "expectedType": "str",
+        "value": "B3:G7",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "K4",
+        "expected": 6,
+        "expectedType": "int",
+        "value": 6,
+        "type": "int",
+        "xmlType": "n",
+        "passed": true
+      },
+      {
+        "cell": "A5",
+        "expected": "",
+        "expectedType": "str",
+        "value": "",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "B5",
+        "expected": "0004",
+        "expectedType": "str",
+        "value": "0004",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "C5",
+        "expected": "",
+        "expectedType": "str",
+        "value": "",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "D5",
+        "expected": 5,
+        "expectedType": "int",
+        "value": 5,
+        "type": "int",
+        "xmlType": "n",
+        "passed": true
+      },
+      {
+        "cell": "E5",
+        "expected": "",
+        "expectedType": "str",
+        "value": "",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "F5",
+        "expected": "keep",
+        "expectedType": "str",
+        "value": "keep",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "G5",
+        "expected": null,
+        "expectedType": "NoneType",
+        "value": null,
+        "type": "NoneType",
+        "xmlType": "absent",
+        "passed": true
+      },
+      {
+        "cell": "H5",
+        "expected": "boundary-offset.xlsx",
+        "expectedType": "str",
+        "value": "boundary-offset.xlsx",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "I5",
+        "expected": "Offset Data",
+        "expectedType": "str",
+        "value": "Offset Data",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "J5",
+        "expected": "B3:G7",
+        "expectedType": "str",
+        "value": "B3:G7",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "K5",
+        "expected": 7,
+        "expectedType": "int",
+        "value": 7,
+        "type": "int",
+        "xmlType": "n",
+        "passed": true
+      },
+      {
+        "cell": "A6",
+        "expected": "ALICE",
+        "expectedType": "str",
+        "value": "ALICE",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "B6",
+        "expected": "0005",
+        "expectedType": "str",
+        "value": "0005",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "C6",
+        "expected": "0013800000001",
+        "expectedType": "str",
+        "value": "0013800000001",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "D6",
+        "expected": 30,
+        "expectedType": "int",
+        "value": 30,
+        "type": "int",
+        "xmlType": "n",
+        "passed": true
+      },
+      {
+        "cell": "E6",
+        "expected": "2026-12-01",
+        "expectedType": "str",
+        "value": "2026-12-01",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "F6",
+        "expected": "quoted,comma",
+        "expectedType": "str",
+        "value": "quoted,comma",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "G6",
+        "expected": "user-owned-1",
+        "expectedType": "str",
+        "value": "user-owned-1",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "H6",
+        "expected": "boundary-offset.xlsx",
+        "expectedType": "str",
+        "value": "boundary-offset.xlsx",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "I6",
+        "expected": "Reordered",
+        "expectedType": "str",
+        "value": "Reordered",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "J6",
+        "expected": "D5:J8",
+        "expectedType": "str",
+        "value": "D5:J8",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "K6",
+        "expected": 6,
+        "expectedType": "int",
+        "value": 6,
+        "type": "int",
+        "xmlType": "n",
+        "passed": true
+      },
+      {
+        "cell": "A7",
+        "expected": "Bob",
+        "expectedType": "str",
+        "value": "Bob",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "B7",
+        "expected": "0006",
+        "expectedType": "str",
+        "value": "0006",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "C7",
+        "expected": "0013800000003",
+        "expectedType": "str",
+        "value": "0013800000003",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "D7",
+        "expected": 0,
+        "expectedType": "int",
+        "value": 0,
+        "type": "int",
+        "xmlType": "n",
+        "passed": true
+      },
+      {
+        "cell": "E7",
+        "expected": "2026-11-28",
+        "expectedType": "str",
+        "value": "2026-11-28",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "F7",
+        "expected": "plain",
+        "expectedType": "str",
+        "value": "plain",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "G7",
+        "expected": "user-owned-2",
+        "expectedType": "str",
+        "value": "user-owned-2",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "H7",
+        "expected": "boundary-offset.xlsx",
+        "expectedType": "str",
+        "value": "boundary-offset.xlsx",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "I7",
+        "expected": "Reordered",
+        "expectedType": "str",
+        "value": "Reordered",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "J7",
+        "expected": "D5:J8",
+        "expectedType": "str",
+        "value": "D5:J8",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "K7",
+        "expected": 7,
+        "expectedType": "int",
+        "value": 7,
+        "type": "int",
+        "xmlType": "n",
+        "passed": true
+      },
+      {
+        "cell": "A8",
+        "expected": "Cara",
+        "expectedType": "str",
+        "value": "Cara",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "B8",
+        "expected": "0007",
+        "expectedType": "str",
+        "value": "0007",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "C8",
+        "expected": "0013800000007",
+        "expectedType": "str",
+        "value": "0013800000007",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "D8",
+        "expected": true,
+        "expectedType": "bool",
+        "value": true,
+        "type": "bool",
+        "xmlType": "b",
+        "passed": true
+      },
+      {
+        "cell": "E8",
+        "expected": "2026-11-28",
+        "expectedType": "str",
+        "value": "2026-11-28",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "F8",
+        "expected": "",
+        "expectedType": "str",
+        "value": "",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "G8",
+        "expected": "user-owned-3",
+        "expectedType": "str",
+        "value": "user-owned-3",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "H8",
+        "expected": "boundary-offset.xlsx",
+        "expectedType": "str",
+        "value": "boundary-offset.xlsx",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "I8",
+        "expected": "Reordered",
+        "expectedType": "str",
+        "value": "Reordered",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "J8",
+        "expected": "D5:J8",
+        "expectedType": "str",
+        "value": "D5:J8",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "K8",
+        "expected": 8,
+        "expectedType": "int",
+        "value": 8,
+        "type": "int",
+        "xmlType": "n",
+        "passed": true
+      }
+    ],
+    "passed": true
+  },
+  "logXlsx": {
+    "sheetNames": [
+      "合并结果"
+    ],
+    "dimension": "A1:H5",
+    "checkedCells": 40,
+    "passedCells": 40,
+    "unexpectedCells": [],
+    "cells": [
+      {
+        "cell": "A1",
+        "expected": "来源文件",
+        "expectedType": "str",
+        "value": "来源文件",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "B1",
+        "expected": "来源工作表",
+        "expectedType": "str",
+        "value": "来源工作表",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "C1",
+        "expected": "来源范围",
+        "expectedType": "str",
+        "value": "来源范围",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "D1",
+        "expected": "原始记录号",
+        "expectedType": "str",
+        "value": "原始记录号",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "E1",
+        "expected": "列名",
+        "expectedType": "str",
+        "value": "列名",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "F1",
+        "expected": "原值",
+        "expectedType": "str",
+        "value": "原值",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "G1",
+        "expected": "新值",
+        "expectedType": "str",
+        "value": "新值",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "H1",
+        "expected": "规则",
+        "expectedType": "str",
+        "value": "规则",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "A2",
+        "expected": "boundary-offset.xlsx",
+        "expectedType": "str",
+        "value": "boundary-offset.xlsx",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "B2",
+        "expected": "Offset Data",
+        "expectedType": "str",
+        "value": "Offset Data",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "C2",
+        "expected": "B3:G7",
+        "expectedType": "str",
+        "value": "B3:G7",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "D2",
+        "expected": 4,
+        "expectedType": "int",
+        "value": 4,
+        "type": "int",
+        "xmlType": "n",
+        "passed": true
+      },
+      {
+        "cell": "E2",
+        "expected": "客户",
+        "expectedType": "str",
+        "value": "客户",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "F2",
+        "expected": " Alice ",
+        "expectedType": "str",
+        "value": " Alice ",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "G2",
+        "expected": "Alice",
+        "expectedType": "str",
+        "value": "Alice",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "H2",
+        "expected": "去除文本首尾空格",
+        "expectedType": "str",
+        "value": "去除文本首尾空格",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "A3",
+        "expected": "boundary-offset.xlsx",
+        "expectedType": "str",
+        "value": "boundary-offset.xlsx",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "B3",
+        "expected": "Offset Data",
+        "expectedType": "str",
+        "value": "Offset Data",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "C3",
+        "expected": "B3:G7",
+        "expectedType": "str",
+        "value": "B3:G7",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "D3",
+        "expected": 4,
+        "expectedType": "int",
+        "value": 4,
+        "type": "int",
+        "xmlType": "n",
+        "passed": true
+      },
+      {
+        "cell": "E3",
+        "expected": "备注",
+        "expectedType": "str",
+        "value": "备注",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "F3",
+        "expected": " first\nline ",
+        "expectedType": "str",
+        "value": " first\nline ",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "G3",
+        "expected": "first\nline",
+        "expectedType": "str",
+        "value": "first\nline",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "H3",
+        "expected": "去除文本首尾空格",
+        "expectedType": "str",
+        "value": "去除文本首尾空格",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "A4",
+        "expected": "boundary-offset.xlsx",
+        "expectedType": "str",
+        "value": "boundary-offset.xlsx",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "B4",
+        "expected": "Offset Data",
+        "expectedType": "str",
+        "value": "Offset Data",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "C4",
+        "expected": "B3:G7",
+        "expectedType": "str",
+        "value": "B3:G7",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "D4",
+        "expected": 5,
+        "expectedType": "int",
+        "value": 5,
+        "type": "int",
+        "xmlType": "n",
+        "passed": true
+      },
+      {
+        "cell": "E4",
+        "expected": "备注",
+        "expectedType": "str",
+        "value": "备注",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "F4",
+        "expected": "   ",
+        "expectedType": "str",
+        "value": "   ",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "G4",
+        "expected": "",
+        "expectedType": "str",
+        "value": "",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "H4",
+        "expected": "将仅含空格的文本清为空字符串",
+        "expectedType": "str",
+        "value": "将仅含空格的文本清为空字符串",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "A5",
+        "expected": "boundary-offset.xlsx",
+        "expectedType": "str",
+        "value": "boundary-offset.xlsx",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "B5",
+        "expected": "Offset Data",
+        "expectedType": "str",
+        "value": "Offset Data",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "C5",
+        "expected": "B3:G7",
+        "expectedType": "str",
+        "value": "B3:G7",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "D5",
+        "expected": 6,
+        "expectedType": "int",
+        "value": 6,
+        "type": "int",
+        "xmlType": "n",
+        "passed": true
+      },
+      {
+        "cell": "E5",
+        "expected": "日期",
+        "expectedType": "str",
+        "value": "日期",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "F5",
+        "expected": " 2026-11-28 ",
+        "expectedType": "str",
+        "value": " 2026-11-28 ",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "G5",
+        "expected": "2026-11-28",
+        "expectedType": "str",
+        "value": "2026-11-28",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      },
+      {
+        "cell": "H5",
+        "expected": "去除文本首尾空格",
+        "expectedType": "str",
+        "value": "去除文本首尾空格",
+        "type": "str",
+        "xmlType": "str",
+        "passed": true
+      }
+    ],
+    "passed": true
+  },
+  "cleanCsv": {
+    "expectedLogicalRows": 8,
+    "actualLogicalRows": 8,
+    "expectedColumns": 11,
+    "actualColumnCounts": [
+      11,
+      11,
+      11,
+      11,
+      11,
+      11,
+      11,
+      11
+    ],
+    "checkedCells": 88,
+    "exactValuesPassed": true,
+    "newlineNormalizedValuesPassed": true,
+    "embeddedNewlineFields": [
+      {
+        "row": 2,
+        "column": 6,
+        "value": "first\nline"
+      }
+    ],
+    "utf8Bom": true,
+    "physicalLfCount": 9,
+    "physicalCrlfCount": 8,
+    "loneCrCount": 0,
+    "rows": [
+      [
+        "客户",
+        "编号",
+        "联系方式",
+        "金额",
+        "日期",
+        "备注",
+        "来源文件",
+        "来源文件（工具生成）",
+        "来源工作表",
+        "来源范围",
+        "原始记录号"
+      ],
+      [
+        "Alice",
+        "0001",
+        "0013800000001",
+        "0",
+        "2024-02-29",
+        "first\nline",
+        "",
+        "boundary-offset.xlsx",
+        "Offset Data",
+        "B3:G7",
+        "4"
+      ],
+      [
+        "alice",
+        "0002",
+        "0013800000001",
+        "false",
+        "2024-02-30",
+        "",
+        "",
+        "boundary-offset.xlsx",
+        "Offset Data",
+        "B3:G7",
+        "5"
+      ],
+      [
+        "Bob",
+        "0003",
+        "0013800000003",
+        "12",
+        "2026-11-28",
+        "N/A",
+        "",
+        "boundary-offset.xlsx",
+        "Offset Data",
+        "B3:G7",
+        "6"
+      ],
+      [
+        "",
+        "0004",
+        "",
+        "5",
+        "",
+        "keep",
+        "",
+        "boundary-offset.xlsx",
+        "Offset Data",
+        "B3:G7",
+        "7"
+      ],
+      [
+        "ALICE",
+        "0005",
+        "0013800000001",
+        "30",
+        "2026-12-01",
+        "quoted,comma",
+        "user-owned-1",
+        "boundary-offset.xlsx",
+        "Reordered",
+        "D5:J8",
+        "6"
+      ],
+      [
+        "Bob",
+        "0006",
+        "0013800000003",
+        "0",
+        "2026-11-28",
+        "plain",
+        "user-owned-2",
+        "boundary-offset.xlsx",
+        "Reordered",
+        "D5:J8",
+        "7"
+      ],
+      [
+        "Cara",
+        "0007",
+        "0013800000007",
+        "true",
+        "2026-11-28",
+        "",
+        "user-owned-3",
+        "boundary-offset.xlsx",
+        "Reordered",
+        "D5:J8",
+        "8"
+      ]
+    ]
+  },
+  "logCsv": {
+    "expectedLogicalRows": 5,
+    "actualLogicalRows": 5,
+    "expectedColumns": 8,
+    "actualColumnCounts": [
+      8,
+      8,
+      8,
+      8,
+      8
+    ],
+    "checkedCells": 40,
+    "exactValuesPassed": true,
+    "newlineNormalizedValuesPassed": true,
+    "embeddedNewlineFields": [
+      {
+        "row": 3,
+        "column": 6,
+        "value": " first\nline "
+      },
+      {
+        "row": 3,
+        "column": 7,
+        "value": "first\nline"
+      }
+    ],
+    "utf8Bom": true,
+    "physicalLfCount": 7,
+    "physicalCrlfCount": 5,
+    "loneCrCount": 0,
+    "rows": [
+      [
+        "来源文件",
+        "来源工作表",
+        "来源范围",
+        "原始记录号",
+        "列名",
+        "原值",
+        "新值",
+        "规则"
+      ],
+      [
+        "boundary-offset.xlsx",
+        "Offset Data",
+        "B3:G7",
+        "4",
+        "客户",
+        " Alice ",
+        "Alice",
+        "去除文本首尾空格"
+      ],
+      [
+        "boundary-offset.xlsx",
+        "Offset Data",
+        "B3:G7",
+        "4",
+        "备注",
+        " first\nline ",
+        "first\nline",
+        "去除文本首尾空格"
+      ],
+      [
+        "boundary-offset.xlsx",
+        "Offset Data",
+        "B3:G7",
+        "5",
+        "备注",
+        "   ",
+        "",
+        "将仅含空格的文本清为空字符串"
+      ],
+      [
+        "boundary-offset.xlsx",
+        "Offset Data",
+        "B3:G7",
+        "6",
+        "日期",
+        " 2026-11-28 ",
+        "2026-11-28",
+        "去除文本首尾空格"
+      ]
+    ]
+  },
+  "formulaNodes": 0,
+  "excludedSentinelsAbsent": true,
+  "xlsxStaticPassed": true,
+  "csvStrictPassed": true,
+  "csvLogicalStructureAndNormalizedTextPassed": true
+}

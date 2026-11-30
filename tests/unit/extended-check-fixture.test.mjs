@@ -92,7 +92,7 @@ afterAll(async () => {
 });
 
 describe('扩展专项隔离样本准备（文件测试，不代表宿主通过）', () => {
-  it('四单元独立、标记逐轮不同，不改 token/已有样本；重复准备永不覆盖', async () => {
+  it('四单元跨轮文件名唯一且含完整 RUN/MATRIX，不改 token/已有样本；重复准备永不覆盖', async () => {
     const root = await setup();
     await mkdir(join(root, 'output/native'), { recursive: true });
     const existing = join(root, 'output/native/OfficeHelper-Native-Test.docx');
@@ -102,19 +102,33 @@ describe('扩展专项隔离样本准备（文件测试，不代表宿主通过�
     expect(first.directory).not.toBe(second.directory);
     expect(first.run).not.toBe(second.run);
     expect(first.configs.map((c) => c.matrix)).toEqual(matrices);
+    expect(second.configs.map((c) => c.matrix)).toEqual(matrices);
+    const configs = [...first.configs, ...second.configs];
+    expect(new Set(configs.map((c) => basename(c.fixturePath))).size).toBe(8);
     expect(rows).toEqual(extendedRows);
-    for (const config of first.configs) {
+    for (const config of configs) {
+      expect(config.fileName).toBe(
+        `OfficeHelper-Extended-Test-${config.run}-${config.matrix}.${config.kind === 'text' ? 'docx' : 'xlsx'}`,
+      );
+      expect(basename(config.fixturePath)).toBe(config.fileName);
       expect(() => assertExtendedConfig(config)).not.toThrow();
-      expect(config.text).toBe(fixtureText(first.run, config.matrix));
+      expect(config.text).toBe(fixtureText(config.run, config.matrix));
       expect(await readdir(config.resultDirectory)).toEqual([]);
       expect(config.fixturePath).toContain(config.matrix);
       const zip = await JSZip.loadAsync(await readFile(config.fixturePath), { checkCRC32: true });
       const part = config.kind === 'text' ? 'word/document.xml' : 'xl/worksheets/sheet1.xml';
       const xml = await zip.file(part).async('string');
-      expect(xml).toContain(first.run);
+      expect(xml).toContain(config.run);
       expect(xml).toContain(config.matrix);
       expect(zip.file('_rels/.rels')).not.toBeNull();
       expect(zip.file('[Content_Types].xml')).not.toBeNull();
+    }
+    for (const result of [first, second]) {
+      const instructions = await readFile(join(result.directory, 'WPS-ENTRY.md'), 'utf8');
+      for (const config of result.configs.filter((c) => c.host === 'wps'))
+        expect(instructions).toContain(`fixtures/${config.matrix}/${config.fileName}`);
+      expect(instructions).not.toContain('fixtures/wps-text/OfficeHelper-Extended-Test.docx');
+      expect(instructions).not.toContain('fixtures/wps-sheet/OfficeHelper-Extended-Test.xlsx');
     }
     expect(await readFile(existing, 'utf8')).toBe('keep-existing');
     expect(await readFile(join(root, '.local/native-token'), 'utf8')).toBe('a'.repeat(48));
@@ -152,6 +166,29 @@ describe('扩展专项隔离样本准备（文件测试，不代表宿主通过�
       '不点击覆盖',
     ])
       expect(list).toContain(text);
+    const sourceExports = list.indexOf('\n6. 原稿阶段');
+    const sourceNotice = list.indexOf('\n7. 通知');
+    const terminal = list.indexOf('\n8. 全选原稿');
+    const manualFiles = list.indexOf('\n9. 仅在第8步成功后');
+    expect(sourceExports).toBeGreaterThan(0);
+    expect(sourceNotice).toBeGreaterThan(sourceExports);
+    expect(terminal).toBeGreaterThan(sourceNotice);
+    expect(manualFiles).toBeGreaterThan(terminal);
+    expect(list.slice(sourceExports, terminal)).toContain(
+      '完成全部原稿自动测试、预览取消、定位、冲突与恢复后',
+    );
+    expect(list.slice(sourceNotice, terminal)).toContain('不关闭再打开、不用 Ctrl+O 重开原稿');
+    for (const text of [
+      '不可返回',
+      '无待处理预览、无待恢复修改且无正在执行的操作',
+      '再次严格核对原稿身份、内容和选区',
+      '不再读取宿主',
+      '不能用此阶段挽救旧轮次、重新绑定 sourceId',
+      '严格核验或转换报告失败即停止',
+      '文件核对始终计 manual-required',
+      '总报告始终 acceptance=incomplete',
+    ])
+      expect(list.slice(terminal)).toContain(text);
   });
 
   it('表格具有偏移矩阵、混合格式、原始打印值、公式、隐藏重复行及第二表哨兵', async () => {
@@ -261,6 +298,7 @@ describe('扩展专项隔离样本准备（文件测试，不代表宿主通过�
       const script = response.end.mock.calls[0][0];
       const config = result.configs.find((c) => c.matrix === `wps-${kind}`);
       expect(script).toContain(JSON.stringify(config.url));
+      expect(script).toContain(JSON.stringify(config.fileName));
       expect(script).toContain(JSON.stringify(config.fixturePath));
       for (const other of result.configs.filter((c) => c !== config))
         expect(script).not.toContain(JSON.stringify(other.url));

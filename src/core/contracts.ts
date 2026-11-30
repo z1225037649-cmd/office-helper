@@ -17,8 +17,8 @@ export type Capability =
   | 'document.notice'
   | 'selection.locate'
   | 'history.undo';
-export type CellValue = string | number | boolean | null;
-export type CellType = 'empty' | 'number' | 'text' | 'boolean' | 'error' | 'unknown';
+export type CellValue = string | number | boolean | Date | null;
+export type CellType = 'empty' | 'number' | 'text' | 'boolean' | 'date' | 'error' | 'unknown';
 export type ExportScope = 'document' | 'selection' | 'activeSheet';
 
 /** Extra native reads are opt-in so ordinary selection and sum keep their existing path. */
@@ -60,6 +60,22 @@ export interface NoticeFields {
   location: string;
   body: string;
   contact: string;
+}
+
+export type BidAssociationStatus = 'found' | 'missing' | 'manual-review';
+
+export interface BidEvidenceMaterial {
+  id: string;
+  fileName: string;
+  text: string;
+}
+
+export interface BidRequirementAssociation {
+  requirementId: string;
+  status: BidAssociationStatus;
+  responseText: string;
+  materialIds: string[];
+  note: string;
 }
 
 export interface DuplicateOptions {
@@ -112,6 +128,80 @@ export interface DocumentParagraphSnapshot {
   inTable: boolean;
 }
 
+/** Fixed DEV-only parser stages; never include XML names, values or native messages. */
+export const documentStyleReadRejectionReasons = [
+  'xml-document',
+  'package-parts',
+  'package-root',
+  'package-element',
+  'package-name-missing',
+  'package-name-duplicate',
+  'package-webextension-count',
+  'package-name-webextension-numbered',
+  'package-name-theme-numbered',
+  'package-name-other',
+  'package-content-type',
+  'package-data-shape',
+  'package-required-document',
+  'package-required-styles',
+  'package-required-root-relationships',
+  'package-required-document-relationships',
+  'package-document-root',
+  'package-styles-root',
+  'relationships',
+  'note-separators',
+  'webextension',
+  'webextension-parts',
+  'webextension-taskpanes-root',
+  'webextension-taskpanes-attributes',
+  'webextension-taskpane-count',
+  'webextension-taskpane-attributes',
+  'webextension-reference-shape',
+  'webextension-reference-id',
+  'webextension-reference-attributes',
+  'webextension-relationship',
+  'webextension-root',
+  'webextension-attributes',
+  'webextension-child-count',
+  'webextension-snapshot-count',
+  'webextension-snapshot-attributes',
+  'webextension-snapshot-content',
+  'webextension-source-count',
+  'webextension-source-attributes',
+  'webextension-source-content',
+  'webextension-alternate-references-count',
+  'webextension-alternate-references-attributes',
+  'webextension-alternate-references-content',
+  'webextension-bindings-count',
+  'webextension-bindings-attributes',
+  'webextension-bindings-content',
+  'webextension-properties-count',
+  'webextension-properties-attributes',
+  'webextension-property-shape',
+  'webextension-property-attributes',
+  'support-roots',
+  'document-settings',
+  'body-structure',
+  'body-first-paragraph',
+  'body-child-count',
+  'body-boundary-element',
+  'body-boundary-content',
+  'body-boundary-attribute-count',
+  'body-boundary-attribute-value',
+  'body-boundary-attribute-names',
+  'body-boundary-text-id',
+  'body-boundary-session-ids',
+  'body-terminal-section',
+  'paragraph-structure',
+  'expected-text',
+  'style-definitions',
+  'expected-style',
+  'style-closure',
+  'fingerprint',
+  'unexpected',
+] as const;
+export type DocumentStyleReadRejectionReason = (typeof documentStyleReadRejectionReasons)[number];
+
 export interface HostInfo {
   id: HostId;
   label: string;
@@ -133,6 +223,8 @@ export interface SelectionSnapshot {
   bold?: boolean;
   paragraphs?: ParagraphSnapshot[];
   documentParagraphs?: DocumentParagraphSnapshot[];
+  /** DEV-only diagnostics from the same native read; excluded from revision and selectionKey. */
+  documentStyleReadDiagnostics?: { index: number; reason: DocumentStyleReadRejectionReason }[];
   values?: CellValue[][];
   /** Native cell types distinguish spreadsheet errors from text or numeric error codes. */
   cellTypes?: CellType[][];
@@ -182,6 +274,8 @@ export interface FeatureParameters {
   fileName?: string;
   folder?: string;
   exportScope?: ExportScope;
+  bidMaterials?: BidEvidenceMaterial[];
+  bidAssociations?: BidRequirementAssociation[];
 }
 
 export interface ChangeReceipt {
@@ -224,11 +318,16 @@ export interface FeatureDefinition {
   readOptions?: SelectionReadOptions;
   /** A parameterized button focuses the request field instead of inventing a value. */
   inputPrompt?: { prefix: string; message: string };
-  form?: 'duplicates' | 'notice' | 'save';
+  form?: 'duplicates' | 'notice' | 'save' | 'bid-associations';
   prepare(
     selection: SelectionSnapshot,
     parameters?: FeatureParameters,
-  ): { summary: string; plan: ActionPlan; confirmLabel?: string };
+  ): {
+    summary: string;
+    plan: ActionPlan;
+    confirmLabel?: string;
+    previewDetails?: PreviewDetail[];
+  };
 }
 
 export interface PreparedTask {
@@ -236,8 +335,15 @@ export interface PreparedTask {
   title: string;
   target: string;
   summary: string;
+  previewDetails?: PreviewDetail[];
   changesDocument: boolean;
   confirmLabel?: string;
+}
+
+export interface PreviewDetail {
+  id: string;
+  label: string;
+  description: string;
 }
 
 export interface TaskResult {

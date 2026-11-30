@@ -286,3 +286,16 @@ export function nativeWpsStyle(
 export function isWpsNormalStyle(app: WpsApplication, raw: string | number): boolean {
   return readStyle(raw, styleEnums(app)) === 'Normal';
 }
+
+/**
+ * Reading text/style/list metadata does not prove that assigning Range.Style preserves
+ * page breaks, direct formatting, fields, bookmarks, comments or revisions. The current
+ * synchronous bridge has no verified round-trip contract for those structures. Keep the
+ * read-only full-document snapshot available (also used by BID), but block both apply
+ * and restore before their first write until a native preservation contract is tested.
+ */
+export function requireWpsDocumentStylePreservation(): never {
+  unavailable(
+    '当前 WPS 接口尚不能核验标题样式应用和恢复时的分页、直接格式及复杂内容保留，已阻止本次样式写入。全文预览仍可使用；请在 WPS 原生界面处理标题样式。',
+  );
+}

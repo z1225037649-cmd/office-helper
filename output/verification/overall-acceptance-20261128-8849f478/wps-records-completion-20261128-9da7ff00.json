@@ -1,0 +1,114 @@
+{
+  "schema": 1,
+  "kind": "wps-records-completion-observation",
+  "observedAt": "2026-11-28T11:24:18.338+08:00",
+  "candidate": {
+    "version": "0.2.3",
+    "sourceChanged": false,
+    "rebuilt": false,
+    "published": false
+  },
+  "overallAcceptance": "incomplete",
+  "run": {
+    "id": "9da7ff00bdcb53920d5554362b6f0e2a",
+    "matrix": "wps-sheet",
+    "host": "wps",
+    "fixturePath": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\native\\extended\\9da7ff00bdcb53920d5554362b6f0e2a\\fixtures\\wps-sheet\\OfficeHelper-Extended-Test.xlsx",
+    "configuredFixtureSha256": "e2edc9ebe1efd3f75536d428c52f89fd8bc15f6a09978c6e04fd1aa08abf006d",
+    "readOnlyRecheckSha256": "e2edc9ebe1efd3f75536d428c52f89fd8bc15f6a09978c6e04fd1aa08abf006d",
+    "hostVersion": "WPS Office 12.1.0.29690",
+    "windowTitle": "OfficeHelper-Extended-Test.xlsx - WPS Office"
+  },
+  "uiObservation": {
+    "taskPaneVisible": true,
+    "matrix": "wps-sheet",
+    "fixtureSelectionShown": "ExtendedData!B3:F10",
+    "row9ShownAsHidden": true,
+    "confirmationDisplayedFourFindings": true,
+    "uiSelectionAfterLocate": {
+      "sheet.checkRecords.locate.duplicate-2": "C5",
+      "sheet.checkRecords.locate.missing-3-2": "D6",
+      "sheet.checkRecords.locate.duplicate-6": "C9",
+      "sheet.checkRecords.locate.missing-7-1": "C10"
+    },
+    "nativeCellValuesEdited": false,
+    "saveAttempted": false
+  },
+  "nativeEvents": {
+    "source": "output/native/results.jsonl",
+    "lines": [
+      {
+        "line": 492,
+        "check": "sheet.checkRecords.preview",
+        "status": "passed"
+      },
+      {
+        "line": 493,
+        "check": "sheet.checkRecords.cancel",
+        "status": "passed"
+      },
+      {
+        "line": 495,
+        "check": "sheet.checkRecords.expired",
+        "status": "passed"
+      },
+      {
+        "line": 497,
+        "check": "sheet.checkRecords.stale",
+        "status": "passed"
+      },
+      {
+        "line": 499,
+        "check": "sheet.checkRecords.confirm",
+        "status": "passed",
+        "findings": [
+          "duplicate-2",
+          "missing-3-2",
+          "duplicate-6",
+          "missing-7-1"
+        ]
+      },
+      {
+        "line": 500,
+        "check": "sheet.checkRecords.locate.duplicate-2",
+        "status": "passed",
+        "address": "C5"
+      },
+      {
+        "line": 501,
+        "check": "sheet.checkRecords.locate.missing-3-2",
+        "status": "passed",
+        "address": "D6"
+      },
+      {
+        "line": 502,
+        "check": "sheet.checkRecords.locate.duplicate-6",
+        "status": "passed",
+        "address": "C9"
+      },
+      {
+        "line": 503,
+        "check": "sheet.checkRecords.locate.missing-7-1",
+        "status": "passed",
+        "address": "C10"
+      }
+    ]
+  },
+  "preservation": {
+    "featureWriteAttempted": false,
+    "saveAttempted": false,
+    "fixtureHashMethod": "Read-only .NET FileStream opened with FileShare.ReadWrite because the workbook is open in WPS; SHA-256 matched the configured fixture hash.",
+    "fixtureHashRecheckPassed": true
+  },
+  "scopeLimitations": [
+    "This is a fixed-sample WPS 12.1.0.29690 result for S1-RECORDS-01 and S1-RECORDS-02 only.",
+    "Filtered rows, error cells, large-result counts, cross-workbook data changes, and batch-source locating remain untested.",
+    "This result does not close the RECORDS group or the phase-one acceptance."
+  ],
+  "runHandling": {
+    "replayed": false,
+    "wpsWorkbookWindowLeftOpen": true,
+    "startupLock": "retained",
+    "serviceLeftRunning": true
+  }
+}

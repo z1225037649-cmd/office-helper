@@ -779,6 +779,36 @@ p {
   color: #738364;
   margin-bottom: 8px;
 }
+.preview-detail-list {
+  margin-top: 10px;
+  border-top: 1px solid #dce4df;
+  padding-top: 9px;
+}
+.preview-detail-list summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 650;
+}
+.preview-detail-list ol {
+  max-height: 280px;
+  overflow: auto;
+  margin: 8px 0 0;
+  padding-left: 24px;
+}
+.preview-detail-list li {
+  padding: 7px 0;
+  border-top: 1px solid #dce4df;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.preview-detail-list li strong,
+.preview-detail-list li span {
+  display: block;
+}
+.preview-detail-list li span {
+  margin-top: 2px;
+  color: #53625a;
+}
 .preview-buttons {
   display: flex;
   flex-wrap: wrap;
@@ -1253,6 +1283,67 @@ p {
 .column-option > span {
   flex-basis: 100%;
   overflow-wrap: anywhere;
+}
+.bid-material-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bid-material-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 0;
+  border-bottom: 1px solid #dce4df;
+}
+.bid-material-list details {
+  min-width: 0;
+  flex: 1;
+}
+.bid-material-list summary,
+.bid-association-item summary {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.bid-material-list pre {
+  max-height: 180px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
+.bid-association-list {
+  display: grid;
+  gap: 8px;
+  max-height: 520px;
+  overflow: auto;
+}
+.bid-association-item {
+  padding: 10px;
+  border: 1px solid #dce4df;
+  border-radius: 6px;
+  background: #fff;
+}
+.bid-association-item summary {
+  display: grid;
+  gap: 3px;
+}
+.bid-association-item summary span {
+  color: #59675f;
+  font-size: 12px;
+}
+.bid-material-options label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  overflow-wrap: anywhere;
+}
+.bid-association-item .form-field textarea {
+  min-height: 72px;
 }
 .column-option label,
 .check-option {

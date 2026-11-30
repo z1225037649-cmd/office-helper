@@ -4,6 +4,7 @@ import type { CellValue, ExtendedActionPlan, SelectionReadOptions } from '../../
 import { FeatureRegistry } from '../../core/registry';
 import { TaskRunner } from '../../core/runner';
 import { features } from '../../features';
+import { printCheck } from '../../features/print-check/feature';
 import { OfficeAdapter } from './adapter';
 
 function excel(initialRows = 3) {
@@ -40,7 +41,7 @@ function excel(initialRows = 3) {
     orientation: 'Portrait',
     zoom: { scale: 85, horizontalFitToPages: null, verticalFitToPages: null } as Record<
       string,
-      number | null
+      number | null | undefined
     >,
     writes: [] as string[],
     selected: 'original',
@@ -71,7 +72,7 @@ function excel(initialRows = 3) {
     get zoom() {
       return structuredClone(state.zoom);
     },
-    set zoom(value: Record<string, number | null>) {
+    set zoom(value: Record<string, number | null | undefined>) {
       write('zoom', () => {
         state.zoom = structuredClone(value);
       });
@@ -266,6 +267,13 @@ function word(api13 = true, hidden = false, canWrite = false) {
           rightIndent: 0,
           isListItem: false,
           load: vi.fn(),
+          getRange() {
+            return {
+              getOoxml: () => ({
+                value: `<w:document><w:body><w:p><w:pPr><w:spacing w:line="${this.lineSpacing * 20}" w:lineRule="auto"/></w:pPr></w:p></w:body></w:document>`,
+              }),
+            };
+          },
         },
       ],
       load: vi.fn(),
@@ -574,54 +582,92 @@ describe('Office 表格原生任务：布局与按属性恢复', () => {
 });
 
 describe('Office 打印设置与原生确认边界', () => {
-  it.each([false, true])('保留%s空打印区域和完整 zoom 原值，恢复不依赖当前选区', async (empty) => {
-    const { host, state } = excel();
-    if (empty) state.printArea = '';
-    const before = structuredClone({
-      area: state.printArea,
-      orientation: state.orientation,
-      zoom: state.zoom,
-    });
-    const expected = await host.readSelection({ includePrintSettings: true });
-    const receipt = await host.apply({ type: 'sheet.print' }, expected);
-    expect(state.printArea).toBe(state.address);
-    expect(state.orientation).toBe('Landscape');
-    expect(state.zoom).toEqual({ horizontalFitToPages: 1, verticalFitToPages: 0 });
-    expect(receipt.message).toContain('Ctrl+P');
-    expect(receipt.message).toContain('实际页数');
-    expect(receipt.message).toContain('没有提交打印');
-    expect(state.writes).toEqual(['printArea', 'orientation', 'zoom']);
-    state.selected = 'elsewhere';
-    state.wrap[0]![0] = true;
-    await host.undo(receipt);
-    expect({ area: state.printArea, orientation: state.orientation, zoom: state.zoom }).toEqual(
-      before,
-    );
-    expect(state.wrap[0]![0]).toBe(true);
-  });
+  const zoomModes: [string, Record<string, number | null | undefined>][] = [
+    [
+      '百分比模式的 fit 为 null',
+      { scale: 85, horizontalFitToPages: null, verticalFitToPages: null },
+    ],
+    ['百分比模式的 fit 为 undefined', { scale: 85, horizontalFitToPages: undefined }],
+    ['按页模式的 scale 为 null', { scale: null, horizontalFitToPages: 2, verticalFitToPages: 3 }],
+    ['按页模式的 scale 被省略', { horizontalFitToPages: 2, verticalFitToPages: 3 }],
+    ['按页模式的显式自动页数', { horizontalFitToPages: 0, verticalFitToPages: 0 }],
+    ['全部数值但没有可靠模式标志', { scale: 85, horizontalFitToPages: 2, verticalFitToPages: 3 }],
+    ['缺失部分启用参数', { scale: null, horizontalFitToPages: 2 }],
+    ['全部缩放参数缺失', {}],
+  ];
 
-  it.each(['printArea', 'orientation', 'zoom'] as const)(
-    '打印 %s 后续编辑后拒绝恢复',
-    async (property) => {
+  it.each(zoomModes)(
+    '%s 只给明确指引，预览和直接 apply 均不写 pageLayout',
+    async (_label, zoom) => {
       const { host, state } = excel();
-      const receipt = await host.apply(
-        { type: 'sheet.print' },
-        await host.readSelection({ includePrintSettings: true }),
+      state.zoom = structuredClone(zoom);
+      const before = structuredClone({
+        area: state.printArea,
+        orientation: state.orientation,
+        zoom: state.zoom,
+      });
+      const expected = await host.readSelection({ includePrintSettings: true });
+      const settings = expected.printSettings!;
+      expect(settings.available).toBe(false);
+      expect(settings.reason).toContain('未启用的百分比或适配页数');
+      expect(settings.reason).toContain('不自动修改打印设置');
+      for (const [field, raw] of [
+        ['fitWide', zoom.horizontalFitToPages],
+        ['fitTall', zoom.verticalFitToPages],
+      ] as const) {
+        if (typeof raw === 'number') expect(settings[field]).toBe(raw);
+        else expect(Number.isNaN(settings[field])).toBe(true);
+      }
+      for (const snapshot of [expected, JSON.parse(JSON.stringify(expected))]) {
+        const prepared = printCheck.prepare(snapshot);
+        expect(prepared.plan).toMatchObject({ type: 'report', outcome: 'guidance' });
+        expect(prepared.summary).toContain(settings.reason!);
+        expect(prepared.summary).toContain('本次未修改打印设置');
+        expect(prepared.summary).not.toContain('打印设置原值');
+        expect(prepared.summary).not.toContain('宽 自动、高 自动');
+        expect(prepared.summary).not.toContain('NaN');
+        const receipt = await host.apply({ type: 'sheet.print' }, snapshot);
+        expect(receipt).toMatchObject({ outcome: 'guidance', canUndo: false });
+        expect(receipt.message).toContain(settings.reason!);
+        expect(receipt.message).toContain('Ctrl+P');
+        expect(receipt.message).toContain('实际页数');
+        expect(receipt.message).toContain('没有提交打印');
+      }
+      expect({ area: state.printArea, orientation: state.orientation, zoom: state.zoom }).toEqual(
+        before,
       );
-      if (property === 'printArea') state.printArea = 'A1:A5';
-      if (property === 'orientation') state.orientation = 'Portrait';
-      if (property === 'zoom') state.zoom = { scale: 90 };
-      state.writes = [];
-      await expect(host.undo(receipt)).rejects.toMatchObject({ code: 'STALE_SELECTION' });
       expect(state.writes).toEqual([]);
+      host.dispose();
     },
   );
+
+  it('available:false 的未知值经 JSON 序列化后仍不会形成 runner 写计划或完成记录', async () => {
+    const { host, state } = excel();
+    const readSelection = host.readSelection.bind(host);
+    vi.spyOn(host, 'readSelection').mockImplementation(async (options) =>
+      JSON.parse(JSON.stringify(await readSelection(options))),
+    );
+    const runner = new TaskRunner(host, new FeatureRegistry(features));
+    const task = await runner.prepare('sheet.print');
+    expect(task.changesDocument).toBe(false);
+    expect(task.summary).toContain('无法可靠读取并完整恢复');
+    expect(task.summary).not.toContain('打印设置原值');
+    expect(task.summary).not.toContain('宽 自动、高 自动');
+    expect(task.summary).not.toContain('NaN');
+    expect(await runner.execute(task.id)).toMatchObject({ outcome: 'guidance', canUndo: false });
+    expect(runner.canUndo).toBe(false);
+    expect(runner.history).toEqual([]);
+    expect(state.writes).toEqual([]);
+    host.dispose();
+  });
 
   it('老版 pageLayout 不可用时给可执行的原生步骤', async () => {
     const { host, state } = excel();
     state.api19 = false;
     const expected = await host.readSelection({ includePrintSettings: true });
     expect(expected.printSettings?.available).toBe(false);
+    expect(Number.isNaN(expected.printSettings!.fitWide)).toBe(true);
+    expect(Number.isNaN(expected.printSettings!.fitTall)).toBe(true);
     expect(await host.apply({ type: 'sheet.print' }, expected)).toMatchObject({
       outcome: 'guidance',
       canUndo: false,
@@ -1132,7 +1178,7 @@ describe('Office 真实功能经 runner 执行', () => {
     contact: '工作人员',
   };
 
-  it.each(['sheet.autofit', 'sheet.wrap', 'sheet.header', 'sheet.print'] as const)(
+  it.each(['sheet.autofit', 'sheet.wrap', 'sheet.header'] as const)(
     '%s 经真实预览和执行后，换选区仍能恢复，并保留其他属性的后续编辑',
     async (id) => {
       const { host, state } = excel();

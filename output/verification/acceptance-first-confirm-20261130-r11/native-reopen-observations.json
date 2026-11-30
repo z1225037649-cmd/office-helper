@@ -1,0 +1,55 @@
+{
+  "case": "R11 independent native Word reopen visual checks",
+  "observedAtLocalDate": "2026-11-30",
+  "application": "Microsoft Word desktop",
+  "files": [
+    {
+      "path": "word-applied-native-save.docx",
+      "sha256": "9ef622e332750ebd844d38ce538c1bc4e53bd767d98bdd9f5f96fd05cc1c7f44",
+      "nativeWindowId": 467240,
+      "selection": "Window created by opening the applied archive by its full path; unique title among currently opened R11 documents.",
+      "titleShowsSaved": true,
+      "navigationHeadings": [
+        "第一章 项目概况",
+        "1.2 服务范围",
+        "1.2.3 交付要求",
+        "第二章 已有标题"
+      ],
+      "visualChecks": {
+        "documentBodyVisible": true,
+        "listVisible": true,
+        "tableVisible": true,
+        "mixedFormattingVisible": true,
+        "commentVisible": true,
+        "directoryFieldSentinelVisible": true,
+        "crossReferenceSentinelVisible": true,
+        "repairOrErrorDialogObserved": false
+      }
+    },
+    {
+      "path": "word-restored-native-save.docx",
+      "sha256": "a45a7753ea9ac332bba0deedf2fb52968feeb66bfc4ea2d62445e6cab5d110c9",
+      "nativeWindowId": 1122432,
+      "selection": "New R11 Word window created by opening the restored archive by its full path; distinguished from a pre-existing same-title window by the newly returned window id.",
+      "titleShowsSaved": true,
+      "navigationHeadings": [
+        "第二章 已有标题"
+      ],
+      "visualChecks": {
+        "documentBodyVisible": true,
+        "listVisible": true,
+        "tableVisible": true,
+        "mixedFormattingVisible": true,
+        "commentVisible": true,
+        "directoryFieldSentinelVisible": true,
+        "crossReferenceSentinelVisible": true,
+        "repairOrErrorDialogObserved": false
+      }
+    }
+  ],
+  "limitations": [
+    "These are native UI visual observations, separate from the ZIP/XML package checks.",
+    "Screenshots are not persisted by the Computer Use workflow; the recorded window ids, titles, navigation entries, visible fixture elements and archive SHA-256 values identify the observations.",
+    "No document content was changed during either reopen check."
+  ]
+}

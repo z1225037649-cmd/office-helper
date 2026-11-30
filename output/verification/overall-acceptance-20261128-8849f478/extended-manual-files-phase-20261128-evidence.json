@@ -1,0 +1,187 @@
+{
+  "schema": 1,
+  "generatedAt": "2026-11-28T10:22:00.871Z",
+  "task": "Irreversible terminal manual-files phase for future fresh extended checks",
+  "workspaceRoot": "C:/Users/user/Desktop/mimo/office-helper",
+  "baselineRoot": "C:/Users/user/AppData/Local/Temp/office-helper-manual-files-baseline-20261128T100920Z-6a4f2bc0",
+  "patch": {
+    "path": "C:/Users/user/AppData/Local/Temp/office-helper-manual-files-baseline-20261128T100920Z-6a4f2bc0/incremental-manual-files-change.patch",
+    "bytes": 43469,
+    "sha256": "782b3a1eee358c4f2da1ce441a6f954b247b601ceaf4f1cc971e2e21f160c3a1",
+    "base": "saved five-file working-tree baseline; includes previous unique-filename fix",
+    "dryRun": {
+      "command": "git apply --check <patch>",
+      "cwd": "C:/Users/user/AppData/Local/Temp/office-helper-manual-files-baseline-20261128T100920Z-6a4f2bc0",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": "",
+      "applied": false
+    }
+  },
+  "files": [
+    {
+      "file": "src/dev/extended-check-session.ts",
+      "baseline": {
+        "bytes": 18829,
+        "sha256": "d1be8d185fca1da41d5bf8fc7508ccfc6560ac94a3cc8dc11875cff840ae96fa",
+        "lineEndings": {
+          "crlf": 0,
+          "lf": 474
+        }
+      },
+      "current": {
+        "bytes": 22242,
+        "sha256": "c747708ba9f9ddf9a38f5b94247f18cac44ff93875ffbc93e48f996f24c8fd18",
+        "lineEndings": {
+          "crlf": 0,
+          "lf": 570
+        }
+      }
+    },
+    {
+      "file": "src/dev/extended-check.ts",
+      "baseline": {
+        "bytes": 9308,
+        "sha256": "89485166c0a4181cdf9ea8ce3157838a8e5c737ca6aa4a96e28bc11b72c81bb9",
+        "lineEndings": {
+          "crlf": 0,
+          "lf": 239
+        }
+      },
+      "current": {
+        "bytes": 10155,
+        "sha256": "ef9712ad3b9bc3dd65bd0fc5eb392adf614ce96f15ed04ae1a18e89b79451b03",
+        "lineEndings": {
+          "crlf": 0,
+          "lf": 253
+        }
+      }
+    },
+    {
+      "file": "scripts/prepare-extended-check.mjs",
+      "baseline": {
+        "bytes": 32667,
+        "sha256": "0ed8f7e14cde787854cb353c2a0b625553e63c2ccd2224807c32f2cc9da3ed4c",
+        "lineEndings": {
+          "crlf": 507,
+          "lf": 0
+        }
+      },
+      "current": {
+        "bytes": 34295,
+        "sha256": "6863f29dcd3327a83fe16493382212931f1c68052398f795911a1a5fbabe94ad",
+        "lineEndings": {
+          "crlf": 507,
+          "lf": 0
+        }
+      }
+    },
+    {
+      "file": "tests/unit/extended-check.test.ts",
+      "baseline": {
+        "bytes": 32029,
+        "sha256": "100fc606c51f4b30b02509c0e48de403d50069d0a354165735727656fd876ea2",
+        "lineEndings": {
+          "crlf": 0,
+          "lf": 812
+        }
+      },
+      "current": {
+        "bytes": 47925,
+        "sha256": "2bad72dc70df2616797b1c156ee76563e6e29ca21b4c41af0cf1d866f93eca38",
+        "lineEndings": {
+          "crlf": 0,
+          "lf": 1158
+        }
+      }
+    },
+    {
+      "file": "tests/unit/extended-check-fixture.test.mjs",
+      "baseline": {
+        "bytes": 21748,
+        "sha256": "4d77a6289e955a34e14da08d6e196b76da143afdb13086253383ddef37626f45",
+        "lineEndings": {
+          "crlf": 483,
+          "lf": 0
+        }
+      },
+      "current": {
+        "bytes": 22958,
+        "sha256": "525311ec31a07c22aab8e5d89c90f8f93c0d935ac410f2889c2187b4c8928e5d",
+        "lineEndings": {
+          "crlf": 506,
+          "lf": 0
+        }
+      }
+    }
+  ],
+  "validation": [
+    {
+      "command": "npm test -- tests/unit/extended-check-fixture.test.mjs tests/unit/extended-check.test.ts",
+      "exitCode": 0,
+      "passed": 111,
+      "filesPassed": 2,
+      "counts": {
+        "tests/unit/extended-check.test.ts": 95,
+        "tests/unit/extended-check-fixture.test.mjs": 16
+      },
+      "observedStart": "2026-11-28T18:19:10+08:00",
+      "changesAfterCheck": "formatting only"
+    },
+    {
+      "command": "npm run typecheck",
+      "exitCode": 0,
+      "changesAfterCheck": "formatting only"
+    },
+    {
+      "command": "git diff --check",
+      "exitCode": 0,
+      "note": "existing repository LF/CRLF conversion warnings only"
+    },
+    {
+      "command": "git -c core.safecrlf=false diff --check -- <five scoped files>",
+      "exitCode": 0,
+      "afterFormatting": true
+    },
+    {
+      "command": "npx prettier --check --end-of-line lf src/dev/extended-check-session.ts src/dev/extended-check.ts tests/unit/extended-check.test.ts",
+      "exitCode": 0,
+      "afterFormatting": true
+    }
+  ],
+  "invariants": {
+    "identityGuardUnchanged": true,
+    "sourceIdAssignments": 1,
+    "generatorBeforeChecklistUnchanged": true,
+    "serverProtectionUnchanged": true,
+    "originalLineEndingsPreserved": true,
+    "previousUniqueFilenameFixPreserved": true,
+    "stoppedA10Untouched": true,
+    "summaryAcceptance": "incomplete",
+    "manualFileStatus": "manual-required",
+    "formerUnsupportedStatusesPreserved": true,
+    "realHostOrServiceActionsPerformed": false,
+    "realTokenRead": false,
+    "projectRootRunGenerated": false
+  },
+  "coverage": [
+    "active source identity mismatch rejects before local verification",
+    "claim/stopped/pending/undo/busy transition restrictions",
+    "strict identity/content/selection/observable-state capture",
+    "real in-flight direct prepare and native apply confirm exclude transition",
+    "transition capture excludes all new runner calls and a second transition",
+    "existing action-wrapped core cycle remains usable",
+    "one transition event, disposal, and clearing result/finding controls",
+    "all nine public runner methods directly reject in terminal phase with changed host identity",
+    "manual phase verify-copy/verify-pdf use only local requests with zero native reads",
+    "transition report failure seals and stops for generic and HOST_CONNECTION errors",
+    "file verification failure stops subsequent verification/manual/summary",
+    "manual evidence and summary preserve unsupported and incomplete",
+    "generated checklist fixes automatic-source/terminal/manual-file ordering"
+  ],
+  "limitations": [
+    "Unit/file tests do not establish native host acceptance.",
+    "Parent owns future fresh-run UI/service validation; this task performed none.",
+    "Existing failed or stopped runs cannot be recovered through the new phase."
+  ]
+}

@@ -26,6 +26,7 @@ function requireRows(selection: SelectionSnapshot): CellValue[][] {
             value !== null &&
             typeof value !== 'string' &&
             typeof value !== 'boolean' &&
+            !(value instanceof Date && Number.isFinite(value.getTime())) &&
             !(typeof value === 'number' && Number.isFinite(value)),
         ),
     )
@@ -51,6 +52,7 @@ function requireRows(selection: SelectionSnapshot): CellValue[][] {
             (type === 'empty' && (value === null || value === '')) ||
             (type === 'number' && typeof value === 'number') ||
             (type === 'text' && typeof value === 'string') ||
+            (type === 'date' && value instanceof Date && Number.isFinite(value.getTime())) ||
             (type === 'boolean' && typeof value === 'boolean')
           );
         }),
@@ -101,6 +103,7 @@ function isBlank(value: CellValue): boolean {
 }
 
 function typedKey(value: CellValue, options: DuplicateOptions): [string, CellValue] {
+  if (value instanceof Date) return ['date', value.toISOString()];
   if (typeof value !== 'string') return [typeof value, value];
   let normalized = options.trimWhitespace ? value.trim() : value;
   if (options.ignoreCase) normalized = normalized.toLowerCase();

@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "kind": "wps-records-followup-observation",
+  "observedAt": "2026-11-28T11:01:42.8497478+08:00",
+  "candidate": {
+    "version": "0.2.3",
+    "sourceChanged": false,
+    "rebuilt": false,
+    "published": false
+  },
+  "overallAcceptance": "incomplete",
+  "run": {
+    "id": "9da7ff00bdcb53920d5554362b6f0e2a",
+    "matrix": "wps-sheet",
+    "host": "wps",
+    "fixturePath": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\native\\extended\\9da7ff00bdcb53920d5554362b6f0e2a\\fixtures\\wps-sheet\\OfficeHelper-Extended-Test.xlsx",
+    "configuredFixtureSha256": "e2edc9ebe1efd3f75536d428c52f89fd8bc15f6a09978c6e04fd1aa08abf006d",
+    "resultsDirectory": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\native\\extended\\9da7ff00bdcb53920d5554362b6f0e2a\\results\\wps-sheet",
+    "hostVersion": "WPS Office 12.1.0.29690",
+    "windowTitle": "OfficeHelper-Extended-Test.xlsx - WPS Office"
+  },
+  "service": {
+    "processId": 22108,
+    "address": "127.0.0.1",
+    "port": 5173,
+    "routeStatus": 200,
+    "stillListeningAtObservation": true,
+    "startupLock": "retained"
+  },
+  "nativeEvents": [
+    {
+      "source": "output/native/results.jsonl:490",
+      "at": "2026-11-28T02:48:40.763Z",
+      "stage": "claim",
+      "run": "extended:9da7ff00bdcb53920d5554362b6f0e2a:wps-sheet",
+      "capabilities": [
+        "selection.read",
+        "document.saveCopy",
+        "document.exportPdf",
+        "history.undo",
+        "sheet.autofit",
+        "sheet.wrap",
+        "sheet.header",
+        "sheet.print",
+        "selection.locate"
+      ]
+    },
+    {
+      "source": "output/native/results.jsonl:491",
+      "at": "2026-11-28T02:48:40.768Z",
+      "stage": "extended-case",
+      "check": "fixture",
+      "status": "passed",
+      "printSettings": {
+        "available": true,
+        "printArea": "$B$3:$D$6",
+        "orientation": "portrait",
+        "zoom": 85,
+        "fitWide": 2,
+        "fitTall": 3
+      }
+    }
+  ],
+  "uiObservation": {
+    "taskPaneVisible": true,
+    "matrix": "wps-sheet",
+    "initialDropdownValue": "sheet.autofit",
+    "recordsOptionVisibleInDropdown": true,
+    "fixtureSelectionShown": "ExtendedData!B3:F10",
+    "row9ShownAsHidden": true,
+    "businessFeatureActionsExecuted": false
+  },
+  "automationBlocker": {
+    "input": "@oai/sky window2 computer use",
+    "error": "point (1625, 825) is over wps.exe \"Chrome Legacy Window\", not target window wps.exe \"OfficeHelper-Extended-Test.xlsx - WPS Office\"; activate the target or take a fresh screenshot before retrying",
+    "afterActivationAndRefresh": "The same non-target window routing error occurred on the one permitted retry.",
+    "keyboardNavigation": {
+      "Tab": "Moved the active cell from B3 to C3; no cell content was entered or changed.",
+      "F6": "Did not move focus into the task pane; accessibility still reported the top-level WPS window."
+    },
+    "scope": "The RECORDS preview was not started. This is an automation-window targeting blocker, not a WPS feature failure or unsupported result."
+  },
+  "notExecuted": [
+    "sheet.checkRecords.preview",
+    "sheet.checkRecords.cancel",
+    "sheet.checkRecords.confirm",
+    "sheet.checkRecords.locate.duplicate-2",
+    "sheet.checkRecords.locate.missing-3-2",
+    "sheet.checkRecords.locate.duplicate-6",
+    "sheet.checkRecords.locate.missing-7-1",
+    "sheet.checkRecords.expired",
+    "sheet.checkRecords.stale"
+  ],
+  "preservation": {
+    "featureWriteAttempted": false,
+    "saveAttempted": false,
+    "sourceHashRecheck": "not verified; Get-FileHash reported that the open workbook was in use by another process",
+    "claimFixtureReadback": "passed",
+    "overallRecordsStatus": "blocked-before-business-case"
+  },
+  "nextStep": "Continue only when the existing WPS diagnostic pane can be operated through the supported UI. Do not replay this run; if its service stops, create a fresh run."
+}

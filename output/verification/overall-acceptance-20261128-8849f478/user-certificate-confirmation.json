@@ -1,0 +1,38 @@
+{
+  "observedAt": "2026-11-27T17:52:17.0421329Z",
+  "candidate": "0.2.3",
+  "userConfirmed": true,
+  "requestedHosts": "Office",
+  "actualHosts": "Office",
+  "maintenanceConsent": true,
+  "certificate": {
+    "needsRenewal": false,
+    "trusted": true,
+    "expiresAt": "2026-12-27T17:50:44Z",
+    "reason": "ready",
+    "valid": true,
+    "thumbprint": "4EA5572BC8110A974B5A52C67B6550F0A97E117A"
+  },
+  "packageZip": {
+    "sha256": "3c146c410f6ea198fdcd35e6a62ff2ec4e62b23a9790dac7bb6507f360c6fc2c",
+    "bytes": 34825029
+  },
+  "listeners": [
+    {
+      "LocalAddress": "::1",
+      "LocalPort": 18766,
+      "OwningProcess": 7920
+    },
+    {
+      "LocalAddress": "127.0.0.1",
+      "LocalPort": 18766,
+      "OwningProcess": 7920
+    },
+    {
+      "LocalAddress": "127.0.0.1",
+      "LocalPort": 18765,
+      "OwningProcess": 7920
+    }
+  ],
+  "inspectionNote": "Initial inspection using shell PowerShell 7 failed compiling legacy certificate helper; re-read using Windows PowerShell 5.1 used by launcher. No configuration mutation was requested."
+}

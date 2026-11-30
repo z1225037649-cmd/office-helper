@@ -1,0 +1,10 @@
+{
+  "confirmedBy": "parent /root",
+  "confirmedAt": "2026-11-29T16:07:23.1495023+08:00",
+  "files": [
+    "src/adapters/office/heading-ooxml.ts",
+    "src/adapters/office/heading-ooxml.test.ts",
+    "src/adapters/office/document-styles.test.ts"
+  ],
+  "includedInScopedChecks": true
+}

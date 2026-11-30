@@ -4,6 +4,7 @@ import type { WpsApplication, WpsSelection } from './bridge';
 function ordinaryType(value: CellValue): CellType {
   if (value === null) return 'empty';
   if (typeof value === 'number') return Number.isFinite(value) ? 'number' : 'unknown';
+  if (value instanceof Date) return Number.isFinite(value.getTime()) ? 'date' : 'unknown';
   if (typeof value === 'string') return 'text';
   if (typeof value === 'boolean') return 'boolean';
   return 'unknown';

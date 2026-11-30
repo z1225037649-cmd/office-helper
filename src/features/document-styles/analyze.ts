@@ -32,6 +32,20 @@ function inferHeading(text: string): HeadingStyle | undefined {
   return undefined;
 }
 
+function headingExcerpt(text: string): string {
+  const content = text.trim();
+  if (content.length <= 100) return content;
+  let end = 100;
+  if (
+    content.charCodeAt(end - 1) >= 0xd800 &&
+    content.charCodeAt(end - 1) <= 0xdbff &&
+    content.charCodeAt(end) >= 0xdc00 &&
+    content.charCodeAt(end) <= 0xdfff
+  )
+    end -= 1;
+  return `${content.slice(0, end)}…`;
+}
+
 /**
  * Recommends only strict, numbered heading candidates that currently use Normal style.
  * Table, list, empty, custom-style, and already styled paragraphs are preserved.
@@ -55,7 +69,7 @@ export function analyzeDocumentStyles(
       assignments.push({
         paragraphIndex: paragraph.index,
         style,
-        excerpt: paragraph.text.trim().slice(0, 100),
+        excerpt: headingExcerpt(paragraph.text),
       });
     }
   }

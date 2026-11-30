@@ -2,7 +2,11 @@ import type { FeatureDefinition, TextActionPlan } from '../../core/contracts';
 import { HelperError } from '../../core/errors';
 import { analyzeDocumentStyles } from './analyze';
 
-const headingNames = { Heading1: '一级标题', Heading2: '二级标题', Heading3: '三级标题' } as const;
+const headingNames = {
+  Heading1: '一级标题（Heading 1）',
+  Heading2: '二级标题（Heading 2）',
+  Heading3: '三级标题（Heading 3）',
+} as const;
 
 export const normalizeDocumentStyles: FeatureDefinition = {
   id: 'text.documentStyles',
@@ -26,14 +30,7 @@ export const normalizeDocumentStyles: FeatureDefinition = {
       `全文共读取 ${paragraphs.length} 个段落。`,
       `可明确识别并规范的标题：一级 ${counts.Heading1} 个、二级 ${counts.Heading2} 个、三级 ${counts.Heading3} 个。`,
       `已有标题样式 ${analysis.existingHeadingCount} 个；列表和表格中的 ${analysis.skippedCount} 个段落会跳过。`,
-      '预览按 Word 内置标题样式设置层级；正文、已有自定义样式、内容和编号均保留。应用后请检查分页和版面。',
-      ...(['Heading1', 'Heading2', 'Heading3'] as const).flatMap((style) => {
-        const examples = analysis.assignments
-          .filter((assignment) => assignment.style === style)
-          .slice(0, 3)
-          .map((assignment) => `  · ${assignment.excerpt}`);
-        return examples.length ? [`${headingNames[style]}示例：`, ...examples] : [];
-      }),
+      '预览明细逐段列出 Normal 到内置标题样式的变化；本次只计划修改列出的段落样式，字体、字号和行距等外观继承当前文档的内置标题样式。单位专用模板的字体、字号、行距和页边距尚不支持，应用后请检查分页和版面。',
     ].join('\n');
 
     if (!analysis.assignments.length) {
@@ -54,6 +51,11 @@ export const normalizeDocumentStyles: FeatureDefinition = {
         style,
       })),
     };
-    return { summary, plan, confirmLabel: '确认统一标题样式' };
+    const previewDetails = analysis.assignments.map(({ paragraphIndex, style, excerpt }) => ({
+      id: `paragraph-${paragraphIndex}`,
+      label: `第 ${paragraphIndex + 1} 段 · ${headingNames[style]}`,
+      description: `Normal → ${style}；${excerpt}`,
+    }));
+    return { summary, plan, confirmLabel: '确认统一标题样式', previewDetails };
   },
 };

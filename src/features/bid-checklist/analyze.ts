@@ -37,6 +37,9 @@ const listPrefix =
 const nonRequirementLanguage =
   /^(?=[^.!?。！？；;]*(?:\bnot\s+(?:required|mandatory|necessary|obligatory|needed)\b|\b(?:isn't|aren't|wasn't|weren't)\s+(?:required|mandatory|necessary|needed)\b|\bneed(?:s)?\s+not\b|\b(?:do|does|did)\s+not\s+need\s+to\b|\bno\s+need\s+to\b|\bno\s+(?:[a-z-]+\s+){1,5}(?:(?:is|are|was|were)\s+)?required\b|无需|无须|不必|不需要|不须|不需|不要求|未要求|没有必要))/iu;
 
+const clauseBoundary =
+  /[。！？；;，!?]|\.(?!\d)|,(?=\s*(?:must|shall|should)\b)|\b(?:but|however|yet)\b|\band(?=\s+(?:must|shall|should)\b)|但是|不过|但/iu;
+
 const categoryLanguage: ReadonlyArray<readonly [BidChecklistCategory, RegExp]> = [
   ['deadline', deadlineLanguage],
   [
@@ -60,12 +63,18 @@ const categoryLanguage: ReadonlyArray<readonly [BidChecklistCategory, RegExp]> =
 function isRequirementCandidate(line: string): boolean {
   const content = line.trim().replace(listPrefix, '');
   if (!content) return false;
-  if (nonRequirementLanguage.test(content)) return false;
-  return (
-    requirementLanguage.test(content) ||
-    deadlineLanguage.test(content) ||
-    imperativeLanguage.test(content)
-  );
+  // An optional clause must not suppress a separate mandatory clause on the same source line.
+  // Keep the complete line and its original offsets whenever any clause is a candidate.
+  return content.split(clauseBoundary).some((clause) => {
+    const text = clause.trim();
+    return (
+      !!text &&
+      !nonRequirementLanguage.test(text) &&
+      (requirementLanguage.test(text) ||
+        deadlineLanguage.test(text) ||
+        imperativeLanguage.test(text))
+    );
+  });
 }
 
 function categorize(line: string): BidChecklistCategory {

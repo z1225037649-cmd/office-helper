@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DocumentParagraphSnapshot } from '../../core/contracts';
+import formatFixture from '../../../docs/acceptance-fixtures/s1-v1/format-case.json';
+import oracle from '../../../docs/acceptance-fixtures/s1-v1/oracle.json';
 import { analyzeDocumentStyles } from './analyze';
 
 function paragraph(
@@ -48,5 +50,36 @@ describe('analyzeDocumentStyles', () => {
     expect(analysis.assignments).toEqual([]);
     expect(analysis.existingHeadingCount).toBe(1);
     expect(analysis.skippedCount).toBe(2);
+  });
+
+  it('marks a long preview excerpt as truncated without splitting Unicode', () => {
+    const prefix = `第一章 ${'a'.repeat(95)}`;
+    expect(prefix).toHaveLength(99);
+    const text = `${prefix}😀完整标题的末尾`;
+    const analysis = analyzeDocumentStyles([paragraph(2, text)]);
+
+    expect(analysis.assignments).toEqual([
+      { paragraphIndex: 2, style: 'Heading1', excerpt: `${prefix}…` },
+    ]);
+    expect(text).toContain('完整标题的末尾');
+  });
+
+  it('matches the fixed acceptance oracle while leaving all protected paragraphs untouched', () => {
+    const paragraphs = formatFixture.paragraphs.map((item) => ({
+      ...item,
+      style: item.style === 'Custom' ? 'Other' : item.style,
+    })) as DocumentParagraphSnapshot[];
+    const before = structuredClone(paragraphs);
+    const analysis = analyzeDocumentStyles(paragraphs);
+
+    expect(
+      analysis.assignments.map(({ paragraphIndex, style }) => ({ paragraphIndex, style })),
+    ).toEqual(oracle.format.assignments);
+    expect(
+      analysis.assignments.some(({ paragraphIndex }) =>
+        oracle.format.unchangedParagraphs.includes(paragraphIndex),
+      ),
+    ).toBe(false);
+    expect(paragraphs).toEqual(before);
   });
 });

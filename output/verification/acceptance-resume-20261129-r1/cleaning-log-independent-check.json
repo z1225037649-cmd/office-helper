@@ -1,0 +1,380 @@
+{
+  "passed": true,
+  "startedAtUtc": "2026-11-29T14:42:50.001190+00:00",
+  "finishedAtUtc": "2026-11-29T14:42:50.816330+00:00",
+  "method": {
+    "runtime": "3.12.14 (main, Aug 25 2026, 14:01:42) [MSC v.1944 64 bit (AMD64)]",
+    "runtimeExecutable": "C:\\Program Files\\WindowsApps\\OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt\\dependencies\\python\\python.exe",
+    "parser": "Python standard-library csv.reader(strict=True)",
+    "encoding": "utf-8-sig",
+    "newline": "",
+    "coverage": "Every fixture data record and every exported logical CSV data row; no sampling.",
+    "productCodeUsed": false,
+    "officeUiUsed": false,
+    "archiveCreated": true
+  },
+  "identities": {
+    "download": {
+      "path": "C:\\Users\\user\\Downloads\\批量清洗变更记录 (1).csv",
+      "bytes": 6778014,
+      "sha256": "d173082b5961729276d3287e77826900930fee50532c819a7f4ab953c80fbbab",
+      "mtimeNs": 1795963140762753800,
+      "modifiedAtLocal": "2026-11-29T22:39:00.762754+08:00",
+      "modifiedAtUtc": "2026-11-29T14:39:00.762754+00:00",
+      "utf8Bom": true
+    },
+    "archive": {
+      "path": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\acceptance-resume-20261129-r1\\cleaning-log-100002.csv",
+      "bytes": 6778014,
+      "sha256": "d173082b5961729276d3287e77826900930fee50532c819a7f4ab953c80fbbab",
+      "mtimeNs": 1795963140762753800,
+      "modifiedAtLocal": "2026-11-29T22:39:00.762754+08:00",
+      "modifiedAtUtc": "2026-11-29T14:39:00.762754+00:00",
+      "utf8Bom": true
+    },
+    "sourceFixture": {
+      "path": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\s1-boundary-r3-limits-20261129\\limit-cleaning-log.csv",
+      "bytes": 400018,
+      "sha256": "06dcf387b121e61b847f136839c47bc1580a0b41257df2cfe0e27594bf817779",
+      "mtimeNs": 1795889658860516000,
+      "modifiedAtLocal": "2026-11-29T02:14:18.860516+08:00",
+      "modifiedAtUtc": "2026-11-28T18:14:18.860516+00:00",
+      "utf8Bom": false
+    },
+    "sourceManifest": {
+      "path": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\s1-boundary-r3-limits-20261129\\identities.json",
+      "bytes": 5947,
+      "sha256": "d0c40b502b2e0930682cf4c432b2cc91c7b072929c1b9f465dd4b79dd81c0b6b",
+      "mtimeNs": 1795889658952195000,
+      "modifiedAtLocal": "2026-11-29T02:14:18.952195+08:00",
+      "modifiedAtUtc": "2026-11-28T18:14:18.952195+00:00",
+      "utf8Bom": false
+    },
+    "expectedFixtureManifestEntry": {
+      "name": "limit-cleaning-log.csv",
+      "bytes": 400018,
+      "sha256": "06dcf387b121e61b847f136839c47bc1580a0b41257df2cfe0e27594bf817779"
+    },
+    "verificationScript": {
+      "path": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\acceptance-resume-20261129-r1\\verify_cleaning_log.py",
+      "bytes": 11249,
+      "sha256": "e7687a57ae38b1a95b8b8b395ce6bfad86c27888c69882580416c5799486cedc",
+      "mtimeNs": 1795963354300266800,
+      "modifiedAtLocal": "2026-11-29T22:42:34.300267+08:00",
+      "modifiedAtUtc": "2026-11-29T14:42:34.300267+00:00",
+      "utf8Bom": false
+    }
+  },
+  "observed": {
+    "sourceHeader": [
+      "Name",
+      "Note"
+    ],
+    "sourceDataRecords": 50001,
+    "sourcePhysicalLines": 50002,
+    "outputHeader": [
+      "来源文件",
+      "来源工作表",
+      "来源范围",
+      "原始记录号",
+      "列名",
+      "原值",
+      "新值",
+      "规则"
+    ],
+    "outputDataRows": 100002,
+    "outputLogicalRowsIncludingHeader": 100003,
+    "outputPhysicalLines": 100003,
+    "outputDataColumnCountHistogram": {
+      "8": 100002
+    },
+    "firstTwoDataRows": [
+      [
+        "limit-cleaning-log.csv",
+        "",
+        "",
+        "1",
+        "Name",
+        " x ",
+        "x",
+        "去除文本首尾空格"
+      ],
+      [
+        "limit-cleaning-log.csv",
+        "",
+        "",
+        "1",
+        "Note",
+        " y ",
+        "y",
+        "去除文本首尾空格"
+      ]
+    ],
+    "lastTwoDataRows": [
+      [
+        "limit-cleaning-log.csv",
+        "",
+        "",
+        "50001",
+        "Name",
+        " x ",
+        "x",
+        "去除文本首尾空格"
+      ],
+      [
+        "limit-cleaning-log.csv",
+        "",
+        "",
+        "50001",
+        "Note",
+        " y ",
+        "y",
+        "去除文本首尾空格"
+      ]
+    ]
+  },
+  "checks": [
+    {
+      "id": "fixture_manifest_has_one_entry",
+      "passed": true,
+      "matches": 1
+    },
+    {
+      "id": "fixture_sha256_matches_manifest",
+      "passed": true,
+      "expected": "06dcf387b121e61b847f136839c47bc1580a0b41257df2cfe0e27594bf817779",
+      "actual": "06dcf387b121e61b847f136839c47bc1580a0b41257df2cfe0e27594bf817779"
+    },
+    {
+      "id": "fixture_bytes_match_manifest",
+      "passed": true,
+      "expected": 400018,
+      "actual": 400018
+    },
+    {
+      "id": "download_has_observed_size",
+      "passed": true,
+      "expected": 6778014,
+      "actual": 6778014
+    },
+    {
+      "id": "download_and_archive_sha256_equal",
+      "passed": true,
+      "download": "d173082b5961729276d3287e77826900930fee50532c819a7f4ab953c80fbbab",
+      "archive": "d173082b5961729276d3287e77826900930fee50532c819a7f4ab953c80fbbab"
+    },
+    {
+      "id": "download_and_archive_bytes_equal",
+      "passed": true,
+      "download": 6778014,
+      "archive": 6778014
+    },
+    {
+      "id": "fixture_header_exact",
+      "passed": true,
+      "expected": [
+        "Name",
+        "Note"
+      ],
+      "actual": [
+        "Name",
+        "Note"
+      ]
+    },
+    {
+      "id": "fixture_has_50001_data_records",
+      "passed": true,
+      "expected": 50001,
+      "actual": 50001
+    },
+    {
+      "id": "fixture_every_data_record_has_2_columns",
+      "passed": true,
+      "columnCountHistogram": {
+        "2": 50001
+      }
+    },
+    {
+      "id": "fixture_every_record_has_expected_values",
+      "passed": true,
+      "checkedRecords": 50001,
+      "mismatchCount": 0,
+      "firstMismatchRecords": []
+    },
+    {
+      "id": "output_header_exact",
+      "passed": true,
+      "expected": [
+        "来源文件",
+        "来源工作表",
+        "来源范围",
+        "原始记录号",
+        "列名",
+        "原值",
+        "新值",
+        "规则"
+      ],
+      "actual": [
+        "来源文件",
+        "来源工作表",
+        "来源范围",
+        "原始记录号",
+        "列名",
+        "原值",
+        "新值",
+        "规则"
+      ]
+    },
+    {
+      "id": "output_has_100002_data_rows",
+      "passed": true,
+      "expected": 100002,
+      "actual": 100002
+    },
+    {
+      "id": "output_has_100003_logical_rows_including_header",
+      "passed": true,
+      "expected": 100003,
+      "actual": 100003
+    },
+    {
+      "id": "output_every_data_row_has_8_columns",
+      "passed": true,
+      "columnCountHistogram": {
+        "8": 100002
+      }
+    },
+    {
+      "id": "output_every_row_matches_expected_order_and_values",
+      "passed": true,
+      "checkedRows": 100002,
+      "mismatchCount": 0,
+      "firstMismatches": []
+    },
+    {
+      "id": "output_field_exact_来源文件",
+      "passed": true,
+      "checkedRows": 100002,
+      "mismatchCount": 0
+    },
+    {
+      "id": "output_field_exact_来源工作表",
+      "passed": true,
+      "checkedRows": 100002,
+      "mismatchCount": 0
+    },
+    {
+      "id": "output_field_exact_来源范围",
+      "passed": true,
+      "checkedRows": 100002,
+      "mismatchCount": 0
+    },
+    {
+      "id": "output_field_exact_原始记录号",
+      "passed": true,
+      "checkedRows": 100002,
+      "mismatchCount": 0
+    },
+    {
+      "id": "output_field_exact_列名",
+      "passed": true,
+      "checkedRows": 100002,
+      "mismatchCount": 0
+    },
+    {
+      "id": "output_field_exact_原值",
+      "passed": true,
+      "checkedRows": 100002,
+      "mismatchCount": 0
+    },
+    {
+      "id": "output_field_exact_新值",
+      "passed": true,
+      "checkedRows": 100002,
+      "mismatchCount": 0
+    },
+    {
+      "id": "output_field_exact_规则",
+      "passed": true,
+      "checkedRows": 100002,
+      "mismatchCount": 0
+    },
+    {
+      "id": "output_each_logical_record_1_to_50001_has_exactly_two_changes",
+      "passed": true,
+      "expectedDistinctRecords": 50001,
+      "actualDistinctRecords": 50001,
+      "minimumChangesPerObservedRecord": 2,
+      "maximumChangesPerObservedRecord": 2
+    },
+    {
+      "id": "output_name_and_note_each_50001_changes",
+      "passed": true,
+      "actual": {
+        "Name": 50001,
+        "Note": 50001
+      }
+    },
+    {
+      "id": "output_original_values_match_source_record_and_column",
+      "passed": true,
+      "checkedRows": 100002,
+      "mismatchCount": 0
+    },
+    {
+      "id": "output_only_expected_source_file",
+      "passed": true,
+      "actual": {
+        "limit-cleaning-log.csv": 100002
+      }
+    },
+    {
+      "id": "output_all_source_worksheets_empty",
+      "passed": true,
+      "actual": {
+        "": 100002
+      }
+    },
+    {
+      "id": "output_all_source_ranges_empty",
+      "passed": true,
+      "actual": {
+        "": 100002
+      }
+    },
+    {
+      "id": "output_all_rules_are_trim_whitespace",
+      "passed": true,
+      "actual": {
+        "去除文本首尾空格": 100002
+      }
+    },
+    {
+      "id": "download_unchanged_during_verification",
+      "passed": true,
+      "beforeSha256": "d173082b5961729276d3287e77826900930fee50532c819a7f4ab953c80fbbab",
+      "afterSha256": "d173082b5961729276d3287e77826900930fee50532c819a7f4ab953c80fbbab"
+    },
+    {
+      "id": "archive_unchanged_during_verification",
+      "passed": true,
+      "beforeSha256": "d173082b5961729276d3287e77826900930fee50532c819a7f4ab953c80fbbab",
+      "afterSha256": "d173082b5961729276d3287e77826900930fee50532c819a7f4ab953c80fbbab"
+    },
+    {
+      "id": "fixture_unchanged_during_verification",
+      "passed": true,
+      "beforeSha256": "06dcf387b121e61b847f136839c47bc1580a0b41257df2cfe0e27594bf817779",
+      "afterSha256": "06dcf387b121e61b847f136839c47bc1580a0b41257df2cfe0e27594bf817779"
+    },
+    {
+      "id": "manifest_unchanged_during_verification",
+      "passed": true,
+      "beforeSha256": "d0c40b502b2e0930682cf4c432b2cc91c7b072929c1b9f465dd4b79dd81c0b6b",
+      "afterSha256": "d0c40b502b2e0930682cf4c432b2cc91c7b072929c1b9f465dd4b79dd81c0b6b"
+    }
+  ],
+  "checkCount": 34,
+  "failedCheckCount": 0,
+  "scope": "Independent saved-file acceptance for this fixed 50001-record, two-rule native Excel CSV export. UI behavior is recorded separately by the parent agent."
+}

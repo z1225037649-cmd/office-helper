@@ -1,7 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MockAdapter } from '../../src/adapters/mock/adapter';
 import { WpsAdapter } from '../../src/adapters/wps/adapter';
-import type { ActionPlan, FeatureDefinition } from '../../src/core/contracts';
+import type { ActionPlan, FeatureDefinition, HostId } from '../../src/core/contracts';
+import { MAX_HEADING_SELECTION_DIAGNOSTIC_LENGTH } from '../../src/core/document-style-diagnostic';
+import { HelperError } from '../../src/core/errors';
 import { FeatureRegistry } from '../../src/core/registry';
 import { TaskRunner } from '../../src/core/runner';
 import { features } from '../../src/features';
@@ -10,6 +12,18 @@ const setup = () => {
   const host = new MockAdapter();
   return { host, runner: new TaskRunner(host, new FeatureRegistry(features)) };
 };
+
+async function executeFailure(runner: TaskRunner, id: string): Promise<HelperError> {
+  try {
+    await runner.execute(id);
+  } catch (error) {
+    if (error instanceof HelperError) return error;
+    throw error;
+  }
+  throw new Error('Expected execute to reject.');
+}
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe('任务执行边界', () => {
   it('预览不会修改文件，确认执行后可恢复原始字号', async () => {
@@ -59,12 +73,165 @@ describe('任务执行边界', () => {
     expect((await host.readSelection()).fontSize).toBe(30);
   });
 
+  it('DEV Office 全文标题执行前首差只用两次既有读取，拒绝写入并消耗预览', async () => {
+    vi.stubEnv('DEV', true);
+    const { host, runner } = setup();
+    host.info.id = 'office';
+    const originalRead = host.readSelection.bind(host);
+    const read = vi.spyOn(host, 'readSelection');
+    const apply = vi.spyOn(host, 'apply');
+    const preview = await runner.prepare('text.documentStyles');
+    read.mockImplementationOnce(async (options) => ({
+      ...(await originalRead(options)),
+      documentId: 'C:\\PRIVATE\\secret.docx?token=SECRET',
+    }));
+
+    const failure = await executeFailure(runner, preview.id);
+
+    expect(failure.code).toBe('STALE_SELECTION');
+    expect(failure.message).toMatch(
+      /^文件内容或选中范围变了，请重新预览后再操作。 \[DEV heading-selection /u,
+    );
+    const diagnostic = JSON.parse(
+      failure.message.split(' [DEV heading-selection ')[1]!.slice(0, -1),
+    );
+    expect(diagnostic).toMatchObject({
+      phase: 'runner-pre-execute',
+      firstField: 'documentId',
+      documentIdEqual: false,
+      textEqual: true,
+      styleEqual: true,
+      revisionEqual: true,
+    });
+    expect(failure.message).not.toMatch(/PRIVATE|secret|SECRET|token/u);
+    expect(failure.message.length).toBeLessThan(MAX_HEADING_SELECTION_DIAGNOSTIC_LENGTH + 50);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(read).toHaveBeenNthCalledWith(1, { includeDocumentParagraphs: true });
+    expect(read).toHaveBeenNthCalledWith(2, { includeDocumentParagraphs: true });
+    expect(apply).not.toHaveBeenCalled();
+    expect(runner.history).toEqual([]);
+    expect(runner.canUndo).toBe(false);
+    await expect(runner.execute(preview.id)).rejects.toMatchObject({ code: 'EXPIRED_TASK' });
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(apply).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [false, 'office', 'text.documentStyles'],
+    [true, 'mock', 'text.documentStyles'],
+    [true, 'wps', 'text.documentStyles'],
+    [true, 'office', 'text.enlarge'],
+    [true, 'office', 'selection.inspect'],
+  ] as const)('DEV=%s、宿主=%s、功能=%s 保留原始冲突提示', async (dev, hostId, featureId) => {
+    vi.stubEnv('DEV', dev);
+    const { host, runner } = setup();
+    host.info.id = hostId satisfies HostId;
+    const originalRead = host.readSelection.bind(host);
+    const read = vi.spyOn(host, 'readSelection');
+    const apply = vi.spyOn(host, 'apply');
+    const preview = await runner.prepare(featureId);
+    read.mockImplementationOnce(async (options) => ({
+      ...(await originalRead(options)),
+      documentId: 'changed',
+    }));
+    expect(await executeFailure(runner, preview.id)).toMatchObject({
+      code: 'STALE_SELECTION',
+      message: '文件内容或选中范围变了，请重新预览后再操作。',
+    });
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(apply).not.toHaveBeenCalled();
+  });
+
+  it('DEV 首差诊断遇到抛错 getter 时保留原冲突并安全回退，不增加读取', async () => {
+    vi.stubEnv('DEV', true);
+    const { host, runner } = setup();
+    host.info.id = 'office';
+    const originalRead = host.readSelection.bind(host);
+    const read = vi.spyOn(host, 'readSelection');
+    const apply = vi.spyOn(host, 'apply');
+    const preview = await runner.prepare('text.documentStyles');
+    let accesses = 0;
+    read.mockImplementationOnce(async (options) => {
+      const current = await originalRead(options);
+      current.documentId = 'PRIVATE';
+      const paragraphs = current.documentParagraphs;
+      Object.defineProperty(current, 'documentParagraphs', {
+        get() {
+          if (++accesses > 1) throw new Error('PRIVATE token=SECRET');
+          return paragraphs;
+        },
+      });
+      return current;
+    });
+
+    expect(await executeFailure(runner, preview.id)).toMatchObject({
+      code: 'STALE_SELECTION',
+      message:
+        '文件内容或选中范围变了，请重新预览后再操作。 [DEV heading-selection {"phase":"runner-pre-execute","status":"unavailable"}]',
+    });
+    expect(accesses).toBe(2);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(apply).not.toHaveBeenCalled();
+  });
+
+  it('DEV 执行前原生读取错误原样传播，不被标成比较阶段错误', async () => {
+    vi.stubEnv('DEV', true);
+    const { host, runner } = setup();
+    host.info.id = 'office';
+    const read = vi.spyOn(host, 'readSelection');
+    const apply = vi.spyOn(host, 'apply');
+    const preview = await runner.prepare('text.documentStyles');
+    const failure = new HelperError('STALE_SELECTION', '原生读取拒绝');
+    read.mockRejectedValueOnce(failure);
+
+    await expect(runner.execute(preview.id)).rejects.toBe(failure);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(apply).not.toHaveBeenCalled();
+  });
+
   it('修改后发生其他编辑时拒绝恢复，避免覆盖新编辑', async () => {
     const { host, runner } = setup();
     await runner.execute((await runner.prepare('text.enlarge')).id);
     await host.apply({ type: 'text.resize', size: 36 }, await host.readSelection());
     await expect(runner.undo()).rejects.toMatchObject({ code: 'EXPIRED_TASK' });
     expect((await host.readSelection()).fontSize).toBe(36);
+  });
+
+  it.each(['EXPIRED_TASK', 'INVALID_PLAN'] as const)(
+    '宿主以 %s 拒绝失效或部分恢复后，不保留可再次点击的恢复入口',
+    async (code) => {
+      const { host, runner } = setup();
+      await runner.execute((await runner.prepare('text.enlarge')).id);
+      const history = [...runner.history];
+      const failure = new HelperError(code, '宿主恢复未完成，请核对原文。');
+      const undo = vi.spyOn(host, 'undo').mockRejectedValueOnce(failure);
+
+      await expect(runner.undo()).rejects.toBe(failure);
+      expect(runner.canUndo).toBe(false);
+      expect(runner.history).toEqual(history);
+      await expect(runner.undo()).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+      expect(undo).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([
+    new HelperError('STALE_SELECTION', '请回到原工作表后再恢复。'),
+    new HelperError('UNAVAILABLE', '当前文档受保护，请解除保护后再恢复。'),
+    new HelperError('HOST_CONNECTION', '宿主连接暂不可用。'),
+    new Error('未知宿主错误'),
+  ])('写前冲突或未证明凭证失效的错误保留恢复入口：%s', async (failure) => {
+    const { host, runner } = setup();
+    await runner.execute((await runner.prepare('text.enlarge')).id);
+    const history = [...runner.history];
+    const undo = vi.spyOn(host, 'undo').mockRejectedValueOnce(failure);
+
+    await expect(runner.undo()).rejects.toBe(failure);
+    expect(runner.canUndo).toBe(true);
+    expect(runner.history).toEqual(history);
+    await runner.undo();
+    expect(undo).toHaveBeenCalledTimes(2);
+    expect(runner.canUndo).toBe(false);
+    expect((await host.readSelection()).fontSize).toBe(18);
   });
 
   it('读取信息不会清掉上次可恢复修改', async () => {

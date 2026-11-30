@@ -1,0 +1,112 @@
+{
+  "schema": 1,
+  "kind": "manual expected answers fixed before execution",
+  "bid": {
+    "candidateCount": 7,
+    "candidates": [
+      { "line": 2, "category": "qualification" },
+      { "line": 3, "category": "technical" },
+      { "line": 4, "category": "commercial" },
+      { "line": 5, "category": "submission" },
+      { "line": 6, "category": "deadline" },
+      { "line": 7, "category": "submission" },
+      { "line": 10, "category": "technical" }
+    ],
+    "notCandidates": [1, 8, 9],
+    "associationExpected": [
+      {
+        "line": 2,
+        "status": "found",
+        "reason": "模拟摘录中有有效期内的营业执照及明确引用；不代表真实材料已核验"
+      },
+      {
+        "line": 3,
+        "status": "manual-review",
+        "reason": "材料未说明离线可用范围，不能自动认定满足"
+      },
+      { "line": 4, "status": "found", "reason": "模拟响应明确包含税费；无强制额外材料要求" },
+      { "line": 5, "status": "missing", "reason": "未提供盖章响应文件材料" },
+      {
+        "line": 6,
+        "status": "manual-review",
+        "reason": "截止条款需要实际提交时间，当前输入无该证据"
+      },
+      { "line": 7, "status": "manual-review", "reason": "当前摘录无法证明材料真实性" },
+      { "line": 10, "status": "missing", "reason": "无日志保留响应" }
+    ]
+  },
+  "format": {
+    "assignments": [
+      { "paragraphIndex": 0, "style": "Heading1" },
+      { "paragraphIndex": 1, "style": "Heading2" },
+      { "paragraphIndex": 2, "style": "Heading3" }
+    ],
+    "unchangedParagraphs": [3, 4, 5, 6, 7],
+    "nativeComplexDocumentStatus": "not-created-not-tested"
+  },
+  "merge": {
+    "columns": ["编号", "姓名", "联系方式", "金额", "日期", "备注", "部门"],
+    "rowCount": 6,
+    "rows": [
+      {
+        "sourceLabel": "merge-a.csv",
+        "record": 1,
+        "values": ["0001", "Alice", "13800000001", "10", "2026-11-28", "常规", null]
+      },
+      {
+        "sourceLabel": "merge-a.csv",
+        "record": 2,
+        "values": ["0002", " alice ", "13800000001", "20", "2026-11-29", "含,逗号", null]
+      },
+      {
+        "sourceLabel": "merge-a.csv",
+        "record": 3,
+        "values": ["0003", "Bob", "", "0", "2026-02-30", "第一行\n第二行", null]
+      },
+      {
+        "sourceLabel": "merge-b.tsv",
+        "record": 1,
+        "values": [
+          "0004",
+          "ALICE",
+          "13800000001",
+          "30",
+          "2026-12-01",
+          "隐藏行语义另在原生样本验证",
+          "行政"
+        ]
+      },
+      {
+        "sourceLabel": "merge-b.tsv",
+        "record": 2,
+        "values": ["0005", "", "13800000005", "false", "", "", "财务"]
+      },
+      {
+        "sourceLabel": "merge-b.tsv",
+        "record": 3,
+        "values": ["0006", "Carol", "13800000006", "001.50", " 2026-11-28 ", "N/A", "档案"]
+      }
+    ],
+    "formulaLikeTextCount": 2,
+    "formulaExport": "blocked by UI; no evaluation or silent value conversion",
+    "reservedColumnPolicy": "must disambiguate or reject; current behavior remains an open gap",
+    "xlsxStatus": "not-implemented-not-tested"
+  },
+  "data": {
+    "requiredCandidateCells": [
+      { "file": "merge-a.csv", "record": 2, "column": "姓名", "kind": "surrounding-whitespace" },
+      { "file": "merge-a.csv", "record": 3, "column": "日期", "kind": "invalid-date-like-value" },
+      { "file": "merge-b.tsv", "record": 3, "column": "日期", "kind": "surrounding-whitespace" }
+    ],
+    "readOnly": true,
+    "noAutomaticNullAliasPolicy": "N/A remains literal text pending selected-rule specification",
+    "cleaningStatus": "not-implemented-not-tested"
+  },
+  "records": {
+    "existingNativeFixture": "ExtendedData!B3:F10",
+    "duplicateAddresses": ["C5", "C9"],
+    "missingAddresses": ["D6", "C10"],
+    "row9RemainsHidden": true,
+    "newNativeFilterErrorStaleCases": "not-created-not-tested"
+  }
+}

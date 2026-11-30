@@ -1,0 +1,111 @@
+﻿{
+    "scope":  "Final static regression only; not native host acceptance or a release build.",
+    "startedAt":  "2026-11-29T17:06:14.7716259+08:00",
+    "completedAt":  "2026-11-29T17:06:43.0821829+08:00",
+    "overallPassed":  false,
+    "tests":  {
+                  "success":  true,
+                  "files":  {
+                                "total":  46,
+                                "passed":  46,
+                                "failed":  0
+                            },
+                  "tests":  {
+                                "total":  1578,
+                                "passed":  1578,
+                                "failed":  0,
+                                "pending":  0,
+                                "todo":  0
+                            },
+                  "focusedFiles":  [
+                                       {
+                                           "path":  "src/dev/word-heading-check.test.ts",
+                                           "status":  "passed",
+                                           "total":  41,
+                                           "passed":  41
+                                       },
+                                       {
+                                           "path":  "tests/unit/extended-check-batch.test.ts",
+                                           "status":  "passed",
+                                           "total":  16,
+                                           "passed":  16
+                                       },
+                                       {
+                                           "path":  "tests/unit/extended-check.test.ts",
+                                           "status":  "passed",
+                                           "total":  121,
+                                           "passed":  121
+                                       },
+                                       {
+                                           "path":  "tests/unit/runner.test.ts",
+                                           "status":  "passed",
+                                           "total":  20,
+                                           "passed":  20
+                                       },
+                                       {
+                                           "path":  "src/adapters/office/document-styles.test.ts",
+                                           "status":  "passed",
+                                           "total":  33,
+                                           "passed":  33
+                                       },
+                                       {
+                                           "path":  "src/adapters/office/heading-ooxml.test.ts",
+                                           "status":  "passed",
+                                           "total":  159,
+                                           "passed":  159
+                                       },
+                                       {
+                                           "path":  "src/adapters/wps/document-styles.test.ts",
+                                           "status":  "passed",
+                                           "total":  18,
+                                           "passed":  18
+                                       },
+                                       {
+                                           "path":  "src/adapters/wps/print-preview.test.ts",
+                                           "status":  "passed",
+                                           "total":  41,
+                                           "passed":  41
+                                       },
+                                       {
+                                           "path":  "src/adapters/wps/tasks.test.ts",
+                                           "status":  "passed",
+                                           "total":  165,
+                                           "passed":  165
+                                       },
+                                       {
+                                           "path":  "src/features/sheet-batch/index.test.ts",
+                                           "status":  "passed",
+                                           "total":  12,
+                                           "passed":  12
+                                       },
+                                       {
+                                           "path":  "src/features/sheet-batch/records.test.ts",
+                                           "status":  "passed",
+                                           "total":  7,
+                                           "passed":  7
+                                       }
+                                   ]
+              },
+    "exitCodes":  {
+                      "npmTest":  0,
+                      "typecheck":  0,
+                      "scopedPrettier":  1,
+                      "scopedDiffCheck":  0
+                  },
+    "scopedFileCount":  33,
+    "scopedWhitespaceViolations":  0,
+    "sourceFilesChecked":  177,
+    "sourceChanges":  [
+
+                      ],
+    "protectedDistAndPackageFilesChecked":  27,
+    "protectedDistAndPackageChanges":  [
+
+                                       ],
+    "productionEditedByThisRun":  false,
+    "nativeUiOperated":  false,
+    "servicesOperated":  false,
+    "buildExecuted":  false,
+    "packagingExecuted":  false,
+    "tokenValuesArchived":  false
+}

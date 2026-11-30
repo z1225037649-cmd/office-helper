@@ -1,0 +1,489 @@
+{
+  "run": "512c6b45-75eb-4e17-b192-b50d9421cd47",
+  "source": "Word task pane accessibility text; report exceeded endpoint limit and was not persisted to results.jsonl",
+  "observed": {
+    "paragraphs": [
+      {
+        "text": "OFFICE_HELPER_NATIVE_TEST",
+        "alignment": "Left",
+        "lineSpacing": 12,
+        "spacingMode": "unsupported",
+        "firstLineIndent": 0,
+        "leftIndent": 6,
+        "rightIndent": 8,
+        "isListItem": false,
+        "fontSize": 18,
+        "bold": false
+      },
+      {
+        "text": "第二段：居中验收",
+        "alignment": "Right",
+        "lineSpacing": 18,
+        "spacingMode": "unsupported",
+        "firstLineIndent": 12,
+        "leftIndent": 0,
+        "rightIndent": 4,
+        "isListItem": false,
+        "fontSize": 18,
+        "bold": false
+      },
+      {
+        "text": "第三段：保持原样",
+        "alignment": "Left",
+        "lineSpacing": 24,
+        "spacingMode": "unsupported",
+        "firstLineIndent": -12,
+        "leftIndent": 12,
+        "rightIndent": 0,
+        "isListItem": false,
+        "fontSize": 18,
+        "bold": false
+      }
+    ],
+    "spacingProof": {
+      "body": {
+        "parts": [
+          {
+            "name": "/_rels/.rels",
+            "documentTags": null,
+            "bodyTags": null,
+            "paragraphCount": 0
+          },
+          {
+            "name": "/word/document.xml",
+            "documentTags": [
+              "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:cx=\"http://schemas.microsoft.com/office/drawing/2014/chartex\" xmlns:cx1=\"http://schemas.microsoft.com/office/drawing/2015/9/8/chartex\" xmlns:cx2=\"http://schemas.microsoft.com/office/drawing/2015/10/21/chartex\" xmlns:cx3=\"http://schemas.microsoft.com/office/drawing/2016/5/9/chartex\" xmlns:cx4=\"http://schemas.microsoft.com/office/drawing/2016/5/10/chartex\" xmlns:cx5=\"http://schemas.microsoft.com/office/drawing/2016/5/11/chartex\" xmlns:cx6=\"http://schemas.microsoft.com/office/drawing/2016/5/12/chartex\" xmlns:cx7=\"http://schemas.microsoft.com/office/drawing/2016/5/13/chartex\" xmlns:cx8=\"http://schemas.microsoft.com/office/drawing/2016/5/14/chartex\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:aink=\"http://schemas.microsoft.com/office/drawing/2016/ink\" xmlns:am3d=\"http://schemas.microsoft.com/office/drawing/2017/model3d\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:oel=\"http://schemas.microsoft.com/office/2019/extlst\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:w15=\"http://schemas.microsoft.com/office/word/2012/wordml\" xmlns:w16cex=\"http://schemas.microsoft.com/office/word/2018/wordml/cex\" xmlns:w16cid=\"http://schemas.microsoft.com/office/word/2016/wordml/cid\" xmlns:w16=\"http://schemas.microsoft.com/office/word/2018/wordml\" xmlns:w16du=\"http://schemas.microsoft.com/office/word/2023/wordml/word16du\" xmlns:w16sdtdh=\"http://schemas.microsoft.com/office/word/2020/wordml/sdtdatahash\" xmlns:w16sdtfl=\"http://schemas.microsoft.com/office/word/2024/wordml/sdtformatlock\" xmlns:w16se=\"http://schemas.microsoft.com/office/word/2015/wordml/symex\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 w15 w16se w16cid w16 w16cex w16sdtdh w16sdtfl w16du wp14\">"
+            ],
+            "bodyTags": [
+              "<w:body>"
+            ],
+            "paragraphCount": 4
+          },
+          {
+            "name": "/word/_rels/document.xml.rels",
+            "documentTags": null,
+            "bodyTags": null,
+            "paragraphCount": 0
+          },
+          {
+            "name": "/word/footnotes.xml",
+            "documentTags": null,
+            "bodyTags": null,
+            "paragraphCount": 2
+          },
+          {
+            "name": "/word/endnotes.xml",
+            "documentTags": null,
+            "bodyTags": null,
+            "paragraphCount": 2
+          },
+          {
+            "name": "/word/theme/theme1.xml",
+            "documentTags": null,
+            "bodyTags": null,
+            "paragraphCount": 0
+          },
+          {
+            "name": "/word/settings.xml",
+            "documentTags": null,
+            "bodyTags": null,
+            "paragraphCount": 0
+          },
+          {
+            "name": "/word/styles.xml",
+            "documentTags": null,
+            "bodyTags": null,
+            "paragraphCount": 0
+          },
+          {
+            "name": "/word/webSettings.xml",
+            "documentTags": null,
+            "bodyTags": null,
+            "paragraphCount": 0
+          },
+          {
+            "name": "/word/fontTable.xml",
+            "documentTags": null,
+            "bodyTags": null,
+            "paragraphCount": 0
+          },
+          {
+            "name": "/word/webextensions/taskpanes.xml",
+            "documentTags": null,
+            "bodyTags": null,
+            "paragraphCount": 0
+          },
+          {
+            "name": "/word/webextensions/webextension.xml",
+            "documentTags": null,
+            "bodyTags": null,
+            "paragraphCount": 0
+          },
+          {
+            "name": "/word/webextensions/_rels/taskpanes.xml.rels",
+            "documentTags": null,
+            "bodyTags": null,
+            "paragraphCount": 0
+          }
+        ],
+        "selectedBody": {
+          "directChildren": [
+            "w:p",
+            "w:p",
+            "w:p",
+            "w:p",
+            "w:sectPr"
+          ],
+          "paragraphTags": [
+            "<w:p w14:paraId=\"5A5B5CDB\" w14:textId=\"77777777\" w:rsidR=\"00E70BCE\" w:rsidRDefault=\"00E70BCE\">",
+            "<w:p w14:paraId=\"7E062A93\" w14:textId=\"77777777\" w:rsidR=\"00E70BCE\" w:rsidRDefault=\"00E70BCE\">",
+            "<w:p w14:paraId=\"4D9C549E\" w14:textId=\"77777777\" w:rsidR=\"00E70BCE\" w:rsidRDefault=\"00E70BCE\">",
+            "<w:p w14:paraId=\"0B2BFB33\" w14:textId=\"77777777\" w:rsidR=\"00C55FD4\" w:rsidRDefault=\"00C55FD4\"/>"
+          ],
+          "matchedParagraphTags": [
+            "<w:p w14:paraId=\"5A5B5CDB\" w14:textId=\"77777777\" w:rsidR=\"00E70BCE\" w:rsidRDefault=\"00E70BCE\">",
+            "<w:p w14:paraId=\"7E062A93\" w14:textId=\"77777777\" w:rsidR=\"00E70BCE\" w:rsidRDefault=\"00E70BCE\">",
+            "<w:p w14:paraId=\"4D9C549E\" w14:textId=\"77777777\" w:rsidR=\"00E70BCE\" w:rsidRDefault=\"00E70BCE\">",
+            "<w:p w14:paraId=\"0B2BFB33\" w14:textId=\"77777777\" w:rsidR=\"00C55FD4\" w:rsidRDefault=\"00C55FD4\"/>"
+          ],
+          "spacingTags": [
+            "<w:spacing w:line=\"240\" w:lineRule=\"auto\"/>",
+            "<w:spacing w:line=\"360\" w:lineRule=\"auto\"/>",
+            "<w:spacing w:line=\"480\" w:lineRule=\"auto\"/>"
+          ],
+          "blockedContextTags": null,
+          "containsDtd": false
+        }
+      },
+      "completeParagraphs": [
+        {
+          "parts": [
+            {
+              "name": "/_rels/.rels",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 0
+            },
+            {
+              "name": "/word/document.xml",
+              "documentTags": [
+                "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:cx=\"http://schemas.microsoft.com/office/drawing/2014/chartex\" xmlns:cx1=\"http://schemas.microsoft.com/office/drawing/2015/9/8/chartex\" xmlns:cx2=\"http://schemas.microsoft.com/office/drawing/2015/10/21/chartex\" xmlns:cx3=\"http://schemas.microsoft.com/office/drawing/2016/5/9/chartex\" xmlns:cx4=\"http://schemas.microsoft.com/office/drawing/2016/5/10/chartex\" xmlns:cx5=\"http://schemas.microsoft.com/office/drawing/2016/5/11/chartex\" xmlns:cx6=\"http://schemas.microsoft.com/office/drawing/2016/5/12/chartex\" xmlns:cx7=\"http://schemas.microsoft.com/office/drawing/2016/5/13/chartex\" xmlns:cx8=\"http://schemas.microsoft.com/office/drawing/2016/5/14/chartex\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:aink=\"http://schemas.microsoft.com/office/drawing/2016/ink\" xmlns:am3d=\"http://schemas.microsoft.com/office/drawing/2017/model3d\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:oel=\"http://schemas.microsoft.com/office/2019/extlst\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:w15=\"http://schemas.microsoft.com/office/word/2012/wordml\" xmlns:w16cex=\"http://schemas.microsoft.com/office/word/2018/wordml/cex\" xmlns:w16cid=\"http://schemas.microsoft.com/office/word/2016/wordml/cid\" xmlns:w16=\"http://schemas.microsoft.com/office/word/2018/wordml\" xmlns:w16du=\"http://schemas.microsoft.com/office/word/2023/wordml/word16du\" xmlns:w16sdtdh=\"http://schemas.microsoft.com/office/word/2020/wordml/sdtdatahash\" xmlns:w16sdtfl=\"http://schemas.microsoft.com/office/word/2024/wordml/sdtformatlock\" xmlns:w16se=\"http://schemas.microsoft.com/office/word/2015/wordml/symex\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 w15 w16se w16cid w16 w16cex w16sdtdh w16sdtfl w16du wp14\">"
+              ],
+              "bodyTags": [
+                "<w:body>"
+              ],
+              "paragraphCount": 2
+            },
+            {
+              "name": "/word/_rels/document.xml.rels",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 0
+            },
+            {
+              "name": "/word/footnotes.xml",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 2
+            },
+            {
+              "name": "/word/endnotes.xml",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 2
+            },
+            {
+              "name": "/word/theme/theme1.xml",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 0
+            },
+            {
+              "name": "/word/settings.xml",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 0
+            },
+            {
+              "name": "/word/styles.xml",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 0
+            },
+            {
+              "name": "/word/webSettings.xml",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 0
+            },
+            {
+              "name": "/word/fontTable.xml",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 0
+            },
+            {
+              "name": "/word/webextensions/taskpanes.xml",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 0
+            },
+            {
+              "name": "/word/webextensions/webextension.xml",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 0
+            },
+            {
+              "name": "/word/webextensions/_rels/taskpanes.xml.rels",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 0
+            }
+          ],
+          "selectedBody": {
+            "directChildren": [
+              "w:p",
+              "w:p",
+              "w:sectPr"
+            ],
+            "paragraphTags": [
+              "<w:p w14:paraId=\"5A5B5CDB\" w14:textId=\"77777777\" w:rsidR=\"00815EEE\" w:rsidRDefault=\"00815EEE\">",
+              "<w:p w14:paraId=\"60035E12\" w14:textId=\"77777777\" w:rsidR=\"00C14D9E\" w:rsidRDefault=\"00C14D9E\"/>"
+            ],
+            "matchedParagraphTags": [
+              "<w:p w14:paraId=\"5A5B5CDB\" w14:textId=\"77777777\" w:rsidR=\"00815EEE\" w:rsidRDefault=\"00815EEE\">",
+              "<w:p w14:paraId=\"60035E12\" w14:textId=\"77777777\" w:rsidR=\"00C14D9E\" w:rsidRDefault=\"00C14D9E\"/>"
+            ],
+            "spacingTags": [
+              "<w:spacing w:line=\"240\" w:lineRule=\"auto\"/>"
+            ],
+            "blockedContextTags": null,
+            "containsDtd": false
+          },
+          "multiple": [
+            false
+          ]
+        },
+        {
+          "parts": [
+            {
+              "name": "/_rels/.rels",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 0
+            },
+            {
+              "name": "/word/document.xml",
+              "documentTags": [
+                "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:cx=\"http://schemas.microsoft.com/office/drawing/2014/chartex\" xmlns:cx1=\"http://schemas.microsoft.com/office/drawing/2015/9/8/chartex\" xmlns:cx2=\"http://schemas.microsoft.com/office/drawing/2015/10/21/chartex\" xmlns:cx3=\"http://schemas.microsoft.com/office/drawing/2016/5/9/chartex\" xmlns:cx4=\"http://schemas.microsoft.com/office/drawing/2016/5/10/chartex\" xmlns:cx5=\"http://schemas.microsoft.com/office/drawing/2016/5/11/chartex\" xmlns:cx6=\"http://schemas.microsoft.com/office/drawing/2016/5/12/chartex\" xmlns:cx7=\"http://schemas.microsoft.com/office/drawing/2016/5/13/chartex\" xmlns:cx8=\"http://schemas.microsoft.com/office/drawing/2016/5/14/chartex\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:aink=\"http://schemas.microsoft.com/office/drawing/2016/ink\" xmlns:am3d=\"http://schemas.microsoft.com/office/drawing/2017/model3d\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:oel=\"http://schemas.microsoft.com/office/2019/extlst\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:w15=\"http://schemas.microsoft.com/office/word/2012/wordml\" xmlns:w16cex=\"http://schemas.microsoft.com/office/word/2018/wordml/cex\" xmlns:w16cid=\"http://schemas.microsoft.com/office/word/2016/wordml/cid\" xmlns:w16=\"http://schemas.microsoft.com/office/word/2018/wordml\" xmlns:w16du=\"http://schemas.microsoft.com/office/word/2023/wordml/word16du\" xmlns:w16sdtdh=\"http://schemas.microsoft.com/office/word/2020/wordml/sdtdatahash\" xmlns:w16sdtfl=\"http://schemas.microsoft.com/office/word/2024/wordml/sdtformatlock\" xmlns:w16se=\"http://schemas.microsoft.com/office/word/2015/wordml/symex\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 w15 w16se w16cid w16 w16cex w16sdtdh w16sdtfl w16du wp14\">"
+              ],
+              "bodyTags": [
+                "<w:body>"
+              ],
+              "paragraphCount": 2
+            },
+            {
+              "name": "/word/_rels/document.xml.rels",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 0
+            },
+            {
+              "name": "/word/footnotes.xml",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 2
+            },
+            {
+              "name": "/word/endnotes.xml",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 2
+            },
+            {
+              "name": "/word/theme/theme1.xml",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 0
+            },
+            {
+              "name": "/word/settings.xml",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 0
+            },
+            {
+              "name": "/word/styles.xml",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 0
+            },
+            {
+              "name": "/word/webSettings.xml",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 0
+            },
+            {
+              "name": "/word/fontTable.xml",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 0
+            },
+            {
+              "name": "/word/webextensions/taskpanes.xml",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 0
+            },
+            {
+              "name": "/word/webextensions/webextension.xml",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 0
+            },
+            {
+              "name": "/word/webextensions/_rels/taskpanes.xml.rels",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 0
+            }
+          ],
+          "selectedBody": {
+            "directChildren": [
+              "w:p",
+              "w:p",
+              "w:sectPr"
+            ],
+            "paragraphTags": [
+              "<w:p w14:paraId=\"7E062A93\" w14:textId=\"77777777\" w:rsidR=\"00B75BD6\" w:rsidRDefault=\"00B75BD6\">",
+              "<w:p w14:paraId=\"13DB41C6\" w14:textId=\"77777777\" w:rsidR=\"005F776E\" w:rsidRDefault=\"005F776E\"/>"
+            ],
+            "matchedParagraphTags": [
+              "<w:p w14:paraId=\"7E062A93\" w14:textId=\"77777777\" w:rsidR=\"00B75BD6\" w:rsidRDefault=\"00B75BD6\">",
+              "<w:p w14:paraId=\"13DB41C6\" w14:textId=\"77777777\" w:rsidR=\"005F776E\" w:rsidRDefault=\"005F776E\"/>"
+            ],
+            "spacingTags": [
+              "<w:spacing w:line=\"360\" w:lineRule=\"auto\"/>"
+            ],
+            "blockedContextTags": null,
+            "containsDtd": false
+          },
+          "multiple": [
+            false
+          ]
+        },
+        {
+          "parts": [
+            {
+              "name": "/_rels/.rels",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 0
+            },
+            {
+              "name": "/word/document.xml",
+              "documentTags": [
+                "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:cx=\"http://schemas.microsoft.com/office/drawing/2014/chartex\" xmlns:cx1=\"http://schemas.microsoft.com/office/drawing/2015/9/8/chartex\" xmlns:cx2=\"http://schemas.microsoft.com/office/drawing/2015/10/21/chartex\" xmlns:cx3=\"http://schemas.microsoft.com/office/drawing/2016/5/9/chartex\" xmlns:cx4=\"http://schemas.microsoft.com/office/drawing/2016/5/10/chartex\" xmlns:cx5=\"http://schemas.microsoft.com/office/drawing/2016/5/11/chartex\" xmlns:cx6=\"http://schemas.microsoft.com/office/drawing/2016/5/12/chartex\" xmlns:cx7=\"http://schemas.microsoft.com/office/drawing/2016/5/13/chartex\" xmlns:cx8=\"http://schemas.microsoft.com/office/drawing/2016/5/14/chartex\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:aink=\"http://schemas.microsoft.com/office/drawing/2016/ink\" xmlns:am3d=\"http://schemas.microsoft.com/office/drawing/2017/model3d\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:oel=\"http://schemas.microsoft.com/office/2019/extlst\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:w15=\"http://schemas.microsoft.com/office/word/2012/wordml\" xmlns:w16cex=\"http://schemas.microsoft.com/office/word/2018/wordml/cex\" xmlns:w16cid=\"http://schemas.microsoft.com/office/word/2016/wordml/cid\" xmlns:w16=\"http://schemas.microsoft.com/office/word/2018/wordml\" xmlns:w16du=\"http://schemas.microsoft.com/office/word/2023/wordml/word16du\" xmlns:w16sdtdh=\"http://schemas.microsoft.com/office/word/2020/wordml/sdtdatahash\" xmlns:w16sdtfl=\"http://schemas.microsoft.com/office/word/2024/wordml/sdtformatlock\" xmlns:w16se=\"http://schemas.microsoft.com/office/word/2015/wordml/symex\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 w15 w16se w16cid w16 w16cex w16sdtdh w16sdtfl w16du wp14\">"
+              ],
+              "bodyTags": [
+                "<w:body>"
+              ],
+              "paragraphCount": 2
+            },
+            {
+              "name": "/word/_rels/document.xml.rels",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 0
+            },
+            {
+              "name": "/word/footnotes.xml",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 2
+            },
+            {
+              "name": "/word/endnotes.xml",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 2
+            },
+            {
+              "name": "/word/theme/theme1.xml",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 0
+            },
+            {
+              "name": "/word/settings.xml",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 0
+            },
+            {
+              "name": "/word/styles.xml",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 0
+            },
+            {
+              "name": "/word/webSettings.xml",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 0
+            },
+            {
+              "name": "/word/fontTable.xml",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 0
+            },
+            {
+              "name": "/word/webextensions/taskpanes.xml",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 0
+            },
+            {
+              "name": "/word/webextensions/webextension.xml",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 0
+            },
+            {
+              "name": "/word/webextensions/_rels/taskpanes.xml.rels",
+              "documentTags": null,
+              "bodyTags": null,
+              "paragraphCount": 0
+            }
+          ],
+          "selectedBody": {
+            "directChildren": [
+              "w:p",
+              "w:p",
+              "w:sectPr"
+            ],
+            "paragraphTags": [
+              "<w:p w14:paraId=\"4D9C549E\" w14:textId=\"77777777\" w:rsidR=\"006074AF\" w:rsidRDefault=\"006074AF\">",
+              "<w:p w14:paraId=\"41832BCC\" w14:textId=\"77777777\" w:rsidR=\"00A71B46\" w:rsidRDefault=\"00A71B46\"/>"
+            ],
+            "matchedParagraphTags": [
+              "<w:p w14:paraId=\"4D9C549E\" w14:textId=\"77777777\" w:rsidR=\"006074AF\" w:rsidRDefault=\"006074AF\">",
+              "<w:p w14:paraId=\"41832BCC\" w14:textId=\"77777777\" w:rsidR=\"00A71B46\" w:rsidRDefault=\"00A71B46\"/>"
+            ],
+            "spacingTags": [
+              "<w:spacing w:line=\"480\" w:lineRule=\"auto\"/>"
+            ],
+            "blockedContextTags": null,
+            "containsDtd": false
+          },
+          "multiple": [
+            false
+          ]
+        }
+      ]
+    }
+  }
+}

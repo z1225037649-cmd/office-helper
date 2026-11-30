@@ -39,6 +39,7 @@ export function createSheetBatchPlan(sources: readonly SheetBatchSource[]): Shee
       }),
       sourceLabel: source.sourceLabel,
       originalRowIndex,
+      ...(source.provenance ? { provenance: source.provenance } : {}),
     }));
   });
 

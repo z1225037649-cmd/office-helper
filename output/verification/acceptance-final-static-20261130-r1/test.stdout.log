@@ -1,0 +1,86 @@
+
+> office-helper@0.2.3 test
+> vitest run --reporter=default --reporter=json --outputFile=output/verification/acceptance-final-static-20261130-r1/vitest.json
+
+
+ RUN  v3.2.7 C:/Users/user/Desktop/mimo/office-helper
+
+ ✓ tests/unit/document-style-diagnostic.test.ts (72 tests) 784ms
+ ✓ src/adapters/wps/print-preview.test.ts (41 tests) 305ms
+ ✓ src/adapters/wps/paragraphs.test.ts (43 tests) 296ms
+ ✓ src/adapters/office/paragraph-lifecycle.test.ts (46 tests) 419ms
+ ✓ src/features/sheet-batch/xlsx.test.ts (12 tests) 533ms
+ ✓ tests/unit/average-selection.test.ts (58 tests) 494ms
+ ✓ src/adapters/wps/tasks.test.ts (165 tests) 851ms
+ ✓ tests/unit/extended-check.test.ts (121 tests) 972ms
+ ✓ src/dev/word-heading-check.test.ts (41 tests) 2291ms
+   ✓ DEV heading-snapshot只读运行边界 > R1/R2有差异即跳过strict，仍明确后续PI探针时点  373ms
+   ✓ DEV heading-snapshot只读运行边界 > R2/S1有差异时记录strict-drift  454ms
+ ✓ tests/unit/document-styles.test.ts (4 tests) 155ms
+ ✓ tests/unit/prepare-s1-boundary-fixtures.test.mjs (8 tests) 2335ms
+   ✓ S1 R3 boundary fixtures (file and pure-function evidence, no native host) > rejects the fixed malformed/over-limit inputs and reserves output cells before accepting a batch  413ms
+   ✓ S1 R3 boundary fixtures (file and pure-function evidence, no native host) > creates a fresh directory and byte identities, refuses overwrite, and keeps native status not-run  1667ms
+ ✓ src/features/bid-checklist/analyze.test.ts (11 tests) 53ms
+ ✓ src/adapters/office/format.test.ts (11 tests) 152ms
+ ✓ tests/unit/workspace-features.test.ts (195 tests) 175ms
+ ✓ tests/unit/intent-format.test.ts (197 tests) 154ms
+ ✓ tests/unit/sheet-average-check.test.ts (13 tests) 104ms
+ ✓ tests/unit/average-runner.test.ts (10 tests) 66ms
+ ✓ tests/unit/bid-checklist-form.test.ts (2 tests) 51ms
+ ✓ src/adapters/wps/average.test.ts (22 tests) 76ms
+ ✓ src/adapters/wps/adapter.test.ts (55 tests) 106ms
+ ✓ tests/unit/features.test.ts (7 tests) 63ms
+ ✓ src/adapters/office/heading-ooxml.test.ts (403 tests) 5050ms
+ ✓ src/features/bid-checklist/feature.test.ts (3 tests) 29ms
+ ✓ tests/unit/extended-check-batch.test.ts (16 tests) 135ms
+ ✓ tests/unit/bid-checklist.test.ts (3 tests) 27ms
+ ✓ src/adapters/wps/document-styles.test.ts (18 tests) 49ms
+ ✓ tests/unit/extended-runner.test.ts (24 tests) 75ms
+ ✓ src/features/sheet-batch/delimited.test.ts (8 tests) 16ms
+ ✓ src/adapters/office/average.test.ts (10 tests) 58ms
+ ✓ tests/unit/runner.test.ts (28 tests) 123ms
+ ✓ tests/unit/text-format.test.ts (20 tests) 36ms
+ ✓ src/adapters/office/document-styles.test.ts (82 tests) 5178ms
+   ✓ Office 全文标题样式 > 合法 rsid 数量增长不会掩盖 writable 的畸形集合、根值或真实设置变化，应用及恢复前零新增写入  467ms
+   ✓ Office 全文标题样式 > 合法 rsid 数量增长不会掩盖 context 的畸形集合、根值或真实设置变化，应用及恢复前零新增写入  431ms
+ ✓ src/adapters/office/adapter.test.ts (6 tests) 28ms
+ ✓ src/features/bid-checklist/association.test.ts (6 tests) 19ms
+ ✓ src/features/sheet-batch/index.test.ts (12 tests) 33ms
+ ✓ src/adapters/office/spacing.test.ts (26 tests) 35ms
+ ✓ src/features/bid-checklist/materials.test.ts (3 tests) 28ms
+ ✓ tests/unit/wps-average-fixture.test.mjs (10 tests) 17ms
+ ✓ tests/unit/adapters.test.ts (4 tests) 15ms
+ ✓ tests/unit/bid-checklist-oracle.test.ts (2 tests) 11ms
+ ✓ src/features/document-styles/analyze.test.ts (4 tests) 9ms
+ ✓ src/features/sheet-batch/records.test.ts (7 tests) 16ms
+ ✓ src/features/sheet-batch/limits.test.ts (4 tests) 8ms
+ ✓ src/features/sheet-batch/cleaning.test.ts (2 tests) 9ms
+ ✓ tests/unit/extended-check-fixture.test.mjs (16 tests) 8168ms
+   ✓ 扩展专项隔离样本准备（文件测试，不代表宿主通过） > 四单元跨轮文件名唯一且含完整 RUN/MATRIX，不改 token/已有样本；重复准备永不覆盖  564ms
+   ✓ 扩展专项隔离样本准备（文件测试，不代表宿主通过） > 每个 Office 清单唯一 ID、指定宿主、隔离 URL；准备不生成注册/证书文件  1470ms
+   ✓ 扩展专项隔离样本准备（文件测试，不代表宿主通过） > 表格具有偏移矩阵、混合格式、原始打印值、公式、隐藏重复行及第二表哨兵  1684ms
+   ✓ 扩展专项隔离样本准备（文件测试，不代表宿主通过） > 只读结果核对：合法副本仍需人工检查，拒绝缺件、错误标记和被修改的原稿  909ms
+   ✓ 扩展专项隔离样本准备（文件测试，不代表宿主通过） > 注册 sheet 入口只轮询匹配样本并保留原回调，不自动执行 feature  640ms
+   ✓ 扩展专项隔离样本准备（文件测试，不代表宿主通过） > 注册 text 入口拒绝普通文件、同名其它路径、其它轮次/矩阵和不完整路径  484ms
+   ✓ 扩展专项隔离样本准备（文件测试，不代表宿主通过） > 注册 sheet 入口拒绝普通文件、同名其它路径、其它轮次/矩阵和不完整路径  762ms
+ ✓ src/adapters/office/tasks.test.ts (93 tests) 13093ms
+   ✓ Office 表格原生任务：布局与按属性恢复 > 5000×1 跨行分批读取而非每行同步  1540ms
+   ✓ Office 表格原生任务：布局与按属性恢复 > 缓存淘汰保留中的恢复 origin，后续 change 覆盖时释放这个孤立句柄  365ms
+ ✓ tests/unit/prepare-native-run-directory.test.mjs (10 tests) 18599ms
+   ✓ Word 原生格式专项的新目录准备（仅文件生成，不运行宿主） > 两次准备具有独立 UUID/run 和可用固定名样本，旧入口与旧样本不变  6348ms
+   ✓ Word 原生格式专项的新目录准备（仅文件生成，不运行宿主） > 目标已是directory时拒绝覆盖，所有旧文件保持不变  2141ms
+   ✓ Word 原生格式专项的新目录准备（仅文件生成，不运行宿主） > 目标已是file时拒绝覆盖，所有旧文件保持不变  1470ms
+   ✓ Word 原生格式专项的新目录准备（仅文件生成，不运行宿主） > 无效参数 "--run-directory" 在任何写入前失败  1309ms
+   ✓ Word 原生格式专项的新目录准备（仅文件生成，不运行宿主） > 无效参数 "--word-format" 在任何写入前失败  1270ms
+   ✓ Word 原生格式专项的新目录准备（仅文件生成，不运行宿主） > 无效参数 "--word-format" 在任何写入前失败  1166ms
+   ✓ Word 原生格式专项的新目录准备（仅文件生成，不运行宿主） > 无效参数 "--word-format" 在任何写入前失败  1204ms
+   ✓ Word 原生格式专项的新目录准备（仅文件生成，不运行宿主） > 现有 token missing 时不创建新目录或改写入口  1265ms
+   ✓ Word 原生格式专项的新目录准备（仅文件生成，不运行宿主） > 现有 token invalid 时不创建新目录或改写入口  1178ms
+   ✓ Word 原生格式专项的新目录准备（仅文件生成，不运行宿主） > 省略新参数仍使用旧默认入口和路径，保留现有 token 与共用样本  1205ms
+
+ Test Files  47 passed (47)
+      Tests  1954 passed (1954)
+   Start at  01:34:04
+   Duration  20.63s (transform 16.56s, setup 0ms, collect 37.98s, tests 61.30s, environment 22ms, prepare 18.84s)
+
+JSON report written to C:/Users/user/Desktop/mimo/office-helper/output/verification/acceptance-final-static-20261130-r1/vitest.json

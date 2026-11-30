@@ -1,0 +1,27 @@
+{
+  "passed": true,
+  "originalStrictVerifierPassed": false,
+  "originalCheckCounts": {
+    "total": 25,
+    "true": 16,
+    "false": 9
+  },
+  "semanticCheckCounts": {
+    "total": 25,
+    "true": 25,
+    "false": 0
+  },
+  "guardCounts": {
+    "total": 11,
+    "true": 11,
+    "false": 0
+  },
+  "negativeCaseCounts": {
+    "total": 21,
+    "rejectedWithExpectedGuard": 21,
+    "unexpectedlyAcceptedOrWrongGuard": 0
+  },
+  "scriptSha256": "0cc3402ff5c4a5490a275c6ec18734ebbc54c9b492f39df0fe83923d8088f602",
+  "reportSha256": "7a2be39b766ee3eb18a0d56d692083c627ba8af86d57123df5470983f034e1a9",
+  "protectedFilesUnchanged": true
+}

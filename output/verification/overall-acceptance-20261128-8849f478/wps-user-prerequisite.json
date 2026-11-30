@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "kind": "native-ui-user-prerequisite-observation",
+  "observedAt": "2026-11-27T18:33:08.931Z",
+  "windowId": 725014,
+  "windowTitle": "OfficeHelper-Extended-Test.xlsx - WPS Office",
+  "activeTestSampleRunPrefix": "58dcfba2a4c",
+  "unrelatedWorkbookTabVisible": "工作簿2",
+  "previouslyRecordedAsUnsaved": true,
+  "savedStatusNotRechecked": true,
+  "unrelatedWorkbookContentNotInspected": true,
+  "windowBroughtToForeground": true,
+  "documentEditsOrSavesPerformed": false,
+  "requiredUserAction": "Handle 工作簿2 according to the user’s own needs, then exit WPS normally before a fresh-run restart",
+  "reason": "A normal WPS reload is needed for the blocked taskpane entry; the agent cannot choose how to preserve unrelated unsaved content",
+  "serverStillStopped": true
+}

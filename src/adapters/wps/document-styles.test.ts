@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_DOCUMENT_PARAGRAPHS, MAX_DOCUMENT_TEXT } from '../../core/selection';
 import type { WpsApplication, WpsDocument, WpsRange } from './bridge';
+import { WpsAdapter } from './adapter';
 import {
   isWpsNormalStyle,
   nativeWpsStyle,
@@ -25,6 +26,7 @@ function setup(
     Name: '文档.docx',
     FullName: 'C:\\docs\\文档.docx',
   };
+  const styleWrites: { part: Part; style: string | number | undefined }[] = [];
   const offsets = () => {
     let start = 0;
     return parts.map((part) => {
@@ -56,6 +58,10 @@ function setup(
       },
       get Style() {
         return part.style;
+      },
+      set Style(style) {
+        styleWrites.push({ part, style });
+        part.style = style!;
       },
       Tables: {
         get Count() {
@@ -100,6 +106,7 @@ function setup(
   document.Content = content;
   const app: WpsApplication = {
     ActiveDocument: document,
+    Selection: { Start: 0, End: 1, Text: parts[0]?.text.slice(0, 1) ?? '' },
     Enum: {
       wdStyleNormal: -1,
       wdStyleHeading1: -2,
@@ -109,7 +116,7 @@ function setup(
       wdMainTextStory: 1,
     },
   };
-  return { app, document, parts, content };
+  return { app, document, parts, content, styleWrites };
 }
 
 describe('WPS 全文样式读取边界', () => {
@@ -308,5 +315,82 @@ describe('WPS 全文样式读取边界', () => {
     expect(supportsWpsDocumentStyles(fixture.app)).toBe(true);
     expect(fixture.parts[0]!.style).toBe(-1);
     expect(fixture.app.ActiveDocument).toBe(fixture.document);
+  });
+
+  it('全文预览仍可读取，但没有保留契约时在第一个 Style 写入前拒绝整组应用', async () => {
+    const fixture = setup([
+      { text: '第一章 范围\r', style: -1, tableCount: 0, listType: 0, storyType: 1 },
+      { text: '一、说明\r', style: '正文', tableCount: 0, listType: 0, storyType: 1 },
+    ]);
+    const host = new WpsAdapter('text', () => fixture.app);
+    expect(host.info.capabilities).toContain('text.documentStyles');
+    const before = await host.readSelection({ includeDocumentParagraphs: true });
+    expect(before.documentParagraphs).toHaveLength(2);
+    await expect(
+      host.apply(
+        {
+          type: 'text.documentStyles',
+          assignments: [
+            { paragraphIndex: 0, style: 'Heading1' },
+            { paragraphIndex: 1, style: 'Heading2' },
+          ],
+        },
+        before,
+      ),
+    ).rejects.toMatchObject({ code: 'UNAVAILABLE', message: expect.stringContaining('已阻止') });
+    expect(fixture.styleWrites).toStrictEqual([]);
+    expect(await host.readSelection({ includeDocumentParagraphs: true })).toStrictEqual(before);
+    await expect(
+      host.undo({ token: 'not-created', message: '', canUndo: true }),
+    ).rejects.toMatchObject({
+      code: 'EXPIRED_TASK',
+    });
+  });
+
+  it('整组中后一个目标不可写时不先修改前一个目标', async () => {
+    const fixture = setup([
+      { text: '第一章 范围\r', style: -1, tableCount: 0, listType: 0, storyType: 1 },
+      { text: '一、说明\r', style: 'Other', tableCount: 0, listType: 0, storyType: 1 },
+    ]);
+    const host = new WpsAdapter('text', () => fixture.app);
+    const before = await host.readSelection({ includeDocumentParagraphs: true });
+    await expect(
+      host.apply(
+        {
+          type: 'text.documentStyles',
+          assignments: [
+            { paragraphIndex: 0, style: 'Heading1' },
+            { paragraphIndex: 1, style: 'Heading2' },
+          ],
+        },
+        before,
+      ),
+    ).rejects.toMatchObject({ code: 'STALE_SELECTION' });
+    expect(fixture.styleWrites).toStrictEqual([]);
+  });
+
+  it('旧恢复凭证也不能绕过保留检查调用 Style setter', async () => {
+    const fixture = setup();
+    const host = new WpsAdapter('text', () => fixture.app);
+    const before = await host.readSelection({ includeDocumentParagraphs: true });
+    const state = readWpsDocumentStyles(fixture.app, fixture.document);
+    Object.assign(host, {
+      documentStyleChange: {
+        token: 'retained-old-receipt',
+        documentId: before.documentId,
+        before,
+        after: before,
+        plan: {
+          type: 'text.documentStyles',
+          assignments: [{ paragraphIndex: 0, style: 'Heading1' }],
+        },
+        state,
+      },
+    });
+    await expect(
+      host.undo({ token: 'retained-old-receipt', message: '', canUndo: true }),
+    ).rejects.toMatchObject({ code: 'UNAVAILABLE', message: expect.stringContaining('已阻止') });
+    expect(fixture.styleWrites).toStrictEqual([]);
+    expect(await host.readSelection({ includeDocumentParagraphs: true })).toStrictEqual(before);
   });
 });

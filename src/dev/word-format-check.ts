@@ -122,6 +122,7 @@ export async function checkWordFormats(
       return operation(context, body, paragraphs.items);
     });
   };
+  let spacingProof: Record<string, unknown> | undefined;
   const readNative = () =>
     inFixture(async (context, body, paragraphs): Promise<NativeState> => {
       const ranges = paragraphs.map((paragraph) => paragraph.getRange('Whole'));
@@ -138,7 +139,52 @@ export async function checkWordFormats(
         ranges[index]!.font.load(['size', 'bold']);
       }
       const xml = body.getOoxml();
+      const paragraphXml = ranges.map((range) => range.getOoxml());
       await context.sync();
+      const summarizeSpacing = (source: string) => {
+        const document = source.match(/<w:document\b[^>]*>([\s\S]*?)<\/w:document>/)?.[1];
+        const selectedBody = document?.match(/<w:body\b[^>]*>([\s\S]*?)<\/w:body>/)?.[1];
+        const directChildren: string[] = [];
+        let depth = 0;
+        for (const [tag, closing, name] of (selectedBody ?? '').matchAll(
+          /<(\/?)([\w:]+)\b[^>]*>/g,
+        )) {
+          if (closing) depth--;
+          else {
+            if (depth === 0) directChildren.push(name!);
+            if (!tag.endsWith('/>')) depth++;
+          }
+        }
+        return {
+          parts: [
+            ...source.matchAll(/<pkg:part\b[^>]*pkg:name="([^"]*)"[^>]*>([\s\S]*?)<\/pkg:part>/g),
+          ].map(([, name, content]) => ({
+            name,
+            documentCount: content!.match(/<w:document\b[^>]*>/g)?.length ?? 0,
+            bodyCount: content!.match(/<w:body\b[^>]*>/g)?.length ?? 0,
+            paragraphCount: content!.match(/<w:p(?:\s[^>]*)?(?:\/>|>)/g)?.length ?? 0,
+          })),
+          selectedBody: {
+            directChildren,
+            paragraphTags: selectedBody?.match(/<w:p(?:\s[^>]*)?(?:\/>|>)/g),
+            matchedParagraphTags: [
+              ...(selectedBody ?? '').matchAll(/<w:p(?:\s[^>]*)?(?:\/>|>[\s\S]*?<\/w:p>)/g),
+            ].map(([p]) => p.match(/^<[^>]*>/)?.[0]),
+            spacingTags: selectedBody?.match(/<w:spacing\b[^>]*\/>/g),
+            blockedContextTags: selectedBody?.match(
+              /<w:(?:tbl|sdt|ins|del|pPrChange|moveFrom|moveTo)\b[^>]*>/g,
+            ),
+            containsDtd: /<!DOCTYPE|<!ENTITY/i.test(source),
+          },
+        };
+      };
+      spacingProof = {
+        body: summarizeSpacing(xml.value),
+        completeParagraphs: paragraphXml.map((result, index) => ({
+          ...summarizeSpacing(result.value),
+          multiple: explicitMultipleSpacing(result.value, [paragraphs[index]!.lineSpacing]),
+        })),
+      };
       const multiple = explicitMultipleSpacing(
         xml.value,
         paragraphs.map((paragraph) => paragraph.lineSpacing),
@@ -196,8 +242,13 @@ export async function checkWordFormats(
       Object.entries(expectedOriginals[index]!).some(
         ([key, value]) => paragraph[key as keyof NativeParagraph] !== value,
       )
-    )
+    ) {
+      await report('word-format-fixture-rejected', {
+        paragraphs: original.paragraphs,
+        spacingProof,
+      });
       throw new Error('请重新生成Word专项样本：需要三段不同原格式、显式倍数行距和18磅常规文字');
+    }
   }
   await report('word-format-fixture-verified', { paragraphs: original.paragraphs });
   const { runner } = createRuntime(adapter);
@@ -289,7 +340,18 @@ export async function checkWordFormats(
       runner.cancel(task.id);
       await reject(() => execute(task), 'EXPIRED_TASK');
       await verify(original, '完整段落取消');
-      await execute(await prepare(test.id, test.parameters));
+      try {
+        await execute(await prepare(test.id, test.parameters));
+      } catch (error) {
+        await report('word-format-case-failed', {
+          feature: test.id,
+          parameters: test.parameters,
+          expected: project(original, test),
+          actual: await readNative(),
+          code: (error as { code?: string }).code,
+        });
+        throw error;
+      }
       await verify(project(original, test), '完整段落修改及非目标属性');
       await select('third');
       await adapter.readSelection();

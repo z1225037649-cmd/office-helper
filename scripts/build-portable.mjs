@@ -191,9 +191,57 @@ await writeFile(
     '\nUI bundles: React, React DOM, scheduler, lucide-react.\nSample document templates: Microsoft Office-Addin-Scripts (MIT).\nSee accompanying license files. The portable server and launcher do not require npm.\n',
 );
 const powershell = join(process.env.WINDIR, 'System32/WindowsPowerShell/v1.0/powershell.exe');
-// The legacy ZIP helper replaces its destination; fail closed before invoking it.
+// Windows PowerShell 5.1's CreateFromDirectory can emit backslash ZIP names.
+// Name each entry explicitly, and let CreateNew reject even a late output race.
+const portableZipScript = String.raw`
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$separator = [IO.Path]::DirectorySeparatorChar
+$root = [IO.Path]::GetFullPath($env:OFFICE_HELPER_ZIP_ROOT).TrimEnd($separator)
+$source = [IO.Path]::GetFullPath($env:OFFICE_HELPER_ZIP_SOURCE).TrimEnd($separator)
+$destination = [IO.Path]::GetFullPath($env:OFFICE_HELPER_ZIP_DESTINATION)
+if ([IO.Path]::GetDirectoryName($source) -ne $root -or [IO.Path]::GetDirectoryName($destination) -ne $root) {
+  throw 'ZIP source and destination must be direct children of the portable output root.'
+}
+$prefix = [IO.Path]::GetFileName($source)
+$entries = New-Object 'Collections.Generic.List[object]'
+function Add-Directory([string]$path, [string]$relative) {
+  $directory = Get-Item -LiteralPath $path -Force
+  if (-not $directory.PSIsContainer -or ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+    throw 'ZIP input must not contain links or non-directory parents.'
+  }
+  $children = @(Get-ChildItem -LiteralPath $path -Force)
+  if ($children.Count -eq 0) {
+    $name = if ($relative) { $prefix + '/' + $relative + '/' } else { $prefix + '/' }
+    $entries.Add([PSCustomObject]@{ Name = $name; Path = $path; IsDirectory = $true })
+  }
+  foreach ($child in $children) {
+    if ($child.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'ZIP input must not contain links.' }
+    $name = if ($relative) { $relative + '/' + $child.Name } else { $child.Name }
+    if ($child.PSIsContainer) { Add-Directory $child.FullName $name }
+    elseif ($child -is [IO.FileInfo]) {
+      $entries.Add([PSCustomObject]@{ Name = $prefix + '/' + $name; Path = $child.FullName; IsDirectory = $false })
+    } else { throw 'ZIP input must contain only ordinary files and directories.' }
+  }
+}
+Add-Directory $source ''
+$stream = $null
+$zip = $null
+try {
+  $stream = [IO.File]::Open($destination, [IO.FileMode]::CreateNew, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+  $zip = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Create, $true, [Text.Encoding]::UTF8)
+  foreach ($entry in ($entries | Sort-Object Name)) {
+    if ($entry.IsDirectory) { $null = $zip.CreateEntry($entry.Name) }
+    else { $null = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $entry.Path, $entry.Name, [IO.Compression.CompressionLevel]::Optimal) }
+  }
+} finally {
+  try { if ($zip) { $zip.Dispose() } }
+  finally { if ($stream) { $stream.Dispose() } }
+}
+`;
 await assertPortableOutputsAbsent(paths, { includeDirectory: false });
-// Paths are structured arguments, never interpolated into a shell expression.
+// Paths use a child-only environment, never PowerShell source interpolation.
 await run(
   powershell,
   [
@@ -201,14 +249,18 @@ await run(
     '-NonInteractive',
     '-ExecutionPolicy',
     'Bypass',
-    '-File',
-    resolve('scripts/zip-portable.ps1'),
-    '-Source',
-    destination,
-    '-Destination',
-    archive,
+    '-EncodedCommand',
+    Buffer.from(portableZipScript, 'utf16le').toString('base64'),
   ],
-  { maxBuffer: 1024 * 1024 },
+  {
+    maxBuffer: 1024 * 1024,
+    env: {
+      ...process.env,
+      OFFICE_HELPER_ZIP_ROOT: output,
+      OFFICE_HELPER_ZIP_SOURCE: destination,
+      OFFICE_HELPER_ZIP_DESTINATION: archive,
+    },
+  },
 );
 const hash = createHash('sha256')
   .update(await readFile(archive))

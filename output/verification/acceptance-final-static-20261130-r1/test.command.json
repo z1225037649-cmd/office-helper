@@ -1,0 +1,20 @@
+{
+  "id": "test",
+  "display": "npm test -- --reporter=default --reporter=json --outputFile=output/verification/acceptance-final-static-20261130-r1/vitest.json",
+  "executable": "C:\\Program Files\\nodejs\\node.exe",
+  "args": [
+    "C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npm-cli.js",
+    "test",
+    "--",
+    "--reporter=default",
+    "--reporter=json",
+    "--outputFile=output/verification/acceptance-final-static-20261130-r1/vitest.json"
+  ],
+  "cwd": "C:\\Users\\user\\Desktop\\mimo\\office-helper",
+  "startedAt": "2026-11-29T17:34:03.321Z",
+  "finishedAt": "2026-11-29T17:34:25.343Z",
+  "exitCode": 0,
+  "signal": null,
+  "stdout": "test.stdout.log",
+  "stderr": "test.stderr.log"
+}

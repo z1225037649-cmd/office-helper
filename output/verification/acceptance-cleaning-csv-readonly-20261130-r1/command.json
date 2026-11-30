@@ -1,0 +1,72 @@
+{
+  "startedAt": "2026-11-29T17:09:47.387Z",
+  "finishedAt": "2026-11-29T17:09:47.688Z",
+  "executable": "C:\\Program Files\\WindowsApps\\OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt\\dependencies\\python\\python.exe",
+  "arguments": [
+    "output/verification/acceptance-cleaning-csv-readonly-20261130-r1/verify_cleaning_csv_readonly.py",
+    "--csv",
+    "output/verification/acceptance-resume-20261129-r1/cleaning-log-100002.csv",
+    "--fixture",
+    "output/s1-boundary-r3-limits-20261129/limit-cleaning-log.csv",
+    "--identities",
+    "output/s1-boundary-r3-limits-20261129/identities.json"
+  ],
+  "exitCode": 0,
+  "signal": null,
+  "stdoutPath": "readonly-check.json",
+  "stderrPath": "stderr.log",
+  "scope": "New archived-file read-only content recheck; not rerunning historical Downloads-dependent verifier or UI",
+  "inputRawIdentitiesUnchanged": true,
+  "inputRawIdentities": {
+    "output/verification/acceptance-resume-20261129-r1/cleaning-log-100002.csv": {
+      "bytes": 6778014,
+      "sha256": "d173082b5961729276d3287e77826900930fee50532c819a7f4ab953c80fbbab"
+    },
+    "output/s1-boundary-r3-limits-20261129/limit-cleaning-log.csv": {
+      "bytes": 400018,
+      "sha256": "06dcf387b121e61b847f136839c47bc1580a0b41257df2cfe0e27594bf817779"
+    },
+    "output/s1-boundary-r3-limits-20261129/identities.json": {
+      "bytes": 5947,
+      "sha256": "d0c40b502b2e0930682cf4c432b2cc91c7b072929c1b9f465dd4b79dd81c0b6b"
+    },
+    "output/verification/acceptance-resume-20261129-r1/verify_cleaning_log.py": {
+      "bytes": 11249,
+      "sha256": "e7687a57ae38b1a95b8b8b395ce6bfad86c27888c69882580416c5799486cedc"
+    },
+    "output/verification/acceptance-resume-20261129-r1/cleaning-log-independent-check.json": {
+      "bytes": 10965,
+      "sha256": "7ab36ad13a0679506c10ef5575cdaee20c1b04a0673bf2fb8bbcc010ed55aa4a"
+    }
+  },
+  "negativeChecks": [
+    {
+      "case": "data-field-mutation",
+      "exitCode": 1,
+      "correctlyRejected": true,
+      "failedChecks": [
+        "archive_original_bytes_and_sha256",
+        "archive_every_record_matches_exact_order_and_values"
+      ],
+      "observed": {
+        "fixtureDataRecords": 50001,
+        "archiveDataRecords": 100002,
+        "archiveLogicalRecordsIncludingHeader": 100003
+      }
+    },
+    {
+      "case": "one-complete-data-row-removed",
+      "exitCode": 1,
+      "correctlyRejected": true,
+      "failedChecks": [
+        "archive_original_bytes_and_sha256",
+        "archive_data_record_count"
+      ],
+      "observed": {
+        "fixtureDataRecords": 50001,
+        "archiveDataRecords": 100001,
+        "archiveLogicalRecordsIncludingHeader": 100002
+      }
+    }
+  ]
+}

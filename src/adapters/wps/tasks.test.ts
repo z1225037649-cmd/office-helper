@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { createRuntime } from '../../app/runtime';
 import type { CellValue, ExtendedActionPlan, NoticeFields } from '../../core/contracts';
 import { noticeText } from '../../core/extended-actions';
+import { autofitColumns, emphasizeHeader } from '../../features/sheet-layout/feature';
 import { WpsAdapter } from './adapter';
+import { withWpsPrintPreview } from './print-preview';
+import { readWpsPrintDiagnostic } from './tasks';
 import type {
   WpsApplication,
   WpsDocument,
@@ -36,6 +39,10 @@ function sheetFixture() {
     selected: [] as number[],
     ignoreWrap: false,
     failWrap: false,
+    heights: [18, 24, 30],
+    hidden: [false, false, false],
+    autoHeight: false,
+    ignoreHeight: false,
   };
   const book: WpsWorkbook = { Name: '费用.xlsx', FullName: 'C:\\work\\费用.xlsx', ReadOnly: false };
   const page: WpsPageSetup = {
@@ -72,6 +79,7 @@ function sheetFixture() {
       set WrapText(value) {
         state.writes.push(`wrap:${r}:${c}`);
         if (!state.ignoreWrap) state.wraps[r - 1]![c - 1] = Boolean(value);
+        if (state.autoHeight && !state.hidden[r - 1]) state.heights[r - 1] = 60;
         if (state.failWrap) throw new Error('partial write');
       },
       Font: {
@@ -116,6 +124,25 @@ function sheetFixture() {
     },
   };
   sheet.Range = vi.fn((address) => {
+    const row = /^A(\d+)$/u.exec(address);
+    if (row) {
+      const r = Number(row[1]) - range.Row!;
+      if (r < 0 || r >= state.heights.length) throw new Error(`Unexpected row ${address}`);
+      return {
+        get RowHeight() {
+          return state.heights[r];
+        },
+        set RowHeight(value: number | null | undefined) {
+          state.writes.push(`height:${r + 1}`);
+          if (!state.ignoreHeight) state.heights[r] = value!;
+        },
+        EntireRow: {
+          get Hidden() {
+            return state.hidden[r];
+          },
+        },
+      } as WpsSelection;
+    }
     if (address !== '$B$2:$C$4') throw new Error(`Unexpected range ${address}`);
     return range;
   });
@@ -262,6 +289,66 @@ function textFixture() {
 }
 
 describe('WPS 扩展格式和逐属性安全恢复', () => {
+  it('换行恢复在逐格恢复之后读回原可见行高，不写入隐藏行行高', async () => {
+    const f = sheetFixture();
+    f.state.hidden[1] = true;
+    f.state.heights[1] = 0;
+    f.state.autoHeight = true;
+    const before = [...f.state.heights];
+    const receipt = await f.host.apply({ type: 'sheet.wrap' }, await f.preview());
+    expect(f.state.heights).toEqual([60, 0, 60]);
+    f.state.writes = [];
+    await f.host.undo(receipt);
+    expect(f.state.heights).toEqual(before);
+    expect(f.state.hidden).toEqual([false, true, false]);
+    expect(f.state.writes).not.toContain('height:2');
+    expect(f.state.writes.slice(-2)).toEqual(['height:1', 'height:3']);
+  });
+
+  it.each(['height', 'unchanged-height', 'hidden'] as const)(
+    '换行恢复前发现 %s 后续编辑，整次恢复零写入',
+    async (what) => {
+      const f = sheetFixture();
+      f.state.autoHeight = what !== 'unchanged-height';
+      const receipt = await f.host.apply({ type: 'sheet.wrap' }, await f.preview());
+      if (what === 'hidden') f.state.hidden[2] = true;
+      else f.state.heights[2] = 42;
+      f.state.writes = [];
+      await expect(f.host.undo(receipt)).rejects.toMatchObject({ code: 'STALE_SELECTION' });
+      expect(f.state.writes).toEqual([]);
+    },
+  );
+
+  it.each(['missing-height', 'missing-hidden', 'mixed-height', 'invalid-height'] as const)(
+    '换行执行缺少可靠逐行快照 %s 时零写入',
+    async (what) => {
+      const f = sheetFixture();
+      const readRange = f.sheet.Range!;
+      f.sheet.Range = (address) => {
+        const row = readRange(address);
+        if (!/^A\d+$/u.test(address)) return row;
+        if (what === 'missing-hidden') return { ...row, EntireRow: undefined };
+        return {
+          ...row,
+          RowHeight: what === 'missing-height' ? undefined : what === 'mixed-height' ? null : NaN,
+        } as WpsSelection;
+      };
+      await expect(f.host.apply({ type: 'sheet.wrap' }, await f.preview())).rejects.toMatchObject({
+        code: 'UNAVAILABLE',
+      });
+      expect(f.state.writes).toEqual([]);
+    },
+  );
+
+  it('行高写回被宿主忽略时不报告恢复成功，且凭证失效', async () => {
+    const f = sheetFixture();
+    f.state.autoHeight = true;
+    const receipt = await f.host.apply({ type: 'sheet.wrap' }, await f.preview());
+    f.state.ignoreHeight = true;
+    await expect(f.host.undo(receipt)).rejects.toMatchObject({ code: 'INVALID_PLAN' });
+    await expect(f.host.undo(receipt)).rejects.toMatchObject({ code: 'EXPIRED_TASK' });
+  });
+
   it('版式和打印状态只按需读取，原始混合格式逐列逐格保存', async () => {
     const { host, preview, printPreview } = sheetFixture();
     expect(await host.readSelection()).not.toHaveProperty('sheetLayout');
@@ -277,8 +364,8 @@ describe('WPS 扩展格式和逐属性安全恢复', () => {
       headerBold: [false, true],
       merged: false,
       protected: false,
-      firstRow: 2,
-      firstColumn: 2,
+      firstRow: 1,
+      firstColumn: 1,
       sheetName: '费用',
     });
     expect((await printPreview()).printSettings).toMatchObject({
@@ -286,6 +373,43 @@ describe('WPS 扩展格式和逐属性安全恢复', () => {
       zoom: 75,
       fitTall: 3,
     });
+  });
+
+  it.each([
+    { address: '$B$3:$F$10', row: 3, column: 2, rows: 8, columns: 5 },
+    { address: '$A$1', row: 1, column: 1, rows: 1, columns: 1 },
+  ])('$address 布局转换为零基坐标，预览显示原工作表行列', async (geometry) => {
+    const f = sheetFixture();
+    const { address, row, column, rows, columns } = geometry;
+    f.range.Address = address;
+    f.range.Row = row;
+    f.range.Column = column;
+    f.range.Rows!.Count = rows;
+    f.range.Columns!.Count = columns;
+    f.state.values = Array.from({ length: rows }, (_, r) =>
+      Array.from({ length: columns }, (_, c) => `${r + 1}:${c + 1}`),
+    );
+    f.state.widths = Array.from({ length: columns }, (_, c) => 10 + c);
+    f.state.wraps = Array.from({ length: rows }, () =>
+      Array.from({ length: columns }, () => false),
+    );
+    f.state.bold = Array.from({ length: columns }, () => false);
+    const cells = vi.spyOn(f.range.Cells!, 'Item');
+
+    const snapshot = await f.preview();
+    expect(snapshot.sheetLayout).toMatchObject({
+      firstRow: row - 1,
+      firstColumn: column - 1,
+    });
+    expect(
+      Array.from(autofitColumns.prepare(snapshot).summary.matchAll(/工作表第 (\d+) 列/g), (match) =>
+        Number(match[1]),
+      ),
+    ).toEqual(Array.from({ length: columns }, (_, c) => column + c));
+    expect(emphasizeHeader.prepare(snapshot).summary).toContain(`工作表第 ${row} 行`);
+    expect(cells).toHaveBeenNthCalledWith(1, 1, 1);
+    expect(cells).toHaveBeenLastCalledWith(rows, columns);
+    expect(f.state.writes).toEqual([]);
   });
 
   it.each(['sheet.autofit', 'sheet.wrap', 'sheet.header'] as const)(
@@ -482,6 +606,124 @@ describe('WPS 扩展边界补充', () => {
 });
 
 describe('WPS 页面设置与原生打印预览指引', () => {
+  function nativeScaleFixture(automaticHeight: 0 | false | 1) {
+    const f = sheetFixture();
+    f.page.PrintArea = '$B$3:$D$6';
+    f.page.Zoom = 85;
+    const original = { ...f.page };
+    const current: Partial<Record<keyof WpsPageSetup, unknown>> = { ...original };
+    const writes: { property: keyof WpsPageSetup; value: unknown }[] = [];
+    for (const property of [
+      'PrintArea',
+      'Orientation',
+      'Zoom',
+      'FitToPagesWide',
+      'FitToPagesTall',
+    ] as const)
+      Object.defineProperty(f.page, property, {
+        enumerable: true,
+        configurable: true,
+        get: () => current[property],
+        set(value: unknown) {
+          writes.push({ property, value });
+          current[property] = value;
+          // Model the observed false -> 1 bridge shape and linked scaling setters.
+          if (property === 'FitToPagesTall')
+            current.FitToPagesTall = value === false ? 1 : value === 0 ? automaticHeight : value;
+          if ((property === 'Zoom' && value === false) || property === 'FitToPagesWide')
+            current.FitToPagesTall = 1;
+        },
+      });
+    return { ...f, original, current, writes };
+  }
+
+  it.each([0, false] as const)(
+    '原生形态false写成1时仅写数字0，严格接受自动页高读回%s且数值Zoom最后恢复',
+    async (automaticHeight) => {
+      const f = nativeScaleFixture(automaticHeight);
+      f.page.FitToPagesTall = false;
+      expect(f.page.FitToPagesTall).toBe(1);
+      f.current.FitToPagesTall = 3;
+      f.writes.length = 0;
+      const before = await f.printPreview();
+      const receipt = await f.host.apply({ type: 'sheet.print' }, before);
+      expect(receipt).toMatchObject({ outcome: 'completed', canUndo: true });
+      expect(f.writes).toStrictEqual([
+        { property: 'PrintArea', value: '$B$2:$C$4' },
+        { property: 'Orientation', value: 2 },
+        { property: 'Zoom', value: false },
+        { property: 'FitToPagesWide', value: 1 },
+        { property: 'FitToPagesTall', value: 0 },
+      ]);
+      expect(f.page.FitToPagesTall).toBe(automaticHeight);
+      expect((await f.printPreview()).printSettings).toMatchObject({ fitTall: 0, zoom: false });
+      f.writes.length = 0;
+      await f.host.undo(receipt);
+      expect(f.writes).toStrictEqual([
+        { property: 'PrintArea', value: f.original.PrintArea },
+        { property: 'Orientation', value: 1 },
+        { property: 'Zoom', value: false },
+        { property: 'FitToPagesWide', value: 2 },
+        { property: 'FitToPagesTall', value: 3 },
+        { property: 'Zoom', value: 85 },
+      ]);
+      expect({ ...f.page }).toStrictEqual(f.original);
+      expect(await f.printPreview()).toStrictEqual(before);
+    },
+  );
+
+  it('数字0仍被原生读成1时严格失败，不提供成功、恢复或打印预览入口', async () => {
+    const f = nativeScaleFixture(1);
+    const preview = vi.fn();
+    const print = vi.fn();
+    Object.assign(f.sheet, { PrintPreview: preview, PrintOut: print });
+    const { runner } = createRuntime(withWpsPrintPreview(f.host, () => f.app));
+    const task = await runner.prepare('sheet.print');
+    const failure: unknown = await runner.execute(task.id).catch((error: unknown) => error);
+    expect(failure).toMatchObject({ code: 'INVALID_PLAN' });
+    expect(readWpsPrintDiagnostic(failure)).toMatchObject({
+      stage: 'print-match',
+      property: 'FitToPagesTall',
+      writeStep: 5,
+      desired: { FitToPagesTall: 0 },
+      actual: { FitToPagesTall: 1 },
+    });
+    expect(runner.canUndo).toBe(false);
+    expect(runner.history).toHaveLength(0);
+    expect(f.writes).toHaveLength(5);
+    expect(preview).not.toHaveBeenCalled();
+    expect(print).not.toHaveBeenCalled();
+  });
+
+  it('恢复fit宽度时重申未改变页高的后续值，避免缩放联动覆盖独立编辑', async () => {
+    const f = nativeScaleFixture(0);
+    f.current.FitToPagesTall = false;
+    const receipt = await f.host.apply({ type: 'sheet.print' }, await f.printPreview());
+    f.current.FitToPagesTall = 5;
+    f.writes.length = 0;
+    await f.host.undo(receipt);
+    expect(f.writes.slice(-4)).toStrictEqual([
+      { property: 'Zoom', value: false },
+      { property: 'FitToPagesWide', value: 2 },
+      { property: 'FitToPagesTall', value: 5 },
+      { property: 'Zoom', value: 85 },
+    ]);
+    expect(f.page.FitToPagesTall).toBe(5);
+    expect(f.page.Zoom).toBe(85);
+  });
+
+  it('原有自动页宽用数字0恢复并按自动语义读回，不把1误当自动', async () => {
+    const f = nativeScaleFixture(0);
+    f.current.FitToPagesWide = false;
+    const before = await f.printPreview();
+    const receipt = await f.host.apply({ type: 'sheet.print' }, before);
+    f.writes.length = 0;
+    await f.host.undo(receipt);
+    expect(f.writes).toContainEqual({ property: 'FitToPagesWide', value: 0 });
+    expect(f.page.FitToPagesWide).toBe(0);
+    expect(await f.printPreview()).toStrictEqual(before);
+  });
+
   it('真实注册feature只请求打印设置，runner仍能预览、设置并恢复', async () => {
     const f = sheetFixture();
     const { runner } = createRuntime(f.host);
@@ -502,7 +744,7 @@ describe('WPS 页面设置与原生打印预览指引', () => {
       Orientation: 2,
       Zoom: false,
       FitToPagesWide: 1,
-      FitToPagesTall: false,
+      FitToPagesTall: 0,
     });
     expect(runner.history).toHaveLength(1);
     await runner.undo();
@@ -601,7 +843,7 @@ describe('WPS 页面设置与原生打印预览指引', () => {
       Orientation: 2,
       Zoom: false,
       FitToPagesWide: 1,
-      FitToPagesTall: false,
+      FitToPagesTall: 0,
     });
     expect(receipt.message).toContain('Ctrl+P');
     f.state.widths[0] = 28;
@@ -610,7 +852,7 @@ describe('WPS 页面设置与原生打印预览指引', () => {
     expect(f.state.widths[0]).toBe(28);
   });
 
-  it('自动页高按公开0表示但原生false原样保存，未改属性保留用户后续修改', async () => {
+  it('自动页高的false与0语义等价，未改属性保留用户后续修改', async () => {
     const f = sheetFixture();
     f.page.FitToPagesTall = false;
     expect((await f.printPreview()).printSettings!.fitTall).toBe(0);
@@ -642,6 +884,334 @@ describe('WPS 页面设置与原生打印预览指引', () => {
     });
     expect(f.page.Zoom).toBe(75);
     expect(f.state.writes).toEqual([]);
+  });
+});
+
+describe('WPS 打印失败的有界脱敏诊断', () => {
+  const properties = [
+    'PrintArea',
+    'Orientation',
+    'Zoom',
+    'FitToPagesWide',
+    'FitToPagesTall',
+  ] as const;
+  type Property = (typeof properties)[number];
+  const order = ['PrintArea', 'Orientation', 'Zoom', 'FitToPagesWide', 'FitToPagesTall'];
+  const message =
+    'WPS 可能已部分修改，但读回核对未通过。请检查原范围并使用 WPS 原生撤销；助手没有可用的恢复凭证。';
+  const nativeSecret =
+    'C:\\private\\source.xlsx https://invalid.test/?token=NATIVE_SECRET CELL_SECRET';
+  const desired = {
+    PrintArea: '$B$2:$C$4',
+    Orientation: 2,
+    Zoom: false,
+    FitToPagesWide: 1,
+    FitToPagesTall: 0,
+  };
+
+  function fixture() {
+    const f = sheetFixture();
+    const original = { ...f.page };
+    const current: Record<Property, unknown> = { ...f.page } as Record<Property, unknown>;
+    const writes: { property: Property; value: unknown }[] = [];
+    const readsAfterWrite: Property[] = [];
+    const behavior = {
+      failAt: 0,
+      ignore: undefined as Property | undefined,
+      unreadable: [] as Property[],
+      error: new Error(nativeSecret) as unknown,
+      afterWrite: undefined as (() => void) | undefined,
+    };
+    for (const property of properties)
+      Object.defineProperty(f.page, property, {
+        enumerable: true,
+        configurable: true,
+        get() {
+          if (writes.length) {
+            readsAfterWrite.push(property);
+            if (behavior.unreadable.includes(property)) throw behavior.error;
+          }
+          return current[property];
+        },
+        set(value: unknown) {
+          writes.push({ property, value });
+          if (writes.length === behavior.failAt) throw behavior.error;
+          if (property !== behavior.ignore) current[property] = value;
+          behavior.afterWrite?.();
+        },
+      });
+    const preview = vi.fn();
+    const print = vi.fn();
+    for (const target of [f.app, f.book, f.sheet, f.range])
+      Object.assign(target, { PrintPreview: preview, PrintOut: print });
+    const noNativeOutput = () => {
+      expect(preview).not.toHaveBeenCalled();
+      expect(print).not.toHaveBeenCalled();
+    };
+    return { ...f, original, current, writes, readsAfterWrite, behavior, noNativeOutput };
+  }
+
+  it.each([1, 2, 3, 4, 5])(
+    '第 %s 步 setter 抛错后立即停写，同一错误穿过真实 runner 和预览包装器且旧恢复作废',
+    async (step) => {
+      const f = fixture();
+      f.behavior.failAt = step;
+      f.behavior.error =
+        step === 3
+          ? new TypeError(nativeSecret)
+          : step === 5
+            ? new RangeError(nativeSecret)
+            : new Error(nativeSecret);
+      const apply = f.host.apply.bind(f.host);
+      let adapterError: unknown;
+      const receipts: Awaited<ReturnType<typeof apply>>[] = [];
+      vi.spyOn(f.host, 'apply').mockImplementation(async (plan, expected) => {
+        try {
+          const receipt = await apply(plan, expected);
+          receipts.push(receipt);
+          return receipt;
+        } catch (error) {
+          adapterError = error;
+          throw error;
+        }
+      });
+      const { runner } = createRuntime(withWpsPrintPreview(f.host, () => f.app));
+      const oldTask = await runner.prepare('sheet.autofit');
+      await runner.execute(oldTask.id);
+      expect(runner.canUndo).toBe(true);
+      const history = runner.history;
+      const task = await runner.prepare('sheet.print');
+      const error: unknown = await runner.execute(task.id).catch((failure: unknown) => failure);
+      expect(error).toBe(adapterError);
+      expect(error).toMatchObject({ code: 'INVALID_PLAN', message });
+      const diagnostic = readWpsPrintDiagnostic(error);
+      expect(diagnostic).toStrictEqual({
+        version: 1,
+        stage: 'write',
+        property: order[step - 1],
+        writeStep: step,
+        errorKind: step === 3 ? 'type-error' : step === 5 ? 'range-error' : 'host-error',
+        before: f.original,
+        desired,
+        actual: { ...f.current },
+      });
+      expect(f.writes).toStrictEqual(
+        [
+          { property: 'PrintArea', value: desired.PrintArea },
+          { property: 'Orientation', value: desired.Orientation },
+          { property: 'Zoom', value: false },
+          { property: 'FitToPagesWide', value: desired.FitToPagesWide },
+          { property: 'FitToPagesTall', value: desired.FitToPagesTall },
+        ].slice(0, step),
+      );
+      expect(f.readsAfterWrite).toStrictEqual(properties);
+      expect(receipts).toHaveLength(1);
+      expect(runner.history).toStrictEqual(history);
+      expect(runner.canUndo).toBe(false);
+      await expect(runner.undo()).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+      await expect(f.host.undo(receipts[0]!)).rejects.toMatchObject({ code: 'EXPIRED_TASK' });
+      const log = JSON.stringify({ message: (error as Error).message, diagnostic });
+      for (const secret of ['private', 'invalid.test', 'NATIVE_SECRET', 'CELL_SECRET', '费用.xlsx'])
+        expect(log).not.toContain(secret);
+      f.noNativeOutput();
+    },
+  );
+
+  it.each(properties)('忽略 %s 赋值时指出首个读回差异，不产生成功或恢复凭证', async (property) => {
+    const f = fixture();
+    f.behavior.ignore = property;
+    const { runner } = createRuntime(f.host);
+    const task = await runner.prepare('sheet.print');
+    const error: unknown = await runner.execute(task.id).catch((failure: unknown) => failure);
+    expect(error).toMatchObject({ code: 'INVALID_PLAN', message });
+    expect(readWpsPrintDiagnostic(error)).toStrictEqual({
+      version: 1,
+      stage: 'print-match',
+      property,
+      writeStep: 5,
+      errorKind: 'stale-selection',
+      before: f.original,
+      desired,
+      actual: { ...desired, [property]: f.original[property] },
+    });
+    expect(f.writes.map((entry) => entry.property)).toStrictEqual(order);
+    expect(runner.history).toHaveLength(0);
+    expect(runner.canUndo).toBe(false);
+    f.noNativeOutput();
+  });
+
+  it('写后 getter 抛错时逐项继续读取诊断，失败属性各自为 unknown', async () => {
+    const f = fixture();
+    f.behavior.unreadable = ['Orientation', 'FitToPagesWide'];
+    const error: unknown = await f.host
+      .apply({ type: 'sheet.print' }, await f.printPreview())
+      .catch((failure: unknown) => failure);
+    expect(error).toMatchObject({ code: 'INVALID_PLAN', message });
+    expect(readWpsPrintDiagnostic(error)).toStrictEqual({
+      version: 1,
+      stage: 'print-readback',
+      property: 'Orientation',
+      writeStep: 5,
+      errorKind: 'host-error',
+      before: f.original,
+      desired,
+      actual: { ...desired, Orientation: 'unknown', FitToPagesWide: 'unknown' },
+    });
+    expect(f.readsAfterWrite).toStrictEqual(['PrintArea', 'Orientation', ...properties]);
+    expect(f.writes.map((entry) => entry.property)).toStrictEqual(order);
+    f.noNativeOutput();
+  });
+
+  it.each(['FitToPagesWide', 'FitToPagesTall'] as const)(
+    '%s 写后返回不合法值时指出该属性，保持原校验失败行为',
+    async (property) => {
+      const f = fixture();
+      f.behavior.afterWrite = () => {
+        if (f.writes.length === 5) f.current[property] = -1;
+      };
+      const { runner } = createRuntime(f.host);
+      const task = await runner.prepare('sheet.print');
+      const error: unknown = await runner.execute(task.id).catch((failure: unknown) => failure);
+      expect(error).toMatchObject({ code: 'INVALID_PLAN', message });
+      expect(readWpsPrintDiagnostic(error)).toStrictEqual({
+        version: 1,
+        stage: 'print-readback',
+        property,
+        writeStep: 5,
+        errorKind: 'unavailable',
+        before: f.original,
+        desired,
+        actual: { ...desired, [property]: -1 },
+      });
+      expect(f.writes.map((entry) => entry.property)).toStrictEqual(order);
+      expect(runner.canUndo).toBe(false);
+      expect(runner.history).toHaveLength(0);
+      f.noNativeOutput();
+    },
+  );
+
+  it.each([
+    ['layout-readback', 'host-error'],
+    ['dimensions-readback', 'host-error'],
+    ['identity-check', 'stale-selection'],
+    ['content-readback', 'stale-selection'],
+    ['layout-match', 'stale-selection'],
+  ] as const)('%s 失败保留具体阶段，不记录身份或内容', async (stage, errorKind) => {
+    const f = fixture();
+    if (stage === 'dimensions-readback') {
+      let reads = 0;
+      Object.defineProperty(f.range.Rows!, 'Count', {
+        get() {
+          if (f.writes.length === 5 && ++reads === 2) throw f.behavior.error;
+          return 3;
+        },
+      });
+    }
+    f.behavior.afterWrite = () => {
+      if (f.writes.length !== 5) return;
+      if (stage === 'layout-readback')
+        Object.defineProperty(f.range, 'Cells', {
+          get() {
+            throw f.behavior.error;
+          },
+        });
+      if (stage === 'identity-check') f.book.FullName = 'C:\\private\\SENSITIVE_SOURCE.xlsx';
+      if (stage === 'content-readback') f.state.values[1]![0] = 'SENSITIVE_CELL';
+      if (stage === 'layout-match') f.state.widths[0] = 19;
+    };
+    const { runner } = createRuntime(f.host);
+    const task = await runner.prepare('sheet.print');
+    const error: unknown = await runner.execute(task.id).catch((failure: unknown) => failure);
+    expect(error).toMatchObject({ code: 'INVALID_PLAN', message });
+    const diagnostic = readWpsPrintDiagnostic(error);
+    expect(diagnostic).toStrictEqual({
+      version: 1,
+      stage,
+      property: 'none',
+      writeStep: 5,
+      errorKind,
+      before: f.original,
+      desired,
+      actual: desired,
+    });
+    expect(JSON.stringify(diagnostic)).not.toMatch(/SENSITIVE|private|CELL_SECRET/u);
+    expect(runner.history).toHaveLength(0);
+    expect(runner.canUndo).toBe(false);
+    expect(f.writes.map((entry) => entry.property)).toStrictEqual(order);
+    f.noNativeOutput();
+  });
+
+  it('含工作簿身份的区域读回不匹配时仅记录 redacted 和有界 A1 目标', async () => {
+    const f = fixture();
+    f.current.PrintArea = "'[C:\\private\\source.xlsx]SECRET_SHEET'!$A$1:$F$20";
+    f.behavior.ignore = 'PrintArea';
+    const error: unknown = await f.host
+      .apply({ type: 'sheet.print' }, await f.printPreview())
+      .catch((failure: unknown) => failure);
+    const diagnostic = readWpsPrintDiagnostic(error);
+    expect(diagnostic).toStrictEqual({
+      version: 1,
+      stage: 'print-match',
+      property: 'PrintArea',
+      writeStep: 5,
+      errorKind: 'stale-selection',
+      before: { ...f.original, PrintArea: 'redacted' },
+      desired,
+      actual: { ...desired, PrintArea: 'redacted' },
+    });
+    expect(JSON.stringify(diagnostic)).not.toMatch(/private|source|SECRET_SHEET/u);
+    f.noNativeOutput();
+  });
+
+  it('宿主异常对象、非有限数和越界数值均转为有限标记，绝不读取或序列化原始异常', async () => {
+    const f = fixture();
+    const text = vi.fn(() => nativeSecret);
+    const serialize = vi.fn(() => ({ secret: nativeSecret }));
+    const native = { toString: text, valueOf: text, toJSON: serialize };
+    Object.defineProperties(native, {
+      message: { get: text },
+      stack: { get: text },
+      cause: { get: text },
+    });
+    f.behavior.error = native;
+    f.behavior.failAt = 3;
+    f.behavior.afterWrite = () => {
+      if (f.writes.length !== 2) return;
+      Object.assign(f.current, {
+        PrintArea: nativeSecret,
+        Orientation: native,
+        Zoom: Infinity,
+        FitToPagesWide: 1_000_001,
+        FitToPagesTall: native,
+      });
+    };
+    const error: unknown = await f.host
+      .apply({ type: 'sheet.print' }, await f.printPreview())
+      .catch((failure: unknown) => failure);
+    expect(error).toMatchObject({ code: 'INVALID_PLAN', message });
+    const diagnostic = readWpsPrintDiagnostic(error);
+    expect(diagnostic).toStrictEqual({
+      version: 1,
+      stage: 'write',
+      property: 'Zoom',
+      writeStep: 3,
+      errorKind: 'unknown',
+      before: f.original,
+      desired,
+      actual: {
+        PrintArea: 'redacted',
+        Orientation: 'unknown',
+        Zoom: 'unknown',
+        FitToPagesWide: 'unknown',
+        FitToPagesTall: 'unknown',
+      },
+    });
+    expect(JSON.stringify(diagnostic)).not.toContain(nativeSecret);
+    expect(text).not.toHaveBeenCalled();
+    expect(serialize).not.toHaveBeenCalled();
+    expect(f.writes).toHaveLength(3);
+    expect(f.readsAfterWrite).toStrictEqual(properties);
+    f.noNativeOutput();
   });
 });
 

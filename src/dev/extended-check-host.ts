@@ -2,6 +2,7 @@
 import { OfficeAdapter } from '../adapters/office/adapter';
 import { WpsAdapter } from '../adapters/wps/adapter';
 import { getWpsApplication, type WpsDocument, type WpsSelection } from '../adapters/wps/bridge';
+import { getWpsPrintPreviewSource } from '../adapters/wps/print-preview';
 import type { HostAdapter } from '../core/contracts';
 import {
   assertSourcePath,
@@ -24,6 +25,8 @@ export interface ExtendedNativeState {
   bold?: boolean[][];
   wrap?: boolean[][];
   hidden?: boolean[];
+  rowHeights?: number[];
+  printRaw?: { orientation: string; zoom: Excel.PageLayoutZoomOptions; printArea: string };
 }
 export interface ExtendedObserver {
   read(): Promise<ExtendedNativeState>;
@@ -37,6 +40,35 @@ function bool(value: unknown): boolean {
   if (typeof value === 'boolean') return value;
   if (value === 0 || value === 1 || value === -1) return value !== 0;
   return unsupported('原生逐格格式属性缺失或混合，不能验证。');
+}
+function observableRows(
+  heights: unknown,
+  hidden: unknown,
+): { rowHeights: number[]; hidden: boolean[] } {
+  if (
+    !Array.isArray(heights) ||
+    heights.length !== 12 ||
+    !Array.isArray(hidden) ||
+    hidden.length !== 12
+  )
+    return unsupported('原生逐行行高或隐藏状态缺失，不能验证。');
+  const rows = Array.from({ length: 12 }, (_, r) => {
+    const height: unknown = heights[r];
+    const isHidden: unknown = hidden[r];
+    if (
+      typeof isHidden !== 'boolean' ||
+      typeof height !== 'number' ||
+      !Number.isFinite(height) ||
+      height < 0 ||
+      (!isHidden && height === 0)
+    )
+      return unsupported('原生逐行行高或隐藏状态不可靠，不能验证。');
+    return { height, isHidden };
+  });
+  return {
+    rowHeights: rows.map(({ height }) => height),
+    hidden: rows.map(({ isHidden }) => isHidden),
+  };
 }
 function matrix(value: unknown, rows: number, columns: number): unknown[][] {
   if (
@@ -56,6 +88,7 @@ export function assertNativeFixture(state: ExtendedNativeState, config: Extended
     if (state.text !== config.text) throw new Error('专用正文的完整标记不匹配。');
     return;
   }
+  observableRows(state.rowHeights, state.hidden);
   const values = state.values;
   const selected = values?.slice(2, 10).map((row) => row.slice(1, 6));
   const complete: unknown[][] = Array.from({ length: 12 }, () => Array<unknown>(6).fill(''));
@@ -88,12 +121,13 @@ export function createExtendedObserver(
   host: HostAdapter,
   config: ExtendedConfig,
 ): ExtendedObserver {
+  const nativeHost = getWpsPrintPreviewSource(host) ?? host;
   if (
     host.info.id !== config.host ||
     host.info.kind !== config.kind ||
     !(
       (host instanceof OfficeAdapter && config.host === 'office') ||
-      (host instanceof WpsAdapter && config.host === 'wps')
+      (nativeHost instanceof WpsAdapter && config.host === 'wps')
     )
   )
     throw new ExtendedUnsupported('必须使用真实 Office/WPS 适配器；不接受 mock 或自定义适配器。');
@@ -132,6 +166,10 @@ export function createExtendedObserver(
         const other = second.getRange('A1:C1');
         const used = sheet.getUsedRange();
         const otherUsed = second.getUsedRange();
+        const page = sheet.pageLayout;
+        page.load(['orientation', 'zoom']);
+        const printArea = page.getPrintAreaOrNullObject();
+        printArea.load(['isNullObject', 'address']);
         used.load(['rowIndex', 'columnIndex', 'rowCount', 'columnCount']);
         otherUsed.load(['rowIndex', 'columnIndex', 'rowCount', 'columnCount']);
         range.load(['values', 'formulas']);
@@ -141,10 +179,12 @@ export function createExtendedObserver(
           format.load('columnWidth');
           return format;
         });
-        const hidden = Array.from({ length: 12 }, (_, r) => {
+        const rows = Array.from({ length: 12 }, (_, r) => {
           const row = range.getRow(r);
+          const format = row.format;
           row.load('rowHidden');
-          return row;
+          format.load('rowHeight');
+          return { row, format };
         });
         const formats = Array.from({ length: 12 }, (_, r) =>
           Array.from({ length: 6 }, (_, c) => {
@@ -177,10 +217,18 @@ export function createExtendedObserver(
           formulas: range.formulas.map((row) => row.map(formula)),
           second: matrix(other.values, 1, 3),
           catalogue: sheets.items.map((s) => s.name),
+          printRaw: {
+            orientation: page.orientation,
+            zoom: structuredClone(page.zoom),
+            printArea: printArea.isNullObject ? '' : printArea.address,
+          },
           widths: measured,
           bold: formats.map((row) => row.map(({ font }) => bool(font.bold))),
           wrap: formats.map((row) => row.map(({ format }) => bool(format.wrapText))),
-          hidden: hidden.map((row) => bool(row.rowHidden)),
+          ...observableRows(
+            rows.map(({ format }) => format.rowHeight),
+            rows.map(({ row }) => bool(row.rowHidden)),
+          ),
         };
       });
     };
@@ -242,6 +290,7 @@ export function createExtendedObserver(
       const value = (other.Cells?.Item(1, c) as ProbeRange | undefined)?.Formula;
       if (value === undefined || formula(value)) return unsupported('无法核对第2表无公式。');
     }
+    const rows = Array.from({ length: 12 }, (_, r) => sheet.Range!(`A${r + 1}`));
     return {
       path: book.FullName,
       values: matrix(range.Value2, 12, 6),
@@ -251,8 +300,9 @@ export function createExtendedObserver(
       widths: widths as number[],
       bold: cells.map((row) => row.map((cell) => bool(cell.Font?.Bold))),
       wrap: cells.map((row) => row.map((cell) => bool(cell.WrapText))),
-      hidden: Array.from({ length: 12 }, (_, r) =>
-        bool(sheet.Range!(`A${r + 1}`).EntireRow?.Hidden),
+      ...observableRows(
+        rows.map((row) => row.RowHeight),
+        rows.map((row) => bool(row.EntireRow?.Hidden)),
       ),
     };
   };
@@ -280,12 +330,13 @@ export function createExtendedObserver(
   };
 }
 
-interface ProbeRange extends Omit<WpsSelection, 'Font'> {
+interface ProbeRange extends Omit<WpsSelection, 'Font' | 'EntireRow' | 'RowHeight'> {
   Formula?: unknown;
   ColumnWidth?: number;
   WrapText?: unknown;
   Font?: { Bold?: number | boolean };
   EntireRow?: { Hidden?: unknown };
+  RowHeight?: unknown;
 }
 interface ProbeSheet {
   UsedRange?: ProbeRange;

@@ -41,6 +41,7 @@ function blankRepresentation(value: SheetCellValue): BlankRepresentation | undef
 }
 
 function valueType(value: SheetCellValue): ObservedValueType {
+  if (value instanceof Date) return 'date';
   if (typeof value === 'string') return 'text';
   if (typeof value === 'number') return 'number';
   if (typeof value === 'boolean') return 'boolean';
@@ -60,7 +61,84 @@ function isValidIsoDate(value: string): boolean {
 }
 
 function hasIsoDateShape(value: string): boolean {
-  return /^\d{4}-\d{2}-\d{2}$/u.test(value);
+  return (
+    /^\d{4}-\d{2}-\d{2}$/u.test(value) ||
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/iu.test(value)
+  );
+}
+
+function isValidIsoDateTime(value: string): boolean {
+  const match =
+    /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|([+-])(\d{2}):(\d{2}))$/iu.exec(
+      value,
+    );
+  if (!match || !isValidIsoDate(match[1]!)) return false;
+  const hour = Number(match[2]);
+  const minute = Number(match[3]);
+  const second = Number(match[4]);
+  const offsetHour = Number(match[8] ?? 0);
+  const offsetMinute = Number(match[9] ?? 0);
+  return (
+    hour <= 23 &&
+    minute <= 59 &&
+    second <= 59 &&
+    offsetHour <= 14 &&
+    offsetMinute <= 59 &&
+    (offsetHour < 14 || offsetMinute === 0) &&
+    Number.isFinite(Date.parse(value))
+  );
+}
+
+function columnLettersToNumber(value: string): number | undefined {
+  if (!/^[A-Z]{1,3}$/iu.test(value)) return undefined;
+  let column = 0;
+  for (const letter of value.toUpperCase()) column = column * 26 + letter.charCodeAt(0) - 64;
+  return column;
+}
+
+function columnNumberToLetters(column: number): string {
+  let remaining = column;
+  let letters = '';
+  while (remaining > 0) {
+    const digit = (remaining - 1) % 26;
+    letters = String.fromCharCode(65 + digit) + letters;
+    remaining = Math.floor((remaining - 1) / 26);
+  }
+  return letters;
+}
+
+function sourceAddress(
+  source: SheetBatchSource,
+  columnIndex: number,
+  rowIndex: number,
+): string | undefined {
+  const provenance = source.provenance;
+  const start = provenance?.selectedRange?.split(':')[0];
+  const match = start ? /^\$?([A-Z]{1,3})\$?\d+$/iu.exec(start) : undefined;
+  const firstColumn = match ? columnLettersToNumber(match[1]!) : undefined;
+  const worksheetRow = provenance?.firstDataRow;
+  if (!provenance?.sheetName || !firstColumn || !worksheetRow) return undefined;
+  const sheetName = /^[A-Za-z_][A-Za-z0-9_.]*$/u.test(provenance.sheetName)
+    ? provenance.sheetName
+    : `'${provenance.sheetName.replaceAll("'", "''")}'`;
+  return `${sheetName}!${columnNumberToLetters(firstColumn + columnIndex)}${worksheetRow + rowIndex}`;
+}
+
+function sourceAddressFields(
+  source: SheetBatchSource,
+  columnIndex: number,
+  rowIndex: number | null,
+  relatedRowIndexes?: readonly number[],
+): Pick<NormalizationFinding, 'sourceAddress' | 'relatedSourceAddresses'> {
+  if (rowIndex !== null) {
+    const address = sourceAddress(source, columnIndex, rowIndex);
+    return address ? { sourceAddress: address } : {};
+  }
+  if (!relatedRowIndexes) return {};
+  const addresses = relatedRowIndexes
+    .map((index) => sourceAddress(source, columnIndex, index))
+    .filter((value): value is string => value !== undefined);
+  return addresses.length ? { relatedSourceAddresses: addresses } : {};
 }
 
 /**
@@ -100,6 +178,7 @@ export function analyzeSheetNormalization(
               sourceLabel: source.sourceLabel,
               columnName,
               rowIndex,
+              ...sourceAddressFields(source, columnIndex, rowIndex),
               suggestion: WHITESPACE_SUGGESTION,
             });
           }
@@ -111,12 +190,25 @@ export function analyzeSheetNormalization(
         typeIndexes.push(rowIndex);
         valueTypes.set(type, typeIndexes);
 
+        if (value instanceof Date) {
+          if (Number.isFinite(value.getTime())) dateRows.push(rowIndex);
+          else
+            addFinding({
+              kind: 'invalid-date-like-value',
+              sourceLabel: source.sourceLabel,
+              columnName,
+              rowIndex,
+              ...sourceAddressFields(source, columnIndex, rowIndex),
+              suggestion: DATE_SUGGESTION,
+            });
+        }
         if (typeof value === 'number' && !Number.isFinite(value)) {
           addFinding({
             kind: 'non-finite-number',
             sourceLabel: source.sourceLabel,
             columnName,
             rowIndex,
+            ...sourceAddressFields(source, columnIndex, rowIndex),
             suggestion: 'Review the numeric value; it is not finite and remains unchanged.',
           });
         }
@@ -127,16 +219,22 @@ export function analyzeSheetNormalization(
               sourceLabel: source.sourceLabel,
               columnName,
               rowIndex,
+              ...sourceAddressFields(source, columnIndex, rowIndex),
               suggestion: WHITESPACE_SUGGESTION,
             });
           }
-          if (hasIsoDateShape(value)) {
-            if (!isValidIsoDate(value)) {
+          const trimmedValue = value.trim();
+          if (hasIsoDateShape(trimmedValue)) {
+            const validDate = /t/iu.test(trimmedValue)
+              ? isValidIsoDateTime(trimmedValue)
+              : isValidIsoDate(trimmedValue);
+            if (!validDate) {
               addFinding({
                 kind: 'invalid-date-like-value',
                 sourceLabel: source.sourceLabel,
                 columnName,
                 rowIndex,
+                ...sourceAddressFields(source, columnIndex, rowIndex),
                 suggestion: DATE_SUGGESTION,
               });
             } else {
@@ -145,7 +243,7 @@ export function analyzeSheetNormalization(
           } else {
             otherNonblankRows.push(rowIndex);
           }
-        } else {
+        } else if (!(value instanceof Date)) {
           otherNonblankRows.push(rowIndex);
         }
       }
@@ -158,6 +256,7 @@ export function analyzeSheetNormalization(
           columnName,
           rowIndex: null,
           ...related,
+          ...sourceAddressFields(source, columnIndex, null, related.relatedRowIndexes),
           blankRepresentations: [...blanks.keys()],
           suggestion: BLANK_SUGGESTION,
         });
@@ -171,6 +270,7 @@ export function analyzeSheetNormalization(
           columnName,
           rowIndex: null,
           ...related,
+          ...sourceAddressFields(source, columnIndex, null, related.relatedRowIndexes),
           observedTypes: [...valueTypes.keys()],
           suggestion: MIXED_SUGGESTION,
         });
@@ -184,6 +284,7 @@ export function analyzeSheetNormalization(
           columnName,
           rowIndex: null,
           ...related,
+          ...sourceAddressFields(source, columnIndex, null, related.relatedRowIndexes),
           suggestion: DATE_SUGGESTION,
         });
       }

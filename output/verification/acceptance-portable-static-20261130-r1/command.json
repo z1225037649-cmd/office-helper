@@ -1,0 +1,8 @@
+{
+  "startedAt": "2026-11-29T16:54:17.075Z",
+  "finishedAt": "2026-11-29T16:54:45.217Z",
+  "command": "npm run test:portable",
+  "exitCode": 0,
+  "signal": null,
+  "scope": "Automated isolated portable tests; not new release build or native lifecycle acceptance"
+}

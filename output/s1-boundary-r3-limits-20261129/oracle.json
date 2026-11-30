@@ -1,0 +1,569 @@
+{
+  "version": 1,
+  "marker": "OFFICE_HELPER_S1_BOUNDARY_R3_20261128",
+  "hostUiStatus": "not-run",
+  "note": "Generating and testing these files is not evidence of Excel or WPS UI acceptance.",
+  "offset": {
+    "file": "boundary-offset.xlsx",
+    "selections": [
+      {
+        "sheet": "Offset Data",
+        "range": "B3:G7",
+        "map": [
+          "客户",
+          "编号",
+          "联系方式",
+          "金额",
+          "日期",
+          "备注"
+        ],
+        "originalRows": [
+          4,
+          5,
+          6,
+          7
+        ]
+      },
+      {
+        "sheet": "Reordered",
+        "range": "D5:J8",
+        "map": [
+          "联系方式",
+          "客户",
+          "编号",
+          "日期",
+          "金额",
+          "备注",
+          "来源文件"
+        ],
+        "originalRows": [
+          6,
+          7,
+          8
+        ]
+      }
+    ],
+    "columns": [
+      "客户",
+      "编号",
+      "联系方式",
+      "金额",
+      "日期",
+      "备注",
+      "来源文件"
+    ],
+    "provenanceColumns": [
+      "来源文件（工具生成）",
+      "来源工作表",
+      "来源范围",
+      "原始记录号"
+    ],
+    "rows": [
+      [
+        " Alice ",
+        "0001",
+        "0013800000001",
+        0,
+        "2024-02-29",
+        " first\nline ",
+        null
+      ],
+      [
+        "alice",
+        "0002",
+        "0013800000001",
+        false,
+        "2024-02-30",
+        "   ",
+        null
+      ],
+      [
+        "Bob",
+        "0003",
+        "0013800000003",
+        12,
+        " 2026-11-28 ",
+        "N/A",
+        null
+      ],
+      [
+        "",
+        "0004",
+        "",
+        5,
+        "",
+        "keep",
+        null
+      ],
+      [
+        "ALICE",
+        "0005",
+        "0013800000001",
+        30,
+        "2026-12-01",
+        "quoted,comma",
+        "user-owned-1"
+      ],
+      [
+        "Bob",
+        "0006",
+        "0013800000003",
+        0,
+        "2026-11-28",
+        "plain",
+        "user-owned-2"
+      ],
+      [
+        "Cara",
+        "0007",
+        "0013800000007",
+        true,
+        "2026-11-28",
+        "",
+        "user-owned-3"
+      ]
+    ],
+    "findingCount": 7,
+    "rowFindings": [
+      {
+        "kind": "surrounding-whitespace",
+        "sourceAddress": "'Offset Data'!B4",
+        "columnName": "客户"
+      },
+      {
+        "kind": "invalid-date-like-value",
+        "sourceAddress": "'Offset Data'!F5",
+        "columnName": "日期"
+      },
+      {
+        "kind": "surrounding-whitespace",
+        "sourceAddress": "'Offset Data'!F6",
+        "columnName": "日期"
+      },
+      {
+        "kind": "surrounding-whitespace",
+        "sourceAddress": "'Offset Data'!G4",
+        "columnName": "备注"
+      },
+      {
+        "kind": "surrounding-whitespace",
+        "sourceAddress": "'Offset Data'!G5",
+        "columnName": "备注"
+      }
+    ],
+    "mixedTypeAddresses": [
+      [
+        "'Offset Data'!E4",
+        "'Offset Data'!E6",
+        "'Offset Data'!E7",
+        "'Offset Data'!E5"
+      ],
+      [
+        "Reordered!H6",
+        "Reordered!H7",
+        "Reordered!H8"
+      ]
+    ],
+    "records": {
+      "keyColumns": [
+        "客户",
+        "联系方式"
+      ],
+      "requiredColumns": [
+        "客户",
+        "联系方式"
+      ],
+      "trimWhitespace": true,
+      "ignoreCase": true,
+      "hasHeader": true,
+      "scannedRows": 7,
+      "duplicateRows": 3,
+      "duplicateGroups": 2,
+      "missingCells": 2,
+      "missingRows": 1,
+      "skippedKeys": 1,
+      "findingSources": [
+        {
+          "sheet": "Offset Data",
+          "row": 5,
+          "kind": "duplicate"
+        },
+        {
+          "sheet": "Offset Data",
+          "row": 7,
+          "column": "客户",
+          "kind": "missing"
+        },
+        {
+          "sheet": "Offset Data",
+          "row": 7,
+          "column": "联系方式",
+          "kind": "missing"
+        },
+        {
+          "sheet": "Reordered",
+          "row": 6,
+          "kind": "duplicate"
+        },
+        {
+          "sheet": "Reordered",
+          "row": 7,
+          "kind": "duplicate"
+        }
+      ]
+    },
+    "cleaning": {
+      "trimOnlyChangeCount": 4,
+      "blankOnlyChangeCount": 1,
+      "bothChangeCount": 4,
+      "bothChanges": [
+        {
+          "sheet": "Offset Data",
+          "row": 4,
+          "column": "客户",
+          "before": " Alice ",
+          "after": "Alice",
+          "rule": "trim-text-whitespace"
+        },
+        {
+          "sheet": "Offset Data",
+          "row": 4,
+          "column": "备注",
+          "before": " first\nline ",
+          "after": "first\nline",
+          "rule": "trim-text-whitespace"
+        },
+        {
+          "sheet": "Offset Data",
+          "row": 5,
+          "column": "备注",
+          "before": "   ",
+          "after": "",
+          "rule": "blank-text-to-empty"
+        },
+        {
+          "sheet": "Offset Data",
+          "row": 6,
+          "column": "日期",
+          "before": " 2026-11-28 ",
+          "after": "2026-11-28",
+          "rule": "trim-text-whitespace"
+        }
+      ],
+      "unchanged": [
+        "N/A",
+        "2024-02-30",
+        0,
+        false,
+        true,
+        "0001",
+        "0013800000001"
+      ],
+      "resultRange": "A1:K8",
+      "changeLogRange": "A1:H5"
+    },
+    "hiddenRowsIncluded": [
+      {
+        "sheet": "Offset Data",
+        "row": 5
+      }
+    ],
+    "excludedSentinels": [
+      "OFFICE_HELPER_S1_BOUNDARY_R3_20261128",
+      "OUTSIDE_SELECTED_RANGE_KEEP",
+      "RIGHT_OF_SELECTION_KEEP"
+    ]
+  },
+  "duplicateHeaders": {
+    "file": "boundary-offset.xlsx",
+    "sheet": "Duplicate Headers",
+    "range": "B2:C4",
+    "sourceHeaders": [
+      "Code",
+      "Code"
+    ],
+    "rejectedMap": [
+      "Code",
+      "Code"
+    ],
+    "acceptedMap": [
+      "Code",
+      "Other code"
+    ],
+    "rows": [
+      [
+        "0001",
+        "A"
+      ],
+      [
+        "0002",
+        "B"
+      ]
+    ]
+  },
+  "typed": {
+    "file": "boundary-typed.xlsx",
+    "sheet": "Typed Boundary",
+    "range": "C4:H7",
+    "columns": [
+      "ID",
+      "Phone",
+      "Count",
+      "Active",
+      "Created",
+      "Formula"
+    ],
+    "rows": [
+      [
+        "00042",
+        "0013800000000",
+        0,
+        false,
+        {
+          "date": "2024-02-29T12:34:56.000Z"
+        },
+        "=E5+1"
+      ],
+      [
+        "00043",
+        "0013800000001",
+        -2,
+        true,
+        {
+          "date": "2026-11-28T07:08:09.000Z"
+        },
+        "=HYPERLINK(\"https://example.invalid\",\"literal\")"
+      ],
+      [
+        "00044",
+        "0013800000002",
+        1,
+        false,
+        {
+          "date": "2024-03-01T00:00:00.000Z"
+        },
+        "\t+SUM(E5:E7)"
+      ]
+    ],
+    "formulaRiskTextCells": 3,
+    "outputRange": "A1:J4",
+    "outputFormulaNodes": 0,
+    "hiddenRowsIncluded": [
+      6
+    ],
+    "originalRows": [
+      5,
+      6,
+      7
+    ]
+  },
+  "delimited": {
+    "files": [
+      "boundary-utf8.csv",
+      "boundary-utf16be.tsv",
+      "boundary-gb18030.csv"
+    ],
+    "encodings": [
+      "UTF-8 BOM",
+      "UTF-16BE BOM",
+      "GB18030 without BOM"
+    ],
+    "columns": [
+      "编号",
+      "姓名",
+      "备注",
+      "来源文件",
+      "来源文件（工具生成）",
+      "部门"
+    ],
+    "provenanceColumns": [
+      "来源文件（工具生成 2）",
+      "来源工作表",
+      "来源范围",
+      "原始记录号"
+    ],
+    "rows": [
+      [
+        "0001",
+        "Alice",
+        "quoted,comma",
+        "business-a",
+        "business-b",
+        null
+      ],
+      [
+        "0002",
+        "Lin",
+        "first\nsecond",
+        "0",
+        "false",
+        null
+      ],
+      [
+        "0003",
+        "Zhang",
+        "甲\t乙",
+        null,
+        null,
+        "财务"
+      ],
+      [
+        "0007",
+        "张三",
+        null,
+        null,
+        null,
+        null
+      ]
+    ],
+    "sourceLogicalRecords": [
+      1,
+      2,
+      1,
+      1
+    ],
+    "outputRange": "A1:J5"
+  },
+  "schemaChange": {
+    "files": [
+      "schema-first.csv",
+      "schema-second.csv"
+    ],
+    "selectedKey": "Name",
+    "selectedRequired": "Status",
+    "ignoreCase": true,
+    "initial": {
+      "columns": [
+        "Legacy",
+        "Name",
+        "Status"
+      ],
+      "duplicates": 2,
+      "missing": 1
+    },
+    "afterRemovingFirst": {
+      "columns": [
+        "Name",
+        "Status"
+      ],
+      "duplicates": 1,
+      "missing": 0,
+      "duplicateSourceRecord": 2
+    },
+    "afterRemovingSecond": {
+      "sources": 0,
+      "reportVisible": false
+    }
+  },
+  "truncation": {
+    "file": "records-truncated.csv",
+    "key": "Name",
+    "scannedRows": 202,
+    "duplicateRows": 201,
+    "returnedDetails": 200,
+    "uiDetails": 30
+  },
+  "rejection": [
+    {
+      "file": "duplicate-headers.csv",
+      "reason": "duplicate header"
+    },
+    {
+      "file": "unclosed-quote.csv",
+      "reason": "引号没有闭合"
+    },
+    {
+      "file": "mislabelled.xlsx",
+      "reason": "不是有效的 XLSX"
+    },
+    {
+      "file": "damaged.xlsx",
+      "reason": "文件可能已损坏"
+    },
+    {
+      "file": "boundary-errors.xlsx",
+      "sheet": "Errors",
+      "range": "E7:F8",
+      "address": "F8",
+      "reason": "Excel 错误值"
+    },
+    {
+      "file": "boundary-offset.xlsx",
+      "sheet": "Missing Header",
+      "range": "D2:E3",
+      "reason": "没有表头"
+    },
+    {
+      "file": "limit-input-columns.csv",
+      "columns": 201,
+      "reason": "列数超过 200"
+    },
+    {
+      "file": "limit-output-columns.csv",
+      "columns": 197,
+      "reason": "196 个业务列"
+    },
+    {
+      "file": "limit-input-rows.csv",
+      "rows": 100001,
+      "reason": "记录数超过 100000"
+    },
+    {
+      "file": "limit-output-cells.csv",
+      "columns": 11,
+      "rows": 66666,
+      "outputCellsIncludingHeader": 1000005,
+      "reason": "含表头"
+    }
+  ],
+  "rangeRejection": [
+    "B3",
+    "G7:B3",
+    "A0:F3",
+    "A1:A100002",
+    "A1:GS2",
+    "A1:DX10001"
+  ],
+  "fileCount": {
+    "files": [
+      "file-count-01.csv",
+      "file-count-02.csv",
+      "file-count-03.csv",
+      "file-count-04.csv",
+      "file-count-05.csv",
+      "file-count-06.csv",
+      "file-count-07.csv",
+      "file-count-08.csv",
+      "file-count-09.csv",
+      "file-count-10.csv",
+      "file-count-11.csv"
+    ],
+    "rejectedCount": 11
+  },
+  "cleaningLogLimit": {
+    "file": "limit-cleaning-log.csv",
+    "rows": 50001,
+    "changes": 100002,
+    "xlsxLogAvailable": false,
+    "csvLogAvailable": true
+  },
+  "optionalLarge": {
+    "flag": "--large",
+    "oversize": {
+      "file": "limit-file-size.csv",
+      "bytes": 10485761
+    },
+    "total": {
+      "files": [
+        "limit-total-size-1.csv",
+        "limit-total-size-2.csv",
+        "limit-total-size-3.csv",
+        "limit-total-size-4.csv",
+        "limit-total-size-5.csv",
+        "limit-total-size-6.csv"
+      ],
+      "bytesPerFile": 9437184,
+      "totalBytes": 56623104
+    }
+  }
+}

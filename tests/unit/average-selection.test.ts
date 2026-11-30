@@ -65,7 +65,7 @@ describe('只读平均值的数值与范围规则', () => {
     const before = structuredClone(snapshot);
     const result = message(snapshot);
     expect(result).toContain('平均值 6，共 2 个数字');
-    expect(result).toContain('文字 2 格、空白 2 格、布尔值 2 格未计入');
+    expect(result).toContain('文字 2 格、空白 2 格、布尔值 2 格、日期 0 格未计入');
     expect(result).toContain('包含选区内的隐藏行和筛选行');
     expect(result).toContain('结果仅显示在这里');
     expect(snapshot).toEqual(before);

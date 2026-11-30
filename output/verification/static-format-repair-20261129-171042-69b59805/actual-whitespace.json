@@ -1,0 +1,15 @@
+﻿{
+    "scope":  {
+                  "value":  [
+                                "src/core/contracts.ts",
+                                "src/features/check-records/feature.ts",
+                                "src/ui/App.tsx",
+                                "vite.config.ts"
+                            ],
+                  "Count":  4
+              },
+    "violations":  [
+
+                   ],
+    "violationCount":  0
+}

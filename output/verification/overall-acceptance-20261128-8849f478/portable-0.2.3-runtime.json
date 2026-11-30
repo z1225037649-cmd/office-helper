@@ -1,0 +1,284 @@
+{
+  "schema": 1,
+  "kind": "portable-runtime-verification",
+  "version": "0.2.3",
+  "checkedAt": "2026-11-27T17:53:07.715Z",
+  "archive": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\portable\\OfficeHelper-0.2.3-win-x64.zip",
+  "archiveSha256": "3c146c410f6ea198fdcd35e6a62ff2ec4e62b23a9790dac7bb6507f360c6fc2c",
+  "artifactReport": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\candidate-0.2.3-20261128-83c736\\portable-0.2.3-artifact.json",
+  "artifactReportSha256": "074768925f8df1ecaaeb6eae19d8bf743e30a10ecbec980cb1d7996f885d20c7",
+  "provenance": [
+    {
+      "field": "baseline",
+      "path": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\candidate-0.2.3-20261128-83c736\\candidate-final-baseline.json",
+      "sha256": "9f51f879fdbb978eb953f4750c265e5932c023428f7623f96496baaba2d5a181"
+    },
+    {
+      "field": "prepackage",
+      "path": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\candidate-0.2.3-20261128-83c736\\prepackage.json",
+      "sha256": "3f7a2fe1c45b7faa0c453ef3c0e55222b07490bf7eaecf5d5fdc93877a8b9d74"
+    }
+  ],
+  "packageFilesUnchanged": true,
+  "packageRoot": "C:\\Users\\user\\AppData\\Local\\Temp\\OfficeHelper-0.2.3-中文 空格-wnz1z9iu\\OfficeHelper-0.2.3-win-x64",
+  "executable": "C:\\Users\\user\\AppData\\Local\\Temp\\OfficeHelper-0.2.3-中文 空格-wnz1z9iu\\OfficeHelper-0.2.3-win-x64\\runtime\\node.exe",
+  "nodeVersion": "v24.18.0",
+  "usedBundledNode": true,
+  "runtimeMatchesPackagingNode": true,
+  "pathContainsChineseAndSpaces": true,
+  "systemNodeAndNpmExcludedFromPath": true,
+  "systemPath": "C:\\WINDOWS\\System32;C:\\WINDOWS",
+  "started": true,
+  "healthy": true,
+  "stopped": true,
+  "exitCode": 0,
+  "stderrEmpty": true,
+  "portsReleased": [
+    {
+      "host": "127.0.0.1",
+      "port": 18765
+    },
+    {
+      "host": "127.0.0.1",
+      "port": 18766
+    },
+    {
+      "host": "::1",
+      "port": 18766
+    }
+  ],
+  "existingCertificateReusedReadOnly": true,
+  "certificateMaterialUnchanged": true,
+  "registrationPerformed": false,
+  "trustChangesPerformed": false,
+  "realOfficeOrWpsLaunched": false,
+  "checks": [
+    {
+      "protocol": "http",
+      "hostname": "127.0.0.1",
+      "path": "/health",
+      "status": 200
+    },
+    {
+      "protocol": "http",
+      "hostname": "127.0.0.1",
+      "path": "/",
+      "status": 200
+    },
+    {
+      "protocol": "http",
+      "hostname": "127.0.0.1",
+      "path": "/?host=office",
+      "status": 200
+    },
+    {
+      "protocol": "http",
+      "hostname": "127.0.0.1",
+      "path": "/wps/writer/",
+      "status": 200
+    },
+    {
+      "protocol": "http",
+      "hostname": "127.0.0.1",
+      "path": "/wps/sheet/",
+      "status": 200
+    },
+    {
+      "protocol": "http",
+      "hostname": "127.0.0.1",
+      "path": "/assets/adapter-BBo1o1mf.js",
+      "status": 200
+    },
+    {
+      "protocol": "http",
+      "hostname": "127.0.0.1",
+      "path": "/native-check.html",
+      "status": 404
+    },
+    {
+      "protocol": "http",
+      "hostname": "127.0.0.1",
+      "path": "/__native-report",
+      "status": 404
+    },
+    {
+      "protocol": "http",
+      "hostname": "127.0.0.1",
+      "path": "/extended-check.html",
+      "status": 404
+    },
+    {
+      "protocol": "http",
+      "hostname": "127.0.0.1",
+      "path": "/__extended-report",
+      "status": 404
+    },
+    {
+      "protocol": "http",
+      "hostname": "127.0.0.1",
+      "path": "/.local/native-token",
+      "status": 404
+    },
+    {
+      "protocol": "http",
+      "hostname": "127.0.0.1",
+      "path": "/src/main.tsx",
+      "status": 404
+    },
+    {
+      "protocol": "http",
+      "hostname": "127.0.0.1",
+      "path": "/wps/writer/native-check.html",
+      "status": 404
+    },
+    {
+      "protocol": "http",
+      "hostname": "127.0.0.1",
+      "path": "/wps/sheet/native-check.html",
+      "status": 404
+    },
+    {
+      "protocol": "http",
+      "hostname": "127.0.0.1",
+      "path": "/assets/app.js.map",
+      "status": 404
+    },
+    {
+      "protocol": "https",
+      "hostname": "localhost",
+      "path": "/health",
+      "status": 200,
+      "certificateVerified": true,
+      "verifiedIdentity": "localhost"
+    },
+    {
+      "protocol": "https",
+      "hostname": "localhost",
+      "path": "/",
+      "status": 200,
+      "certificateVerified": true,
+      "verifiedIdentity": "localhost"
+    },
+    {
+      "protocol": "https",
+      "hostname": "localhost",
+      "path": "/?host=office",
+      "status": 200,
+      "certificateVerified": true,
+      "verifiedIdentity": "localhost"
+    },
+    {
+      "protocol": "https",
+      "hostname": "localhost",
+      "path": "/wps/writer/",
+      "status": 200,
+      "certificateVerified": true,
+      "verifiedIdentity": "localhost"
+    },
+    {
+      "protocol": "https",
+      "hostname": "localhost",
+      "path": "/wps/sheet/",
+      "status": 200,
+      "certificateVerified": true,
+      "verifiedIdentity": "localhost"
+    },
+    {
+      "protocol": "https",
+      "hostname": "localhost",
+      "path": "/assets/adapter-BBo1o1mf.js",
+      "status": 200,
+      "certificateVerified": true,
+      "verifiedIdentity": "localhost"
+    },
+    {
+      "protocol": "https",
+      "hostname": "localhost",
+      "path": "/native-check.html",
+      "status": 404,
+      "certificateVerified": true,
+      "verifiedIdentity": "localhost"
+    },
+    {
+      "protocol": "https",
+      "hostname": "localhost",
+      "path": "/__native-report",
+      "status": 404,
+      "certificateVerified": true,
+      "verifiedIdentity": "localhost"
+    },
+    {
+      "protocol": "https",
+      "hostname": "localhost",
+      "path": "/extended-check.html",
+      "status": 404,
+      "certificateVerified": true,
+      "verifiedIdentity": "localhost"
+    },
+    {
+      "protocol": "https",
+      "hostname": "localhost",
+      "path": "/__extended-report",
+      "status": 404,
+      "certificateVerified": true,
+      "verifiedIdentity": "localhost"
+    },
+    {
+      "protocol": "https",
+      "hostname": "localhost",
+      "path": "/.local/native-token",
+      "status": 404,
+      "certificateVerified": true,
+      "verifiedIdentity": "localhost"
+    },
+    {
+      "protocol": "https",
+      "hostname": "localhost",
+      "path": "/src/main.tsx",
+      "status": 404,
+      "certificateVerified": true,
+      "verifiedIdentity": "localhost"
+    },
+    {
+      "protocol": "https",
+      "hostname": "localhost",
+      "path": "/wps/writer/native-check.html",
+      "status": 404,
+      "certificateVerified": true,
+      "verifiedIdentity": "localhost"
+    },
+    {
+      "protocol": "https",
+      "hostname": "localhost",
+      "path": "/wps/sheet/native-check.html",
+      "status": 404,
+      "certificateVerified": true,
+      "verifiedIdentity": "localhost"
+    },
+    {
+      "protocol": "https",
+      "hostname": "localhost",
+      "path": "/assets/app.js.map",
+      "status": 404,
+      "certificateVerified": true,
+      "verifiedIdentity": "localhost"
+    },
+    {
+      "protocol": "https",
+      "hostname": "127.0.0.1",
+      "path": "/health",
+      "status": 200,
+      "certificateVerified": true,
+      "verifiedIdentity": "127.0.0.1"
+    },
+    {
+      "protocol": "https",
+      "hostname": "::1",
+      "path": "/health",
+      "status": 200,
+      "certificateVerified": true,
+      "verifiedIdentity": "localhost"
+    }
+  ],
+  "scope": "Packaged service only. Candidate trial; no real host UI or new-feature acceptance."
+}

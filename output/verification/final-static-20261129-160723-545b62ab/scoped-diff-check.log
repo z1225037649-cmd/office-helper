@@ -1,0 +1,15 @@
+warning: in the working copy of 'src/adapters/office/adapter.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/adapters/office/document-styles.test.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/adapters/wps/adapter.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/adapters/wps/bridge.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/adapters/wps/document-styles.test.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/adapters/wps/document-styles.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/adapters/wps/print-preview.test.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/adapters/wps/print-preview.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/adapters/wps/tasks.test.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/adapters/wps/tasks.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/core/runner.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/dev/extended-check-session.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/dev/extended-check-spec.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/unit/extended-check.test.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/unit/runner.test.ts', LF will be replaced by CRLF the next time Git touches it

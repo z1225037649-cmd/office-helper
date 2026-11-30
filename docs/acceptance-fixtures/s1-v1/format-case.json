@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "kind": "logical snapshot only; native complex DOCX still required",
+  "paragraphs": [
+    {
+      "index": 0,
+      "text": "第一章 项目概况",
+      "style": "Normal",
+      "isListItem": false,
+      "inTable": false
+    },
+    {
+      "index": 1,
+      "text": "1.2 服务范围",
+      "style": "Normal",
+      "isListItem": false,
+      "inTable": false
+    },
+    {
+      "index": 2,
+      "text": "1.2.3 交付要求",
+      "style": "Normal",
+      "isListItem": false,
+      "inTable": false
+    },
+    {
+      "index": 3,
+      "text": "这是普通正文。",
+      "style": "Normal",
+      "isListItem": false,
+      "inTable": false
+    },
+    {
+      "index": 4,
+      "text": "第二章 已有标题",
+      "style": "Heading1",
+      "isListItem": false,
+      "inTable": false
+    },
+    {
+      "index": 5,
+      "text": "第三章 单位自定义样式",
+      "style": "Custom",
+      "isListItem": false,
+      "inTable": false
+    },
+    { "index": 6, "text": "一、原生列表", "style": "Normal", "isListItem": true, "inTable": false },
+    {
+      "index": 7,
+      "text": "第四章 表格中的编号文字",
+      "style": "Normal",
+      "isListItem": false,
+      "inTable": true
+    }
+  ],
+  "nativeFixtureStillRequired": [
+    "pageBreakBefore",
+    "REF field and bookmark",
+    "TOC field",
+    "comment anchors",
+    "mixed character formatting",
+    "native list numbering",
+    "table structure"
+  ],
+  "unitTemplateSpecificationStatus": "pending; no font, size, line spacing or margin contract implemented"
+}

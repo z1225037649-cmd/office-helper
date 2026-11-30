@@ -1,0 +1,17 @@
+package.json 27ms
+scripts/build-portable.mjs 106ms
+scripts/prepare-extended-check.mjs 111ms
+scripts/prepare-s1-fixtures.mjs 42ms
+src/adapters/mock/adapter.ts 136ms
+src/adapters/wps/sheet-details.ts 31ms
+src/features/average-selection/feature.ts 39ms
+src/features/sheet-batch/cleaning.ts 24ms
+src/features/sheet-batch/consolidate.ts 12ms
+src/features/sheet-batch/delimited.ts 38ms
+src/features/sheet-batch/types.ts 12ms
+src/features/sheet-batch/xlsx.ts 61ms
+tests/portable/package.test.mjs 58ms
+tests/unit/average-selection.test.ts 56ms
+tests/unit/bid-checklist.test.ts 18ms
+tests/unit/document-styles.test.ts 7ms
+tests/unit/extended-check-fixture.test.mjs 78ms

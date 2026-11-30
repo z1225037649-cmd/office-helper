@@ -1,0 +1,860 @@
+{
+  "generatedAt": "2026-11-29T14:57:34.6441578+08:00",
+  "timeZone": "Asia/Shanghai",
+  "status": "passed-static",
+  "scope": "Independent saved-file verification only. Does not establish native UI actions, WPS behavior, or the legacy CSV import path.",
+  "nativeUiVerified": false,
+  "methods": {
+    "mashup": "Decode DataMashup base64, validate binary version/length/PK framing, open inner ZIP and read actual Formulas/*.m source; no inference from an opaque binary string search",
+    "comparison": "50 expected CSV field strings copied from static-check.json CSV expectations, ordinal value comparison plus text storage; empty fields may be missing or empty",
+    "xlsx": ".NET ZipArchive, namespace-aware XmlDocument via XmlReader with DTD prohibited; no product parser or exporter",
+    "textRules": "XML 1.0 line-end handling by the XML parser and one-pass OOXML _xHHHH_ decoding only; no trim, whitespace folding, LF/TAB replacement, or numeric coercion"
+  },
+  "identity": {
+    "hashAfter": "263d3b72f28d117c5e3d7fd9ff4d28a72c8afb60589d18e15a57e67474b5cb54",
+    "stableDuringRead": true,
+    "readWith": "shared read-only stream, FileShare.ReadWrite|Delete",
+    "bytes": 18764,
+    "path": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\native-gap-resolution-20261129-delimited-r1\\Excel-modern-csv-text-loaded.xlsx",
+    "sha256": "263d3b72f28d117c5e3d7fd9ff4d28a72c8afb60589d18e15a57e67474b5cb54"
+  },
+  "expected": {
+    "fields": 50,
+    "section": "csv.fields[].expectedValue",
+    "path": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\native-gap-resolution-20261129-delimited-r1\\static-check.json",
+    "sha256": "034b66b7b7a8dd07471044138ff3528da6fc309797c920939ccc3af8528df639"
+  },
+  "workbook": {
+    "allWorksheetFormulaNodes": 0,
+    "sheetCount": 2,
+    "formulaParts": [
+      {
+        "part": "xl/worksheets/sheet1.xml",
+        "formulaNodes": 0
+      },
+      {
+        "part": "xl/worksheets/sheet2.xml",
+        "formulaNodes": 0
+      }
+    ],
+    "logicalDataRows": 4,
+    "extraStoredCells": [],
+    "targetPart": "xl/worksheets/sheet1.xml",
+    "sheetNames": [
+      "合并结果",
+      "Sheet1"
+    ],
+    "dimension": "A1:J5",
+    "targetSheet": "合并结果",
+    "logicalRowsIncludingHeader": 5,
+    "columns": 10,
+    "storedCellCount": 50
+  },
+  "comparison": {
+    "checked": 50,
+    "passed": 50,
+    "mismatches": [],
+    "cells": [
+      {
+        "cell": "A1",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "0",
+        "actualType": "text",
+        "actualValue": "编号",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "编号",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "B1",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "1",
+        "actualType": "text",
+        "actualValue": "姓名",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "姓名",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "C1",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "2",
+        "actualType": "text",
+        "actualValue": "备注",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "备注",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "D1",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "3",
+        "actualType": "text",
+        "actualValue": "来源文件",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "来源文件",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "E1",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "4",
+        "actualType": "text",
+        "actualValue": "来源文件（工具生成）",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "来源文件（工具生成）",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "F1",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "5",
+        "actualType": "text",
+        "actualValue": "部门",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "部门",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "G1",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "6",
+        "actualType": "text",
+        "actualValue": "来源文件（工具生成 2）",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "来源文件（工具生成 2）",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "H1",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "7",
+        "actualType": "text",
+        "actualValue": "来源工作表",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "来源工作表",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "I1",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "8",
+        "actualType": "text",
+        "actualValue": "来源范围",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "来源范围",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "J1",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "9",
+        "actualType": "text",
+        "actualValue": "原始记录号",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "原始记录号",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "A2",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "26",
+        "actualType": "text",
+        "actualValue": "0001",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "0001",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "B2",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "10",
+        "actualType": "text",
+        "actualValue": "Alice",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "Alice",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "C2",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "11",
+        "actualType": "text",
+        "actualValue": "quoted,comma",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "quoted,comma",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "D2",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "12",
+        "actualType": "text",
+        "actualValue": "business-a",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "business-a",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "E2",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "13",
+        "actualType": "text",
+        "actualValue": "business-b",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "business-b",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "F2",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "14",
+        "actualType": "text",
+        "actualValue": "",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "G2",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "15",
+        "actualType": "text",
+        "actualValue": "boundary-utf8.csv",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "boundary-utf8.csv",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "H2",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "14",
+        "actualType": "text",
+        "actualValue": "",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "I2",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "14",
+        "actualType": "text",
+        "actualValue": "",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "J2",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "27",
+        "actualType": "text",
+        "actualValue": "1",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "1",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "A3",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "28",
+        "actualType": "text",
+        "actualValue": "0002",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "0002",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "B3",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "16",
+        "actualType": "text",
+        "actualValue": "Lin",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "Lin",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "C3",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "17",
+        "actualType": "text",
+        "actualValue": "first\nsecond",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "first\nsecond",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "D3",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "18",
+        "actualType": "text",
+        "actualValue": "0",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "0",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "E3",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "19",
+        "actualType": "text",
+        "actualValue": "false",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "false",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "F3",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "14",
+        "actualType": "text",
+        "actualValue": "",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "G3",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "15",
+        "actualType": "text",
+        "actualValue": "boundary-utf8.csv",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "boundary-utf8.csv",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "H3",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "14",
+        "actualType": "text",
+        "actualValue": "",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "I3",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "14",
+        "actualType": "text",
+        "actualValue": "",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "J3",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "29",
+        "actualType": "text",
+        "actualValue": "2",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "2",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "A4",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "30",
+        "actualType": "text",
+        "actualValue": "0003",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "0003",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "B4",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "20",
+        "actualType": "text",
+        "actualValue": "Zhang",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "Zhang",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "C4",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "21",
+        "actualType": "text",
+        "actualValue": "甲\t乙",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "甲\t乙",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "D4",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "14",
+        "actualType": "text",
+        "actualValue": "",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "E4",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "14",
+        "actualType": "text",
+        "actualValue": "",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "F4",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "22",
+        "actualType": "text",
+        "actualValue": "财务",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "财务",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "G4",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "23",
+        "actualType": "text",
+        "actualValue": "boundary-utf16be.tsv",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "boundary-utf16be.tsv",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "H4",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "14",
+        "actualType": "text",
+        "actualValue": "",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "I4",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "14",
+        "actualType": "text",
+        "actualValue": "",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "J4",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "27",
+        "actualType": "text",
+        "actualValue": "1",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "1",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "A5",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "31",
+        "actualType": "text",
+        "actualValue": "0007",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "0007",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "B5",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "24",
+        "actualType": "text",
+        "actualValue": "张三",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "张三",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "C5",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "14",
+        "actualType": "text",
+        "actualValue": "",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "D5",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "14",
+        "actualType": "text",
+        "actualValue": "",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "E5",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "14",
+        "actualType": "text",
+        "actualValue": "",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "F5",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "14",
+        "actualType": "text",
+        "actualValue": "",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "G5",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "25",
+        "actualType": "text",
+        "actualValue": "boundary-gb18030.csv",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "boundary-gb18030.csv",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "H5",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "14",
+        "actualType": "text",
+        "actualValue": "",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "I5",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "14",
+        "actualType": "text",
+        "actualValue": "",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      },
+      {
+        "cell": "J5",
+        "present": true,
+        "storageType": "s",
+        "storageValue": "27",
+        "actualType": "text",
+        "actualValue": "1",
+        "expectedType": "text (blank may be absent/empty)",
+        "expectedValue": "1",
+        "valueMatch": true,
+        "typeMatch": true,
+        "pass": true
+      }
+    ]
+  },
+  "features": {
+    "embeddedLf": {
+      "cell": "C3",
+      "present": true,
+      "storageType": "s",
+      "storageValue": "17",
+      "actualType": "text",
+      "actualValue": "first\nsecond",
+      "expectedType": "text (blank may be absent/empty)",
+      "expectedValue": "first\nsecond",
+      "valueMatch": true,
+      "typeMatch": true,
+      "pass": true
+    },
+    "logicalSourceRecordNumbers": [
+      {
+        "cell": "J2",
+        "actualValue": "1",
+        "actualType": "text",
+        "storageType": "s",
+        "pass": true
+      },
+      {
+        "cell": "J3",
+        "actualValue": "2",
+        "actualType": "text",
+        "storageType": "s",
+        "pass": true
+      },
+      {
+        "cell": "J4",
+        "actualValue": "1",
+        "actualType": "text",
+        "storageType": "s",
+        "pass": true
+      },
+      {
+        "cell": "J5",
+        "actualValue": "1",
+        "actualType": "text",
+        "storageType": "s",
+        "pass": true
+      }
+    ],
+    "embeddedTab": {
+      "cell": "C4",
+      "present": true,
+      "storageType": "s",
+      "storageValue": "21",
+      "actualType": "text",
+      "actualValue": "甲\t乙",
+      "expectedType": "text (blank may be absent/empty)",
+      "expectedValue": "甲\t乙",
+      "valueMatch": true,
+      "typeMatch": true,
+      "pass": true
+    },
+    "literalSerializedCrLfInSharedString": true,
+    "zeroFalse": [
+      {
+        "cell": "D3",
+        "actualValue": "0",
+        "actualType": "text",
+        "pass": true
+      },
+      {
+        "cell": "E3",
+        "actualValue": "false",
+        "actualType": "text",
+        "pass": true
+      }
+    ],
+    "serializedTextNote": "Excel serialized the C3 text with literal CRLF in sharedStrings.xml; XML 1.0 parsing yields the logical LF string first\\nsecond. C4 contains a literal TAB, retained exactly. No _xHHHH_ escape was needed for these two values.",
+    "leadingZeroIds": [
+      {
+        "cell": "A2",
+        "actualValue": "0001",
+        "actualType": "text",
+        "storageType": "s",
+        "pass": true
+      },
+      {
+        "cell": "A3",
+        "actualValue": "0002",
+        "actualType": "text",
+        "storageType": "s",
+        "pass": true
+      },
+      {
+        "cell": "A4",
+        "actualValue": "0003",
+        "actualType": "text",
+        "storageType": "s",
+        "pass": true
+      },
+      {
+        "cell": "A5",
+        "actualValue": "0007",
+        "actualType": "text",
+        "storageType": "s",
+        "pass": true
+      }
+    ],
+    "sourceColumnNames": [
+      {
+        "cell": "D1",
+        "actualValue": "来源文件",
+        "actualType": "text",
+        "pass": true
+      },
+      {
+        "cell": "E1",
+        "actualValue": "来源文件（工具生成）",
+        "actualType": "text",
+        "pass": true
+      },
+      {
+        "cell": "G1",
+        "actualValue": "来源文件（工具生成 2）",
+        "actualType": "text",
+        "pass": true
+      }
+    ]
+  },
+  "query": {
+    "customXmlPart": "customXml/item1.xml",
+    "noAutomaticTypeConversionInStoredM": true,
+    "limitation": "The saved M source has no Table.TransformColumnTypes or Changed Type step; this does not prove which UI gestures occurred, that a query was refreshed in a particular session, or future refresh results.",
+    "packageVersion": 0,
+    "formulas": [
+      {
+        "part": "Formulas/Section1.m",
+        "source": "section Section1;\r\n\r\nshared 合并结果 = let\r\n    源 = Csv.Document(File.Contents(\"C:\\Users\\user\\Downloads\\合并结果.csv\"),[Delimiter=\",\", Columns=10, Encoding=65001, QuoteStyle=QuoteStyle.Csv]),\r\n    提升的标题 = Table.PromoteHeaders(源, [PromoteAllScalars=true])\r\nin\r\n    提升的标题;",
+        "hasTransformColumnTypes": false,
+        "hasChangedTypeStep": false,
+        "hasPromoteHeaders": true,
+        "hasCsvQuoteStyle": true,
+        "encoding65001": true
+      }
+    ],
+    "readableMFormulaCount": 1,
+    "decodedMashupBytes": 4095,
+    "innerZipBytes": 1020
+  },
+  "limitations": [
+    "File-level values/types and stored query only; native observations belong to the main-thread UI record.",
+    "The workbook contains an additional Sheet1 outside the target table; it was not treated as extra CSV records.",
+    "This verification did not rewrite the source CSV, saved workbook, prior outputs, or expectation report; only this new JSON report was created.",
+    "Legacy import failure, WPS, unrelated samples and overall acceptance are not closed by this result."
+  ]
+}

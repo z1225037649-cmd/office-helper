@@ -1,0 +1,111 @@
+import JSZip from 'jszip';
+import type { BidEvidenceMaterial } from '../../core/contracts';
+
+const maximumFileBytes = 10 * 1024 * 1024;
+const maximumXmlBytes = 5 * 1024 * 1024;
+const maximumTextLength = 200_000;
+
+function decodeText(bytes: ArrayBuffer): string {
+  const data = new Uint8Array(bytes);
+  if (data.length >= 2 && data[0] === 0xff && data[1] === 0xfe)
+    return new TextDecoder('utf-16le', { fatal: true }).decode(data.subarray(2));
+  if (data.length >= 2 && data[0] === 0xfe && data[1] === 0xff)
+    return new TextDecoder('utf-16be', { fatal: true }).decode(data.subarray(2));
+  if (data.length >= 3 && data[0] === 0xef && data[1] === 0xbb && data[2] === 0xbf)
+    return new TextDecoder('utf-8', { fatal: true }).decode(data.subarray(3));
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(data);
+  } catch {
+    try {
+      return new TextDecoder('gb18030', { fatal: true }).decode(data);
+    } catch {
+      throw new TypeError('文字材料编码无法识别，请另存为 UTF-8 TXT 或 DOCX 后重试。');
+    }
+  }
+}
+
+function readDocxText(xml: string): string {
+  const document = new DOMParser().parseFromString(xml, 'application/xml');
+  if (document.getElementsByTagName('parsererror').length)
+    throw new TypeError('DOCX 正文结构无法读取，请在 Word 中打开并另存后重试。');
+
+  const body = document.getElementsByTagNameNS('*', 'body').item(0);
+  if (!body) throw new TypeError('DOCX 正文结构无法读取，请在 Word 中打开并另存后重试。');
+  const paragraphs: Element[] = [];
+  const collectParagraphs = (node: Node) => {
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    const element = node as Element;
+    if (element.localName === 'txbxContent') return;
+    if (element.localName === 'p') {
+      paragraphs.push(element);
+      return;
+    }
+    for (const child of Array.from(element.childNodes)) collectParagraphs(child);
+  };
+  for (const child of Array.from(body.childNodes)) collectParagraphs(child);
+  const text = paragraphs
+    .map((paragraph) => {
+      let value = '';
+      const visit = (node: Node) => {
+        if (node.nodeType === Node.ELEMENT_NODE) {
+          const element = node as Element;
+          if (element.localName === 'txbxContent') return;
+          if (element.localName === 't') value += element.textContent ?? '';
+          else if (element.localName === 'tab') value += '\t';
+          else if (element.localName === 'br' || element.localName === 'cr') value += '\n';
+          else for (const child of Array.from(node.childNodes)) visit(child);
+        }
+      };
+      visit(paragraph);
+      return value;
+    })
+    .join('\n');
+
+  if (!text.trim()) throw new TypeError('DOCX 正文没有可读取的文字。');
+  return text;
+}
+
+function uncompressedSize(file: JSZip.JSZipObject): number | undefined {
+  const data = (file as JSZip.JSZipObject & { _data?: { uncompressedSize?: number } })._data;
+  return data?.uncompressedSize;
+}
+
+/** Reads only the main body of DOCX files; headers, footers, comments and embedded files are excluded. */
+export async function readBidEvidenceFile(file: File): Promise<Omit<BidEvidenceMaterial, 'id'>> {
+  if (file.size > maximumFileBytes) throw new TypeError('单份标书材料不能超过 10 MB。');
+  if (/\.txt$/iu.test(file.name)) {
+    const text = decodeText(await file.arrayBuffer());
+    if (!text.trim()) throw new TypeError(`文件“${file.name}”没有可读取的文字。`);
+    if (text.length > maximumTextLength)
+      throw new TypeError(`文件“${file.name}”的文字超过本次 200,000 字符上限。`);
+    return { fileName: file.name, text };
+  }
+  if (!/\.docx$/iu.test(file.name))
+    throw new TypeError('目前支持 DOCX 和 TXT。PDF 或扫描件请先复制可选文字到 TXT。');
+
+  const archive = await JSZip.loadAsync(await file.arrayBuffer());
+  const documentXml = archive.file('word/document.xml');
+  if (!documentXml) throw new TypeError(`文件“${file.name}”不是可读取的 DOCX 文档。`);
+  const size = uncompressedSize(documentXml);
+  if (size === undefined || size > maximumXmlBytes)
+    throw new TypeError(`文件“${file.name}”正文解压后超过 5 MB 或缺少可靠大小信息。`);
+  const text = readDocxText(await documentXml.async('string'));
+  if (text.length > maximumTextLength)
+    throw new TypeError(`文件“${file.name}”的正文超过本次 200,000 字符上限。`);
+  return { fileName: file.name, text };
+}
+
+export function evidenceTextExcerpt(text: string, limit = 600): string {
+  const excerpt = text.trim().replace(/\s+/gu, ' ');
+  if (excerpt.length <= limit) return excerpt;
+  let end = limit;
+  if (
+    end > 0 &&
+    excerpt.charCodeAt(end - 1) >= 0xd800 &&
+    excerpt.charCodeAt(end - 1) <= 0xdbff &&
+    excerpt.charCodeAt(end) >= 0xdc00 &&
+    excerpt.charCodeAt(end) <= 0xdfff
+  )
+    end -= 1;
+  return `${excerpt.slice(0, end)}…`;
+}

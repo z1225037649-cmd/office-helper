@@ -1,11 +1,20 @@
 /** Primitive values accepted from a table reader. A missing cell is represented as undefined. */
-export type SheetCellValue = string | number | boolean | null | undefined;
+export type SheetCellValue = string | number | boolean | Date | null | undefined;
+
+export interface SheetBatchSourceProvenance {
+  readonly sourceFile: string;
+  readonly sheetName?: string;
+  readonly selectedRange?: string;
+  /** One-based worksheet row of the first data row, after the selected header row. */
+  readonly firstDataRow?: number;
+}
 
 /** A named, header-based table. Row indexes in reports are zero-based within `rows`. */
 export interface SheetBatchSource {
   readonly sourceLabel: string;
   readonly headers: readonly string[];
   readonly rows: readonly (readonly SheetCellValue[])[];
+  readonly provenance?: SheetBatchSourceProvenance;
 }
 
 export interface SheetBatchSourceSummary {
@@ -26,6 +35,7 @@ export interface SheetBatchPreviewRow {
    * is excluded, blank records count, and embedded newlines remain within one record.
    */
   readonly originalRowIndex: number;
+  readonly provenance?: SheetBatchSourceProvenance;
 }
 
 export interface SheetBatchPlan {
@@ -50,7 +60,7 @@ export type NormalizationFindingKind =
   | 'non-finite-number';
 
 export type BlankRepresentation = 'empty-string' | 'whitespace-string' | 'null' | 'undefined';
-export type ObservedValueType = 'text' | 'number' | 'boolean' | 'other';
+export type ObservedValueType = 'text' | 'number' | 'boolean' | 'date' | 'other';
 
 /** A review-only observation. Suggested actions never contain replacement values. */
 export interface NormalizationFinding {
@@ -60,6 +70,10 @@ export interface NormalizationFinding {
   /** Zero-based data row index; null means the finding describes the column as a whole. */
   readonly rowIndex: number | null;
   readonly relatedRowIndexes?: readonly number[];
+  /** Sampled absolute worksheet addresses when the source is an XLSX range. */
+  readonly relatedSourceAddresses?: readonly string[];
+  /** Absolute worksheet address for a row-level finding when the source is XLSX. */
+  readonly sourceAddress?: string;
   /** Full number of related rows when the display sample is capped. */
   readonly relatedRowIndexCount?: number;
   readonly blankRepresentations?: readonly BlankRepresentation[];

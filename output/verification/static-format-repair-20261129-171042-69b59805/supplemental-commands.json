@@ -1,0 +1,103 @@
+[
+  {
+    "executable": "C:\\Program Files\\nodejs\\node.exe",
+    "arguments": [
+      "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\static-format-repair-20261129-171042-69b59805\\compare-typescript-ast.cjs",
+      "--normalize-source-newlines"
+    ],
+    "startedAt": "2026-11-29T09:15:03.210Z",
+    "completedAt": "2026-11-29T09:15:03.652Z",
+    "exitCode": 0,
+    "log": "typescript-ast-eol-normalized-equivalence.log"
+  },
+  {
+    "executable": "C:\\Program Files\\nodejs\\node.exe",
+    "arguments": [
+      "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\static-format-repair-20261129-171042-69b59805\\prove-line-ending-only.cjs"
+    ],
+    "startedAt": "2026-11-29T09:15:03.652Z",
+    "completedAt": "2026-11-29T09:15:03.732Z",
+    "exitCode": 0,
+    "log": "line-ending-only-proof.log"
+  },
+  {
+    "executable": "git",
+    "arguments": [
+      "-c",
+      "core.autocrlf=false",
+      "-c",
+      "core.safecrlf=false",
+      "diff",
+      "--no-index",
+      "--no-ext-diff",
+      "--",
+      "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\static-format-repair-20261129-171042-69b59805\\before\\src\\core\\contracts.ts",
+      "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\static-format-repair-20261129-171042-69b59805\\after\\src\\core\\contracts.ts"
+    ],
+    "startedAt": "2026-11-29T09:15:03.732Z",
+    "completedAt": "2026-11-29T09:15:03.783Z",
+    "exitCode": 1,
+    "log": "src__core__contracts.ts.raw.diff",
+    "expectation": "Exit 1 means actual before/after byte-sensitive textual changes were captured."
+  },
+  {
+    "executable": "git",
+    "arguments": [
+      "-c",
+      "core.autocrlf=false",
+      "-c",
+      "core.safecrlf=false",
+      "diff",
+      "--no-index",
+      "--no-ext-diff",
+      "--",
+      "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\static-format-repair-20261129-171042-69b59805\\before\\src\\features\\check-records\\feature.ts",
+      "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\static-format-repair-20261129-171042-69b59805\\after\\src\\features\\check-records\\feature.ts"
+    ],
+    "startedAt": "2026-11-29T09:15:03.783Z",
+    "completedAt": "2026-11-29T09:15:03.833Z",
+    "exitCode": 1,
+    "log": "src__features__check-records__feature.ts.raw.diff",
+    "expectation": "Exit 1 means actual before/after byte-sensitive textual changes were captured."
+  },
+  {
+    "executable": "git",
+    "arguments": [
+      "-c",
+      "core.autocrlf=false",
+      "-c",
+      "core.safecrlf=false",
+      "diff",
+      "--no-index",
+      "--no-ext-diff",
+      "--",
+      "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\static-format-repair-20261129-171042-69b59805\\before\\src\\ui\\App.tsx",
+      "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\static-format-repair-20261129-171042-69b59805\\after\\src\\ui\\App.tsx"
+    ],
+    "startedAt": "2026-11-29T09:15:03.833Z",
+    "completedAt": "2026-11-29T09:15:03.880Z",
+    "exitCode": 1,
+    "log": "src__ui__App.tsx.raw.diff",
+    "expectation": "Exit 1 means actual before/after byte-sensitive textual changes were captured."
+  },
+  {
+    "executable": "git",
+    "arguments": [
+      "-c",
+      "core.autocrlf=false",
+      "-c",
+      "core.safecrlf=false",
+      "diff",
+      "--no-index",
+      "--no-ext-diff",
+      "--",
+      "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\static-format-repair-20261129-171042-69b59805\\before\\vite.config.ts",
+      "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\static-format-repair-20261129-171042-69b59805\\after\\vite.config.ts"
+    ],
+    "startedAt": "2026-11-29T09:15:03.880Z",
+    "completedAt": "2026-11-29T09:15:03.925Z",
+    "exitCode": 1,
+    "log": "vite.config.ts.raw.diff",
+    "expectation": "Exit 1 means actual before/after byte-sensitive textual changes were captured."
+  }
+]

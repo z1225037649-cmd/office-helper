@@ -1,0 +1,1643 @@
+{
+  "kind": "supplemental-fixed-sample-semantic-validation",
+  "passed": true,
+  "originalStrictVerifierPassed": false,
+  "method": "Independent Python standard-library zipfile/ElementTree, one raw snapshot per input; no product parser or host adapter. Exact 7-path paraId exclusion only; five existing w:rsid exclusions remain limited to Word element owners.",
+  "startedAtUtc": "2026-11-29T18:15:45.851025+00:00",
+  "finishedAtUtc": "2026-11-29T18:15:47.429915+00:00",
+  "durationSeconds": 1.578,
+  "script": {
+    "path": "verify_saved_packages_semantic.py",
+    "sha256": "0cc3402ff5c4a5490a275c6ec18734ebbc54c9b492f39df0fe83923d8088f602",
+    "preExecutionFreezeSha256": "57ba3c99d4dc4b8461f0d9d0f816d18e05224420c6cd1e872c2af9b9652a1382"
+  },
+  "bindings": {
+    "verify_saved_packages.py:originalEvidenceSha256": true,
+    "saved-package-check.json:originalEvidenceSha256": true,
+    "saved-package-command.json:originalEvidenceSha256": true,
+    "before:rawDocxSha256": true,
+    "applied:rawDocxSha256": true,
+    "restored:rawDocxSha256": true,
+    "scriptMatchesPreExecutionFreeze": true,
+    "preExecutionSelfReviewPassed": true
+  },
+  "originalEvidence": {
+    "files": {
+      "verify_saved_packages.py": {
+        "sha256": "b5dd37f775412fbfd56b698067dec0599a2754da9b41ac996a51a404813b262d",
+        "unchanged": true
+      },
+      "saved-package-check.json": {
+        "sha256": "ffcd0be3f307c87788fb96c52ebc505bc9e0a04ec5c2729164eeddc665138a2e",
+        "unchanged": true
+      },
+      "saved-package-command.json": {
+        "sha256": "15f51f96ece54237925afd75ec06329e2ceeeed4ef1a4d466cc41072493c759b",
+        "unchanged": true
+      }
+    },
+    "checks": {
+      "originalReportStillFailed": true,
+      "originalReportContains25Checks16True9False": true,
+      "originalRecordedExitIs1": true,
+      "independentStrictRulesReproduceAll25OriginalBooleans": true,
+      "originalReportRawFilesMatchFrozenInputs": true
+    },
+    "originalCheckCounts": {
+      "total": 25,
+      "true": 16,
+      "false": 9
+    },
+    "recordedOriginalExitCode": 1,
+    "independentStrictChecks": {
+      "fixedTwelveParagraphs": true,
+      "firstThreeAppliedHeadings": true,
+      "otherAppliedStylesPreserved": true,
+      "allAppliedTextsPreserved": true,
+      "appliedNonStyleParagraphContentPreserved": false,
+      "appliedWholeBodyExceptParagraphStylesPreserved": false,
+      "appliedTrackedStructurePreserved": true,
+      "appliedTablesPreserved": true,
+      "appliedSectionPropertiesPreserved": true,
+      "restoredAllStyles": true,
+      "restoredAllTexts": true,
+      "restoredParagraphContent": false,
+      "restoredWholeBodyExceptParagraphStyles": false,
+      "restoredWholeBodyCanonicalOriginPreserved": false,
+      "restoredTrackedStructure": true,
+      "restoredTables": true,
+      "restoredSectionProperties": true,
+      "savedApplyDiffersFromBefore": true,
+      "savedRestoreDiffersFromApply": true,
+      "word/comments.xml:applied": true,
+      "word/comments.xml:restored": true,
+      "word/footnotes.xml:applied": false,
+      "word/footnotes.xml:restored": false,
+      "word/endnotes.xml:applied": false,
+      "word/endnotes.xml:restored": false
+    }
+  },
+  "semanticCheckCounts": {
+    "total": 25,
+    "true": 25,
+    "false": 0
+  },
+  "guardCounts": {
+    "total": 11,
+    "true": 11,
+    "false": 0
+  },
+  "negativeCaseCounts": {
+    "total": 21,
+    "rejectedWithExpectedGuard": 21,
+    "unexpectedlyAcceptedOrWrongGuard": 0
+  },
+  "semantic": {
+    "passed": true,
+    "checks": {
+      "fixedTwelveParagraphs": true,
+      "firstThreeAppliedHeadings": true,
+      "otherAppliedStylesPreserved": true,
+      "allAppliedTextsPreserved": true,
+      "appliedNonStyleParagraphContentPreserved": true,
+      "appliedWholeBodyExceptParagraphStylesPreserved": true,
+      "appliedTrackedStructurePreserved": true,
+      "appliedTablesPreserved": true,
+      "appliedSectionPropertiesPreserved": true,
+      "restoredAllStyles": true,
+      "restoredAllTexts": true,
+      "restoredParagraphContent": true,
+      "restoredWholeBodyExceptParagraphStyles": true,
+      "restoredWholeBodyCanonicalOriginPreserved": true,
+      "restoredTrackedStructure": true,
+      "restoredTables": true,
+      "restoredSectionProperties": true,
+      "savedApplyDiffersFromBefore": true,
+      "savedRestoreDiffersFromApply": true,
+      "word/comments.xml:applied": true,
+      "word/comments.xml:restored": true,
+      "word/footnotes.xml:applied": true,
+      "word/footnotes.xml:restored": true,
+      "word/endnotes.xml:applied": true,
+      "word/endnotes.xml:restored": true
+    },
+    "guards": {
+      "sevenExactTargetNodesExistOnce": true,
+      "onlyWordParagraphsOwnExcludedAttributes": true,
+      "exactTargetParaIdAttributePresent": true,
+      "targetIdsAreEightHexDigits": true,
+      "targetIdsUniqueWithinEachPackage": true,
+      "allKnownAndCurrentIdsAppearOnlyInOwnExactAttribute": true,
+      "normalizationRemovesOnlySevenExactAttributesPerPackage": true,
+      "paragraphs4Through12CanonicalUnchangedWithoutParaIdExclusion": true,
+      "word/comments.xml:presentAndByteIdenticalAllStages": true,
+      "word/commentsExtended.xml:presentAndByteIdenticalAllStages": true,
+      "word/commentsIds.xml:presentAndByteIdenticalAllStages": true
+    },
+    "checkErrors": {},
+    "files": [
+      {
+        "path": "word-before-first-confirm.docx",
+        "bytes": 20634,
+        "sha256": "9aa86f808ede08f64accb05dc151b41b2202175bb98e8b8e398b3b3583ac7504",
+        "packageEntries": 19,
+        "paragraphTexts": [
+          "第一章 项目概况",
+          "1.2 服务范围",
+          "1.2.3 交付要求",
+          "这是普通正文。",
+          "第二章 已有标题",
+          "第三章 单位自定义样式",
+          "一、原生列表",
+          "第四章 表格中的编号文字",
+          "恢复检查段落；后续编辑不得被恢复覆盖。",
+          "混合格式：普通字。粗体二号字。",
+          "目录字段哨兵",
+          "交叉引用哨兵"
+        ],
+        "paragraphStyles": [
+          null,
+          null,
+          null,
+          null,
+          "1",
+          "UnitCustomTitle",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "counts": {
+          "p": 12,
+          "tbl": 1,
+          "tr": 1,
+          "tc": 1,
+          "sectPr": 1,
+          "bookmarkStart": 1,
+          "bookmarkEnd": 1,
+          "fldChar": 6,
+          "commentRangeStart": 1,
+          "commentRangeEnd": 1,
+          "footnoteReference": 0,
+          "endnoteReference": 0,
+          "hyperlink": 0,
+          "drawing": 0
+        }
+      },
+      {
+        "path": "word-applied-native-save.docx",
+        "bytes": 21904,
+        "sha256": "9ef622e332750ebd844d38ce538c1bc4e53bd767d98bdd9f5f96fd05cc1c7f44",
+        "packageEntries": 22,
+        "paragraphTexts": [
+          "第一章 项目概况",
+          "1.2 服务范围",
+          "1.2.3 交付要求",
+          "这是普通正文。",
+          "第二章 已有标题",
+          "第三章 单位自定义样式",
+          "一、原生列表",
+          "第四章 表格中的编号文字",
+          "恢复检查段落；后续编辑不得被恢复覆盖。",
+          "混合格式：普通字。粗体二号字。",
+          "目录字段哨兵",
+          "交叉引用哨兵"
+        ],
+        "paragraphStyles": [
+          "1",
+          "2",
+          "3",
+          null,
+          "1",
+          "UnitCustomTitle",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "counts": {
+          "p": 12,
+          "tbl": 1,
+          "tr": 1,
+          "tc": 1,
+          "sectPr": 1,
+          "bookmarkStart": 1,
+          "bookmarkEnd": 1,
+          "fldChar": 6,
+          "commentRangeStart": 1,
+          "commentRangeEnd": 1,
+          "footnoteReference": 0,
+          "endnoteReference": 0,
+          "hyperlink": 0,
+          "drawing": 0
+        }
+      },
+      {
+        "path": "word-restored-native-save.docx",
+        "bytes": 21932,
+        "sha256": "a45a7753ea9ac332bba0deedf2fb52968feeb66bfc4ea2d62445e6cab5d110c9",
+        "packageEntries": 22,
+        "paragraphTexts": [
+          "第一章 项目概况",
+          "1.2 服务范围",
+          "1.2.3 交付要求",
+          "这是普通正文。",
+          "第二章 已有标题",
+          "第三章 单位自定义样式",
+          "一、原生列表",
+          "第四章 表格中的编号文字",
+          "恢复检查段落；后续编辑不得被恢复覆盖。",
+          "混合格式：普通字。粗体二号字。",
+          "目录字段哨兵",
+          "交叉引用哨兵"
+        ],
+        "paragraphStyles": [
+          null,
+          null,
+          null,
+          null,
+          "1",
+          "UnitCustomTitle",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "counts": {
+          "p": 12,
+          "tbl": 1,
+          "tr": 1,
+          "tc": 1,
+          "sectPr": 1,
+          "bookmarkStart": 1,
+          "bookmarkEnd": 1,
+          "fldChar": 6,
+          "commentRangeStart": 1,
+          "commentRangeEnd": 1,
+          "footnoteReference": 0,
+          "endnoteReference": 0,
+          "hyperlink": 0,
+          "drawing": 0
+        }
+      }
+    ],
+    "targetAudit": {
+      "before": [
+        {
+          "key": "body.p1",
+          "part": "word/document.xml",
+          "xmlPath": "/w:document/w:body/w:p[1]/@w14:paraId",
+          "candidateCount": 1,
+          "resolutionError": null,
+          "value": "67622C63",
+          "validEightHex": true
+        },
+        {
+          "key": "body.p2",
+          "part": "word/document.xml",
+          "xmlPath": "/w:document/w:body/w:p[2]/@w14:paraId",
+          "candidateCount": 1,
+          "resolutionError": null,
+          "value": "3C4DC0EF",
+          "validEightHex": true
+        },
+        {
+          "key": "body.p3",
+          "part": "word/document.xml",
+          "xmlPath": "/w:document/w:body/w:p[3]/@w14:paraId",
+          "candidateCount": 1,
+          "resolutionError": null,
+          "value": "0DEF6B0B",
+          "validEightHex": true
+        },
+        {
+          "key": "footnotes.separator",
+          "part": "word/footnotes.xml",
+          "xmlPath": "/w:footnotes/w:footnote[@w:type='separator'][@w:id='-1']/w:p/@w14:paraId",
+          "candidateCount": 1,
+          "resolutionError": null,
+          "value": "40CEC956",
+          "validEightHex": true
+        },
+        {
+          "key": "footnotes.continuation",
+          "part": "word/footnotes.xml",
+          "xmlPath": "/w:footnotes/w:footnote[@w:type='continuationSeparator'][@w:id='0']/w:p/@w14:paraId",
+          "candidateCount": 1,
+          "resolutionError": null,
+          "value": "4AA2AC78",
+          "validEightHex": true
+        },
+        {
+          "key": "endnotes.separator",
+          "part": "word/endnotes.xml",
+          "xmlPath": "/w:endnotes/w:endnote[@w:type='separator'][@w:id='-1']/w:p/@w14:paraId",
+          "candidateCount": 1,
+          "resolutionError": null,
+          "value": "110B30D5",
+          "validEightHex": true
+        },
+        {
+          "key": "endnotes.continuation",
+          "part": "word/endnotes.xml",
+          "xmlPath": "/w:endnotes/w:endnote[@w:type='continuationSeparator'][@w:id='0']/w:p/@w14:paraId",
+          "candidateCount": 1,
+          "resolutionError": null,
+          "value": "1148B41E",
+          "validEightHex": true
+        }
+      ],
+      "applied": [
+        {
+          "key": "body.p1",
+          "part": "word/document.xml",
+          "xmlPath": "/w:document/w:body/w:p[1]/@w14:paraId",
+          "candidateCount": 1,
+          "resolutionError": null,
+          "value": "21483847",
+          "validEightHex": true
+        },
+        {
+          "key": "body.p2",
+          "part": "word/document.xml",
+          "xmlPath": "/w:document/w:body/w:p[2]/@w14:paraId",
+          "candidateCount": 1,
+          "resolutionError": null,
+          "value": "5FBF2CFD",
+          "validEightHex": true
+        },
+        {
+          "key": "body.p3",
+          "part": "word/document.xml",
+          "xmlPath": "/w:document/w:body/w:p[3]/@w14:paraId",
+          "candidateCount": 1,
+          "resolutionError": null,
+          "value": "60807A7E",
+          "validEightHex": true
+        },
+        {
+          "key": "footnotes.separator",
+          "part": "word/footnotes.xml",
+          "xmlPath": "/w:footnotes/w:footnote[@w:type='separator'][@w:id='-1']/w:p/@w14:paraId",
+          "candidateCount": 1,
+          "resolutionError": null,
+          "value": "26517917",
+          "validEightHex": true
+        },
+        {
+          "key": "footnotes.continuation",
+          "part": "word/footnotes.xml",
+          "xmlPath": "/w:footnotes/w:footnote[@w:type='continuationSeparator'][@w:id='0']/w:p/@w14:paraId",
+          "candidateCount": 1,
+          "resolutionError": null,
+          "value": "5CE5C03C",
+          "validEightHex": true
+        },
+        {
+          "key": "endnotes.separator",
+          "part": "word/endnotes.xml",
+          "xmlPath": "/w:endnotes/w:endnote[@w:type='separator'][@w:id='-1']/w:p/@w14:paraId",
+          "candidateCount": 1,
+          "resolutionError": null,
+          "value": "7FB79328",
+          "validEightHex": true
+        },
+        {
+          "key": "endnotes.continuation",
+          "part": "word/endnotes.xml",
+          "xmlPath": "/w:endnotes/w:endnote[@w:type='continuationSeparator'][@w:id='0']/w:p/@w14:paraId",
+          "candidateCount": 1,
+          "resolutionError": null,
+          "value": "40C29425",
+          "validEightHex": true
+        }
+      ],
+      "restored": [
+        {
+          "key": "body.p1",
+          "part": "word/document.xml",
+          "xmlPath": "/w:document/w:body/w:p[1]/@w14:paraId",
+          "candidateCount": 1,
+          "resolutionError": null,
+          "value": "5D8B5CA4",
+          "validEightHex": true
+        },
+        {
+          "key": "body.p2",
+          "part": "word/document.xml",
+          "xmlPath": "/w:document/w:body/w:p[2]/@w14:paraId",
+          "candidateCount": 1,
+          "resolutionError": null,
+          "value": "5395D627",
+          "validEightHex": true
+        },
+        {
+          "key": "body.p3",
+          "part": "word/document.xml",
+          "xmlPath": "/w:document/w:body/w:p[3]/@w14:paraId",
+          "candidateCount": 1,
+          "resolutionError": null,
+          "value": "66B70597",
+          "validEightHex": true
+        },
+        {
+          "key": "footnotes.separator",
+          "part": "word/footnotes.xml",
+          "xmlPath": "/w:footnotes/w:footnote[@w:type='separator'][@w:id='-1']/w:p/@w14:paraId",
+          "candidateCount": 1,
+          "resolutionError": null,
+          "value": "7743F2D8",
+          "validEightHex": true
+        },
+        {
+          "key": "footnotes.continuation",
+          "part": "word/footnotes.xml",
+          "xmlPath": "/w:footnotes/w:footnote[@w:type='continuationSeparator'][@w:id='0']/w:p/@w14:paraId",
+          "candidateCount": 1,
+          "resolutionError": null,
+          "value": "1214862F",
+          "validEightHex": true
+        },
+        {
+          "key": "endnotes.separator",
+          "part": "word/endnotes.xml",
+          "xmlPath": "/w:endnotes/w:endnote[@w:type='separator'][@w:id='-1']/w:p/@w14:paraId",
+          "candidateCount": 1,
+          "resolutionError": null,
+          "value": "33310786",
+          "validEightHex": true
+        },
+        {
+          "key": "endnotes.continuation",
+          "part": "word/endnotes.xml",
+          "xmlPath": "/w:endnotes/w:endnote[@w:type='continuationSeparator'][@w:id='0']/w:p/@w14:paraId",
+          "candidateCount": 1,
+          "resolutionError": null,
+          "value": "754E5DE9",
+          "validEightHex": true
+        }
+      ]
+    },
+    "exclusionAudit": {
+      "before": {
+        "excludedAttributeCount": 7,
+        "onlyExactSevenAttributesChanged": true,
+        "excludedAttributes": [
+          {
+            "key": "body.p1",
+            "part": "word/document.xml",
+            "xmlPath": "/w:document/w:body/w:p[1]/@w14:paraId",
+            "value": "67622C63"
+          },
+          {
+            "key": "body.p2",
+            "part": "word/document.xml",
+            "xmlPath": "/w:document/w:body/w:p[2]/@w14:paraId",
+            "value": "3C4DC0EF"
+          },
+          {
+            "key": "body.p3",
+            "part": "word/document.xml",
+            "xmlPath": "/w:document/w:body/w:p[3]/@w14:paraId",
+            "value": "0DEF6B0B"
+          },
+          {
+            "key": "footnotes.separator",
+            "part": "word/footnotes.xml",
+            "xmlPath": "/w:footnotes/w:footnote[@w:type='separator'][@w:id='-1']/w:p/@w14:paraId",
+            "value": "40CEC956"
+          },
+          {
+            "key": "footnotes.continuation",
+            "part": "word/footnotes.xml",
+            "xmlPath": "/w:footnotes/w:footnote[@w:type='continuationSeparator'][@w:id='0']/w:p/@w14:paraId",
+            "value": "4AA2AC78"
+          },
+          {
+            "key": "endnotes.separator",
+            "part": "word/endnotes.xml",
+            "xmlPath": "/w:endnotes/w:endnote[@w:type='separator'][@w:id='-1']/w:p/@w14:paraId",
+            "value": "110B30D5"
+          },
+          {
+            "key": "endnotes.continuation",
+            "part": "word/endnotes.xml",
+            "xmlPath": "/w:endnotes/w:endnote[@w:type='continuationSeparator'][@w:id='0']/w:p/@w14:paraId",
+            "value": "1148B41E"
+          }
+        ]
+      },
+      "applied": {
+        "excludedAttributeCount": 7,
+        "onlyExactSevenAttributesChanged": true,
+        "excludedAttributes": [
+          {
+            "key": "body.p1",
+            "part": "word/document.xml",
+            "xmlPath": "/w:document/w:body/w:p[1]/@w14:paraId",
+            "value": "21483847"
+          },
+          {
+            "key": "body.p2",
+            "part": "word/document.xml",
+            "xmlPath": "/w:document/w:body/w:p[2]/@w14:paraId",
+            "value": "5FBF2CFD"
+          },
+          {
+            "key": "body.p3",
+            "part": "word/document.xml",
+            "xmlPath": "/w:document/w:body/w:p[3]/@w14:paraId",
+            "value": "60807A7E"
+          },
+          {
+            "key": "footnotes.separator",
+            "part": "word/footnotes.xml",
+            "xmlPath": "/w:footnotes/w:footnote[@w:type='separator'][@w:id='-1']/w:p/@w14:paraId",
+            "value": "26517917"
+          },
+          {
+            "key": "footnotes.continuation",
+            "part": "word/footnotes.xml",
+            "xmlPath": "/w:footnotes/w:footnote[@w:type='continuationSeparator'][@w:id='0']/w:p/@w14:paraId",
+            "value": "5CE5C03C"
+          },
+          {
+            "key": "endnotes.separator",
+            "part": "word/endnotes.xml",
+            "xmlPath": "/w:endnotes/w:endnote[@w:type='separator'][@w:id='-1']/w:p/@w14:paraId",
+            "value": "7FB79328"
+          },
+          {
+            "key": "endnotes.continuation",
+            "part": "word/endnotes.xml",
+            "xmlPath": "/w:endnotes/w:endnote[@w:type='continuationSeparator'][@w:id='0']/w:p/@w14:paraId",
+            "value": "40C29425"
+          }
+        ]
+      },
+      "restored": {
+        "excludedAttributeCount": 7,
+        "onlyExactSevenAttributesChanged": true,
+        "excludedAttributes": [
+          {
+            "key": "body.p1",
+            "part": "word/document.xml",
+            "xmlPath": "/w:document/w:body/w:p[1]/@w14:paraId",
+            "value": "5D8B5CA4"
+          },
+          {
+            "key": "body.p2",
+            "part": "word/document.xml",
+            "xmlPath": "/w:document/w:body/w:p[2]/@w14:paraId",
+            "value": "5395D627"
+          },
+          {
+            "key": "body.p3",
+            "part": "word/document.xml",
+            "xmlPath": "/w:document/w:body/w:p[3]/@w14:paraId",
+            "value": "66B70597"
+          },
+          {
+            "key": "footnotes.separator",
+            "part": "word/footnotes.xml",
+            "xmlPath": "/w:footnotes/w:footnote[@w:type='separator'][@w:id='-1']/w:p/@w14:paraId",
+            "value": "7743F2D8"
+          },
+          {
+            "key": "footnotes.continuation",
+            "part": "word/footnotes.xml",
+            "xmlPath": "/w:footnotes/w:footnote[@w:type='continuationSeparator'][@w:id='0']/w:p/@w14:paraId",
+            "value": "1214862F"
+          },
+          {
+            "key": "endnotes.separator",
+            "part": "word/endnotes.xml",
+            "xmlPath": "/w:endnotes/w:endnote[@w:type='separator'][@w:id='-1']/w:p/@w14:paraId",
+            "value": "33310786"
+          },
+          {
+            "key": "endnotes.continuation",
+            "part": "word/endnotes.xml",
+            "xmlPath": "/w:endnotes/w:endnote[@w:type='continuationSeparator'][@w:id='0']/w:p/@w14:paraId",
+            "value": "754E5DE9"
+          }
+        ]
+      }
+    },
+    "referenceAudit": {
+      "before": {
+        "scannedXmlRelsParts": 19,
+        "checkedIdentifiers": 21,
+        "identifiers": [
+          {
+            "id": "0DEF6B0B",
+            "expectedOwnAttributeOccurrences": 1,
+            "observedOccurrences": 1,
+            "onlyOwnAttribute": true,
+            "occurrences": [
+              {
+                "part": "word/document.xml",
+                "elementPath": "/w:document/w:body[1]/w:p[3]",
+                "field": "@w14:paraId",
+                "occurrences": 1,
+                "ownExactAttribute": true
+              }
+            ]
+          },
+          {
+            "id": "110B30D5",
+            "expectedOwnAttributeOccurrences": 1,
+            "observedOccurrences": 1,
+            "onlyOwnAttribute": true,
+            "occurrences": [
+              {
+                "part": "word/endnotes.xml",
+                "elementPath": "/w:endnotes/w:endnote[1]/w:p[1]",
+                "field": "@w14:paraId",
+                "occurrences": 1,
+                "ownExactAttribute": true
+              }
+            ]
+          },
+          {
+            "id": "1148B41E",
+            "expectedOwnAttributeOccurrences": 1,
+            "observedOccurrences": 1,
+            "onlyOwnAttribute": true,
+            "occurrences": [
+              {
+                "part": "word/endnotes.xml",
+                "elementPath": "/w:endnotes/w:endnote[2]/w:p[1]",
+                "field": "@w14:paraId",
+                "occurrences": 1,
+                "ownExactAttribute": true
+              }
+            ]
+          },
+          {
+            "id": "1214862F",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "21483847",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "26517917",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "33310786",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "3C4DC0EF",
+            "expectedOwnAttributeOccurrences": 1,
+            "observedOccurrences": 1,
+            "onlyOwnAttribute": true,
+            "occurrences": [
+              {
+                "part": "word/document.xml",
+                "elementPath": "/w:document/w:body[1]/w:p[2]",
+                "field": "@w14:paraId",
+                "occurrences": 1,
+                "ownExactAttribute": true
+              }
+            ]
+          },
+          {
+            "id": "40C29425",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "40CEC956",
+            "expectedOwnAttributeOccurrences": 1,
+            "observedOccurrences": 1,
+            "onlyOwnAttribute": true,
+            "occurrences": [
+              {
+                "part": "word/footnotes.xml",
+                "elementPath": "/w:footnotes/w:footnote[1]/w:p[1]",
+                "field": "@w14:paraId",
+                "occurrences": 1,
+                "ownExactAttribute": true
+              }
+            ]
+          },
+          {
+            "id": "4AA2AC78",
+            "expectedOwnAttributeOccurrences": 1,
+            "observedOccurrences": 1,
+            "onlyOwnAttribute": true,
+            "occurrences": [
+              {
+                "part": "word/footnotes.xml",
+                "elementPath": "/w:footnotes/w:footnote[2]/w:p[1]",
+                "field": "@w14:paraId",
+                "occurrences": 1,
+                "ownExactAttribute": true
+              }
+            ]
+          },
+          {
+            "id": "5395D627",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "5CE5C03C",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "5D8B5CA4",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "5FBF2CFD",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "60807A7E",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "66B70597",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "67622C63",
+            "expectedOwnAttributeOccurrences": 1,
+            "observedOccurrences": 1,
+            "onlyOwnAttribute": true,
+            "occurrences": [
+              {
+                "part": "word/document.xml",
+                "elementPath": "/w:document/w:body[1]/w:p[1]",
+                "field": "@w14:paraId",
+                "occurrences": 1,
+                "ownExactAttribute": true
+              }
+            ]
+          },
+          {
+            "id": "754E5DE9",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "7743F2D8",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "7FB79328",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          }
+        ]
+      },
+      "applied": {
+        "scannedXmlRelsParts": 22,
+        "checkedIdentifiers": 21,
+        "identifiers": [
+          {
+            "id": "0DEF6B0B",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "110B30D5",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "1148B41E",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "1214862F",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "21483847",
+            "expectedOwnAttributeOccurrences": 1,
+            "observedOccurrences": 1,
+            "onlyOwnAttribute": true,
+            "occurrences": [
+              {
+                "part": "word/document.xml",
+                "elementPath": "/w:document/w:body[1]/w:p[1]",
+                "field": "@w14:paraId",
+                "occurrences": 1,
+                "ownExactAttribute": true
+              }
+            ]
+          },
+          {
+            "id": "26517917",
+            "expectedOwnAttributeOccurrences": 1,
+            "observedOccurrences": 1,
+            "onlyOwnAttribute": true,
+            "occurrences": [
+              {
+                "part": "word/footnotes.xml",
+                "elementPath": "/w:footnotes/w:footnote[1]/w:p[1]",
+                "field": "@w14:paraId",
+                "occurrences": 1,
+                "ownExactAttribute": true
+              }
+            ]
+          },
+          {
+            "id": "33310786",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "3C4DC0EF",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "40C29425",
+            "expectedOwnAttributeOccurrences": 1,
+            "observedOccurrences": 1,
+            "onlyOwnAttribute": true,
+            "occurrences": [
+              {
+                "part": "word/endnotes.xml",
+                "elementPath": "/w:endnotes/w:endnote[2]/w:p[1]",
+                "field": "@w14:paraId",
+                "occurrences": 1,
+                "ownExactAttribute": true
+              }
+            ]
+          },
+          {
+            "id": "40CEC956",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "4AA2AC78",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "5395D627",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "5CE5C03C",
+            "expectedOwnAttributeOccurrences": 1,
+            "observedOccurrences": 1,
+            "onlyOwnAttribute": true,
+            "occurrences": [
+              {
+                "part": "word/footnotes.xml",
+                "elementPath": "/w:footnotes/w:footnote[2]/w:p[1]",
+                "field": "@w14:paraId",
+                "occurrences": 1,
+                "ownExactAttribute": true
+              }
+            ]
+          },
+          {
+            "id": "5D8B5CA4",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "5FBF2CFD",
+            "expectedOwnAttributeOccurrences": 1,
+            "observedOccurrences": 1,
+            "onlyOwnAttribute": true,
+            "occurrences": [
+              {
+                "part": "word/document.xml",
+                "elementPath": "/w:document/w:body[1]/w:p[2]",
+                "field": "@w14:paraId",
+                "occurrences": 1,
+                "ownExactAttribute": true
+              }
+            ]
+          },
+          {
+            "id": "60807A7E",
+            "expectedOwnAttributeOccurrences": 1,
+            "observedOccurrences": 1,
+            "onlyOwnAttribute": true,
+            "occurrences": [
+              {
+                "part": "word/document.xml",
+                "elementPath": "/w:document/w:body[1]/w:p[3]",
+                "field": "@w14:paraId",
+                "occurrences": 1,
+                "ownExactAttribute": true
+              }
+            ]
+          },
+          {
+            "id": "66B70597",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "67622C63",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "754E5DE9",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "7743F2D8",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "7FB79328",
+            "expectedOwnAttributeOccurrences": 1,
+            "observedOccurrences": 1,
+            "onlyOwnAttribute": true,
+            "occurrences": [
+              {
+                "part": "word/endnotes.xml",
+                "elementPath": "/w:endnotes/w:endnote[1]/w:p[1]",
+                "field": "@w14:paraId",
+                "occurrences": 1,
+                "ownExactAttribute": true
+              }
+            ]
+          }
+        ]
+      },
+      "restored": {
+        "scannedXmlRelsParts": 22,
+        "checkedIdentifiers": 21,
+        "identifiers": [
+          {
+            "id": "0DEF6B0B",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "110B30D5",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "1148B41E",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "1214862F",
+            "expectedOwnAttributeOccurrences": 1,
+            "observedOccurrences": 1,
+            "onlyOwnAttribute": true,
+            "occurrences": [
+              {
+                "part": "word/footnotes.xml",
+                "elementPath": "/w:footnotes/w:footnote[2]/w:p[1]",
+                "field": "@w14:paraId",
+                "occurrences": 1,
+                "ownExactAttribute": true
+              }
+            ]
+          },
+          {
+            "id": "21483847",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "26517917",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "33310786",
+            "expectedOwnAttributeOccurrences": 1,
+            "observedOccurrences": 1,
+            "onlyOwnAttribute": true,
+            "occurrences": [
+              {
+                "part": "word/endnotes.xml",
+                "elementPath": "/w:endnotes/w:endnote[1]/w:p[1]",
+                "field": "@w14:paraId",
+                "occurrences": 1,
+                "ownExactAttribute": true
+              }
+            ]
+          },
+          {
+            "id": "3C4DC0EF",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "40C29425",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "40CEC956",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "4AA2AC78",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "5395D627",
+            "expectedOwnAttributeOccurrences": 1,
+            "observedOccurrences": 1,
+            "onlyOwnAttribute": true,
+            "occurrences": [
+              {
+                "part": "word/document.xml",
+                "elementPath": "/w:document/w:body[1]/w:p[2]",
+                "field": "@w14:paraId",
+                "occurrences": 1,
+                "ownExactAttribute": true
+              }
+            ]
+          },
+          {
+            "id": "5CE5C03C",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "5D8B5CA4",
+            "expectedOwnAttributeOccurrences": 1,
+            "observedOccurrences": 1,
+            "onlyOwnAttribute": true,
+            "occurrences": [
+              {
+                "part": "word/document.xml",
+                "elementPath": "/w:document/w:body[1]/w:p[1]",
+                "field": "@w14:paraId",
+                "occurrences": 1,
+                "ownExactAttribute": true
+              }
+            ]
+          },
+          {
+            "id": "5FBF2CFD",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "60807A7E",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "66B70597",
+            "expectedOwnAttributeOccurrences": 1,
+            "observedOccurrences": 1,
+            "onlyOwnAttribute": true,
+            "occurrences": [
+              {
+                "part": "word/document.xml",
+                "elementPath": "/w:document/w:body[1]/w:p[3]",
+                "field": "@w14:paraId",
+                "occurrences": 1,
+                "ownExactAttribute": true
+              }
+            ]
+          },
+          {
+            "id": "67622C63",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          },
+          {
+            "id": "754E5DE9",
+            "expectedOwnAttributeOccurrences": 1,
+            "observedOccurrences": 1,
+            "onlyOwnAttribute": true,
+            "occurrences": [
+              {
+                "part": "word/endnotes.xml",
+                "elementPath": "/w:endnotes/w:endnote[2]/w:p[1]",
+                "field": "@w14:paraId",
+                "occurrences": 1,
+                "ownExactAttribute": true
+              }
+            ]
+          },
+          {
+            "id": "7743F2D8",
+            "expectedOwnAttributeOccurrences": 1,
+            "observedOccurrences": 1,
+            "onlyOwnAttribute": true,
+            "occurrences": [
+              {
+                "part": "word/footnotes.xml",
+                "elementPath": "/w:footnotes/w:footnote[1]/w:p[1]",
+                "field": "@w14:paraId",
+                "occurrences": 1,
+                "ownExactAttribute": true
+              }
+            ]
+          },
+          {
+            "id": "7FB79328",
+            "expectedOwnAttributeOccurrences": 0,
+            "observedOccurrences": 0,
+            "onlyOwnAttribute": true,
+            "occurrences": []
+          }
+        ]
+      }
+    },
+    "modernComments": {
+      "word/comments.xml": {
+        "presentAllStages": true,
+        "byteIdenticalAllStages": true,
+        "sha256": {
+          "before": "a94d34579f71a5f9cc118c61e33118c232255b7c55d27072d3e9d5d6819a6d93",
+          "applied": "a94d34579f71a5f9cc118c61e33118c232255b7c55d27072d3e9d5d6819a6d93",
+          "restored": "a94d34579f71a5f9cc118c61e33118c232255b7c55d27072d3e9d5d6819a6d93"
+        }
+      },
+      "word/commentsExtended.xml": {
+        "presentAllStages": true,
+        "byteIdenticalAllStages": true,
+        "sha256": {
+          "before": "483477b14c7f551a54061c0115cd56c7f33f2021926c38a4fd02d659ec9c2221",
+          "applied": "483477b14c7f551a54061c0115cd56c7f33f2021926c38a4fd02d659ec9c2221",
+          "restored": "483477b14c7f551a54061c0115cd56c7f33f2021926c38a4fd02d659ec9c2221"
+        }
+      },
+      "word/commentsIds.xml": {
+        "presentAllStages": true,
+        "byteIdenticalAllStages": true,
+        "sha256": {
+          "before": "69ea9cc0b90e6b98fad512fd2c874d54dae7350d576c3b6f6a5a0757f00ecedf",
+          "applied": "69ea9cc0b90e6b98fad512fd2c874d54dae7350d576c3b6f6a5a0757f00ecedf",
+          "restored": "69ea9cc0b90e6b98fad512fd2c874d54dae7350d576c3b6f6a5a0757f00ecedf"
+        }
+      }
+    }
+  },
+  "negativeCases": {
+    "passed": true,
+    "method": "Deep-copy part-byte dictionaries; mutate and serialize XML only in memory. Run the same semantic engine without input SHA gating. Reference mutations additionally require all 25 content rules to remain true, proving rejection by the reference guard.",
+    "cases": [
+      {
+        "name": "extra_paragraph_4_paraId_change",
+        "passed": true,
+        "semanticEngineAccepted": false,
+        "expectedFailure": "guards.paragraphs4Through12CanonicalUnchangedWithoutParaIdExclusion",
+        "expectedFailureObserved": true,
+        "allTwentyFiveRulesStillPass": false,
+        "failedChecks": [
+          "appliedNonStyleParagraphContentPreserved",
+          "appliedWholeBodyExceptParagraphStylesPreserved"
+        ],
+        "failedGuards": [
+          "paragraphs4Through12CanonicalUnchangedWithoutParaIdExclusion"
+        ],
+        "checkErrors": {}
+      },
+      {
+        "name": "target_textId_is_not_exempt",
+        "passed": true,
+        "semanticEngineAccepted": false,
+        "expectedFailure": "checks.appliedWholeBodyExceptParagraphStylesPreserved",
+        "expectedFailureObserved": true,
+        "allTwentyFiveRulesStillPass": false,
+        "failedChecks": [
+          "appliedNonStyleParagraphContentPreserved",
+          "appliedWholeBodyExceptParagraphStylesPreserved"
+        ],
+        "failedGuards": [],
+        "checkErrors": {}
+      },
+      {
+        "name": "business_xml_space_attribute_change",
+        "passed": true,
+        "semanticEngineAccepted": false,
+        "expectedFailure": "checks.appliedWholeBodyExceptParagraphStylesPreserved",
+        "expectedFailureObserved": true,
+        "allTwentyFiveRulesStillPass": false,
+        "failedChecks": [
+          "appliedNonStyleParagraphContentPreserved",
+          "appliedWholeBodyExceptParagraphStylesPreserved"
+        ],
+        "failedGuards": [],
+        "checkErrors": {}
+      },
+      {
+        "name": "business_text_change",
+        "passed": true,
+        "semanticEngineAccepted": false,
+        "expectedFailure": "checks.appliedWholeBodyExceptParagraphStylesPreserved",
+        "expectedFailureObserved": true,
+        "allTwentyFiveRulesStillPass": false,
+        "failedChecks": [
+          "allAppliedTextsPreserved",
+          "appliedNonStyleParagraphContentPreserved",
+          "appliedWholeBodyExceptParagraphStylesPreserved"
+        ],
+        "failedGuards": [],
+        "checkErrors": {}
+      },
+      {
+        "name": "business_tail_change",
+        "passed": true,
+        "semanticEngineAccepted": false,
+        "expectedFailure": "checks.appliedWholeBodyExceptParagraphStylesPreserved",
+        "expectedFailureObserved": true,
+        "allTwentyFiveRulesStillPass": false,
+        "failedChecks": [
+          "appliedNonStyleParagraphContentPreserved",
+          "appliedWholeBodyExceptParagraphStylesPreserved"
+        ],
+        "failedGuards": [],
+        "checkErrors": {}
+      },
+      {
+        "name": "unlisted_word_rsid_attribute_is_not_exempt",
+        "passed": true,
+        "semanticEngineAccepted": false,
+        "expectedFailure": "checks.appliedWholeBodyExceptParagraphStylesPreserved",
+        "expectedFailureObserved": true,
+        "allTwentyFiveRulesStillPass": false,
+        "failedChecks": [
+          "appliedNonStyleParagraphContentPreserved",
+          "appliedWholeBodyExceptParagraphStylesPreserved"
+        ],
+        "failedGuards": [],
+        "checkErrors": {}
+      },
+      {
+        "name": "duplicate_target_note_owner",
+        "passed": true,
+        "semanticEngineAccepted": false,
+        "expectedFailure": "guards.sevenExactTargetNodesExistOnce",
+        "expectedFailureObserved": true,
+        "allTwentyFiveRulesStillPass": false,
+        "failedChecks": [
+          "word/footnotes.xml:applied"
+        ],
+        "failedGuards": [
+          "sevenExactTargetNodesExistOnce",
+          "onlyWordParagraphsOwnExcludedAttributes",
+          "exactTargetParaIdAttributePresent",
+          "targetIdsAreEightHexDigits",
+          "targetIdsUniqueWithinEachPackage",
+          "allKnownAndCurrentIdsAppearOnlyInOwnExactAttribute",
+          "normalizationRemovesOnlySevenExactAttributesPerPackage"
+        ],
+        "checkErrors": {}
+      },
+      {
+        "name": "new_target_id_referenced_in_other_part_attribute",
+        "passed": true,
+        "semanticEngineAccepted": false,
+        "expectedFailure": "guards.allKnownAndCurrentIdsAppearOnlyInOwnExactAttribute",
+        "expectedFailureObserved": true,
+        "allTwentyFiveRulesStillPass": true,
+        "failedChecks": [],
+        "failedGuards": [
+          "allKnownAndCurrentIdsAppearOnlyInOwnExactAttribute"
+        ],
+        "checkErrors": {}
+      },
+      {
+        "name": "new_target_id_referenced_in_other_part_text",
+        "passed": true,
+        "semanticEngineAccepted": false,
+        "expectedFailure": "guards.allKnownAndCurrentIdsAppearOnlyInOwnExactAttribute",
+        "expectedFailureObserved": true,
+        "allTwentyFiveRulesStillPass": true,
+        "failedChecks": [],
+        "failedGuards": [
+          "allKnownAndCurrentIdsAppearOnlyInOwnExactAttribute"
+        ],
+        "checkErrors": {}
+      },
+      {
+        "name": "new_target_id_referenced_in_other_part_tail",
+        "passed": true,
+        "semanticEngineAccepted": false,
+        "expectedFailure": "guards.allKnownAndCurrentIdsAppearOnlyInOwnExactAttribute",
+        "expectedFailureObserved": true,
+        "allTwentyFiveRulesStillPass": true,
+        "failedChecks": [],
+        "failedGuards": [
+          "allKnownAndCurrentIdsAppearOnlyInOwnExactAttribute"
+        ],
+        "checkErrors": {}
+      },
+      {
+        "name": "missing_target_node",
+        "passed": true,
+        "semanticEngineAccepted": false,
+        "expectedFailure": "guards.sevenExactTargetNodesExistOnce",
+        "expectedFailureObserved": true,
+        "allTwentyFiveRulesStillPass": false,
+        "failedChecks": [
+          "word/footnotes.xml:applied"
+        ],
+        "failedGuards": [
+          "sevenExactTargetNodesExistOnce",
+          "onlyWordParagraphsOwnExcludedAttributes",
+          "exactTargetParaIdAttributePresent",
+          "targetIdsAreEightHexDigits",
+          "targetIdsUniqueWithinEachPackage",
+          "normalizationRemovesOnlySevenExactAttributesPerPackage"
+        ],
+        "checkErrors": {}
+      },
+      {
+        "name": "missing_target_attribute",
+        "passed": true,
+        "semanticEngineAccepted": false,
+        "expectedFailure": "guards.exactTargetParaIdAttributePresent",
+        "expectedFailureObserved": true,
+        "allTwentyFiveRulesStillPass": true,
+        "failedChecks": [],
+        "failedGuards": [
+          "exactTargetParaIdAttributePresent",
+          "targetIdsAreEightHexDigits",
+          "targetIdsUniqueWithinEachPackage",
+          "normalizationRemovesOnlySevenExactAttributesPerPackage"
+        ],
+        "checkErrors": {}
+      },
+      {
+        "name": "invalid_target_id",
+        "passed": true,
+        "semanticEngineAccepted": false,
+        "expectedFailure": "guards.targetIdsAreEightHexDigits",
+        "expectedFailureObserved": true,
+        "allTwentyFiveRulesStillPass": true,
+        "failedChecks": [],
+        "failedGuards": [
+          "targetIdsAreEightHexDigits"
+        ],
+        "checkErrors": {}
+      },
+      {
+        "name": "duplicate_target_id_within_package",
+        "passed": true,
+        "semanticEngineAccepted": false,
+        "expectedFailure": "guards.targetIdsUniqueWithinEachPackage",
+        "expectedFailureObserved": true,
+        "allTwentyFiveRulesStillPass": true,
+        "failedChecks": [],
+        "failedGuards": [
+          "targetIdsUniqueWithinEachPackage"
+        ],
+        "checkErrors": {}
+      },
+      {
+        "name": "pStyle_extra_attribute",
+        "passed": true,
+        "semanticEngineAccepted": false,
+        "expectedFailure": "checks.appliedWholeBodyExceptParagraphStylesPreserved",
+        "expectedFailureObserved": true,
+        "allTwentyFiveRulesStillPass": false,
+        "failedChecks": [
+          "appliedNonStyleParagraphContentPreserved",
+          "appliedWholeBodyExceptParagraphStylesPreserved"
+        ],
+        "failedGuards": [],
+        "checkErrors": {
+          "appliedNonStyleParagraphContentPreserved": "ValueError: Paragraph style contains content outside its nonempty w:val",
+          "appliedWholeBodyExceptParagraphStylesPreserved": "ValueError: Paragraph style contains content outside its nonempty w:val"
+        }
+      },
+      {
+        "name": "pStyle_extra_text",
+        "passed": true,
+        "semanticEngineAccepted": false,
+        "expectedFailure": "checks.appliedWholeBodyExceptParagraphStylesPreserved",
+        "expectedFailureObserved": true,
+        "allTwentyFiveRulesStillPass": false,
+        "failedChecks": [
+          "appliedNonStyleParagraphContentPreserved",
+          "appliedWholeBodyExceptParagraphStylesPreserved"
+        ],
+        "failedGuards": [],
+        "checkErrors": {
+          "appliedNonStyleParagraphContentPreserved": "ValueError: Paragraph style contains content outside its nonempty w:val",
+          "appliedWholeBodyExceptParagraphStylesPreserved": "ValueError: Paragraph style contains content outside its nonempty w:val"
+        }
+      },
+      {
+        "name": "pStyle_extra_tail",
+        "passed": true,
+        "semanticEngineAccepted": false,
+        "expectedFailure": "checks.appliedWholeBodyExceptParagraphStylesPreserved",
+        "expectedFailureObserved": true,
+        "allTwentyFiveRulesStillPass": false,
+        "failedChecks": [
+          "appliedNonStyleParagraphContentPreserved",
+          "appliedWholeBodyExceptParagraphStylesPreserved"
+        ],
+        "failedGuards": [],
+        "checkErrors": {
+          "appliedNonStyleParagraphContentPreserved": "ValueError: Paragraph style contains content outside its nonempty w:val",
+          "appliedWholeBodyExceptParagraphStylesPreserved": "ValueError: Paragraph style contains content outside its nonempty w:val"
+        }
+      },
+      {
+        "name": "pStyle_extra_child",
+        "passed": true,
+        "semanticEngineAccepted": false,
+        "expectedFailure": "checks.appliedWholeBodyExceptParagraphStylesPreserved",
+        "expectedFailureObserved": true,
+        "allTwentyFiveRulesStillPass": false,
+        "failedChecks": [
+          "appliedNonStyleParagraphContentPreserved",
+          "appliedWholeBodyExceptParagraphStylesPreserved"
+        ],
+        "failedGuards": [],
+        "checkErrors": {
+          "appliedNonStyleParagraphContentPreserved": "ValueError: Paragraph style contains content outside its nonempty w:val",
+          "appliedWholeBodyExceptParagraphStylesPreserved": "ValueError: Paragraph style contains content outside its nonempty w:val"
+        }
+      },
+      {
+        "name": "pStyle_duplicate",
+        "passed": true,
+        "semanticEngineAccepted": false,
+        "expectedFailure": "checks.appliedWholeBodyExceptParagraphStylesPreserved",
+        "expectedFailureObserved": true,
+        "allTwentyFiveRulesStillPass": false,
+        "failedChecks": [
+          "appliedNonStyleParagraphContentPreserved",
+          "appliedWholeBodyExceptParagraphStylesPreserved"
+        ],
+        "failedGuards": [],
+        "checkErrors": {
+          "appliedNonStyleParagraphContentPreserved": "ValueError: Duplicate paragraph style",
+          "appliedWholeBodyExceptParagraphStylesPreserved": "ValueError: Duplicate paragraph style"
+        }
+      },
+      {
+        "name": "pPr_duplicate",
+        "passed": true,
+        "semanticEngineAccepted": false,
+        "expectedFailure": "checks.appliedWholeBodyExceptParagraphStylesPreserved",
+        "expectedFailureObserved": true,
+        "allTwentyFiveRulesStillPass": false,
+        "failedChecks": [
+          "appliedNonStyleParagraphContentPreserved",
+          "appliedWholeBodyExceptParagraphStylesPreserved"
+        ],
+        "failedGuards": [],
+        "checkErrors": {
+          "appliedNonStyleParagraphContentPreserved": "ValueError: Duplicate paragraph properties",
+          "appliedWholeBodyExceptParagraphStylesPreserved": "ValueError: Duplicate paragraph properties"
+        }
+      },
+      {
+        "name": "empty_removed_pPr_extra_tail",
+        "passed": true,
+        "semanticEngineAccepted": false,
+        "expectedFailure": "checks.appliedWholeBodyExceptParagraphStylesPreserved",
+        "expectedFailureObserved": true,
+        "allTwentyFiveRulesStillPass": false,
+        "failedChecks": [
+          "appliedNonStyleParagraphContentPreserved",
+          "appliedWholeBodyExceptParagraphStylesPreserved"
+        ],
+        "failedGuards": [],
+        "checkErrors": {
+          "appliedNonStyleParagraphContentPreserved": "ValueError: Empty paragraph properties contain a tail",
+          "appliedWholeBodyExceptParagraphStylesPreserved": "ValueError: Empty paragraph properties contain a tail"
+        }
+      }
+    ]
+  },
+  "protectedFilesUnchanged": {
+    "verify_saved_packages.py": true,
+    "saved-package-check.json": true,
+    "saved-package-command.json": true,
+    "word-before-first-confirm.docx": true,
+    "word-applied-native-save.docx": true,
+    "word-restored-native-save.docx": true,
+    "verify_saved_packages_semantic.py": true,
+    "semantic-script-freeze.json": true
+  },
+  "limitations": [
+    "Supplemental result only; original saved-package-check.json remains failed (16 true, 9 false, exit 1).",
+    "Only these three SHA-bound native saves and seven listed p/@w14:paraId paths are covered. No global paraId or textId exemption or product behavior change.",
+    "No XML node, text, tail, comment, PI, other attribute or unlisted paragraph ID is removed by the additional normalization.",
+    "Original 25-rule scope is retained: save metadata, general style definitions and add-in graph package changes are reported rather than asserted byte-identical.",
+    "Native UI success and independent reopen remain separate evidence; this script does not automate or claim either."
+  ]
+}

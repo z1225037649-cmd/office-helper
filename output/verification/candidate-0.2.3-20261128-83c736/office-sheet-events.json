@@ -1,0 +1,1734 @@
+[
+  {
+    "at": "2026-11-27T16:36:40.853Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "fixture",
+    "status": "passed",
+    "printRaw": {
+      "orientation": "Portrait",
+      "zoom": {
+        "@odata.type": "Microsoft.ExcelServices.PageLayoutZoomOptions",
+        "horizontalFitToPages": null,
+        "scale": 85,
+        "verticalFitToPages": null
+      },
+      "printArea": "ExtendedData!B3:D6"
+    },
+    "printSettings": {
+      "available": false,
+      "reason": "Excel 打印接口可能省略未启用的百分比或适配页数，无法可靠读取并完整恢复这些原值。本次仅提供原生指引，不自动修改打印设置。",
+      "printArea": "ExtendedData!B3:D6",
+      "orientation": "Portrait",
+      "zoom": 85,
+      "fitWide": null,
+      "fitTall": null
+    }
+  },
+  {
+    "at": "2026-11-27T16:36:56.325Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.autofit.preview",
+    "status": "passed",
+    "summary": "「ExtendedData」中「ExtendedData!B3:F10」的列宽原值：工作表第 2 列 59.4 磅；工作表第 3 列 59.4 磅；工作表第 4 列 59.4 磅；工作表第 5 列 59.4 磅；工作表第 6 列 59.4 磅。目标：由原生表格按内容自动计算列宽，预览不估算目标数值。影响选中列的整列，包括选区外的同列单元格；列宽变化可能影响换行与分页，请确认后核对。"
+  },
+  {
+    "at": "2026-11-27T16:36:56.496Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.autofit.cancel",
+    "status": "passed",
+    "scope": "原稿读回与已取消任务拒绝执行；新窗口/原生对话框另需人工核对"
+  },
+  {
+    "at": "2026-11-27T16:36:57.031Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.autofit.preview",
+    "status": "passed",
+    "summary": "「ExtendedData」中「ExtendedData!B3:F10」的列宽原值：工作表第 2 列 59.4 磅；工作表第 3 列 59.4 磅；工作表第 4 列 59.4 磅；工作表第 5 列 59.4 磅；工作表第 6 列 59.4 磅。目标：由原生表格按内容自动计算列宽，预览不估算目标数值。影响选中列的整列，包括选区外的同列单元格；列宽变化可能影响换行与分页，请确认后核对。"
+  },
+  {
+    "at": "2026-11-27T16:36:57.361Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.autofit.expired",
+    "status": "passed"
+  },
+  {
+    "at": "2026-11-27T16:36:57.874Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.autofit.preview",
+    "status": "passed",
+    "summary": "「ExtendedData」中「ExtendedData!B3:F10」的列宽原值：工作表第 2 列 59.4 磅；工作表第 3 列 59.4 磅；工作表第 4 列 59.4 磅；工作表第 5 列 59.4 磅；工作表第 6 列 59.4 磅。目标：由原生表格按内容自动计算列宽，预览不估算目标数值。影响选中列的整列，包括选区外的同列单元格；列宽变化可能影响换行与分页，请确认后核对。"
+  },
+  {
+    "at": "2026-11-27T16:36:58.781Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.autofit.confirm",
+    "status": "passed",
+    "before": {
+      "documentId": "5bffe17b-1755-457a-9009-c21eacac76fc:C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\native\\extended\\740f6639bd5422748b460c0a26cb7663\\fixtures\\office-sheet\\OfficeHelper-Extended-Test.xlsx",
+      "documentName": "OfficeHelper-Extended-Test.xlsx",
+      "kind": "sheet",
+      "targetId": "{00000000-0001-0000-0000-000000000000}:ExtendedData!B3:F10",
+      "targetLabel": "ExtendedData!B3:F10",
+      "revision": "[[\"编号\",\"姓名\",\"联系方式\",\"备注\",\"金额\"],[\"A-01\",\"Alice\",\"1001\",\"常规\",10],[\"A-02\",\" alice \",\"1001\",\"重复记录\",20],[\"A-03\",\"Bob\",\"\",\"漏填联系方式\",30],[\"A-04\",\"Carol\",\"1004\",\"\",0],[\"A-05\",\"Delta\",\"1005\",\"公式值：应保留公式而非只保留计算值\",30],[\"A-06\",\"ALICE\",\"1001\",\"隐藏行仍参与检查\",40],[\"A-07\",\"\",\"1007\",\"漏填姓名，false不是空白\",false]]",
+      "values": [
+        [
+          "编号",
+          "姓名",
+          "联系方式",
+          "备注",
+          "金额"
+        ],
+        [
+          "A-01",
+          "Alice",
+          "1001",
+          "常规",
+          10
+        ],
+        [
+          "A-02",
+          " alice ",
+          "1001",
+          "重复记录",
+          20
+        ],
+        [
+          "A-03",
+          "Bob",
+          "",
+          "漏填联系方式",
+          30
+        ],
+        [
+          "A-04",
+          "Carol",
+          "1004",
+          "",
+          0
+        ],
+        [
+          "A-05",
+          "Delta",
+          "1005",
+          "公式值：应保留公式而非只保留计算值",
+          30
+        ],
+        [
+          "A-06",
+          "ALICE",
+          "1001",
+          "隐藏行仍参与检查",
+          40
+        ],
+        [
+          "A-07",
+          "",
+          "1007",
+          "漏填姓名，false不是空白",
+          false
+        ]
+      ],
+      "sheetLayout": {
+        "merged": false,
+        "protected": false,
+        "firstRow": 2,
+        "firstColumn": 1,
+        "sheetName": "ExtendedData",
+        "columnWidths": [
+          59.4,
+          59.4,
+          59.4,
+          59.4,
+          59.4
+        ],
+        "widthUnit": "points",
+        "wrapText": [
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            true,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ]
+        ],
+        "headerBold": [
+          true,
+          false,
+          false,
+          false,
+          false
+        ]
+      },
+      "printSettings": {
+        "available": false,
+        "reason": "Excel 打印接口可能省略未启用的百分比或适配页数，无法可靠读取并完整恢复这些原值。本次仅提供原生指引，不自动修改打印设置。",
+        "printArea": "ExtendedData!B3:D6",
+        "orientation": "Portrait",
+        "zoom": 85,
+        "fitWide": null,
+        "fitTall": null
+      }
+    },
+    "after": {
+      "documentId": "5bffe17b-1755-457a-9009-c21eacac76fc:C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\native\\extended\\740f6639bd5422748b460c0a26cb7663\\fixtures\\office-sheet\\OfficeHelper-Extended-Test.xlsx",
+      "documentName": "OfficeHelper-Extended-Test.xlsx",
+      "kind": "sheet",
+      "targetId": "{00000000-0001-0000-0000-000000000000}:ExtendedData!B3:F10",
+      "targetLabel": "ExtendedData!B3:F10",
+      "revision": "[[\"编号\",\"姓名\",\"联系方式\",\"备注\",\"金额\"],[\"A-01\",\"Alice\",\"1001\",\"常规\",10],[\"A-02\",\" alice \",\"1001\",\"重复记录\",20],[\"A-03\",\"Bob\",\"\",\"漏填联系方式\",30],[\"A-04\",\"Carol\",\"1004\",\"\",0],[\"A-05\",\"Delta\",\"1005\",\"公式值：应保留公式而非只保留计算值\",30],[\"A-06\",\"ALICE\",\"1001\",\"隐藏行仍参与检查\",40],[\"A-07\",\"\",\"1007\",\"漏填姓名，false不是空白\",false]]",
+      "values": [
+        [
+          "编号",
+          "姓名",
+          "联系方式",
+          "备注",
+          "金额"
+        ],
+        [
+          "A-01",
+          "Alice",
+          "1001",
+          "常规",
+          10
+        ],
+        [
+          "A-02",
+          " alice ",
+          "1001",
+          "重复记录",
+          20
+        ],
+        [
+          "A-03",
+          "Bob",
+          "",
+          "漏填联系方式",
+          30
+        ],
+        [
+          "A-04",
+          "Carol",
+          "1004",
+          "",
+          0
+        ],
+        [
+          "A-05",
+          "Delta",
+          "1005",
+          "公式值：应保留公式而非只保留计算值",
+          30
+        ],
+        [
+          "A-06",
+          "ALICE",
+          "1001",
+          "隐藏行仍参与检查",
+          40
+        ],
+        [
+          "A-07",
+          "",
+          "1007",
+          "漏填姓名，false不是空白",
+          false
+        ]
+      ],
+      "sheetLayout": {
+        "merged": false,
+        "protected": false,
+        "firstRow": 2,
+        "firstColumn": 1,
+        "sheetName": "ExtendedData",
+        "columnWidths": [
+          190.2,
+          62.4,
+          51.6,
+          205.2,
+          34.2
+        ],
+        "widthUnit": "points",
+        "wrapText": [
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            true,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ]
+        ],
+        "headerBold": [
+          true,
+          false,
+          false,
+          false,
+          false
+        ]
+      },
+      "printSettings": {
+        "available": false,
+        "reason": "Excel 打印接口可能省略未启用的百分比或适配页数，无法可靠读取并完整恢复这些原值。本次仅提供原生指引，不自动修改打印设置。",
+        "printArea": "ExtendedData!B3:D6",
+        "orientation": "Portrait",
+        "zoom": 85,
+        "fitWide": null,
+        "fitTall": null
+      }
+    }
+  },
+  {
+    "at": "2026-11-27T16:36:59.587Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.autofit.undo",
+    "status": "passed"
+  },
+  {
+    "at": "2026-11-27T16:38:55.610Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.wrap.preview",
+    "status": "passed",
+    "summary": "只处理「ExtendedData!B3:F10」中的 40 个单元格。原值：1 格已启用、39 格未启用自动换行。目标：全部启用自动换行。单元格内容不变，显示高度和打印分页可能改变，请在原生表格中核对。"
+  },
+  {
+    "at": "2026-11-27T16:38:55.858Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.wrap.cancel",
+    "status": "passed",
+    "scope": "原稿读回与已取消任务拒绝执行；新窗口/原生对话框另需人工核对"
+  },
+  {
+    "at": "2026-11-27T16:38:56.423Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.wrap.preview",
+    "status": "passed",
+    "summary": "只处理「ExtendedData!B3:F10」中的 40 个单元格。原值：1 格已启用、39 格未启用自动换行。目标：全部启用自动换行。单元格内容不变，显示高度和打印分页可能改变，请在原生表格中核对。"
+  },
+  {
+    "at": "2026-11-27T16:38:56.778Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.wrap.expired",
+    "status": "passed"
+  },
+  {
+    "at": "2026-11-27T16:38:57.355Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.wrap.preview",
+    "status": "passed",
+    "summary": "只处理「ExtendedData!B3:F10」中的 40 个单元格。原值：1 格已启用、39 格未启用自动换行。目标：全部启用自动换行。单元格内容不变，显示高度和打印分页可能改变，请在原生表格中核对。"
+  },
+  {
+    "at": "2026-11-27T16:38:58.539Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.wrap.confirm",
+    "status": "passed",
+    "before": {
+      "documentId": "5bffe17b-1755-457a-9009-c21eacac76fc:C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\native\\extended\\740f6639bd5422748b460c0a26cb7663\\fixtures\\office-sheet\\OfficeHelper-Extended-Test.xlsx",
+      "documentName": "OfficeHelper-Extended-Test.xlsx",
+      "kind": "sheet",
+      "targetId": "{00000000-0001-0000-0000-000000000000}:ExtendedData!B3:F10",
+      "targetLabel": "ExtendedData!B3:F10",
+      "revision": "[[\"编号\",\"姓名\",\"联系方式\",\"备注\",\"金额\"],[\"A-01\",\"Alice\",\"1001\",\"常规\",10],[\"A-02\",\" alice \",\"1001\",\"重复记录\",20],[\"A-03\",\"Bob\",\"\",\"漏填联系方式\",30],[\"A-04\",\"Carol\",\"1004\",\"\",0],[\"A-05\",\"Delta\",\"1005\",\"公式值：应保留公式而非只保留计算值\",30],[\"A-06\",\"ALICE\",\"1001\",\"隐藏行仍参与检查\",40],[\"A-07\",\"\",\"1007\",\"漏填姓名，false不是空白\",false]]",
+      "values": [
+        [
+          "编号",
+          "姓名",
+          "联系方式",
+          "备注",
+          "金额"
+        ],
+        [
+          "A-01",
+          "Alice",
+          "1001",
+          "常规",
+          10
+        ],
+        [
+          "A-02",
+          " alice ",
+          "1001",
+          "重复记录",
+          20
+        ],
+        [
+          "A-03",
+          "Bob",
+          "",
+          "漏填联系方式",
+          30
+        ],
+        [
+          "A-04",
+          "Carol",
+          "1004",
+          "",
+          0
+        ],
+        [
+          "A-05",
+          "Delta",
+          "1005",
+          "公式值：应保留公式而非只保留计算值",
+          30
+        ],
+        [
+          "A-06",
+          "ALICE",
+          "1001",
+          "隐藏行仍参与检查",
+          40
+        ],
+        [
+          "A-07",
+          "",
+          "1007",
+          "漏填姓名，false不是空白",
+          false
+        ]
+      ],
+      "sheetLayout": {
+        "merged": false,
+        "protected": false,
+        "firstRow": 2,
+        "firstColumn": 1,
+        "sheetName": "ExtendedData",
+        "columnWidths": [
+          59.4,
+          59.4,
+          59.4,
+          59.4,
+          59.4
+        ],
+        "widthUnit": "points",
+        "wrapText": [
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            true,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ]
+        ],
+        "headerBold": [
+          true,
+          false,
+          false,
+          false,
+          false
+        ]
+      },
+      "printSettings": {
+        "available": false,
+        "reason": "Excel 打印接口可能省略未启用的百分比或适配页数，无法可靠读取并完整恢复这些原值。本次仅提供原生指引，不自动修改打印设置。",
+        "printArea": "ExtendedData!B3:D6",
+        "orientation": "Portrait",
+        "zoom": 85,
+        "fitWide": null,
+        "fitTall": null
+      }
+    },
+    "after": {
+      "documentId": "5bffe17b-1755-457a-9009-c21eacac76fc:C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\native\\extended\\740f6639bd5422748b460c0a26cb7663\\fixtures\\office-sheet\\OfficeHelper-Extended-Test.xlsx",
+      "documentName": "OfficeHelper-Extended-Test.xlsx",
+      "kind": "sheet",
+      "targetId": "{00000000-0001-0000-0000-000000000000}:ExtendedData!B3:F10",
+      "targetLabel": "ExtendedData!B3:F10",
+      "revision": "[[\"编号\",\"姓名\",\"联系方式\",\"备注\",\"金额\"],[\"A-01\",\"Alice\",\"1001\",\"常规\",10],[\"A-02\",\" alice \",\"1001\",\"重复记录\",20],[\"A-03\",\"Bob\",\"\",\"漏填联系方式\",30],[\"A-04\",\"Carol\",\"1004\",\"\",0],[\"A-05\",\"Delta\",\"1005\",\"公式值：应保留公式而非只保留计算值\",30],[\"A-06\",\"ALICE\",\"1001\",\"隐藏行仍参与检查\",40],[\"A-07\",\"\",\"1007\",\"漏填姓名，false不是空白\",false]]",
+      "values": [
+        [
+          "编号",
+          "姓名",
+          "联系方式",
+          "备注",
+          "金额"
+        ],
+        [
+          "A-01",
+          "Alice",
+          "1001",
+          "常规",
+          10
+        ],
+        [
+          "A-02",
+          " alice ",
+          "1001",
+          "重复记录",
+          20
+        ],
+        [
+          "A-03",
+          "Bob",
+          "",
+          "漏填联系方式",
+          30
+        ],
+        [
+          "A-04",
+          "Carol",
+          "1004",
+          "",
+          0
+        ],
+        [
+          "A-05",
+          "Delta",
+          "1005",
+          "公式值：应保留公式而非只保留计算值",
+          30
+        ],
+        [
+          "A-06",
+          "ALICE",
+          "1001",
+          "隐藏行仍参与检查",
+          40
+        ],
+        [
+          "A-07",
+          "",
+          "1007",
+          "漏填姓名，false不是空白",
+          false
+        ]
+      ],
+      "sheetLayout": {
+        "merged": false,
+        "protected": false,
+        "firstRow": 2,
+        "firstColumn": 1,
+        "sheetName": "ExtendedData",
+        "columnWidths": [
+          59.4,
+          59.4,
+          59.4,
+          59.4,
+          59.4
+        ],
+        "widthUnit": "points",
+        "wrapText": [
+          [
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          [
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          [
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          [
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          [
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          [
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          [
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          [
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        ],
+        "headerBold": [
+          true,
+          false,
+          false,
+          false,
+          false
+        ]
+      },
+      "printSettings": {
+        "available": false,
+        "reason": "Excel 打印接口可能省略未启用的百分比或适配页数，无法可靠读取并完整恢复这些原值。本次仅提供原生指引，不自动修改打印设置。",
+        "printArea": "ExtendedData!B3:D6",
+        "orientation": "Portrait",
+        "zoom": 85,
+        "fitWide": null,
+        "fitTall": null
+      }
+    },
+    "rows": {
+      "before": {
+        "rowHeights": [
+          14.5,
+          14.5,
+          14.5,
+          14.5,
+          14.5,
+          14.5,
+          14.5,
+          14.5,
+          0,
+          14.5,
+          14.5,
+          14.5
+        ],
+        "hidden": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          true,
+          false,
+          false,
+          false
+        ]
+      },
+      "after": {
+        "rowHeights": [
+          14.5,
+          14.5,
+          14.5,
+          14.5,
+          14.5,
+          28.75,
+          14.5,
+          57.5,
+          0,
+          43.25,
+          14.5,
+          14.5
+        ],
+        "hidden": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          true,
+          false,
+          false,
+          false
+        ]
+      },
+      "scope": "核对可观察行高和隐藏状态；不验证隐藏行内部高度。"
+    }
+  },
+  {
+    "at": "2026-11-27T16:38:59.410Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.wrap.undo",
+    "status": "passed",
+    "rows": {
+      "restored": {
+        "rowHeights": [
+          14.5,
+          14.5,
+          14.5,
+          14.5,
+          14.5,
+          14.5,
+          14.5,
+          14.5,
+          0,
+          14.5,
+          14.5,
+          14.5
+        ],
+        "hidden": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          true,
+          false,
+          false,
+          false
+        ]
+      },
+      "scope": "核对可观察行高和隐藏状态；不验证隐藏行内部高度。"
+    }
+  },
+  {
+    "at": "2026-11-27T16:41:02.487Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.header.preview",
+    "status": "passed",
+    "summary": "只处理「ExtendedData!B3:F10」的选区第一行（工作表第 3 行）。原值：选区第 1 列已加粗；选区第 2 列未加粗；选区第 3 列未加粗；选区第 4 列未加粗；选区第 5 列未加粗。目标：这一行所选单元格全部加粗；不处理选区后续行，也不把工作表第一行自动当作表头。"
+  },
+  {
+    "at": "2026-11-27T16:41:02.671Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.header.cancel",
+    "status": "passed",
+    "scope": "原稿读回与已取消任务拒绝执行；新窗口/原生对话框另需人工核对"
+  },
+  {
+    "at": "2026-11-27T16:41:03.280Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.header.preview",
+    "status": "passed",
+    "summary": "只处理「ExtendedData!B3:F10」的选区第一行（工作表第 3 行）。原值：选区第 1 列已加粗；选区第 2 列未加粗；选区第 3 列未加粗；选区第 4 列未加粗；选区第 5 列未加粗。目标：这一行所选单元格全部加粗；不处理选区后续行，也不把工作表第一行自动当作表头。"
+  },
+  {
+    "at": "2026-11-27T16:41:03.577Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.header.expired",
+    "status": "passed"
+  },
+  {
+    "at": "2026-11-27T16:41:04.291Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.header.preview",
+    "status": "passed",
+    "summary": "只处理「ExtendedData!B3:F10」的选区第一行（工作表第 3 行）。原值：选区第 1 列已加粗；选区第 2 列未加粗；选区第 3 列未加粗；选区第 4 列未加粗；选区第 5 列未加粗。目标：这一行所选单元格全部加粗；不处理选区后续行，也不把工作表第一行自动当作表头。"
+  },
+  {
+    "at": "2026-11-27T16:41:05.429Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.header.confirm",
+    "status": "passed",
+    "before": {
+      "documentId": "5bffe17b-1755-457a-9009-c21eacac76fc:C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\native\\extended\\740f6639bd5422748b460c0a26cb7663\\fixtures\\office-sheet\\OfficeHelper-Extended-Test.xlsx",
+      "documentName": "OfficeHelper-Extended-Test.xlsx",
+      "kind": "sheet",
+      "targetId": "{00000000-0001-0000-0000-000000000000}:ExtendedData!B3:F10",
+      "targetLabel": "ExtendedData!B3:F10",
+      "revision": "[[\"编号\",\"姓名\",\"联系方式\",\"备注\",\"金额\"],[\"A-01\",\"Alice\",\"1001\",\"常规\",10],[\"A-02\",\" alice \",\"1001\",\"重复记录\",20],[\"A-03\",\"Bob\",\"\",\"漏填联系方式\",30],[\"A-04\",\"Carol\",\"1004\",\"\",0],[\"A-05\",\"Delta\",\"1005\",\"公式值：应保留公式而非只保留计算值\",30],[\"A-06\",\"ALICE\",\"1001\",\"隐藏行仍参与检查\",40],[\"A-07\",\"\",\"1007\",\"漏填姓名，false不是空白\",false]]",
+      "values": [
+        [
+          "编号",
+          "姓名",
+          "联系方式",
+          "备注",
+          "金额"
+        ],
+        [
+          "A-01",
+          "Alice",
+          "1001",
+          "常规",
+          10
+        ],
+        [
+          "A-02",
+          " alice ",
+          "1001",
+          "重复记录",
+          20
+        ],
+        [
+          "A-03",
+          "Bob",
+          "",
+          "漏填联系方式",
+          30
+        ],
+        [
+          "A-04",
+          "Carol",
+          "1004",
+          "",
+          0
+        ],
+        [
+          "A-05",
+          "Delta",
+          "1005",
+          "公式值：应保留公式而非只保留计算值",
+          30
+        ],
+        [
+          "A-06",
+          "ALICE",
+          "1001",
+          "隐藏行仍参与检查",
+          40
+        ],
+        [
+          "A-07",
+          "",
+          "1007",
+          "漏填姓名，false不是空白",
+          false
+        ]
+      ],
+      "sheetLayout": {
+        "merged": false,
+        "protected": false,
+        "firstRow": 2,
+        "firstColumn": 1,
+        "sheetName": "ExtendedData",
+        "columnWidths": [
+          59.4,
+          59.4,
+          59.4,
+          59.4,
+          59.4
+        ],
+        "widthUnit": "points",
+        "wrapText": [
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            true,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ]
+        ],
+        "headerBold": [
+          true,
+          false,
+          false,
+          false,
+          false
+        ]
+      },
+      "printSettings": {
+        "available": false,
+        "reason": "Excel 打印接口可能省略未启用的百分比或适配页数，无法可靠读取并完整恢复这些原值。本次仅提供原生指引，不自动修改打印设置。",
+        "printArea": "ExtendedData!B3:D6",
+        "orientation": "Portrait",
+        "zoom": 85,
+        "fitWide": null,
+        "fitTall": null
+      }
+    },
+    "after": {
+      "documentId": "5bffe17b-1755-457a-9009-c21eacac76fc:C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\native\\extended\\740f6639bd5422748b460c0a26cb7663\\fixtures\\office-sheet\\OfficeHelper-Extended-Test.xlsx",
+      "documentName": "OfficeHelper-Extended-Test.xlsx",
+      "kind": "sheet",
+      "targetId": "{00000000-0001-0000-0000-000000000000}:ExtendedData!B3:F10",
+      "targetLabel": "ExtendedData!B3:F10",
+      "revision": "[[\"编号\",\"姓名\",\"联系方式\",\"备注\",\"金额\"],[\"A-01\",\"Alice\",\"1001\",\"常规\",10],[\"A-02\",\" alice \",\"1001\",\"重复记录\",20],[\"A-03\",\"Bob\",\"\",\"漏填联系方式\",30],[\"A-04\",\"Carol\",\"1004\",\"\",0],[\"A-05\",\"Delta\",\"1005\",\"公式值：应保留公式而非只保留计算值\",30],[\"A-06\",\"ALICE\",\"1001\",\"隐藏行仍参与检查\",40],[\"A-07\",\"\",\"1007\",\"漏填姓名，false不是空白\",false]]",
+      "values": [
+        [
+          "编号",
+          "姓名",
+          "联系方式",
+          "备注",
+          "金额"
+        ],
+        [
+          "A-01",
+          "Alice",
+          "1001",
+          "常规",
+          10
+        ],
+        [
+          "A-02",
+          " alice ",
+          "1001",
+          "重复记录",
+          20
+        ],
+        [
+          "A-03",
+          "Bob",
+          "",
+          "漏填联系方式",
+          30
+        ],
+        [
+          "A-04",
+          "Carol",
+          "1004",
+          "",
+          0
+        ],
+        [
+          "A-05",
+          "Delta",
+          "1005",
+          "公式值：应保留公式而非只保留计算值",
+          30
+        ],
+        [
+          "A-06",
+          "ALICE",
+          "1001",
+          "隐藏行仍参与检查",
+          40
+        ],
+        [
+          "A-07",
+          "",
+          "1007",
+          "漏填姓名，false不是空白",
+          false
+        ]
+      ],
+      "sheetLayout": {
+        "merged": false,
+        "protected": false,
+        "firstRow": 2,
+        "firstColumn": 1,
+        "sheetName": "ExtendedData",
+        "columnWidths": [
+          59.4,
+          59.4,
+          59.4,
+          59.4,
+          59.4
+        ],
+        "widthUnit": "points",
+        "wrapText": [
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            true,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          [
+            false,
+            false,
+            false,
+            false,
+            false
+          ]
+        ],
+        "headerBold": [
+          true,
+          true,
+          true,
+          true,
+          true
+        ]
+      },
+      "printSettings": {
+        "available": false,
+        "reason": "Excel 打印接口可能省略未启用的百分比或适配页数，无法可靠读取并完整恢复这些原值。本次仅提供原生指引，不自动修改打印设置。",
+        "printArea": "ExtendedData!B3:D6",
+        "orientation": "Portrait",
+        "zoom": 85,
+        "fitWide": null,
+        "fitTall": null
+      }
+    }
+  },
+  {
+    "at": "2026-11-27T16:41:06.106Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.header.undo",
+    "status": "passed"
+  },
+  {
+    "at": "2026-11-27T17:00:10.500Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.print.preview",
+    "status": "passed",
+    "summary": "为「ExtendedData!B3:F10」提供原生打印指引。Excel 打印接口可能省略未启用的百分比或适配页数，无法可靠读取并完整恢复这些原值。本次仅提供原生指引，不自动修改打印设置。本次未修改打印设置。请回到原生表格，选择“文件 → 打印”（或按 Ctrl+P），核对打印区域、横向方向、宽度 1 页和高度自动；在原生打印预览中检查分页、漏列和文字可读性。压缩到一页宽可能使文字过小，需要时调整纸张或分为多页。助手不估算页数，也不会提交打印。"
+  },
+  {
+    "at": "2026-11-27T17:00:10.624Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.print.cancel",
+    "status": "passed",
+    "scope": "原稿读回与已取消任务拒绝执行；新窗口/原生对话框另需人工核对"
+  },
+  {
+    "at": "2026-11-27T17:00:10.983Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.print.preview",
+    "status": "passed",
+    "summary": "为「ExtendedData!B3:F10」提供原生打印指引。Excel 打印接口可能省略未启用的百分比或适配页数，无法可靠读取并完整恢复这些原值。本次仅提供原生指引，不自动修改打印设置。本次未修改打印设置。请回到原生表格，选择“文件 → 打印”（或按 Ctrl+P），核对打印区域、横向方向、宽度 1 页和高度自动；在原生打印预览中检查分页、漏列和文字可读性。压缩到一页宽可能使文字过小，需要时调整纸张或分为多页。助手不估算页数，也不会提交打印。"
+  },
+  {
+    "at": "2026-11-27T17:00:11.168Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.print.expired",
+    "status": "passed"
+  },
+  {
+    "at": "2026-11-27T17:00:11.514Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.print.preview",
+    "status": "passed",
+    "summary": "为「ExtendedData!B3:F10」提供原生打印指引。Excel 打印接口可能省略未启用的百分比或适配页数，无法可靠读取并完整恢复这些原值。本次仅提供原生指引，不自动修改打印设置。本次未修改打印设置。请回到原生表格，选择“文件 → 打印”（或按 Ctrl+P），核对打印区域、横向方向、宽度 1 页和高度自动；在原生打印预览中检查分页、漏列和文字可读性。压缩到一页宽可能使文字过小，需要时调整纸张或分为多页。助手不估算页数，也不会提交打印。"
+  },
+  {
+    "at": "2026-11-27T17:00:11.855Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.print.confirm",
+    "status": "unsupported",
+    "outcome": "guidance",
+    "result": {
+      "message": "Excel 打印接口可能省略未启用的百分比或适配页数，无法可靠读取并完整恢复这些原值。本次仅提供原生指引，不自动修改打印设置。本次未修改打印设置。请回到原生表格，选择“文件 → 打印”（或按 Ctrl+P），核对打印区域、横向方向、宽度 1 页和高度自动；在原生打印预览中检查分页、漏列和文字可读性。压缩到一页宽可能使文字过小，需要时调整纸张或分为多页。助手不估算页数，也不会提交打印。",
+      "canUndo": false,
+      "outcome": "guidance"
+    },
+    "reason": "guidance/download/cancelled 不是原生功能通过；请按清单补人工证据。"
+  },
+  {
+    "at": "2026-11-27T17:01:26.371Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.checkRecords.preview",
+    "status": "passed",
+    "summary": "只读检查「ExtendedData!B3:F10」。列号均相对当前选区：判断列 第 2 列、第 3 列；必填列 第 2 列、第 3 列、第 5 列。首行为表头，不参与检查；字符串比较去除首尾空格、忽略大小写，保留原始值类型（数字 1 与文字“1”不同）。复合键须所有判断列均相同；若同时选择姓名和联系方式，同名但联系方式不同不视为重复。空白指空值、空串或全空白字符，0 和 false 不算空白；任一判断列空白时跳过该行判重。含错误单元格的记录整行排除，不参与判重或漏填检查。已扫描 7 行数据；其中 0 行含 0 个错误单元格，整行排除，实际检查 7 行。疑似重复 2 行（各组首次出现之后的行，共 1 组）；疑似漏填 2 格（涉及 2 行）。因判断列空白跳过判重 2 行。不修改、排序或删除源数据。"
+  },
+  {
+    "at": "2026-11-27T17:01:26.527Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.checkRecords.cancel",
+    "status": "passed",
+    "scope": "原稿读回与已取消任务拒绝执行；新窗口/原生对话框另需人工核对"
+  },
+  {
+    "at": "2026-11-27T17:01:26.849Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.checkRecords.preview",
+    "status": "passed",
+    "summary": "只读检查「ExtendedData!B3:F10」。列号均相对当前选区：判断列 第 2 列、第 3 列；必填列 第 2 列、第 3 列、第 5 列。首行为表头，不参与检查；字符串比较去除首尾空格、忽略大小写，保留原始值类型（数字 1 与文字“1”不同）。复合键须所有判断列均相同；若同时选择姓名和联系方式，同名但联系方式不同不视为重复。空白指空值、空串或全空白字符，0 和 false 不算空白；任一判断列空白时跳过该行判重。含错误单元格的记录整行排除，不参与判重或漏填检查。已扫描 7 行数据；其中 0 行含 0 个错误单元格，整行排除，实际检查 7 行。疑似重复 2 行（各组首次出现之后的行，共 1 组）；疑似漏填 2 格（涉及 2 行）。因判断列空白跳过判重 2 行。不修改、排序或删除源数据。"
+  },
+  {
+    "at": "2026-11-27T17:01:27.038Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.checkRecords.expired",
+    "status": "passed"
+  },
+  {
+    "at": "2026-11-27T17:01:27.365Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.checkRecords.preview",
+    "status": "passed",
+    "summary": "只读检查「ExtendedData!B3:F10」。列号均相对当前选区：判断列 第 2 列、第 3 列；必填列 第 2 列、第 3 列、第 5 列。首行为表头，不参与检查；字符串比较去除首尾空格、忽略大小写，保留原始值类型（数字 1 与文字“1”不同）。复合键须所有判断列均相同；若同时选择姓名和联系方式，同名但联系方式不同不视为重复。空白指空值、空串或全空白字符，0 和 false 不算空白；任一判断列空白时跳过该行判重。含错误单元格的记录整行排除，不参与判重或漏填检查。已扫描 7 行数据；其中 0 行含 0 个错误单元格，整行排除，实际检查 7 行。疑似重复 2 行（各组首次出现之后的行，共 1 组）；疑似漏填 2 格（涉及 2 行）。因判断列空白跳过判重 2 行。不修改、排序或删除源数据。"
+  },
+  {
+    "at": "2026-11-27T17:01:27.699Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.checkRecords.confirm",
+    "status": "passed",
+    "findings": [
+      {
+        "id": "duplicate-2",
+        "label": "疑似重复：选区第 3 行",
+        "description": "判断列（第 2 列、第 3 列）的值和类型按当前规则与选区第 2 行相同。首次出现行不计为重复；请人工核对，不会自动删除。",
+        "row": 2,
+        "column": 1
+      },
+      {
+        "id": "missing-3-2",
+        "label": "疑似漏填：选区第 4 行第 3 列",
+        "description": "此列被设为必填，但该格为空值、空字符串或全空白字符。请核对是否确实需要填写，源数据未修改。",
+        "row": 3,
+        "column": 2
+      },
+      {
+        "id": "duplicate-6",
+        "label": "疑似重复：选区第 7 行",
+        "description": "判断列（第 2 列、第 3 列）的值和类型按当前规则与选区第 2 行相同。首次出现行不计为重复；请人工核对，不会自动删除。",
+        "row": 6,
+        "column": 1
+      },
+      {
+        "id": "missing-7-1",
+        "label": "疑似漏填：选区第 8 行第 2 列",
+        "description": "此列被设为必填，但该格为空值、空字符串或全空白字符。请核对是否确实需要填写，源数据未修改。",
+        "row": 7,
+        "column": 1
+      }
+    ]
+  },
+  {
+    "at": "2026-11-27T17:02:33.253Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.checkRecords.locate.duplicate-2",
+    "status": "passed",
+    "address": "C5"
+  },
+  {
+    "at": "2026-11-27T17:02:48.386Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.checkRecords.locate.missing-3-2",
+    "status": "passed",
+    "address": "D6"
+  },
+  {
+    "at": "2026-11-27T17:03:03.551Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.checkRecords.locate.duplicate-6",
+    "status": "passed",
+    "address": "C9"
+  },
+  {
+    "at": "2026-11-27T17:03:18.745Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.checkRecords.locate.missing-7-1",
+    "status": "passed",
+    "address": "C10"
+  },
+  {
+    "at": "2026-11-27T17:19:18.338Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.checkRecords.preview",
+    "status": "passed",
+    "summary": "只读检查「ExtendedData!B3:F10」。列号均相对当前选区：判断列 第 2 列、第 3 列；必填列 第 2 列、第 3 列、第 5 列。首行为表头，不参与检查；字符串比较去除首尾空格、忽略大小写，保留原始值类型（数字 1 与文字“1”不同）。复合键须所有判断列均相同；若同时选择姓名和联系方式，同名但联系方式不同不视为重复。空白指空值、空串或全空白字符，0 和 false 不算空白；任一判断列空白时跳过该行判重。含错误单元格的记录整行排除，不参与判重或漏填检查。已扫描 7 行数据；其中 0 行含 0 个错误单元格，整行排除，实际检查 7 行。疑似重复 2 行（各组首次出现之后的行，共 1 组）；疑似漏填 2 格（涉及 2 行）。因判断列空白跳过判重 2 行。不修改、排序或删除源数据。"
+  },
+  {
+    "at": "2026-11-27T17:19:18.492Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.checkRecords.cancel",
+    "status": "passed",
+    "scope": "原稿读回与已取消任务拒绝执行；新窗口/原生对话框另需人工核对"
+  },
+  {
+    "at": "2026-11-27T17:19:18.824Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.checkRecords.preview",
+    "status": "passed",
+    "summary": "只读检查「ExtendedData!B3:F10」。列号均相对当前选区：判断列 第 2 列、第 3 列；必填列 第 2 列、第 3 列、第 5 列。首行为表头，不参与检查；字符串比较去除首尾空格、忽略大小写，保留原始值类型（数字 1 与文字“1”不同）。复合键须所有判断列均相同；若同时选择姓名和联系方式，同名但联系方式不同不视为重复。空白指空值、空串或全空白字符，0 和 false 不算空白；任一判断列空白时跳过该行判重。含错误单元格的记录整行排除，不参与判重或漏填检查。已扫描 7 行数据；其中 0 行含 0 个错误单元格，整行排除，实际检查 7 行。疑似重复 2 行（各组首次出现之后的行，共 1 组）；疑似漏填 2 格（涉及 2 行）。因判断列空白跳过判重 2 行。不修改、排序或删除源数据。"
+  },
+  {
+    "at": "2026-11-27T17:19:19.046Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.checkRecords.expired",
+    "status": "passed"
+  },
+  {
+    "at": "2026-11-27T17:19:19.373Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.checkRecords.preview",
+    "status": "passed",
+    "summary": "只读检查「ExtendedData!B3:F10」。列号均相对当前选区：判断列 第 2 列、第 3 列；必填列 第 2 列、第 3 列、第 5 列。首行为表头，不参与检查；字符串比较去除首尾空格、忽略大小写，保留原始值类型（数字 1 与文字“1”不同）。复合键须所有判断列均相同；若同时选择姓名和联系方式，同名但联系方式不同不视为重复。空白指空值、空串或全空白字符，0 和 false 不算空白；任一判断列空白时跳过该行判重。含错误单元格的记录整行排除，不参与判重或漏填检查。已扫描 7 行数据；其中 0 行含 0 个错误单元格，整行排除，实际检查 7 行。疑似重复 2 行（各组首次出现之后的行，共 1 组）；疑似漏填 2 格（涉及 2 行）。因判断列空白跳过判重 2 行。不修改、排序或删除源数据。"
+  },
+  {
+    "at": "2026-11-27T17:19:19.701Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.checkRecords.confirm",
+    "status": "passed",
+    "findings": [
+      {
+        "id": "duplicate-2",
+        "label": "疑似重复：选区第 3 行",
+        "description": "判断列（第 2 列、第 3 列）的值和类型按当前规则与选区第 2 行相同。首次出现行不计为重复；请人工核对，不会自动删除。",
+        "row": 2,
+        "column": 1
+      },
+      {
+        "id": "missing-3-2",
+        "label": "疑似漏填：选区第 4 行第 3 列",
+        "description": "此列被设为必填，但该格为空值、空字符串或全空白字符。请核对是否确实需要填写，源数据未修改。",
+        "row": 3,
+        "column": 2
+      },
+      {
+        "id": "duplicate-6",
+        "label": "疑似重复：选区第 7 行",
+        "description": "判断列（第 2 列、第 3 列）的值和类型按当前规则与选区第 2 行相同。首次出现行不计为重复；请人工核对，不会自动删除。",
+        "row": 6,
+        "column": 1
+      },
+      {
+        "id": "missing-7-1",
+        "label": "疑似漏填：选区第 8 行第 2 列",
+        "description": "此列被设为必填，但该格为空值、空字符串或全空白字符。请核对是否确实需要填写，源数据未修改。",
+        "row": 7,
+        "column": 1
+      }
+    ]
+  },
+  {
+    "at": "2026-11-27T17:20:15.029Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.checkRecords.locate.duplicate-2",
+    "status": "passed",
+    "address": "C5"
+  },
+  {
+    "at": "2026-11-27T17:20:27.495Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.checkRecords.locate.missing-3-2",
+    "status": "passed",
+    "address": "D6"
+  },
+  {
+    "at": "2026-11-27T17:20:40.041Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.checkRecords.locate.duplicate-6",
+    "status": "passed",
+    "address": "C9"
+  },
+  {
+    "at": "2026-11-27T17:20:53.054Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "sheet.checkRecords.locate.missing-7-1",
+    "status": "passed",
+    "address": "C10"
+  },
+  {
+    "at": "2026-11-27T17:29:18.700Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "document.saveCopy.preview",
+    "status": "passed",
+    "summary": "将另存副本：Extended-740f6639bd5422748b460c0a26cb7663-office-sheet.xlsx。范围：整个工作簿（所有工作表），不以当前选区为范围。目标文件夹：C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\native\\extended\\740f6639bd5422748b460c0a26cb7663\\results\\office-sheet。保留原件；如目标重名，需在原生对话框中核对并确认处理。本次为操作预览，完成结果以宿主返回为准；取消对话框不代表另存成功。"
+  },
+  {
+    "at": "2026-11-27T17:29:50.699Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "document.saveCopy.confirm",
+    "status": "unsupported",
+    "outcome": "guidance",
+    "result": {
+      "message": "尚未验证副本已保存。请回到 Excel，选择「文件 → 另存为/保存副本 → 浏览」，目标文件夹选择「C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\native\\extended\\740f6639bd5422748b460c0a26cb7663\\results\\office-sheet」，文件名填写「Extended-740f6639bd5422748b460c0a26cb7663-office-sheet.xlsx」，保留原文件类型并保存到不同于原件的位置。完成后在该位置重新打开文件核对；原件不要覆盖。",
+      "canUndo": false,
+      "outcome": "guidance"
+    },
+    "reason": "guidance/download/cancelled 不是原生功能通过；请按清单补人工证据。"
+  },
+  {
+    "at": "2026-11-27T17:30:48.863Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "document.exportPdf.preview",
+    "status": "passed",
+    "summary": "将导出 PDF：Extended-740f6639bd5422748b460c0a26cb7663-office-sheet.pdf。范围：整个工作簿（所有工作表），不以当前选区为范围。目标文件夹：C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\native\\extended\\740f6639bd5422748b460c0a26cb7663\\results\\office-sheet。保留原件；如目标重名，需在原生对话框中核对并确认处理。PDF 的分页和内容完整性请在原生预览中核对；宿主无法可靠导出所选范围时提供对应原生步骤。本次为操作预览，完成结果以宿主返回为准；取消对话框不代表导出成功。"
+  },
+  {
+    "at": "2026-11-27T17:31:13.509Z",
+    "suite": "extended",
+    "run": "740f6639bd5422748b460c0a26cb7663",
+    "runId": "740f6639bd5422748b460c0a26cb7663",
+    "matrix": "office-sheet",
+    "host": "office",
+    "stage": "extended-case",
+    "check": "document.exportPdf.confirm",
+    "status": "unsupported",
+    "outcome": "guidance",
+    "result": {
+      "message": "无法可靠确认自动导出的 PDF 包含整个工作簿（所有工作表），助手未自动导出或保存。尚未验证 PDF 已保存。请回到 Excel，选择「文件 → 导出 → 创建 PDF/XPS（或另存为 → PDF）」，目标文件夹选择「C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\native\\extended\\740f6639bd5422748b460c0a26cb7663\\results\\office-sheet」，文件名填写「Extended-740f6639bd5422748b460c0a26cb7663-office-sheet.pdf」，在「选项 → 整个工作簿（所有工作表）」确认范围、核对页面后发布。完成后在该位置重新打开文件核对；原件不要覆盖。",
+      "canUndo": false,
+      "outcome": "guidance"
+    },
+    "reason": "guidance/download/cancelled 不是原生功能通过；请按清单补人工证据。"
+  }
+]

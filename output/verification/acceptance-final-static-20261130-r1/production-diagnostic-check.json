@@ -1,0 +1,13 @@
+{
+  "javascriptFiles": 9,
+  "markers": [
+    "[DEV heading-selection",
+    "[DEV heading-undo",
+    "runner-pre-execute",
+    "adapter-before-apply",
+    "before-undo-assert"
+  ],
+  "hits": [],
+  "passed": true,
+  "limitation": "Marker absence verifies development-only message/callsite removal; not a native Word execution or full portable release check."
+}

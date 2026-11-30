@@ -1,0 +1,36 @@
+{
+  "capturedAt": "2026-11-29T17:02:37.1311929Z",
+  "scope": "R9 first-cycle diagnostic source identity; frozen before developer pane launch; no strict/revision/writer changes from R8",
+  "files": [
+    {
+      "path": "src/adapters/office/heading-ooxml.ts",
+      "bytes": 43331,
+      "sha256": "9b2b35e69e927e4bdf9943808de061c8ac88e01fa6230c2fe00aeba47831dcb9"
+    },
+    {
+      "path": "src/adapters/office/heading-ooxml.test.ts",
+      "bytes": 77855,
+      "sha256": "8ede06eb61ae515e52f0a8e75025b52cdae0a89cac9f32e672a98149116ae604"
+    },
+    {
+      "path": "src/core/contracts.ts",
+      "bytes": 10546,
+      "sha256": "a9e6a87ddad56be98b64bc1f5402dda6937ed562e2dead02aae495f0d3da0990"
+    },
+    {
+      "path": "src/core/document-style-diagnostic.ts",
+      "bytes": 38345,
+      "sha256": "4f933767ac0d09825db5409dfc01382b3b86b3b64083fd524493db6d2a4172bd"
+    },
+    {
+      "path": "tests/unit/document-style-diagnostic.test.ts",
+      "bytes": 50836,
+      "sha256": "0860921a3cf1aeda616ccd2f18710ae31e60892cb67d6b4e12b222709c6c4735"
+    },
+    {
+      "path": "src/adapters/office/document-styles.test.ts",
+      "bytes": 77850,
+      "sha256": "ae8ac0e01c1ae6a749a781311f933180ebeef48d949fe79ba359a90aa11286f6"
+    }
+  ]
+}

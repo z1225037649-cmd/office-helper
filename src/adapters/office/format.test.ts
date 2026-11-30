@@ -45,7 +45,15 @@ function setup() {
       state.paragraphs.map(
         (p) =>
           new Proxy(
-            { ...p, load: vi.fn() },
+            {
+              ...p,
+              load: vi.fn(),
+              getRange: () => ({
+                getOoxml: () => ({
+                  value: `<w:document><w:body><w:p><w:pPr><w:spacing w:line="${p.lineSpacing * 20}" w:lineRule="${p.rule}"/></w:pPr></w:p></w:body></w:document>`,
+                }),
+              }),
+            },
             {
               get: (target, key) =>
                 key in p ? p[key as keyof typeof p] : target[key as keyof typeof target],

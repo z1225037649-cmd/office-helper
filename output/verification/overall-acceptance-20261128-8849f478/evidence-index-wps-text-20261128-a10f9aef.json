@@ -1,0 +1,1041 @@
+{
+  "schema": 1,
+  "kind": "wps-text-incremental-evidence-index",
+  "checkedAt": "2026-11-28T10:57:18.810Z",
+  "timezone": "Asia/Shanghai",
+  "overallAcceptance": "incomplete",
+  "priorIndex": {
+    "checkedAt": "2026-11-27T18:37:34.281Z",
+    "path": "output/verification/overall-acceptance-20261128-8849f478/evidence-index.json",
+    "bytes": 35898,
+    "sha256": "e9c9326686a594dbd0e4c93d804497b599d1705a88caab084347e7016469a6e3",
+    "preserved": true
+  },
+  "currentReports": [
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/evidence-index.json",
+      "bytes": 35898,
+      "sha256": "e9c9326686a594dbd0e4c93d804497b599d1705a88caab084347e7016469a6e3"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/wps-records-followup-20261128-9da7ff00.json",
+      "bytes": 3912,
+      "sha256": "b928cc772ee343d0adcbcdb78495b565c21fe93fc2c6d5b9a7224b0ea274b7d5"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/wps-records-completion-20261128-9da7ff00.json",
+      "bytes": 3543,
+      "sha256": "74ba45dfab4cdf06b6184d228e596cef8295a181f324c7e3e555f6c1aa0bf180"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/wps-print-followup-20261128-760071f9.json",
+      "bytes": 1816,
+      "sha256": "f4c75e6c3f4a191f065d58ef3391be6ebba36be60fc82596aae177f70f429d3e"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/wps-text-followup-20261128-a10f9aef.json",
+      "bytes": 13775,
+      "sha256": "0bb22b0b5974ae4cd824238b2d944d1b405a2907982bd5a1ac7c740ca26e86e7"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/wps-text-events-20261128-a10f9aef.json",
+      "bytes": 22770,
+      "sha256": "2fd2de58d094a0e6a443f2976513aec570e822d6d70b6634fe6affb0be2878c2"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/extended-fixture-filename-20261128.patch",
+      "bytes": 12752,
+      "sha256": "b5d45d4a51ba37adfd75f54e9bd0b43662ac3665bd21e419d1bf715fa1338fea"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/extended-fixture-filename-20261128-evidence.json",
+      "bytes": 1970,
+      "sha256": "7905bc9121562a449ee5d697bd8386b45fa23ace5565aedb13edc2a24068a77f"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/extended-manual-files-phase-20261128.patch",
+      "bytes": 43469,
+      "sha256": "782b3a1eee358c4f2da1ce441a6f954b247b601ceaf4f1cc971e2e21f160c3a1"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/extended-manual-files-phase-20261128-evidence.json",
+      "bytes": 6308,
+      "sha256": "1f786550ac2633a42ebc8f347fb9c0bfff86365bbb375337a593b6476073e836"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/wps-manual-files-start-20261128-2c309405.json",
+      "bytes": 3608,
+      "sha256": "01b39fb2ca4e3b1f55c448c5e058c75eadbc3d9bc47bb8eaabd8509c756630e2"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/wps-manual-files-events-20261128-2c309405.json",
+      "bytes": 625,
+      "sha256": "7d5264a538f85b9257a7f59ccb1db5e9180222e2d4bfb8e0e9385e0207fbeb88"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/wps-manual-files-followup-20261128-2c309405.json",
+      "bytes": 8501,
+      "sha256": "f474408e7daa8bbcd4e72c2b55c6ecd8527d60f68685db67b4390b2a8f63537b"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/create-wps-manual-files-report-20261128.mjs",
+      "bytes": 8649,
+      "sha256": "afc639c9981e31bb6cda2a15431134ddff998376939aec40de9c6e8208b67c27"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/wps-print-diagnostic-20261128.patch",
+      "bytes": 37649,
+      "sha256": "4dc7f3bb7b2d755209493d496c67daf0f24dc0bc247bbe7187765742bcc2d91f"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/wps-print-diagnostic-20261128-evidence.json",
+      "bytes": 7154,
+      "sha256": "c0556a50e42b8f8c751792d3c0fadc47c0b7fa493db3158ffbd1af6b9ffba77a"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/create-wps-text-incremental-index-20261128.mjs",
+      "bytes": 25314,
+      "sha256": "ca9716f677e7f1c43e22dae3679f05eb5f564bde1a792c8b796326ecc835252d"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/manual-files-phase-baseline-20261128/baseline.json",
+      "bytes": 1190,
+      "sha256": "8636e620014c7f80ce85a2cd9d3b552902aa709a5f2257043843e30d9d3c4075"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/manual-files-phase-baseline-20261128/existing-working-tree.patch",
+      "bytes": 44391,
+      "sha256": "09bacc0e664ecf8fd4e82e8b758b12d6dd7ae33805769c5a67ab0b0c5e5af591"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/print-diagnostic-baseline-20261128/baseline.json",
+      "bytes": 1530,
+      "sha256": "de08272fb88f44a48be391cef9794084e249a6cc9e5bb7bbb624ebc17aba25f7"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/print-diagnostic-baseline-20261128/baseline-two-file.json",
+      "bytes": 877,
+      "sha256": "4c6bc17d3befc39040e6d7992bbd0b7c9ff10e46435c31dead5cd3c7e17a4086"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/print-diagnostic-baseline-20261128/existing-working-tree.patch",
+      "bytes": 64011,
+      "sha256": "52d2552771d06a9b18101c808976ba9f0f3563c2abab096dd41de794daeb0011"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/print-diagnostic-baseline-20261128/existing-two-file-working-tree.patch",
+      "bytes": 13495,
+      "sha256": "8a0a5836f032d438682ac62e87b3eb6979da61acea12a100cda0e11aff8afba4"
+    }
+  ],
+  "currentDocuments": [
+    {
+      "path": "docs/verification.md",
+      "bytes": 78200,
+      "sha256": "39e7b52d3500aa87069deb92a156586cc19a135cc6405667092a0c8e39ff450b"
+    },
+    {
+      "path": "docs/phase1-acceptance-register.md",
+      "bytes": 24343,
+      "sha256": "70daeb959ddbea5c67b0db91ceb392feafa240c50c5f55bc87bcab07f7ceaded"
+    }
+  ],
+  "currentDiagnosticInputs": [
+    {
+      "path": "src/dev/extended-check-session.ts",
+      "bytes": 22428,
+      "sha256": "19d5b35eb21cf7745733f242009ae23dd79a875aac3945059f53a31e3b9d442d"
+    },
+    {
+      "path": "src/dev/extended-check.ts",
+      "bytes": 10155,
+      "sha256": "ef9712ad3b9bc3dd65bd0fc5eb392adf614ce96f15ed04ae1a18e89b79451b03"
+    },
+    {
+      "path": "src/dev/extended-check-spec.ts",
+      "bytes": 6641,
+      "sha256": "ac3c9861f21b0c8e31e2c1e46e717106430b2ba2a6d7a9c931847a1412d1883a"
+    },
+    {
+      "path": "scripts/prepare-extended-check.mjs",
+      "bytes": 34295,
+      "sha256": "6863f29dcd3327a83fe16493382212931f1c68052398f795911a1a5fbabe94ad"
+    },
+    {
+      "path": "tests/unit/extended-check.test.ts",
+      "bytes": 56120,
+      "sha256": "214f18978204805d162c847291c6fca5d93ee7baeca07b01fb98b0b717221d01"
+    },
+    {
+      "path": "tests/unit/extended-check-fixture.test.mjs",
+      "bytes": 22958,
+      "sha256": "525311ec31a07c22aab8e5d89c90f8f93c0d935ac410f2889c2187b4c8928e5d"
+    },
+    {
+      "path": "src/adapters/wps/tasks.ts",
+      "bytes": 62474,
+      "sha256": "1f19af8d48f82853cd3cc5217fa2ec101e324df7924b07eed9c27e4582d094fa"
+    },
+    {
+      "path": "src/adapters/wps/tasks.test.ts",
+      "bytes": 73562,
+      "sha256": "13d5b877e952bfdd4a0adacde6fc2fed8a72d4fa3043f7ddb31fcdb18b10c1a1"
+    }
+  ],
+  "diagnosticRepairBaseline": {
+    "capturedAt": "2026-11-28T10:09:20.892Z",
+    "files": [
+      {
+        "path": "output/verification/overall-acceptance-20261128-8849f478/manual-files-phase-baseline-20261128/src/dev/extended-check-session.ts",
+        "bytes": 18829,
+        "sha256": "d1be8d185fca1da41d5bf8fc7508ccfc6560ac94a3cc8dc11875cff840ae96fa"
+      },
+      {
+        "path": "output/verification/overall-acceptance-20261128-8849f478/manual-files-phase-baseline-20261128/src/dev/extended-check.ts",
+        "bytes": 9308,
+        "sha256": "89485166c0a4181cdf9ea8ce3157838a8e5c737ca6aa4a96e28bc11b72c81bb9"
+      },
+      {
+        "path": "output/verification/overall-acceptance-20261128-8849f478/manual-files-phase-baseline-20261128/scripts/prepare-extended-check.mjs",
+        "bytes": 32667,
+        "sha256": "0ed8f7e14cde787854cb353c2a0b625553e63c2ccd2224807c32f2cc9da3ed4c"
+      },
+      {
+        "path": "output/verification/overall-acceptance-20261128-8849f478/manual-files-phase-baseline-20261128/tests/unit/extended-check.test.ts",
+        "bytes": 32029,
+        "sha256": "100fc606c51f4b30b02509c0e48de403d50069d0a354165735727656fd876ea2"
+      },
+      {
+        "path": "output/verification/overall-acceptance-20261128-8849f478/manual-files-phase-baseline-20261128/tests/unit/extended-check-fixture.test.mjs",
+        "bytes": 21748,
+        "sha256": "4d77a6289e955a34e14da08d6e196b76da143afdb13086253383ddef37626f45"
+      }
+    ],
+    "note": "Exact pre-repair working-tree files, including pre-existing edits and the earlier unique-filename change. Historical a10 session line references refer to this implementation snapshot."
+  },
+  "printDiagnosticBaseline": {
+    "capturedAt": "2026-11-28T10:29:30.160Z",
+    "scopeExpandedAt": "2026-11-28T10:31:31.996Z",
+    "files": [
+      {
+        "path": "output/verification/overall-acceptance-20261128-8849f478/print-diagnostic-baseline-20261128/src/adapters/wps/tasks.ts",
+        "bytes": 54366,
+        "sha256": "b4769b97baf3882ae2ce99bd26b046c0046b2b261521c90cabd394db10d64679"
+      },
+      {
+        "path": "output/verification/overall-acceptance-20261128-8849f478/print-diagnostic-baseline-20261128/src/adapters/wps/tasks.test.ts",
+        "bytes": 60839,
+        "sha256": "2486d96938c0c260a95794820a5d8df1484e3b8fc6b5d3d3a515ac806e3bb308"
+      },
+      {
+        "path": "output/verification/overall-acceptance-20261128-8849f478/print-diagnostic-baseline-20261128/src/dev/extended-check-session.ts",
+        "bytes": 22242,
+        "sha256": "c747708ba9f9ddf9a38f5b94247f18cac44ff93875ffbc93e48f996f24c8fd18"
+      },
+      {
+        "path": "output/verification/overall-acceptance-20261128-8849f478/print-diagnostic-baseline-20261128/tests/unit/extended-check.test.ts",
+        "bytes": 47925,
+        "sha256": "2bad72dc70df2616797b1c156ee76563e6e29ca21b4c41af0cf1d866f93eca38"
+      }
+    ],
+    "existingWorkingTreePatch": {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/print-diagnostic-baseline-20261128/existing-working-tree.patch",
+      "bytes": 64011,
+      "sha256": "52d2552771d06a9b18101c808976ba9f0f3563c2abab096dd41de794daeb0011"
+    },
+    "preservedTwoFileWorkingTreePatch": {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/print-diagnostic-baseline-20261128/existing-two-file-working-tree.patch",
+      "bytes": 13495,
+      "sha256": "8a0a5836f032d438682ac62e87b3eb6979da61acea12a100cda0e11aff8afba4"
+    },
+    "note": "Four-file saved working-tree baseline; the two shared session files match the completed manual-files repair. Initial two-file metadata and dirty patch are retained separately."
+  },
+  "printDiagnosticRepair": {
+    "patch": {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/wps-print-diagnostic-20261128.patch",
+      "bytes": 37649,
+      "sha256": "4dc7f3bb7b2d755209493d496c67daf0f24dc0bc247bbe7187765742bcc2d91f"
+    },
+    "evidence": {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/wps-print-diagnostic-20261128-evidence.json",
+      "bytes": 7154,
+      "sha256": "c0556a50e42b8f8c751792d3c0fadc47c0b7fa493db3158ffbd1af6b9ffba77a"
+    },
+    "baselineMetadata": {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/print-diagnostic-baseline-20261128/baseline.json",
+      "bytes": 1530,
+      "sha256": "de08272fb88f44a48be391cef9794084e249a6cc9e5bb7bbb624ebc17aba25f7"
+    },
+    "preservedTwoFileMetadata": {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/print-diagnostic-baseline-20261128/baseline-two-file.json",
+      "bytes": 877,
+      "sha256": "4c6bc17d3befc39040e6d7992bbd0b7c9ff10e46435c31dead5cd3c7e17a4086"
+    },
+    "sourceChecks": [
+      {
+        "file": "src/adapters/wps/tasks.ts",
+        "before": {
+          "path": "output/verification/overall-acceptance-20261128-8849f478/print-diagnostic-baseline-20261128/src/adapters/wps/tasks.ts",
+          "bytes": 54366,
+          "sha256": "b4769b97baf3882ae2ce99bd26b046c0046b2b261521c90cabd394db10d64679"
+        },
+        "after": {
+          "path": "src/adapters/wps/tasks.ts",
+          "bytes": 62474,
+          "sha256": "1f19af8d48f82853cd3cc5217fa2ec101e324df7924b07eed9c27e4582d094fa"
+        },
+        "matchesEvidence": true
+      },
+      {
+        "file": "src/adapters/wps/tasks.test.ts",
+        "before": {
+          "path": "output/verification/overall-acceptance-20261128-8849f478/print-diagnostic-baseline-20261128/src/adapters/wps/tasks.test.ts",
+          "bytes": 60839,
+          "sha256": "2486d96938c0c260a95794820a5d8df1484e3b8fc6b5d3d3a515ac806e3bb308"
+        },
+        "after": {
+          "path": "src/adapters/wps/tasks.test.ts",
+          "bytes": 73562,
+          "sha256": "13d5b877e952bfdd4a0adacde6fc2fed8a72d4fa3043f7ddb31fcdb18b10c1a1"
+        },
+        "matchesEvidence": true
+      },
+      {
+        "file": "src/dev/extended-check-session.ts",
+        "before": {
+          "path": "output/verification/overall-acceptance-20261128-8849f478/print-diagnostic-baseline-20261128/src/dev/extended-check-session.ts",
+          "bytes": 22242,
+          "sha256": "c747708ba9f9ddf9a38f5b94247f18cac44ff93875ffbc93e48f996f24c8fd18"
+        },
+        "after": {
+          "path": "src/dev/extended-check-session.ts",
+          "bytes": 22428,
+          "sha256": "19d5b35eb21cf7745733f242009ae23dd79a875aac3945059f53a31e3b9d442d"
+        },
+        "matchesEvidence": true
+      },
+      {
+        "file": "tests/unit/extended-check.test.ts",
+        "before": {
+          "path": "output/verification/overall-acceptance-20261128-8849f478/print-diagnostic-baseline-20261128/tests/unit/extended-check.test.ts",
+          "bytes": 47925,
+          "sha256": "2bad72dc70df2616797b1c156ee76563e6e29ca21b4c41af0cf1d866f93eca38"
+        },
+        "after": {
+          "path": "tests/unit/extended-check.test.ts",
+          "bytes": 56120,
+          "sha256": "214f18978204805d162c847291c6fca5d93ee7baeca07b01fb98b0b717221d01"
+        },
+        "matchesEvidence": true
+      }
+    ],
+    "validation": [
+      {
+        "command": "npm test -- src/adapters/wps/tasks.test.ts tests/unit/extended-check.test.ts",
+        "exitCode": 0,
+        "testFiles": 2,
+        "tests": 282,
+        "suites": [
+          { "file": "src/adapters/wps/tasks.test.ts", "passed": 161 },
+          { "file": "tests/unit/extended-check.test.ts", "passed": 121 }
+        ],
+        "source": "Observed successful tool output, 2026-11-28 18:47:50 Asia/Shanghai"
+      },
+      {
+        "command": "npm run typecheck",
+        "exitCode": 0,
+        "source": "Observed successful tool output after final TypeScript fix"
+      },
+      {
+        "command": "git diff --check",
+        "exitCode": 0,
+        "note": "Existing core.autocrlf line-ending warnings only; all four scoped source files remain LF."
+      },
+      {
+        "command": "git -c core.autocrlf=false apply --check --whitespace=error <incremental patch>",
+        "cwd": "C:/Users/user/AppData/Local/Temp/office-helper-print-diagnostic-baseline-20261128T102930Z-6f87aa0c",
+        "exitCode": 0,
+        "stdout": "",
+        "stderr": "",
+        "applied": false
+      }
+    ],
+    "validationSource": "Previously observed successful checks, preserved in the byte-identical archived evidence. Tests and typecheck are not rerun by this index generator.",
+    "protocol": {
+      "errorCode": "INVALID_PLAN",
+      "userMessageUnchanged": true,
+      "errorProperty": "printDiagnostic",
+      "version": 1,
+      "writeStep": "0 before assignments; 1..6 is current or most recently attempted assignment, never a count of successful assignments. Exact assignment order: PrintArea, Orientation, Zoom=false, FitToPagesWide, FitToPagesTall, Zoom=desired.Zoom.",
+      "actual": "Failure-only bounded diagnostic readback: each of five native getters read once independently; read failure or unsupported/nonfinite/oversized primitive becomes unknown. unknown is not proof of restoration.",
+      "printArea": "Only empty or bounded unqualified A1 cell/range within XFD1048576, plus finite unknown/redacted markers. No sheet name, workbook name, path, URL or arbitrary string.",
+      "developerBoundary": "Exact own enumerable data fields on plain records only. Reject accessors, native prototypes, unexpected keys/symbols/toJSON, unknown enum values, nested objects and invalid numeric/string values; return newly constructed plain objects."
+    },
+    "independentReadOnlyReview": {
+      "completed": true,
+      "blockingFindings": 0,
+      "scope": "Four-file source and test changes, exact patch reconstruction, baseline and current fingerprints, bounded redaction, error propagation and failure-stop behavior.",
+      "nativeAcceptancePerformed": false
+    },
+    "nativePrintRegressionExecuted": false,
+    "limitations": [
+      "Unit doubles and TypeScript validation only; no native WPS acceptance run, UI action, service launch or printing was performed.",
+      "Compatibility rules, setter order, INVALID_PLAN message and undo behavior are preserved. Diagnostics do not claim rollback or recovery.",
+      "Historical failed runs and blocked zero-claim entry remain historical evidence, not native acceptance of these changes."
+    ],
+    "archivalNote": "Evidence retains its original TEMP paths and bytes. The stable patch, evidence and baseline copies above match those original fingerprints."
+  },
+  "historicalA10": {
+    "run": "a10f9aeff6d210d5df6bb73c232e6d10",
+    "counts": {
+      "events": 32,
+      "claim": 1,
+      "extendedCase": 31,
+      "passed": 23,
+      "unsupported": 2,
+      "manualRequired": 1,
+      "manual": 4,
+      "failed": 1,
+      "extendedSummary": 0
+    },
+    "sourceLogPrefixMatchesSnapshot": true,
+    "eventsUnchanged": true,
+    "fixtureChecks": [
+      {
+        "matrix": "office-text",
+        "path": "output/native/extended/a10f9aeff6d210d5df6bb73c232e6d10/fixtures/office-text/OfficeHelper-Extended-Test.docx",
+        "bytes": 1278,
+        "sha256": "3f5d223c5eb2fbc23bc213de30d5cbad09bd0e27ee87d1cc064b92690df042c8",
+        "matchesConfiguredBaseline": true
+      },
+      {
+        "matrix": "office-sheet",
+        "path": "output/native/extended/a10f9aeff6d210d5df6bb73c232e6d10/fixtures/office-sheet/OfficeHelper-Extended-Test.xlsx",
+        "bytes": 3661,
+        "sha256": "068202cccfa6027f4377e0b017cd6b24e9ca45824b89c58a11def1822b029a88",
+        "matchesConfiguredBaseline": true
+      },
+      {
+        "matrix": "wps-text",
+        "path": "output/native/extended/a10f9aeff6d210d5df6bb73c232e6d10/fixtures/wps-text/OfficeHelper-Extended-Test.docx",
+        "bytes": 1276,
+        "sha256": "bd6e184c529c99e90d220a6f600902939d1e2f764e6d339d8ebd8ba23d035812",
+        "matchesConfiguredBaseline": true
+      },
+      {
+        "matrix": "wps-sheet",
+        "path": "output/native/extended/a10f9aeff6d210d5df6bb73c232e6d10/fixtures/wps-sheet/OfficeHelper-Extended-Test.xlsx",
+        "bytes": 3657,
+        "sha256": "3d96925e8cd4e2e986a756b3d895e6911b0a44877214a8ffafab53e82fa34a2f",
+        "matchesConfiguredBaseline": true
+      }
+    ],
+    "outputChecks": [
+      {
+        "kind": "docx",
+        "path": "output/native/extended/a10f9aeff6d210d5df6bb73c232e6d10/results/wps-text/Extended-a10f9aeff6d210d5df6bb73c232e6d10-wps-text.docx",
+        "bytes": 10007,
+        "sha256": "577c89335df964d1b4d56a1b7e740e59663c35201144e63f7489375fc2ad6a42",
+        "matchesArchivedOutput": true
+      },
+      {
+        "kind": "pdf",
+        "path": "output/native/extended/a10f9aeff6d210d5df6bb73c232e6d10/results/wps-text/Extended-a10f9aeff6d210d5df6bb73c232e6d10-wps-text.pdf",
+        "bytes": 59088,
+        "sha256": "d7e1fd06be93b0983f9e49384dd9c421699fd785341de6c1a1a6ce4c8a295e9e",
+        "matchesArchivedOutput": true
+      }
+    ],
+    "startupLock": {
+      "path": "output/native/extended/a10f9aeff6d210d5df6bb73c232e6d10/server-wps.lock",
+      "bytes": 5,
+      "sha256": "b34205a272c0347718b604b6d5d726245d01f3ef675cf87de2f086ae01b887b6"
+    },
+    "diagnosticStopped": true,
+    "copyVerificationExecuted": false,
+    "summaryPresent": false
+  },
+  "freshManualFilesAttempt": {
+    "run": "2c309405c88f2dec3f9f24474085a436",
+    "outcome": "entry-blocked-before-claim",
+    "counts": { "events": 0, "claim": 0, "extendedCase": 0, "extendedSummary": 0 },
+    "sourceLogMatchesSnapshot": true,
+    "allFourMatricesHaveZeroEvents": true,
+    "diagnosticInputChecks": [
+      {
+        "input": "src/dev/extended-check-session.ts",
+        "verifiedAgainst": {
+          "path": "output/verification/overall-acceptance-20261128-8849f478/print-diagnostic-baseline-20261128/src/dev/extended-check-session.ts",
+          "bytes": 22242,
+          "sha256": "c747708ba9f9ddf9a38f5b94247f18cac44ff93875ffbc93e48f996f24c8fd18"
+        },
+        "matchesArchivedNativeAttempt": true
+      },
+      {
+        "input": "src/dev/extended-check.ts",
+        "verifiedAgainst": {
+          "path": "src/dev/extended-check.ts",
+          "bytes": 10155,
+          "sha256": "ef9712ad3b9bc3dd65bd0fc5eb392adf614ce96f15ed04ae1a18e89b79451b03"
+        },
+        "matchesArchivedNativeAttempt": true
+      },
+      {
+        "input": "src/dev/extended-check-spec.ts",
+        "verifiedAgainst": {
+          "path": "src/dev/extended-check-spec.ts",
+          "bytes": 6641,
+          "sha256": "ac3c9861f21b0c8e31e2c1e46e717106430b2ba2a6d7a9c931847a1412d1883a"
+        },
+        "matchesArchivedNativeAttempt": true
+      },
+      {
+        "input": "scripts/prepare-extended-check.mjs",
+        "verifiedAgainst": {
+          "path": "scripts/prepare-extended-check.mjs",
+          "bytes": 34295,
+          "sha256": "6863f29dcd3327a83fe16493382212931f1c68052398f795911a1a5fbabe94ad"
+        },
+        "matchesArchivedNativeAttempt": true
+      },
+      {
+        "input": "tests/unit/extended-check.test.ts",
+        "verifiedAgainst": {
+          "path": "output/verification/overall-acceptance-20261128-8849f478/print-diagnostic-baseline-20261128/tests/unit/extended-check.test.ts",
+          "bytes": 47925,
+          "sha256": "2bad72dc70df2616797b1c156ee76563e6e29ca21b4c41af0cf1d866f93eca38"
+        },
+        "matchesArchivedNativeAttempt": true
+      },
+      {
+        "input": "tests/unit/extended-check-fixture.test.mjs",
+        "verifiedAgainst": {
+          "path": "tests/unit/extended-check-fixture.test.mjs",
+          "bytes": 22958,
+          "sha256": "525311ec31a07c22aab8e5d89c90f8f93c0d935ac410f2889c2187b4c8928e5d"
+        },
+        "matchesArchivedNativeAttempt": true
+      }
+    ],
+    "fixtureChecks": [
+      {
+        "matrix": "office-text",
+        "path": "output/native/extended/2c309405c88f2dec3f9f24474085a436/fixtures/office-text/OfficeHelper-Extended-Test-2c309405c88f2dec3f9f24474085a436-office-text.docx",
+        "bytes": 1279,
+        "sha256": "3db1bd062d24ffc81dfa836fbf5cf0e20839b082314ed90052da1dd5926f65a2",
+        "matchesArchivedBaseline": true
+      },
+      {
+        "matrix": "office-sheet",
+        "path": "output/native/extended/2c309405c88f2dec3f9f24474085a436/fixtures/office-sheet/OfficeHelper-Extended-Test-2c309405c88f2dec3f9f24474085a436-office-sheet.xlsx",
+        "bytes": 3662,
+        "sha256": "018da92c94166c48ca45cc1ed547a2fec71308977fff78a44cf9793877317d31",
+        "matchesArchivedBaseline": true
+      },
+      {
+        "matrix": "wps-text",
+        "path": "output/native/extended/2c309405c88f2dec3f9f24474085a436/fixtures/wps-text/OfficeHelper-Extended-Test-2c309405c88f2dec3f9f24474085a436-wps-text.docx",
+        "bytes": 1277,
+        "sha256": "6227177d78365abe14058c06e9674e6204ddc35076778430d735875baa8f34a1",
+        "matchesArchivedBaseline": true
+      },
+      {
+        "matrix": "wps-sheet",
+        "path": "output/native/extended/2c309405c88f2dec3f9f24474085a436/fixtures/wps-sheet/OfficeHelper-Extended-Test-2c309405c88f2dec3f9f24474085a436-wps-sheet.xlsx",
+        "bytes": 3659,
+        "sha256": "f7c249e4fa67c4f37ca50220d34170c4b4549c694528537f30f1ee9f4083e97c",
+        "matchesArchivedBaseline": true
+      }
+    ],
+    "outputChecks": [
+      { "matrix": "office-text", "files": [] },
+      { "matrix": "office-sheet", "files": [] },
+      { "matrix": "wps-text", "files": [] },
+      { "matrix": "wps-sheet", "files": [] }
+    ],
+    "startupLock": {
+      "path": "output/native/extended/2c309405c88f2dec3f9f24474085a436/server-wps.lock",
+      "bytes": 5,
+      "sha256": "cc6ff90d8e357b10f7638f6503f6a48205e868a88098afa94bed05490fa847b4"
+    },
+    "serviceStoppedAsArchived": true,
+    "nativeLifecycleRegressionExecuted": false,
+    "restartOrReplayAllowed": false
+  },
+  "localLinks": {
+    "checked": 61,
+    "unexpectedMissing": 0,
+    "entries": [
+      {
+        "doc": "docs/verification.md",
+        "line": 7,
+        "target": "phase1-development-acceptance.md",
+        "resolvedPath": "docs/phase1-development-acceptance.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 9,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/wps-records-completion-20261128-9da7ff00.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/wps-records-completion-20261128-9da7ff00.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 11,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/wps-print-followup-20261128-760071f9.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/wps-print-followup-20261128-760071f9.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 23,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/wps-text-followup-20261128-a10f9aef.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/wps-text-followup-20261128-a10f9aef.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 23,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/wps-text-events-20261128-a10f9aef.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/wps-text-events-20261128-a10f9aef.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 25,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/extended-fixture-filename-20261128.patch",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/extended-fixture-filename-20261128.patch",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 25,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/extended-fixture-filename-20261128-evidence.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/extended-fixture-filename-20261128-evidence.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 27,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/extended-manual-files-phase-20261128.patch",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/extended-manual-files-phase-20261128.patch",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 27,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/extended-manual-files-phase-20261128-evidence.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/extended-manual-files-phase-20261128-evidence.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 29,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/wps-manual-files-followup-20261128-2c309405.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/wps-manual-files-followup-20261128-2c309405.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 29,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/wps-manual-files-events-20261128-2c309405.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/wps-manual-files-events-20261128-2c309405.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 31,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/wps-print-diagnostic-20261128.patch",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/wps-print-diagnostic-20261128.patch",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 31,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/wps-print-diagnostic-20261128-evidence.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/wps-print-diagnostic-20261128-evidence.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 39,
+        "target": "phase1-acceptance-register.md",
+        "resolvedPath": "docs/phase1-acceptance-register.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 39,
+        "target": "acceptance-fixtures/s1-v1/README.md",
+        "resolvedPath": "docs/acceptance-fixtures/s1-v1/README.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 45,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/user-certificate-confirmation.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/user-certificate-confirmation.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 46,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/portable-0.2.3-runtime.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/portable-0.2.3-runtime.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 46,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/runtime-tls-exit.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/runtime-tls-exit.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 47,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/native-ui-observations.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/native-ui-observations.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 48,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/s1-fixture-logic-report.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/s1-fixture-logic-report.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 49,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/session-preservation.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/session-preservation.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 49,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/session-preservation-reviewed.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/session-preservation-reviewed.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 50,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/wps-records-followup-20261128-9da7ff00.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/wps-records-followup-20261128-9da7ff00.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 51,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/wps-records-completion-20261128-9da7ff00.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/wps-records-completion-20261128-9da7ff00.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 52,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/wps-text-followup-20261128-a10f9aef.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/wps-text-followup-20261128-a10f9aef.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 52,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/wps-text-events-20261128-a10f9aef.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/wps-text-events-20261128-a10f9aef.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 53,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/wps-manual-files-followup-20261128-2c309405.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/wps-manual-files-followup-20261128-2c309405.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 53,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/wps-manual-files-events-20261128-2c309405.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/wps-manual-files-events-20261128-2c309405.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 54,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/wps-print-diagnostic-20261128-evidence.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/wps-print-diagnostic-20261128-evidence.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 54,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/wps-print-diagnostic-20261128.patch",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/wps-print-diagnostic-20261128.patch",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 60,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/wps-records-followup-20261128-9da7ff00.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/wps-records-followup-20261128-9da7ff00.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 60,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/wps-records-completion-20261128-9da7ff00.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/wps-records-completion-20261128-9da7ff00.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 62,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/s1-fixture-logic-report-formatted.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/s1-fixture-logic-report-formatted.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 64,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/evidence-index.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/evidence-index.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 64,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/evidence-index-wps-text-20261128-a10f9aef.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/evidence-index-wps-text-20261128-a10f9aef.json",
+        "status": "this-index-created-after-checks"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 64,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/wps-user-prerequisite.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/wps-user-prerequisite.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 167,
+        "target": "portable.md",
+        "resolvedPath": "docs/portable.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 204,
+        "target": "./host-integration.md",
+        "resolvedPath": "docs/host-integration.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 272,
+        "target": "progress.md",
+        "resolvedPath": "docs/progress.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/phase1-acceptance-register.md",
+        "line": 3,
+        "target": "phase1-development-acceptance.md",
+        "resolvedPath": "docs/phase1-development-acceptance.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/phase1-acceptance-register.md",
+        "line": 24,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/wps-print-followup-20261128-760071f9.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/wps-print-followup-20261128-760071f9.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/phase1-acceptance-register.md",
+        "line": 31,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/wps-text-followup-20261128-a10f9aef.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/wps-text-followup-20261128-a10f9aef.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/phase1-acceptance-register.md",
+        "line": 32,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/extended-manual-files-phase-20261128-evidence.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/extended-manual-files-phase-20261128-evidence.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/phase1-acceptance-register.md",
+        "line": 32,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/wps-manual-files-followup-20261128-2c309405.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/wps-manual-files-followup-20261128-2c309405.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/phase1-acceptance-register.md",
+        "line": 33,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/wps-print-diagnostic-20261128.patch",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/wps-print-diagnostic-20261128.patch",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/phase1-acceptance-register.md",
+        "line": 33,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/wps-print-diagnostic-20261128-evidence.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/wps-print-diagnostic-20261128-evidence.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/phase1-acceptance-register.md",
+        "line": 59,
+        "target": "acceptance-fixtures/s1-v1/README.md",
+        "resolvedPath": "docs/acceptance-fixtures/s1-v1/README.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/phase1-acceptance-register.md",
+        "line": 67,
+        "target": "../output/verification/candidate-0.2.3-20261128-83c736/office-sheet-events.json",
+        "resolvedPath": "output/verification/candidate-0.2.3-20261128-83c736/office-sheet-events.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/phase1-acceptance-register.md",
+        "line": 67,
+        "target": "../output/verification/candidate-0.2.3-20261128-83c736/native-observations.json",
+        "resolvedPath": "output/verification/candidate-0.2.3-20261128-83c736/native-observations.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/phase1-acceptance-register.md",
+        "line": 68,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/native-ui-observations.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/native-ui-observations.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/phase1-acceptance-register.md",
+        "line": 69,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/native-ui-observations.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/native-ui-observations.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/phase1-acceptance-register.md",
+        "line": 69,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/session-preservation-reviewed.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/session-preservation-reviewed.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/phase1-acceptance-register.md",
+        "line": 70,
+        "target": "../output/native/results.jsonl",
+        "resolvedPath": "output/native/results.jsonl",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/phase1-acceptance-register.md",
+        "line": 70,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/wps-records-followup-20261128-9da7ff00.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/wps-records-followup-20261128-9da7ff00.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/phase1-acceptance-register.md",
+        "line": 70,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/wps-records-completion-20261128-9da7ff00.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/wps-records-completion-20261128-9da7ff00.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/phase1-acceptance-register.md",
+        "line": 71,
+        "target": "../output/native/results.jsonl",
+        "resolvedPath": "output/native/results.jsonl",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/phase1-acceptance-register.md",
+        "line": 71,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/wps-print-followup-20261128-760071f9.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/wps-print-followup-20261128-760071f9.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/phase1-acceptance-register.md",
+        "line": 72,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/wps-text-events-20261128-a10f9aef.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/wps-text-events-20261128-a10f9aef.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/phase1-acceptance-register.md",
+        "line": 72,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/wps-text-followup-20261128-a10f9aef.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/wps-text-followup-20261128-a10f9aef.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/phase1-acceptance-register.md",
+        "line": 73,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/wps-manual-files-followup-20261128-2c309405.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/wps-manual-files-followup-20261128-2c309405.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/phase1-acceptance-register.md",
+        "line": 73,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/wps-manual-files-events-20261128-2c309405.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/wps-manual-files-events-20261128-2c309405.json",
+        "status": "exists"
+      }
+    ]
+  },
+  "commands": [
+    {
+      "executable": "C:\\Program Files\\nodejs\\node.exe",
+      "args": [
+        "--check",
+        "output\\verification\\overall-acceptance-20261128-8849f478\\create-wps-text-incremental-index-20261128.mjs"
+      ],
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "executable": "C:\\Program Files\\nodejs\\node.exe",
+      "args": [
+        "node_modules/prettier/bin/prettier.cjs",
+        "--check",
+        "--ignore-path",
+        "NUL",
+        "docs/verification.md",
+        "docs/phase1-acceptance-register.md",
+        "output\\verification\\overall-acceptance-20261128-8849f478\\create-wps-text-incremental-index-20261128.mjs"
+      ],
+      "exitCode": 0,
+      "stdout": "Checking formatting...\nAll matched files use Prettier code style!\n",
+      "stderr": ""
+    },
+    {
+      "executable": "git",
+      "args": ["diff", "--check"],
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": "warning: in the working copy of 'README.md', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'docs/extended-features.md', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'docs/host-integration.md', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'docs/portable.md', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'docs/product-roadmap.md', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'docs/progress.md', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'docs/verification.md', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'scripts/prepare-native-check.mjs', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'src/adapters/office/adapter.ts', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'src/adapters/office/format.test.ts', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'src/adapters/office/spacing.test.ts', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'src/adapters/office/spacing.ts', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'src/adapters/office/tasks.test.ts', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'src/adapters/office/tasks.ts', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'src/adapters/wps/bridge.ts', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'src/adapters/wps/tasks.test.ts', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'src/adapters/wps/tasks.ts', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'src/dev/extended-check-host.ts', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'src/dev/extended-check-session.ts', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'src/dev/extended-check.ts', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'src/dev/word-format-check.ts', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'src/features/sheet-batch/analyze.ts', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'src/features/sheet-batch/index.test.ts', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'src/features/sheet-batch/index.ts', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'src/ui/DemoDocument.tsx', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'src/ui/SheetBatchTool.tsx', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'tests/portable/verify-release-runtime.mjs', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'tests/unit/extended-check.test.ts', LF will be replaced by CRLF the next time Git touches it\n"
+    }
+  ],
+  "limits": [
+    "The a10 failure, unsupported outcomes and missing independent DOCX reopen are historical observations and remain unchanged.",
+    "The diagnostic repair and any new native run are separate evidence; neither retroactively completes a10 or any S1 business subitem.",
+    "The fresh manual-files attempt was blocked before claim. Its input hashes describe the native-attempt snapshot, while currentDiagnosticInputs includes the later print-diagnostic changes.",
+    "Print diagnostics improve failure evidence only; no native print compatibility root cause or recovery success is established by automatic checks.",
+    "Current working-tree inputs have evolved since the old candidate freeze; this index fingerprints them without asserting equality to that historical source snapshot.",
+    "Old candidate packages, their frozen checks and prior certificate/UI observations retain their original scope and times.",
+    "No native feature, UI action, service start, package build, publication or source commit is performed by this index generator."
+  ]
+}

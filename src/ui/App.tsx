@@ -353,6 +353,19 @@ export function App({
                 </h2>
                 <p className="preview-target">{preview.target}</p>
                 <p>{preview.summary}</p>
+                {!!preview.previewDetails?.length && (
+                  <details className="preview-detail-list">
+                    <summary>查看逐段变更（{preview.previewDetails.length}）</summary>
+                    <ol>
+                      {preview.previewDetails.map((detail) => (
+                        <li key={detail.id}>
+                          <strong>{detail.label}</strong>
+                          <span>{detail.description}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  </details>
+                )}
                 <div className="preview-buttons">
                   <button className="primary-button" disabled={busy} onClick={confirm}>
                     {preview.confirmLabel ?? (preview.changesDocument ? '确认修改' : '查看结果')}

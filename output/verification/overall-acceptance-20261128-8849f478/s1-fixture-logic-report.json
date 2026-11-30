@@ -1,0 +1,313 @@
+{
+  "schema": 1,
+  "kind": "s1-manual-oracle-logical-fixture-check",
+  "checkedAt": "2026-11-27T18:22:40.359Z",
+  "candidateSourceVersion": "0.2.3",
+  "oracleFixedBeforeExecution": true,
+  "files": {
+    "README.md": {
+      "bytes": 5532,
+      "sha256": "db1fdc15183a5c3d179b03d403f334728aa764ce25f38f6a5678ab42ddf6ea7b"
+    },
+    "bid-requirements.txt": {
+      "bytes": 457,
+      "sha256": "f1825f868937f939b714c3ccb0b2542068ae3ea51cd6ba3e86767af4018f11b8"
+    },
+    "bid-response-materials.json": {
+      "bytes": 743,
+      "sha256": "7d941a04c1d2d513a55371a227e0e7b4562409e1598f07679301963fd2b8f875"
+    },
+    "format-case.json": {
+      "bytes": 1306,
+      "sha256": "7194248a61918137564e618689fc1b9a48814553ac1459d92d60363965336deb"
+    },
+    "formula-text.csv": {
+      "bytes": 46,
+      "sha256": "e4e27cf0e1c982a7530752d0273638458f7b255045d6d998db65a1e4ece3d603"
+    },
+    "merge-a.csv": {
+      "bytes": 189,
+      "sha256": "e20737ab8abe3ac8065496c6dfcdc048f4145ae82c95684734318f545e55c823"
+    },
+    "merge-b.tsv": {
+      "bytes": 226,
+      "sha256": "07f087ae092afbab998b951f2bf9217040b47f2a933098be09320ee8f9b0c3a9"
+    },
+    "oracle.json": {
+      "bytes": 3633,
+      "sha256": "c07c7ae44a76435a216ac44e720599e54d42c79a03f3079faf89abcad2c68be8"
+    },
+    "reserved-columns.csv": {
+      "bytes": 75,
+      "sha256": "c0bf7bd7305296fdd6511720a411834c4113a65acadd099c6f69df22e0f2e3a2"
+    }
+  },
+  "sourceFreeze": {
+    "before": {
+      "checked": 151,
+      "changed": []
+    },
+    "after": {
+      "checked": 151,
+      "changed": []
+    }
+  },
+  "passedLogicalChecks": 6,
+  "failedLogicalChecks": 0,
+  "observedOpenGaps": 1,
+  "checks": [
+    {
+      "id": "S1-BID-01/fixed-text",
+      "scope": "seven candidates, categories, exclusions and original UTF-16 slices",
+      "status": "passed-logical-input-only",
+      "actual": [
+        {
+          "line": 2,
+          "category": "qualification"
+        },
+        {
+          "line": 3,
+          "category": "technical"
+        },
+        {
+          "line": 4,
+          "category": "commercial"
+        },
+        {
+          "line": 5,
+          "category": "submission"
+        },
+        {
+          "line": 6,
+          "category": "deadline"
+        },
+        {
+          "line": 7,
+          "category": "submission"
+        },
+        {
+          "line": 10,
+          "category": "technical"
+        }
+      ]
+    },
+    {
+      "id": "S1-FORMAT-01/logical-snapshot",
+      "scope": "heading recommendations only; no host styles or complex DOCX tested",
+      "status": "passed-logical-input-only",
+      "actual": {
+        "assignments": [
+          {
+            "paragraphIndex": 0,
+            "style": "Heading1",
+            "excerpt": "第一章 项目概况"
+          },
+          {
+            "paragraphIndex": 1,
+            "style": "Heading2",
+            "excerpt": "1.2 服务范围"
+          },
+          {
+            "paragraphIndex": 2,
+            "style": "Heading3",
+            "excerpt": "1.2.3 交付要求"
+          }
+        ],
+        "skippedCount": 2,
+        "existingHeadingCount": 1
+      }
+    },
+    {
+      "id": "S1-MERGE-01/fixed-inputs",
+      "scope": "all six logical rows, seven union columns, value strings and provenance",
+      "status": "passed-logical-input-only",
+      "actual": {
+        "columns": [
+          "编号",
+          "姓名",
+          "联系方式",
+          "金额",
+          "日期",
+          "备注",
+          "部门"
+        ],
+        "rows": [
+          {
+            "sourceLabel": "merge-a.csv",
+            "record": 1,
+            "values": [
+              "0001",
+              "Alice",
+              "13800000001",
+              "10",
+              "2026-11-28",
+              "常规",
+              null
+            ]
+          },
+          {
+            "sourceLabel": "merge-a.csv",
+            "record": 2,
+            "values": [
+              "0002",
+              " alice ",
+              "13800000001",
+              "20",
+              "2026-11-29",
+              "含,逗号",
+              null
+            ]
+          },
+          {
+            "sourceLabel": "merge-a.csv",
+            "record": 3,
+            "values": [
+              "0003",
+              "Bob",
+              "",
+              "0",
+              "2026-02-30",
+              "第一行\n第二行",
+              null
+            ]
+          },
+          {
+            "sourceLabel": "merge-b.tsv",
+            "record": 1,
+            "values": [
+              "0004",
+              "ALICE",
+              "13800000001",
+              "30",
+              "2026-12-01",
+              "隐藏行语义另在原生样本验证",
+              "行政"
+            ]
+          },
+          {
+            "sourceLabel": "merge-b.tsv",
+            "record": 2,
+            "values": [
+              "0005",
+              "",
+              "13800000005",
+              "false",
+              "",
+              "",
+              "财务"
+            ]
+          },
+          {
+            "sourceLabel": "merge-b.tsv",
+            "record": 3,
+            "values": [
+              "0006",
+              "Carol",
+              "13800000006",
+              "001.50",
+              " 2026-11-28 ",
+              "N/A",
+              "档案"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "S1-MERGE-03/memory-round-trip",
+      "scope": "CSV serialization and parsing in memory; no browser download, disk save or spreadsheet open",
+      "status": "passed-logical-input-only",
+      "actual": {
+        "rows": 6,
+        "columns": [
+          "编号",
+          "姓名",
+          "联系方式",
+          "金额",
+          "日期",
+          "备注",
+          "部门",
+          "来源文件",
+          "原始记录号"
+        ],
+        "bytes": 493,
+        "sha256": "403fb86fe2aff320938fa4a0d00ec74b64d9ad762dfc2b1dbf698e46e0c6fe43"
+      }
+    },
+    {
+      "id": "S1-DATA-01/required-candidates",
+      "scope": "required candidate cells and read-only behavior; all CSV values are text",
+      "status": "passed-logical-input-only",
+      "actual": [
+        {
+          "file": "merge-a.csv",
+          "record": 2,
+          "column": "姓名",
+          "kind": "surrounding-whitespace"
+        },
+        {
+          "file": "merge-a.csv",
+          "record": 3,
+          "column": "日期",
+          "kind": "invalid-date-like-value"
+        },
+        {
+          "file": "merge-b.tsv",
+          "record": 3,
+          "column": "日期",
+          "kind": "surrounding-whitespace"
+        },
+        {
+          "file": "merge-b.tsv",
+          "record": null,
+          "column": "日期",
+          "kind": "mixed-date-like-values",
+          "relatedRecords": [
+            1,
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S1-MERGE-03/formula-detection",
+      "scope": "count two formula-like text values; no evaluation or UI download attempted",
+      "status": "passed-logical-input-only",
+      "actual": {
+        "formulaCount": 2,
+        "uiDownloadBlocking": "not-executed"
+      }
+    },
+    {
+      "id": "S1-MERGE-01/reserved-columns",
+      "scope": "reproduced current UI header composition from SheetBatchTool.tsx lines 65-69; no UI or export performed",
+      "status": "observed-open-gap",
+      "expected": "must disambiguate or reject; current behavior remains an open gap",
+      "actual": {
+        "inputHeaders": [
+          "编号",
+          "来源文件",
+          "原始记录号"
+        ],
+        "outputHeaders": [
+          "编号",
+          "来源文件",
+          "原始记录号",
+          "来源文件",
+          "原始记录号"
+        ],
+        "duplicateOutputHeaders": [
+          "来源文件",
+          "原始记录号"
+        ]
+      }
+    }
+  ],
+  "notExecuted": [
+    "Native Word, Excel, WPS and real output opening for these fixtures",
+    "Bid response/material association, unit template, XLSX import, confirmed cleaning and cross-file record location",
+    "Complex DOCX preservation, source range disclosure and new native filter/error/stale cases",
+    "Actual browser formula download blocking"
+  ],
+  "overallAcceptance": "incomplete"
+}

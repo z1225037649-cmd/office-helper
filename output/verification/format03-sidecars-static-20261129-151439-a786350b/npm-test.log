@@ -1,0 +1,72 @@
+
+> office-helper@0.2.3 test
+> vitest run
+
+
+ RUN  v3.2.7 C:/Users/user/Desktop/mimo/office-helper
+
+ ✓ src/adapters/office/heading-ooxml.test.ts (92 tests) 217ms
+ ✓ tests/unit/workspace-features.test.ts (195 tests) 110ms
+ ✓ src/adapters/office/format.test.ts (11 tests) 82ms
+ ✓ src/features/sheet-batch/xlsx.test.ts (12 tests) 208ms
+ ✓ tests/unit/sheet-average-check.test.ts (13 tests) 80ms
+ ✓ src/adapters/wps/print-preview.test.ts (41 tests) 193ms
+ ✓ src/adapters/office/paragraph-lifecycle.test.ts (46 tests) 230ms
+ ✓ tests/unit/average-selection.test.ts (58 tests) 235ms
+ ✓ src/adapters/wps/tasks.test.ts (161 tests) 421ms
+ ✓ src/adapters/wps/paragraphs.test.ts (43 tests) 97ms
+ ✓ tests/unit/intent-format.test.ts (197 tests) 85ms
+ ✓ tests/unit/prepare-s1-boundary-fixtures.test.mjs (8 tests) 819ms
+   ✓ S1 R3 boundary fixtures (file and pure-function evidence, no native host) > creates a fresh directory and byte identities, refuses overwrite, and keeps native status not-run  490ms
+ ✓ tests/unit/extended-check.test.ts (121 tests) 516ms
+ ✓ src/adapters/office/document-styles.test.ts (22 tests) 877ms
+ ✓ src/adapters/wps/average.test.ts (22 tests) 80ms
+ ✓ src/adapters/wps/document-styles.test.ts (18 tests) 34ms
+ ✓ src/adapters/wps/adapter.test.ts (55 tests) 61ms
+ ✓ tests/unit/features.test.ts (7 tests) 56ms
+ ✓ src/adapters/office/average.test.ts (10 tests) 25ms
+ ✓ tests/unit/extended-check-batch.test.ts (16 tests) 34ms
+ ✓ tests/unit/bid-checklist-form.test.ts (2 tests) 35ms
+ ✓ tests/unit/text-format.test.ts (20 tests) 36ms
+ ✓ src/features/bid-checklist/analyze.test.ts (11 tests) 65ms
+ ✓ tests/unit/average-runner.test.ts (10 tests) 91ms
+ ✓ tests/unit/bid-checklist.test.ts (3 tests) 27ms
+ ✓ src/features/bid-checklist/association.test.ts (6 tests) 19ms
+ ✓ tests/unit/extended-runner.test.ts (24 tests) 60ms
+ ✓ src/features/bid-checklist/feature.test.ts (3 tests) 28ms
+ ✓ src/features/bid-checklist/materials.test.ts (3 tests) 22ms
+ ✓ src/features/sheet-batch/delimited.test.ts (8 tests) 27ms
+ ✓ src/adapters/office/spacing.test.ts (26 tests) 22ms
+ ✓ src/features/sheet-batch/index.test.ts (10 tests) 22ms
+ ✓ src/adapters/office/adapter.test.ts (6 tests) 21ms
+ ✓ src/features/sheet-batch/records.test.ts (6 tests) 14ms
+ ✓ tests/unit/runner.test.ts (20 tests) 44ms
+ ✓ tests/unit/wps-average-fixture.test.mjs (10 tests) 17ms
+ ✓ tests/unit/bid-checklist-oracle.test.ts (2 tests) 10ms
+ ✓ tests/unit/adapters.test.ts (4 tests) 12ms
+ ✓ src/features/document-styles/analyze.test.ts (4 tests) 9ms
+ ✓ src/features/sheet-batch/cleaning.test.ts (2 tests) 8ms
+ ✓ tests/unit/document-styles.test.ts (1 test) 12ms
+ ✓ tests/unit/extended-check-fixture.test.mjs (16 tests) 3052ms
+   ✓ 扩展专项隔离样本准备（文件测试，不代表宿主通过） > 短轮询等待真实桥接/专用文件出现，WPS 本体桥接及数字 pane ID 可用，路径按 Windows 大小写比较  480ms
+   ✓ 扩展专项隔离样本准备（文件测试，不代表宿主通过） > 缺少宿主接口明确 unsupported；创建异常或无 GetTaskPane 不重复创建、不伪报 passed  359ms
+ ✓ src/features/sheet-batch/limits.test.ts (4 tests) 7ms
+ ✓ src/adapters/office/tasks.test.ts (93 tests) 8427ms
+   ✓ Office 表格原生任务：布局与按属性恢复 > 5000×1 跨行分批读取而非每行同步  1321ms
+ ✓ tests/unit/prepare-native-run-directory.test.mjs (10 tests) 11407ms
+   ✓ Word 原生格式专项的新目录准备（仅文件生成，不运行宿主） > 两次准备具有独立 UUID/run 和可用固定名样本，旧入口与旧样本不变  3599ms
+   ✓ Word 原生格式专项的新目录准备（仅文件生成，不运行宿主） > 目标已是directory时拒绝覆盖，所有旧文件保持不变  1030ms
+   ✓ Word 原生格式专项的新目录准备（仅文件生成，不运行宿主） > 目标已是file时拒绝覆盖，所有旧文件保持不变  878ms
+   ✓ Word 原生格式专项的新目录准备（仅文件生成，不运行宿主） > 无效参数 "--run-directory" 在任何写入前失败  861ms
+   ✓ Word 原生格式专项的新目录准备（仅文件生成，不运行宿主） > 无效参数 "--word-format" 在任何写入前失败  891ms
+   ✓ Word 原生格式专项的新目录准备（仅文件生成，不运行宿主） > 无效参数 "--word-format" 在任何写入前失败  850ms
+   ✓ Word 原生格式专项的新目录准备（仅文件生成，不运行宿主） > 无效参数 "--word-format" 在任何写入前失败  830ms
+   ✓ Word 原生格式专项的新目录准备（仅文件生成，不运行宿主） > 现有 token missing 时不创建新目录或改写入口  824ms
+   ✓ Word 原生格式专项的新目录准备（仅文件生成，不运行宿主） > 现有 token invalid 时不创建新目录或改写入口  763ms
+   ✓ Word 原生格式专项的新目录准备（仅文件生成，不运行宿主） > 省略新参数仍使用旧默认入口和路径，保留现有 token 与共用样本  845ms
+
+ Test Files  45 passed (45)
+      Tests  1452 passed (1452)
+   Start at  15:14:40
+   Duration  12.40s (transform 4.37s, setup 0ms, collect 16.48s, tests 27.96s, environment 21ms, prepare 10.49s)
+

@@ -1,0 +1,12 @@
+{
+  "scope": "FORMAT-03 Office sidecar compatibility and integration static verification; not native Word acceptance",
+  "startedAt": "2026-11-29T15:14:39.3862353+08:00",
+  "finishedAt": "2026-11-29T15:15:00.5899358+08:00",
+  "testExitCode": 0,
+  "typecheckExitCode": 0,
+  "prettierExitCode": 0,
+  "scopedDiffExitCode": 0,
+  "productionWritesFinished": true,
+  "nativeUiOperated": false,
+  "buildRun": false
+}

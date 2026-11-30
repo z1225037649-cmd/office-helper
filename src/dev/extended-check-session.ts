@@ -1,4 +1,5 @@
 import { createRuntime } from '../app/runtime';
+import { readWpsPrintDiagnostic } from '../adapters/wps/tasks';
 import type { HostAdapter, PreparedTask, SelectionSnapshot, TaskResult } from '../core/contracts';
 import { noticeText } from '../core/extended-actions';
 import {
@@ -24,6 +25,7 @@ export type ExtendedStatus = 'passed' | 'unsupported' | 'manual-required' | 'man
 export type ExtendedReport = (stage: string, details: Record<string, unknown>) => Promise<void>;
 type Capture = { native: ExtendedNativeState; selection: SelectionSnapshot };
 type Preview = { feature: ExtendedFeature; task: PreparedTask; before: Capture };
+const wrapRowScope = '核对可观察行高和隐藏状态；不验证隐藏行内部高度。';
 const errorCode = (error: unknown) => (error as { code?: string } | null)?.code;
 function expect(value: unknown, message: string): asserts value {
   if (!value) throw new Error(message);
@@ -31,11 +33,14 @@ function expect(value: unknown, message: string): asserts value {
 
 /** Development-only coordinator; all feature writes use createRuntime(host).runner. */
 export class ExtendedCheckSession {
-  readonly runtime;
+  private readonly runtime;
   private claimed = false;
   private sourceId = '';
   private busy = false;
   private stopped = false;
+  private phase: 'source' | 'manual-files' = 'source';
+  private enteringManualFiles = false;
+  private sourceOperations = 0;
   private preview?: Preview;
   private change?: Preview & { after: Capture };
   private records?: { before: Capture; result: TaskResult };
@@ -59,6 +64,7 @@ export class ExtendedCheckSession {
     return {
       claimed: this.claimed,
       stopped: this.stopped,
+      phase: this.phase,
       pending: this.preview?.feature,
       undo: this.change?.feature,
       preview: this.preview?.task.summary,
@@ -69,6 +75,7 @@ export class ExtendedCheckSession {
   }
 
   async initialize(): Promise<void> {
+    expect(!this.stopped && !this.busy, '已停止或仍有操作正在执行。');
     expect(!this.claimed, '此任务窗格已领取。');
     const capture = await this.capture();
     this.sourceId = capture.selection.documentId;
@@ -77,10 +84,16 @@ export class ExtendedCheckSession {
       capabilities: this.host.info.capabilities,
     });
     this.claimed = true;
-    await this.record('fixture', 'passed');
+    await this.record('fixture', 'passed', {
+      ...(capture.native.printRaw ? { printRaw: capture.native.printRaw } : {}),
+      ...(capture.selection.printSettings
+        ? { printSettings: capture.selection.printSettings }
+        : {}),
+    });
   }
 
   private async capture(feature?: ExtendedFeature, requireRange = true): Promise<Capture> {
+    expect(this.phase === 'source' && !this.stopped, '原稿核验已结束或会话已停止。');
     const native = await this.observer.read();
     assertNativeFixture(native, this.config);
     const featureOptions = feature ? this.runtime.registry.get(feature).readOptions : undefined;
@@ -119,9 +132,11 @@ export class ExtendedCheckSession {
         });
       } else {
         this.stopped = true;
+        const printDiagnostic = readWpsPrintDiagnostic(error);
         await this.record('operation', 'failed', {
           reason: error instanceof Error ? error.message : String(error),
           code: errorCode(error) ?? '',
+          ...(printDiagnostic ? { printDiagnostic } : {}),
         });
       }
       throw error;
@@ -130,7 +145,40 @@ export class ExtendedCheckSession {
     }
   }
 
+  async enterManualFiles(): Promise<void> {
+    this.requireSourcePhase();
+    expect(!this.busy, '仍有操作正在执行，不能结束原稿测试。');
+    expect(!this.sourceOperations, '原稿操作尚未结束，不能进入人工文件核验。');
+    expect(!this.preview && !this.change, '请先取消预览或完成本项恢复。');
+    await this.action(async () => {
+      this.enteringManualFiles = true;
+      try {
+        await this.capture();
+        // Seal before reporting: a failed report must never reopen source operations.
+        this.phase = 'manual-files';
+        this.records = undefined;
+        this.result = undefined;
+        this.host.dispose();
+        await this.record('manual-files.enter', 'manual-required', {
+          irreversible: true,
+          sourceValidated: true,
+          acceptance: 'incomplete',
+          next: '原稿测试已结束；仅可只读核对结果文件、记录人工证据和输出汇总，不能返回执行或恢复。',
+        });
+      } catch (error) {
+        this.stopped = true;
+        throw error;
+      } finally {
+        this.enteringManualFiles = false;
+      }
+    });
+  }
+
   async prepare(feature: ExtendedFeature): Promise<void> {
+    await this.sourceOperation(() => this.prepareSource(feature));
+  }
+
+  private async prepareSource(feature: ExtendedFeature): Promise<void> {
     expect(!this.change && !this.preview, '请先取消预览或完成本项恢复。');
     expect(featuresFor(this.config.kind).includes(feature), '功能不属于此矩阵。');
     const before = await this.capture(feature);
@@ -144,6 +192,10 @@ export class ExtendedCheckSession {
   }
 
   async cancel(): Promise<void> {
+    await this.sourceOperation(() => this.cancelSource());
+  }
+
+  private async cancelSource(): Promise<void> {
     const item = this.requirePreview();
     this.runtime.runner.cancel(item.task.id);
     this.preview = undefined;
@@ -155,6 +207,10 @@ export class ExtendedCheckSession {
   }
 
   async supersede(): Promise<void> {
+    await this.sourceOperation(() => this.supersedeSource());
+  }
+
+  private async supersedeSource(): Promise<void> {
     const item = this.requirePreview();
     const replacement = await this.runtime.runner.prepare(
       item.feature,
@@ -168,6 +224,10 @@ export class ExtendedCheckSession {
   }
 
   async stale(): Promise<void> {
+    await this.sourceOperation(() => this.staleSource());
+  }
+
+  private async staleSource(): Promise<void> {
     const item = this.requirePreview();
     const current = await this.capture(item.feature, false);
     expect(
@@ -182,6 +242,10 @@ export class ExtendedCheckSession {
   }
 
   async confirm(): Promise<void> {
+    await this.sourceOperation(() => this.confirmSource());
+  }
+
+  private async confirmSource(): Promise<void> {
     const item = this.requirePreview();
     expect(same(item.before, await this.capture(item.feature)), '确认前快照变化，请重新预览。');
     const file = item.feature === 'document.saveCopy' || item.feature === 'document.exportPdf';
@@ -258,24 +322,50 @@ export class ExtendedCheckSession {
       await this.record(`${item.feature}.confirm`, 'passed', {
         before: item.before.selection,
         after: after.selection,
+        ...(item.feature === 'sheet.wrap'
+          ? {
+              rows: {
+                before: rowObservation(item.before.native),
+                after: rowObservation(after.native),
+                scope: wrapRowScope,
+              },
+            }
+          : {}),
       });
     }
   }
 
   async undo(): Promise<void> {
+    await this.sourceOperation(() => this.undoSource());
+  }
+
+  private async undoSource(): Promise<void> {
     const change = this.change;
     expect(change, '没有待恢复的本轮修改。');
     await this.capture(change.feature);
     await this.runtime.runner.undo();
+    const restored = await this.capture(change.feature);
     expect(
-      same(change.before, await this.capture(change.feature)),
-      '恢复后原数据、公式、逐格格式或打印原值不一致。',
+      same(change.before, restored),
+      '恢复后原数据、公式、逐格格式、可观察行高、隐藏状态或打印原值不一致。',
     );
     this.change = undefined;
-    await this.record(`${change.feature}.undo`, 'passed');
+    await this.record(
+      `${change.feature}.undo`,
+      'passed',
+      change.feature === 'sheet.wrap'
+        ? { rows: { restored: rowObservation(restored.native), scope: wrapRowScope } }
+        : change.feature === 'sheet.print'
+          ? { printRaw: restored.native.printRaw, printSettings: restored.selection.printSettings }
+          : {},
+    );
   }
 
   async conflict(): Promise<void> {
+    await this.sourceOperation(() => this.conflictSource());
+  }
+
+  private async conflictSource(): Promise<void> {
     const change = this.change;
     expect(change, '请先确认一项可恢复修改，再用原生 UI 修改本项属性。');
     const current = await this.capture(change.feature);
@@ -291,6 +381,10 @@ export class ExtendedCheckSession {
   }
 
   async locate(id: string): Promise<void> {
+    await this.sourceOperation(() => this.locateSource(id));
+  }
+
+  private async locateSource(id: string): Promise<void> {
     const records = this.records;
     const expected = expectedFindings.find((finding) => finding.id === id);
     expect(records && expected, '没有本轮原始报告或未知结果。');
@@ -307,6 +401,10 @@ export class ExtendedCheckSession {
   }
 
   async openResult(id: string): Promise<void> {
+    await this.sourceOperation(() => this.openResultSource(id));
+  }
+
+  private async openResultSource(id: string): Promise<void> {
     expect(
       this.result?.actions?.some((action) => action.id === id),
       '未知结果操作。',
@@ -319,14 +417,17 @@ export class ExtendedCheckSession {
   }
 
   async verifyOutput(pdf: boolean): Promise<void> {
-    await this.capture(undefined, false);
+    this.requireSession();
+    if (this.phase === 'source') await this.sourceOperation(() => this.capture(undefined, false));
     const evidence = await this.local(pdf ? 'verify-pdf' : 'verify-copy');
     await this.record(pdf ? 'manual.pdf-file' : 'manual.copy-file', 'manual-required', {
+      phase: this.phase,
       evidence,
     });
   }
 
   async manual(check: string, evidence: string): Promise<void> {
+    this.requireSession();
     expect(
       [
         'native-dialog-cancel',
@@ -351,14 +452,36 @@ export class ExtendedCheckSession {
   }
 
   async summary(): Promise<void> {
+    this.requireSession();
     await this.report('extended-summary', {
       acceptance: 'incomplete',
+      phase: this.phase,
       evidence: this.evidence.slice(-60),
       evidenceCount: this.evidence.length,
       pending: this.state.pending ?? null,
       undo: this.state.undo ?? null,
       reason: '此入口不自动宣称五项四宿主总验收通过；需主线程按 CHECKLIST.md 复查所有必需项。',
     });
+  }
+
+  private requireSession(): void {
+    expect(this.claimed && !this.stopped, '尚未核验或已停止。');
+  }
+
+  private requireSourcePhase(): void {
+    this.requireSession();
+    expect(this.phase === 'source', '已进入人工文件核验，不能返回原稿执行、恢复或定位。');
+    expect(!this.enteringManualFiles, '正在结束原稿测试，不能开始其他原稿操作。');
+  }
+
+  private async sourceOperation<T>(operation: () => Promise<T>): Promise<T> {
+    this.requireSourcePhase();
+    this.sourceOperations++;
+    try {
+      return await operation();
+    } finally {
+      this.sourceOperations--;
+    }
   }
 
   private requirePreview(): Preview {
@@ -377,12 +500,20 @@ export class ExtendedCheckSession {
   }
 }
 
+function rowObservation(native: ExtendedNativeState) {
+  return { rowHeights: native.rowHeights, hidden: native.hidden };
+}
+
 function property(feature: ExtendedFeature, capture: Capture): unknown {
   switch (feature) {
     case 'sheet.autofit':
       return capture.native.widths;
     case 'sheet.wrap':
-      return capture.native.wrap;
+      return {
+        wrap: capture.native.wrap,
+        rowHeights: capture.native.rowHeights?.slice(2, 10),
+        hidden: capture.native.hidden?.slice(2, 10),
+      };
     case 'sheet.header':
       return capture.native.bold;
     case 'sheet.print':
@@ -411,7 +542,14 @@ function verifyChanged(feature: ExtendedFeature, before: Capture, after: Capture
     expect(projected[key], '缺少逐格格式读回。');
     for (let r = 2; r <= (feature === 'sheet.wrap' ? 9 : 2); r++)
       for (let c = 1; c <= 5; c++) projected[key]![r]![c] = true;
+    if (feature === 'sheet.wrap') {
+      expect(projected.rowHeights && after.native.rowHeights, '缺少逐行行高读回。');
+      for (let r = 2; r <= 9; r++)
+        if (before.native.hidden?.[r] === false)
+          projected.rowHeights[r] = after.native.rowHeights[r]!;
+    }
   } else if (feature === 'sheet.print') {
+    projected.printRaw = after.native.printRaw;
     const settings = after.selection.printSettings;
     expect(
       settings?.available &&
@@ -425,7 +563,7 @@ function verifyChanged(feature: ExtendedFeature, before: Capture, after: Capture
   } else throw new Error('未知原生写入验证。');
   expect(
     same(projected, after.native),
-    '确认修改越过目标属性，或改变值、公式、顺序、隐藏行或第2表。',
+    '确认修改越过目标属性，或改变值、公式、顺序、行高、隐藏行或第2表。',
   );
   if (feature !== 'sheet.print')
     expect(

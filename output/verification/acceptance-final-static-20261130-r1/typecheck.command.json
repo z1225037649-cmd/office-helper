@@ -1,0 +1,17 @@
+{
+  "id": "typecheck",
+  "display": "npm run typecheck",
+  "executable": "C:\\Program Files\\nodejs\\node.exe",
+  "args": [
+    "C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npm-cli.js",
+    "run",
+    "typecheck"
+  ],
+  "cwd": "C:\\Users\\user\\Desktop\\mimo\\office-helper",
+  "startedAt": "2026-11-29T17:34:03.313Z",
+  "finishedAt": "2026-11-29T17:34:19.268Z",
+  "exitCode": 0,
+  "signal": null,
+  "stdout": "typecheck.stdout.log",
+  "stderr": "typecheck.stderr.log"
+}

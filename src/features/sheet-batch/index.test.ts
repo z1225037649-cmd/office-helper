@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeSheetNormalization, createSheetBatchPlan, parseDelimitedText } from './index';
+import {
+  analyzeSheetNormalization,
+  createSheetBatchExportTable,
+  createSheetBatchPlan,
+  parseDelimitedText,
+} from './index';
 import type { SheetBatchSource } from './index';
 
 describe('standalone sheet batch preview', () => {
@@ -78,6 +83,94 @@ describe('standalone sheet batch preview', () => {
       createSheetBatchPlan([{ sourceLabel: 'A', headers: ['Name'], rows: [['Ada', 10]] }]),
     ).toThrow('more cells than headers');
   });
+
+  it('rejects different batch labels for the same actual XLSX source without changing existing inputs', () => {
+    const existing: SheetBatchSource[] = [
+      {
+        sourceLabel: 'people.xlsx · Data!D5:E7',
+        headers: ['Name'],
+        rows: [['Ada'], ['Lin']],
+        provenance: {
+          sourceFile: 'people.xlsx',
+          sheetName: 'Data',
+          selectedRange: 'D5:E7',
+          firstDataRow: 6,
+        },
+      },
+    ];
+    const incoming: SheetBatchSource = {
+      ...existing[0]!,
+      sourceLabel: 'people (2).xlsx · Data!D5:E7',
+      rows: [['Bob'], ['Cara']],
+    };
+    const before = structuredClone({ existing, incoming });
+    const previousPlan = createSheetBatchPlan(existing);
+    const previousRows = structuredClone(previousPlan.rows);
+
+    expect(() => createSheetBatchPlan([...existing, incoming])).toThrow(
+      '实际文件名、工作表和范围相同，无法区分导出来源',
+    );
+    expect(() => createSheetBatchPlan([...existing, incoming])).toThrow(
+      '若为重复导入，请移除重复范围；若为不同的同名文件，请将文件另存为不同文件名后重新选择',
+    );
+    expect({ existing, incoming }).toEqual(before);
+    expect(previousPlan.rows).toEqual(previousRows);
+    expect(createSheetBatchPlan(existing)).toEqual(previousPlan);
+  });
+
+  it('allows the same XLSX file across different sheets or ranges and preserves export provenance', () => {
+    const sources: SheetBatchSource[] = [
+      {
+        sourceLabel: 'book.xlsx · First!A1:A2',
+        headers: ['Name'],
+        rows: [['Ada']],
+        provenance: {
+          sourceFile: 'book.xlsx',
+          sheetName: 'First',
+          selectedRange: 'A1:A2',
+          firstDataRow: 2,
+        },
+      },
+      {
+        sourceLabel: 'book.xlsx · Second!A1:A2',
+        headers: ['Name'],
+        rows: [['Lin']],
+        provenance: {
+          sourceFile: 'book.xlsx',
+          sheetName: 'Second',
+          selectedRange: 'A1:A2',
+          firstDataRow: 2,
+        },
+      },
+      {
+        sourceLabel: 'book.xlsx · First!C4:C5',
+        headers: ['Name'],
+        rows: [['Bob']],
+        provenance: {
+          sourceFile: 'book.xlsx',
+          sheetName: 'First',
+          selectedRange: 'C4:C5',
+          firstDataRow: 5,
+        },
+      },
+    ];
+    const before = structuredClone(sources);
+
+    const plan = createSheetBatchPlan(sources);
+
+    expect(plan.rowCountSummary).toEqual({ sourceCount: 3, inputRowCount: 3, plannedRowCount: 3 });
+    expect(plan.rows.map(({ provenance }) => provenance)).toEqual(
+      sources.map(({ provenance }) => provenance),
+    );
+    const exported = createSheetBatchExportTable(plan);
+    expect(exported.columns).toEqual(['Name', '来源文件', '来源工作表', '来源范围', '原始记录号']);
+    expect(exported.rows).toEqual([
+      ['Ada', 'book.xlsx', 'First', 'A1:A2', 2],
+      ['Lin', 'book.xlsx', 'Second', 'A1:A2', 2],
+      ['Bob', 'book.xlsx', 'First', 'C4:C5', 5],
+    ]);
+    expect(sources).toEqual(before);
+  });
 });
 
 describe('read-only normalization analysis', () => {
@@ -154,6 +247,48 @@ describe('read-only normalization analysis', () => {
       expect.objectContaining({ kind: 'non-finite-number', rowIndex: 0 }),
     ]);
     expect(result.findings[0]).not.toHaveProperty('replacementValue');
+  });
+
+  it('accepts valid ISO datetime separators consistently in either letter case', () => {
+    expect(
+      analyzeSheetNormalization([
+        {
+          sourceLabel: 'dates.csv',
+          headers: ['Created'],
+          rows: [['2024-02-29T12:34:56Z'], ['2024-02-29t12:34:56z']],
+        },
+      ]),
+    ).toEqual({ findings: [], findingCount: 0 });
+  });
+
+  it('reports exact XLSX cell addresses for row and column findings', () => {
+    const analysis = analyzeSheetNormalization([
+      {
+        sourceLabel: 'book.xlsx · Data Sheet!$B$2:$B$4',
+        headers: ['Name'],
+        rows: [['   '], [null], ['']],
+        provenance: {
+          sourceFile: 'book.xlsx',
+          sheetName: 'Data Sheet',
+          selectedRange: '$B$2:$B$4',
+          firstDataRow: 3,
+        },
+      },
+    ]);
+
+    expect(analysis.findings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'surrounding-whitespace',
+          rowIndex: 0,
+          sourceAddress: "'Data Sheet'!B3",
+        }),
+        expect.objectContaining({
+          kind: 'blank-representation',
+          relatedSourceAddresses: ["'Data Sheet'!B3", "'Data Sheet'!B4", "'Data Sheet'!B5"],
+        }),
+      ]),
+    );
   });
 
   it('bounds stored review findings and related row samples while keeping full counts', () => {

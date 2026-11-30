@@ -1,0 +1,20 @@
+[
+  "src/adapters/office/adapter.ts",
+  "src/adapters/office/heading-ooxml.ts",
+  "src/adapters/office/heading-ooxml.test.ts",
+  "src/adapters/office/heading-ooxml.test-support.ts",
+  "src/adapters/office/document-styles.test.ts",
+  "src/core/runner.ts",
+  "tests/unit/runner.test.ts",
+  "src/adapters/wps/adapter.ts",
+  "src/adapters/wps/document-styles.ts",
+  "src/adapters/wps/document-styles.test.ts",
+  "src/adapters/wps/bridge.ts",
+  "src/adapters/wps/tasks.ts",
+  "src/adapters/wps/tasks.test.ts",
+  "src/adapters/wps/print-preview.ts",
+  "src/adapters/wps/print-preview.test.ts",
+  "src/dev/extended-check-session.ts",
+  "src/dev/extended-check-spec.ts",
+  "tests/unit/extended-check.test.ts"
+]

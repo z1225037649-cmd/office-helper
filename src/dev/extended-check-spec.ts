@@ -61,12 +61,14 @@ function winPath(path: string): string {
 }
 
 export function assertExtendedConfig(config: ExtendedConfig): void {
+  const extension = config.kind === 'text' ? 'docx' : 'xlsx';
   if (
     config.schema !== 1 ||
     !/^[a-f0-9]{32}$/u.test(config.run) ||
     !extendedMatrices.includes(config.matrix) ||
     config.matrix !== `${config.host}-${config.kind}` ||
-    config.fileName !== `OfficeHelper-Extended-Test.${config.kind === 'text' ? 'docx' : 'xlsx'}` ||
+    (config.fileName !== `OfficeHelper-Extended-Test-${config.run}-${config.matrix}.${extension}` &&
+      config.fileName !== `OfficeHelper-Extended-Test.${extension}`) ||
     config.text !== fixtureText(config.run, config.matrix) ||
     !same(config.values, extendedRows)
   )

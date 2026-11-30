@@ -1,0 +1,31 @@
+{
+  "capturedAt": "2026-11-29T16:38:03.153Z",
+  "scope": "R8 first-cycle source identity; source frozen before developer pane launch",
+  "files": [
+    {
+      "path": "src/adapters/office/heading-ooxml.ts",
+      "bytes": 43331,
+      "sha256": "9b2b35e69e927e4bdf9943808de061c8ac88e01fa6230c2fe00aeba47831dcb9"
+    },
+    {
+      "path": "src/adapters/office/heading-ooxml.test.ts",
+      "bytes": 77855,
+      "sha256": "8ede06eb61ae515e52f0a8e75025b52cdae0a89cac9f32e672a98149116ae604"
+    },
+    {
+      "path": "src/core/contracts.ts",
+      "bytes": 10546,
+      "sha256": "a9e6a87ddad56be98b64bc1f5402dda6937ed562e2dead02aae495f0d3da0990"
+    },
+    {
+      "path": "src/core/document-style-diagnostic.ts",
+      "bytes": 24283,
+      "sha256": "3759d78f175d7111dcf942feb569a58b0308517202991839f67492a5fc397a0f"
+    },
+    {
+      "path": "tests/unit/document-style-diagnostic.test.ts",
+      "bytes": 30685,
+      "sha256": "fe3ce5c7d34643a47523ddff4756368857dd15c878ab9fcfd60c8eeb5a458fa0"
+    }
+  ]
+}

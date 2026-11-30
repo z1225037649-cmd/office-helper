@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "kind": "portable-ui-manual-observations",
+  "recordedAt": "2026-11-27T18:16:14.543Z",
+  "candidate": "0.2.3",
+  "officeVersion": "16.0.20625.20142",
+  "wpsVersion": "12.1.0.29690",
+  "word": {
+    "observedAt": "2026-11-27T18:15:33.194Z",
+    "windowId": 332666,
+    "screenshotId": "screenshot-0",
+    "taskpane": "办公小帮手（便携试用版）",
+    "selectedText": "社区活动通知",
+    "selectedCharactersIncludingParagraphMark": 7,
+    "fontSize": 18,
+    "feature": "selection.inspect",
+    "result": "完成了",
+    "documentNotSavedByAgent": true
+  },
+  "excel": {
+    "observedAt": "2026-11-27T18:09:14.692Z",
+    "windowId": 25365004,
+    "screenshotId": "screenshot-0",
+    "cancelledPreview": true,
+    "range": "Sheet1!B2:B5",
+    "values": [
+      120,
+      85,
+      45.5,
+      200
+    ],
+    "average": 112.625,
+    "count": 4,
+    "excluded": {
+      "text": 0,
+      "blank": 0,
+      "boolean": 0
+    },
+    "resultShownInTaskpaneOnly": true,
+    "workbookNotSaved": true
+  },
+  "wps": {
+    "observedAt": "2026-11-27T18:12:28.707Z",
+    "run": "58dcfba2a4c188cd1b66c2d9099c9a2c",
+    "fixtureOpened": true,
+    "visibleRunPrefix": "58dcfba2a4c",
+    "ribbon": "小帮手",
+    "clickedHelp": true,
+    "taskpaneVisible": false,
+    "unrelatedWorkbookPreserved": true,
+    "consoleObservedAt": "2026-11-27T18:13:47.259Z",
+    "consoleMessage": "Main resource content verification failed: http://127.0.0.1:5173/wps/sheet/index.html",
+    "consoleWasAlreadyOpen": true,
+    "newFailureTimestampUnavailable": true
+  },
+  "launcher": {
+    "observedAt": "2026-11-27T18:15:54.748Z",
+    "windowId": 788588,
+    "screenshotId": "screenshot-0",
+    "action": "停止助手",
+    "statusText": "助手已停止，文件仍在办公软件中正常打开。",
+    "officeSelected": true,
+    "wpsSelected": false
+  },
+  "evidenceLevel": "manual UI observations; not automated host assertion logs",
+  "scopeLimits": [
+    "Word only connected selection.inspect, not formatting or notice/output matrix",
+    "Excel only average preview/cancel/result; no source write or undo",
+    "WPS no taskpane, no claim or case; retained console has no new failure timestamp",
+    "Existing local old samples were preserved; opened 0.2.3 package samples for successful smoke",
+    "No original workbook/document saved or printed"
+  ]
+}

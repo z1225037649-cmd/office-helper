@@ -1,0 +1,18 @@
+{
+  "id": "isolated-production-build",
+  "display": "vite build --outDir output/verification/acceptance-final-static-20261130-r1/production-build",
+  "executable": "C:\\Program Files\\nodejs\\node.exe",
+  "args": [
+    "C:\\Users\\user\\Desktop\\mimo\\office-helper\\node_modules\\vite\\bin\\vite.js",
+    "build",
+    "--outDir",
+    "output/verification/acceptance-final-static-20261130-r1/production-build"
+  ],
+  "cwd": "C:\\Users\\user\\Desktop\\mimo\\office-helper",
+  "startedAt": "2026-11-29T17:34:03.339Z",
+  "finishedAt": "2026-11-29T17:34:18.622Z",
+  "exitCode": 0,
+  "signal": null,
+  "stdout": "isolated-production-build.stdout.log",
+  "stderr": "isolated-production-build.stderr.log"
+}

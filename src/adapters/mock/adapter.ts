@@ -152,9 +152,11 @@ export class MockAdapter implements HostAdapter {
             ? 'empty'
             : typeof value === 'number'
               ? 'number'
-              : typeof value === 'boolean'
-                ? 'boolean'
-                : 'text',
+              : value instanceof Date
+                ? 'date'
+                : typeof value === 'boolean'
+                  ? 'boolean'
+                  : 'text',
         ),
       );
     }

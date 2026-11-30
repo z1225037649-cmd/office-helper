@@ -1,0 +1,51 @@
+{
+  "createdAt": "2026-11-28T09:05:56.213Z",
+  "baselineRoot": "C:/Users/user/AppData/Local/Temp/office-helper-extended-name-baseline-20261128-165852-1dcdb454",
+  "patchSha256": "b5d45d4a51ba37adfd75f54e9bd0b43662ac3665bd21e419d1bf715fa1338fea",
+  "files": [
+    {
+      "file": "scripts/prepare-extended-check.mjs",
+      "baselineSha256": "ec993c9ee734206755cfb0e72f1cff582cd47fb5063a9c20f206cadb254b04db",
+      "finalSha256": "0ed8f7e14cde787854cb353c2a0b625553e63c2ccd2224807c32f2cc9da3ed4c",
+      "baselineBytes": 32570,
+      "finalBytes": 32667,
+      "finalLastWriteTimeUtc": "2026-11-28T09:03:29.429Z"
+    },
+    {
+      "file": "src/dev/extended-check-spec.ts",
+      "baselineSha256": "e9c93685cc4c7c99df439ec1e55770a4ab4c5c1c9cf43dc5741739365eec2dbd",
+      "finalSha256": "ac3c9861f21b0c8e31e2c1e46e717106430b2ba2a6d7a9c931847a1412d1883a",
+      "baselineBytes": 6504,
+      "finalBytes": 6641,
+      "finalLastWriteTimeUtc": "2026-11-28T09:02:26.768Z"
+    },
+    {
+      "file": "tests/unit/extended-check-fixture.test.mjs",
+      "baselineSha256": "6a388bef6b7d115368e3c80e07abcd62e4dc218b042f4331c8ad0ef8db7ea5f8",
+      "finalSha256": "4d77a6289e955a34e14da08d6e196b76da143afdb13086253383ddef37626f45",
+      "baselineBytes": 20731,
+      "finalBytes": 21748,
+      "finalLastWriteTimeUtc": "2026-11-28T09:03:29.430Z"
+    },
+    {
+      "file": "tests/unit/extended-check.test.ts",
+      "baselineSha256": "e9ab6f2cb5a87393524cadb032fc747bb1dfa03e3d889406830f2d2ebdae1ffb",
+      "finalSha256": "100fc606c51f4b30b02509c0e48de403d50069d0a354165735727656fd876ea2",
+      "baselineBytes": 30403,
+      "finalBytes": 32029,
+      "finalLastWriteTimeUtc": "2026-11-28T09:02:26.770Z"
+    }
+  ],
+  "validation": {
+    "vitest": {
+      "files": [
+        "tests/unit/extended-check-fixture.test.mjs",
+        "tests/unit/extended-check.test.ts"
+      ],
+      "passed": 94,
+      "failed": 0
+    },
+    "typecheck": "passed",
+    "diffCheck": "passed"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "purpose": "synthetic proposed association input; not a supported product import format",
+  "materials": [
+    {
+      "id": "M-LICENSE",
+      "source": "模拟营业执照摘录",
+      "text": "营业期限：2020-01-01至2035-12-31。",
+      "synthetic": true
+    },
+    {
+      "id": "M-TECH",
+      "source": "模拟技术说明",
+      "text": "支持本地运行；离线可用范围未说明。",
+      "synthetic": true
+    }
+  ],
+  "responses": [
+    {
+      "requirementLine": 2,
+      "text": "提供有效营业执照，见材料M-LICENSE。",
+      "materialIds": ["M-LICENSE"]
+    },
+    { "requirementLine": 3, "text": "满足运行要求，见材料M-TECH。", "materialIds": ["M-TECH"] },
+    { "requirementLine": 4, "text": "报价包含全部税费。", "materialIds": [] }
+  ]
+}

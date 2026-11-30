@@ -1,0 +1,19 @@
+{
+  "startedAt": "2026-11-29T16:07:23.3240734+08:00",
+  "workingDirectory": "C:\\Users\\user\\Desktop\\mimo\\office-helper",
+  "node": "v24.18.0",
+  "npm": "11.16.0",
+  "powershell": "7.6.9",
+  "gitHead": "cfcdf1919df13d7dc6c38107aa57c62f55984515",
+  "gitBranch": "codex/portable-office-window",
+  "sourceFileCount": 175,
+  "protectedDistAndPackageFileCount": 27,
+  "restrictions": [
+    "Static checks only",
+    "No production edits",
+    "No docs or old evidence edits",
+    "No build or packaging",
+    "No UI or service operations",
+    "No token values archived"
+  ]
+}

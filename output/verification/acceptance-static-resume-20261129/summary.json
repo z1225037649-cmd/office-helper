@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "root": "C:\\Users\\user\\Desktop\\mimo\\office-helper",
+  "output": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\acceptance-static-resume-20261129",
+  "startedAt": "2026-11-29T14:25:55.080Z",
+  "finishedAt": "2026-11-29T14:26:19.980Z",
+  "timeZoneForDisplay": "Asia/Shanghai",
+  "purpose": "A single complete current-source static validation run. No build, packaging, source edits, UI or native acceptance performed.",
+  "sourceBeforeCount": 147,
+  "sourceAfterCount": 147,
+  "sourceBeforeAggregateSha256": "0bbde0120d4059ae1cac728e6dc24ccb0bbafeca95b2c6d7719108d190f80094",
+  "sourceAfterAggregateSha256": "0bbde0120d4059ae1cac728e6dc24ccb0bbafeca95b2c6d7719108d190f80094",
+  "sourceUnchanged": true,
+  "sourceChanges": [],
+  "formatFileCount": 87,
+  "commands": [
+    {
+      "id": "typecheck",
+      "display": "npm run typecheck",
+      "exitCode": 0
+    },
+    {
+      "id": "test",
+      "display": "npm test -- --reporter=default --reporter=json --outputFile=output/verification/acceptance-static-resume-20261129/vitest.json",
+      "exitCode": 0
+    },
+    {
+      "id": "prettier",
+      "display": "node node_modules/prettier/bin/prettier.cjs --check <format-files.json files>",
+      "exitCode": 1
+    },
+    {
+      "id": "diff-check",
+      "display": "git diff --check",
+      "exitCode": 0
+    }
+  ],
+  "tests": {
+    "success": true,
+    "files": 46,
+    "passedFiles": 46,
+    "totalTests": 1644,
+    "passedTests": 1644,
+    "failedTests": 0,
+    "pendingTests": 0,
+    "totalSuites": 125,
+    "passedSuites": 125
+  },
+  "overallPassed": false
+}

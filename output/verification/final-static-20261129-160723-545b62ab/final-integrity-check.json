@@ -1,0 +1,20 @@
+{
+  "checkedAt": "2026-11-29T16:09:34.6566019+08:00",
+  "overallPassed": true,
+  "sourceFilesRechecked": 175,
+  "sourceMismatches": [],
+  "distAndPackageFilesRechecked": 27,
+  "distAndPackageMismatches": [],
+  "priorEvidenceAndRegisterFilesRechecked": 33,
+  "priorEvidenceAndRegisterMismatches": [],
+  "officePiFilesInScope": [
+    "src/adapters/office/heading-ooxml.ts",
+    "src/adapters/office/heading-ooxml.test.ts",
+    "src/adapters/office/document-styles.test.ts"
+  ],
+  "readmeLocalLinksChecked": 25,
+  "brokenLocalLinks": [],
+  "archiveManifestExcludesOnlyItself": true,
+  "verificationRunSourceEdits": false,
+  "priorPrettierWriteDocumentedSeparately": true
+}

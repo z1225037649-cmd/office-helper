@@ -1,5 +1,9 @@
 import { useState } from 'react';
+import { Trash2 } from 'lucide-react';
 import type {
+  BidAssociationStatus,
+  BidEvidenceMaterial,
+  BidRequirementAssociation,
   DuplicateOptions,
   ExportScope,
   FeatureDefinition,
@@ -7,11 +11,23 @@ import type {
   NoticeFields,
   SelectionSnapshot,
 } from '../core/contracts';
+import { bidRequirementId, initializeBidAssociations } from '../features/bid-checklist/association';
+import { analyzeBidParagraphs, bidChecklistDisplayLimit } from '../features/bid-checklist/scope';
+import { evidenceTextExcerpt, readBidEvidenceFile } from '../features/bid-checklist/materials';
 
 export interface FeatureFormContext {
   feature: FeatureDefinition;
   selection: SelectionSnapshot;
 }
+
+const bidCategoryLabels = {
+  qualification: '资格与资质',
+  technical: '技术要求',
+  commercial: '商务与报价',
+  submission: '文件提交',
+  deadline: '时间节点',
+  other: '其他要求',
+} as const;
 
 export function FeatureForms({
   context,
@@ -52,6 +68,18 @@ export function FeatureForms({
   const [exportScope, setExportScope] = useState<ExportScope>(
     initialParameters?.exportScope ?? 'document',
   );
+  const { entries: allBidEntries, scopeDescription: bidScopeDescription } = analyzeBidParagraphs(
+    feature.form === 'bid-associations' ? (selection.documentParagraphs ?? []) : [],
+  );
+  const bidEntries = allBidEntries.slice(0, bidChecklistDisplayLimit);
+  const [bidMaterials, setBidMaterials] = useState<BidEvidenceMaterial[]>(
+    initialParameters?.bidMaterials ?? [],
+  );
+  const [bidAssociations, setBidAssociations] = useState<BidRequirementAssociation[]>(() =>
+    initializeBidAssociations(bidEntries, initialParameters?.bidAssociations),
+  );
+  const [bidMaterialError, setBidMaterialError] = useState('');
+  const [bidMaterialLoading, setBidMaterialLoading] = useState(false);
   const columnCount = Math.max(0, ...(selection.values ?? []).map((row) => row.length));
   const noticeLabels: { key: keyof NoticeFields; label: string; max: number }[] = [
     { key: 'title', label: '通知标题', max: 120 },
@@ -70,22 +98,65 @@ export function FeatureForms({
     }));
   }
 
+  function updateBidAssociation(requirementId: string, patch: Partial<BidRequirementAssociation>) {
+    setBidAssociations((current) => {
+      const exists = current.some((association) => association.requirementId === requirementId);
+      if (!exists)
+        return [
+          ...current,
+          {
+            requirementId,
+            status: 'manual-review',
+            responseText: '',
+            materialIds: [],
+            note: '尚未完成逐条核对',
+            ...patch,
+          },
+        ];
+      return current.map((association) =>
+        association.requirementId === requirementId ? { ...association, ...patch } : association,
+      );
+    });
+  }
+
+  async function addBidMaterials(files: FileList | null) {
+    if (!files?.length) return;
+    setBidMaterialLoading(true);
+    setBidMaterialError('');
+    try {
+      if (bidMaterials.length + files.length > 10) throw new TypeError('一次最多关联 10 份材料。');
+      const parsed: BidEvidenceMaterial[] = [];
+      for (const file of Array.from(files)) {
+        const content = await readBidEvidenceFile(file);
+        parsed.push({ id: crypto.randomUUID(), ...content });
+      }
+      setBidMaterials((current) => [...current, ...parsed]);
+    } catch (error) {
+      setBidMaterialError(error instanceof Error ? error.message : '材料读取失败，请检查文件。');
+    } finally {
+      setBidMaterialLoading(false);
+    }
+  }
+
   return (
     <form
       className="feature-form"
       aria-label={`${feature.title}设置`}
       onSubmit={(event) => {
         event.preventDefault();
+        if (busy || (feature.form === 'bid-associations' && bidMaterialLoading)) return;
         onSubmit(
           feature.form === 'duplicates'
             ? { duplicates }
             : feature.form === 'notice'
               ? { notice }
-              : {
-                  fileName,
-                  ...(folder.trim() ? { folder: folder.trim() } : {}),
-                  ...(feature.id === 'document.exportPdf' ? { exportScope } : {}),
-                },
+              : feature.form === 'bid-associations'
+                ? { bidAssociations, bidMaterials }
+                : {
+                    fileName,
+                    ...(folder.trim() ? { folder: folder.trim() } : {}),
+                    ...(feature.id === 'document.exportPdf' ? { exportScope } : {}),
+                  },
         );
       }}
     >
@@ -157,6 +228,186 @@ export function FeatureForms({
               文字判重忽略大小写
             </label>
           </fieldset>
+        </>
+      )}
+      {feature.form === 'bid-associations' && (
+        <>
+          <p>
+            从当前正文提取候选要求。导入响应／证明材料后，逐条填写响应摘录、关联来源及核对状态；系统不会自动认定满足要求。
+          </p>
+          <p className="form-note">{bidScopeDescription}</p>
+          <label className="form-field">
+            响应和证明材料（DOCX／TXT）
+            <input
+              type="file"
+              accept=".docx,.txt,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+              multiple
+              disabled={busy || bidMaterialLoading || bidMaterials.length >= 10}
+              onChange={(event) => {
+                void addBidMaterials(event.currentTarget.files);
+                event.currentTarget.value = '';
+              }}
+            />
+            <span className="form-note">
+              仅读取 DOCX 主文档正文（含表格文字）和 TXT；每份最多 10 MB、200,000 字符，最多 10
+              份。页眉、页脚、批注、文本框、附件和 PDF 扫描件不会读取。
+            </span>
+          </label>
+          {bidMaterialLoading && <p role="status">正在读取材料…</p>}
+          {bidMaterialError && (
+            <p className="sheet-batch-error" role="alert">
+              {bidMaterialError}
+            </p>
+          )}
+          {!!bidMaterials.length && (
+            <ul className="bid-material-list" aria-label="已导入材料">
+              {bidMaterials.map((material) => (
+                <li key={material.id}>
+                  <details>
+                    <summary>{material.fileName}</summary>
+                    <label className="form-field">
+                      已读取的材料正文（完整 {material.text.length} 个 UTF-16 字符）
+                      <textarea
+                        readOnly
+                        rows={6}
+                        aria-label={`${material.fileName}完整正文`}
+                        value={material.text}
+                      />
+                    </label>
+                  </details>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={`移除 ${material.fileName}`}
+                    disabled={busy || bidMaterialLoading}
+                    onClick={() => {
+                      setBidMaterials((current) => current.filter(({ id }) => id !== material.id));
+                      setBidAssociations((current) =>
+                        current.map((association) => ({
+                          ...association,
+                          materialIds: association.materialIds.filter((id) => id !== material.id),
+                        })),
+                      );
+                    }}
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {allBidEntries.length > bidEntries.length && (
+            <p role="status">
+              共识别 {allBidEntries.length} 条候选，本次最多关联前 {bidChecklistDisplayLimit}{' '}
+              条；请拆分文件后继续检查其余条目。
+            </p>
+          )}
+          {!bidEntries.length ? (
+            <p role="status">当前正文没有识别到候选要求。</p>
+          ) : (
+            <div className="bid-association-list">
+              {bidEntries.map((entry, index) => {
+                const id = bidRequirementId(entry);
+                const association = bidAssociations.find(
+                  (candidate) => candidate.requirementId === id,
+                ) ?? {
+                  requirementId: id,
+                  status: 'manual-review' as const,
+                  responseText: '',
+                  materialIds: [],
+                  note: '尚未完成逐条核对',
+                };
+                return (
+                  <details className="bid-association-item" key={id} open={index < 3}>
+                    <summary>
+                      <strong>
+                        第 {entry.paragraphIndex + 1} 段{entry.inTable ? '（表格内）' : ''} ·{' '}
+                        {bidCategoryLabels[entry.candidate.category]}
+                      </strong>
+                      <span>{evidenceTextExcerpt(entry.candidate.originalExcerpt, 140)}</span>
+                    </summary>
+                    <label className="form-field">
+                      要求原文（完整；段内 UTF-16 字符偏移 {entry.candidate.startOffset}–
+                      {entry.candidate.endOffset}，起点含、终点不含）
+                      <textarea
+                        readOnly
+                        rows={4}
+                        aria-label={`第 ${entry.paragraphIndex + 1} 段要求完整原文`}
+                        value={entry.candidate.originalExcerpt}
+                      />
+                    </label>
+                    <label className="form-field">
+                      核对状态
+                      <select
+                        disabled={busy}
+                        value={association.status}
+                        onChange={(event) =>
+                          updateBidAssociation(id, {
+                            status: event.currentTarget.value as BidAssociationStatus,
+                          })
+                        }
+                      >
+                        <option value="found">已找到</option>
+                        <option value="missing">缺失</option>
+                        <option value="manual-review">待人工核对</option>
+                      </select>
+                    </label>
+                    <label className="form-field">
+                      对应响应摘录
+                      <textarea
+                        disabled={busy}
+                        value={association.responseText}
+                        maxLength={4000}
+                        rows={3}
+                        required={association.status === 'found'}
+                        onChange={(event) =>
+                          updateBidAssociation(id, { responseText: event.currentTarget.value })
+                        }
+                      />
+                    </label>
+                    <fieldset className="bid-material-options" disabled={busy}>
+                      <legend>关联证明材料</legend>
+                      {!bidMaterials.length ? (
+                        <p>尚未导入材料。无单独证明材料要求时，请在核对说明中写明原因。</p>
+                      ) : (
+                        bidMaterials.map((material) => (
+                          <label key={material.id}>
+                            <input
+                              type="checkbox"
+                              checked={association.materialIds.includes(material.id)}
+                              onChange={(event) =>
+                                updateBidAssociation(id, {
+                                  materialIds: event.currentTarget.checked
+                                    ? [...association.materialIds, material.id]
+                                    : association.materialIds.filter(
+                                        (materialId) => materialId !== material.id,
+                                      ),
+                                })
+                              }
+                            />
+                            {material.fileName}
+                          </label>
+                        ))
+                      )}
+                    </fieldset>
+                    <label className="form-field">
+                      核对说明
+                      <textarea
+                        disabled={busy}
+                        value={association.note}
+                        maxLength={1000}
+                        rows={2}
+                        required
+                        onChange={(event) =>
+                          updateBidAssociation(id, { note: event.currentTarget.value })
+                        }
+                      />
+                    </label>
+                  </details>
+                );
+              })}
+            </div>
+          )}
         </>
       )}
       {feature.form === 'notice' && (
@@ -241,6 +492,7 @@ export function FeatureForms({
           type="submit"
           disabled={
             busy ||
+            (feature.form === 'bid-associations' && bidMaterialLoading) ||
             (feature.form === 'duplicates' &&
               !duplicates.keyColumns.length &&
               !duplicates.requiredColumns.length)

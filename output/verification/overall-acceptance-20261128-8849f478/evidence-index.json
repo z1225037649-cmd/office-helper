@@ -1,0 +1,990 @@
+{
+  "schema": 1,
+  "kind": "overall-acceptance-evidence-index-and-document-check",
+  "checkedAt": "2026-11-27T18:37:34.281Z",
+  "candidate": {
+    "version": "0.2.3",
+    "archive": {
+      "path": "output/portable/OfficeHelper-0.2.3-win-x64.zip",
+      "bytes": 34825029,
+      "sha256": "3c146c410f6ea198fdcd35e6a62ff2ec4e62b23a9790dac7bb6507f360c6fc2c"
+    },
+    "sourceHeadAtFreeze": "cfcdf1919df13d7dc6c38107aa57c62f55984515"
+  },
+  "overallAcceptance": "incomplete",
+  "currentReports": [
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/user-certificate-confirmation.json",
+      "bytes": 1094,
+      "sha256": "bcf7c2f19f7556abb2b60f54607b9acd3c5eaf836ec92e1c0d1353712f0afdb9"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/portable-0.2.3-runtime.json",
+      "bytes": 7508,
+      "sha256": "5312482b526afa8927b10bcb1431bfbffa81662626749959c0e0747d6555b014"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/runtime-tls-exit.json",
+      "bytes": 58,
+      "sha256": "35971994535f8924873c915b41e2ea1775faa308d0a9d40702174f825fc3dfdf"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/runtime-tls.stdout.log",
+      "bytes": 2294,
+      "sha256": "23374b0e2736be51cf02eaa158cfe44ae7fad2a334e9c7dafa85d12f97d18cb7"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/runtime-tls.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/native-ui-observations.json",
+      "bytes": 2365,
+      "sha256": "e84dcd2c40f7cfac497ca52aec3385358f4c03049cda10357db003504c4df241"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/s1-fixture-logic-report.json",
+      "bytes": 8259,
+      "sha256": "cf095382529f75aa0d4310c543fad3c7fbc31b7a593d85cf8161b732c960f8fd"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/s1-fixture-logic-report-formatted.json",
+      "bytes": 8259,
+      "sha256": "1f2150e4b6ccebc8d4b6790ae79c7fb999e16a9a99c58a28146f907d18859194"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/session-preservation.json",
+      "bytes": 5603,
+      "sha256": "487e6bbdfeb467ab04aac0440329801320582a2b821944485abbc7c5a99b0795"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/session-preservation-reviewed.json",
+      "bytes": 6204,
+      "sha256": "2b4aa0429729c56d98abe771db1a1fad0d8bc7baeddd770dc3912b1a3ace5597"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/wps-user-prerequisite.json",
+      "bytes": 801,
+      "sha256": "c844f5a6287f50ebc327a1d5d2181014cf1bc597c0935b9bdcb00658fc1184e3"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/check-s1-fixtures.mjs",
+      "bytes": 9702,
+      "sha256": "f68ca30e16b6c41c0a613b9c074babb370c4c24f592f0508f75b17d88a4ae6f9"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/archive-session-evidence.mjs",
+      "bytes": 7992,
+      "sha256": "712fe84b118f25e177013eda4f48d07a328256b8cf25b3c0d35dd992a6190890"
+    },
+    {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/create-evidence-index.mjs",
+      "bytes": 9085,
+      "sha256": "5604d58ae24c449f0883b42d42b2d190d8fa872341b523895775b6c250a23581"
+    }
+  ],
+  "currentDocuments": [
+    {
+      "path": "README.md",
+      "bytes": 16065,
+      "sha256": "088029af74c006acb71eb0b527c56f874d7484d870c56982c02b18e4ddb16132"
+    },
+    {
+      "path": "docs/progress.md",
+      "bytes": 38574,
+      "sha256": "4c9ebb1b0a495a1d8f931f5064177a5cb5913ba582353dad3e3c0ee6975405bd"
+    },
+    {
+      "path": "docs/verification.md",
+      "bytes": 62430,
+      "sha256": "ef4fc9a532f07b115f8f05bd40698e5f63b2eaa3052bab9b59771076a1b8c4c3"
+    },
+    {
+      "path": "docs/portable.md",
+      "bytes": 29088,
+      "sha256": "af87883a7122ee6eddf44aa7d9b9a048f2be130134dd603f422476db6b3014b2"
+    },
+    {
+      "path": "docs/product-roadmap.md",
+      "bytes": 25755,
+      "sha256": "5266e398e5605c034d4cb643d5f97cc6b811cf7788005bc8f6208b50de7fc9a0"
+    },
+    {
+      "path": "docs/extended-features.md",
+      "bytes": 16080,
+      "sha256": "29f406d066b6c91ba9aecc458ba7fcb9cecdd71136dc089c4e6aa5f6dd9feb74"
+    },
+    {
+      "path": "docs/host-integration.md",
+      "bytes": 20000,
+      "sha256": "f07cd1760d9ed57ae19ca183284fb622f85d26b9ed70ec643530c3032a72f606"
+    },
+    {
+      "path": "docs/phase1-development-acceptance.md",
+      "bytes": 10888,
+      "sha256": "76914bba7374f803d296b762d2590c47e955ba279cbfbe36efd5c6a59907b51e"
+    },
+    {
+      "path": "docs/phase1-acceptance-register.md",
+      "bytes": 14907,
+      "sha256": "57055ef94e779260df2ba9fc35da21e6c365aca8d52645c2d2216ef7e457665a"
+    },
+    {
+      "path": "docs/acceptance-fixtures/s1-v1/README.md",
+      "bytes": 8160,
+      "sha256": "21e65cfb29dd38d61c87b51cb49787daa0f1c83302e2b6f9d67a2ce57a95f6cc"
+    }
+  ],
+  "fixtureInputs": [
+    {
+      "path": "docs/acceptance-fixtures/s1-v1/bid-requirements.txt",
+      "bytes": 457,
+      "sha256": "f1825f868937f939b714c3ccb0b2542068ae3ea51cd6ba3e86767af4018f11b8"
+    },
+    {
+      "path": "docs/acceptance-fixtures/s1-v1/bid-response-materials.json",
+      "bytes": 821,
+      "sha256": "f8f4e48a630a8957f5a6de717cea4f9533c15caef15e447f0341341d2c831e74"
+    },
+    {
+      "path": "docs/acceptance-fixtures/s1-v1/format-case.json",
+      "bytes": 1576,
+      "sha256": "4a2d3626ecbdcdf5e1f39772c25bed881dbaccc83e11d46234d6f7e65910c7c3"
+    },
+    {
+      "path": "docs/acceptance-fixtures/s1-v1/formula-text.csv",
+      "bytes": 46,
+      "sha256": "e4e27cf0e1c982a7530752d0273638458f7b255045d6d998db65a1e4ece3d603"
+    },
+    {
+      "path": "docs/acceptance-fixtures/s1-v1/merge-a.csv",
+      "bytes": 189,
+      "sha256": "e20737ab8abe3ac8065496c6dfcdc048f4145ae82c95684734318f545e55c823"
+    },
+    {
+      "path": "docs/acceptance-fixtures/s1-v1/merge-b.tsv",
+      "bytes": 226,
+      "sha256": "07f087ae092afbab998b951f2bf9217040b47f2a933098be09320ee8f9b0c3a9"
+    },
+    {
+      "path": "docs/acceptance-fixtures/s1-v1/oracle.json",
+      "bytes": 3983,
+      "sha256": "7dbde3d794cc2ef75270e753a8bb68677a34828ea5468888b15f30732bdbe727"
+    },
+    {
+      "path": "docs/acceptance-fixtures/s1-v1/reserved-columns.csv",
+      "bytes": 75,
+      "sha256": "c0bf7bd7305296fdd6511720a411834c4113a65acadd099c6f69df22e0f2e3a2"
+    }
+  ],
+  "fixtureInputHashesMatchFinalLogicalExecution": true,
+  "fixtureReadmeNote": {
+    "executedSnapshot": {
+      "bytes": 7964,
+      "sha256": "5acea785fafa4e53c4610b522fbd35a110f76f2334e090137453fb50f1450953"
+    },
+    "current": {
+      "path": "docs/acceptance-fixtures/s1-v1/README.md",
+      "bytes": 8160,
+      "sha256": "21e65cfb29dd38d61c87b51cb49787daa0f1c83302e2b6f9d67a2ce57a95f6cc"
+    },
+    "reason": "The sample README gained report links and corrected case mapping after execution; all eight executable data/oracle inputs still match. Current documentation is hashed separately, without rewriting the execution report."
+  },
+  "frozenFileChecks": [
+    {
+      "name": "product-build-test-inputs",
+      "checked": 151,
+      "mismatches": []
+    },
+    {
+      "name": "dist",
+      "checked": 23,
+      "mismatches": []
+    },
+    {
+      "name": "candidate-original-files",
+      "checked": 43,
+      "mismatches": []
+    }
+  ],
+  "localLinks": {
+    "checked": 104,
+    "historicalMissing": 5,
+    "unexpectedMissing": 0,
+    "entries": [
+      {
+        "doc": "README.md",
+        "line": 13,
+        "target": "docs/verification.md",
+        "resolvedPath": "docs/verification.md",
+        "status": "exists"
+      },
+      {
+        "doc": "README.md",
+        "line": 17,
+        "target": "docs/phase1-development-acceptance.md",
+        "resolvedPath": "docs/phase1-development-acceptance.md",
+        "status": "exists"
+      },
+      {
+        "doc": "README.md",
+        "line": 17,
+        "target": "docs/phase1-acceptance-register.md",
+        "resolvedPath": "docs/phase1-acceptance-register.md",
+        "status": "exists"
+      },
+      {
+        "doc": "README.md",
+        "line": 17,
+        "target": "docs/acceptance-fixtures/s1-v1/README.md",
+        "resolvedPath": "docs/acceptance-fixtures/s1-v1/README.md",
+        "status": "exists"
+      },
+      {
+        "doc": "README.md",
+        "line": 21,
+        "target": "output/portable/OfficeHelper-0.2.3-win-x64.zip",
+        "resolvedPath": "output/portable/OfficeHelper-0.2.3-win-x64.zip",
+        "status": "exists"
+      },
+      {
+        "doc": "README.md",
+        "line": 23,
+        "target": "docs/verification.md",
+        "resolvedPath": "docs/verification.md",
+        "status": "exists"
+      },
+      {
+        "doc": "README.md",
+        "line": 25,
+        "target": "docs/portable.md",
+        "resolvedPath": "docs/portable.md",
+        "status": "exists"
+      },
+      {
+        "doc": "README.md",
+        "line": 72,
+        "target": "docs/verification.md",
+        "resolvedPath": "docs/verification.md",
+        "status": "exists"
+      },
+      {
+        "doc": "README.md",
+        "line": 74,
+        "target": "docs/progress.md",
+        "resolvedPath": "docs/progress.md",
+        "status": "exists"
+      },
+      {
+        "doc": "README.md",
+        "line": 82,
+        "target": "docs/extended-features.md",
+        "resolvedPath": "docs/extended-features.md",
+        "status": "exists"
+      },
+      {
+        "doc": "README.md",
+        "line": 106,
+        "target": "docs/adding-features.md",
+        "resolvedPath": "docs/adding-features.md",
+        "status": "exists"
+      },
+      {
+        "doc": "README.md",
+        "line": 108,
+        "target": "docs/architecture.md",
+        "resolvedPath": "docs/architecture.md",
+        "status": "exists"
+      },
+      {
+        "doc": "README.md",
+        "line": 109,
+        "target": "docs/host-integration.md",
+        "resolvedPath": "docs/host-integration.md",
+        "status": "exists"
+      },
+      {
+        "doc": "README.md",
+        "line": 110,
+        "target": "docs/portable.md",
+        "resolvedPath": "docs/portable.md",
+        "status": "exists"
+      },
+      {
+        "doc": "README.md",
+        "line": 111,
+        "target": "docs/product-roadmap.md",
+        "resolvedPath": "docs/product-roadmap.md",
+        "status": "exists"
+      },
+      {
+        "doc": "README.md",
+        "line": 112,
+        "target": "docs/references.md",
+        "resolvedPath": "docs/references.md",
+        "status": "exists"
+      },
+      {
+        "doc": "README.md",
+        "line": 120,
+        "target": "docs/host-integration.md",
+        "resolvedPath": "docs/host-integration.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/progress.md",
+        "line": 7,
+        "target": "phase1-development-acceptance.md",
+        "resolvedPath": "docs/phase1-development-acceptance.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/progress.md",
+        "line": 15,
+        "target": "phase1-acceptance-register.md",
+        "resolvedPath": "docs/phase1-acceptance-register.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/progress.md",
+        "line": 15,
+        "target": "acceptance-fixtures/s1-v1/README.md",
+        "resolvedPath": "docs/acceptance-fixtures/s1-v1/README.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/progress.md",
+        "line": 23,
+        "target": "verification.md",
+        "resolvedPath": "docs/verification.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/progress.md",
+        "line": 45,
+        "target": "verification.md",
+        "resolvedPath": "docs/verification.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/progress.md",
+        "line": 54,
+        "target": "verification.md",
+        "resolvedPath": "docs/verification.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/progress.md",
+        "line": 60,
+        "target": "handoff-0.2.2-acceptance.md",
+        "resolvedPath": "docs/handoff-0.2.2-acceptance.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/progress.md",
+        "line": 77,
+        "target": "verification.md",
+        "resolvedPath": "docs/verification.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/progress.md",
+        "line": 77,
+        "target": "portable.md",
+        "resolvedPath": "docs/portable.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/progress.md",
+        "line": 80,
+        "target": "extended-features.md",
+        "resolvedPath": "docs/extended-features.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/progress.md",
+        "line": 90,
+        "target": "extended-features.md",
+        "resolvedPath": "docs/extended-features.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/progress.md",
+        "line": 141,
+        "target": "verification.md",
+        "resolvedPath": "docs/verification.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/progress.md",
+        "line": 141,
+        "target": "host-integration.md",
+        "resolvedPath": "docs/host-integration.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/progress.md",
+        "line": 155,
+        "target": "portable.md",
+        "resolvedPath": "docs/portable.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/progress.md",
+        "line": 156,
+        "target": "host-integration.md",
+        "resolvedPath": "docs/host-integration.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/progress.md",
+        "line": 194,
+        "target": "verification.md",
+        "resolvedPath": "docs/verification.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/progress.md",
+        "line": 208,
+        "target": "phase1-development-acceptance.md",
+        "resolvedPath": "docs/phase1-development-acceptance.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/progress.md",
+        "line": 208,
+        "target": "product-roadmap.md",
+        "resolvedPath": "docs/product-roadmap.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 7,
+        "target": "phase1-development-acceptance.md",
+        "resolvedPath": "docs/phase1-development-acceptance.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 15,
+        "target": "phase1-acceptance-register.md",
+        "resolvedPath": "docs/phase1-acceptance-register.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 15,
+        "target": "acceptance-fixtures/s1-v1/README.md",
+        "resolvedPath": "docs/acceptance-fixtures/s1-v1/README.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 21,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/user-certificate-confirmation.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/user-certificate-confirmation.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 22,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/portable-0.2.3-runtime.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/portable-0.2.3-runtime.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 22,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/runtime-tls-exit.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/runtime-tls-exit.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 23,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/native-ui-observations.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/native-ui-observations.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 24,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/s1-fixture-logic-report.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/s1-fixture-logic-report.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 25,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/session-preservation.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/session-preservation.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 25,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/session-preservation-reviewed.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/session-preservation-reviewed.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 31,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/s1-fixture-logic-report-formatted.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/s1-fixture-logic-report-formatted.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 33,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/evidence-index.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/evidence-index.json",
+        "status": "this-index-created-after-checks"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 33,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/wps-user-prerequisite.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/wps-user-prerequisite.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 136,
+        "target": "portable.md",
+        "resolvedPath": "docs/portable.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 173,
+        "target": "./host-integration.md",
+        "resolvedPath": "docs/host-integration.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/verification.md",
+        "line": 241,
+        "target": "progress.md",
+        "resolvedPath": "docs/progress.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/portable.md",
+        "line": 15,
+        "target": "phase1-acceptance-register.md",
+        "resolvedPath": "docs/phase1-acceptance-register.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/portable.md",
+        "line": 25,
+        "target": "verification.md",
+        "resolvedPath": "docs/verification.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/portable.md",
+        "line": 27,
+        "target": "./extended-features.md",
+        "resolvedPath": "docs/extended-features.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/portable.md",
+        "line": 27,
+        "target": "./verification.md",
+        "resolvedPath": "docs/verification.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/portable.md",
+        "line": 31,
+        "target": "../output/portable/OfficeHelper-0.2.3-win-x64.zip",
+        "resolvedPath": "output/portable/OfficeHelper-0.2.3-win-x64.zip",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/portable.md",
+        "line": 76,
+        "target": "./host-integration.md",
+        "resolvedPath": "docs/host-integration.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/portable.md",
+        "line": 115,
+        "target": "./host-integration.md",
+        "resolvedPath": "docs/host-integration.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/portable.md",
+        "line": 115,
+        "target": "./verification.md",
+        "resolvedPath": "docs/verification.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/portable.md",
+        "line": 117,
+        "target": "./verification.md",
+        "resolvedPath": "docs/verification.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/portable.md",
+        "line": 119,
+        "target": "./verification.md",
+        "resolvedPath": "docs/verification.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/portable.md",
+        "line": 143,
+        "target": "../output/verification/portable-022-prepackage.json",
+        "resolvedPath": "output/verification/portable-022-prepackage.json",
+        "status": "historical-original-evidence-awaiting-recovery"
+      },
+      {
+        "doc": "docs/portable.md",
+        "line": 143,
+        "target": "../output/verification/portable-022-artifact.json",
+        "resolvedPath": "output/verification/portable-022-artifact.json",
+        "status": "historical-original-evidence-awaiting-recovery"
+      },
+      {
+        "doc": "docs/portable.md",
+        "line": 143,
+        "target": "../output/verification/portable-022-manifest.txt",
+        "resolvedPath": "output/verification/portable-022-manifest.txt",
+        "status": "historical-original-evidence-awaiting-recovery"
+      },
+      {
+        "doc": "docs/portable.md",
+        "line": 143,
+        "target": "../output/verification/portable-022-runtime.json",
+        "resolvedPath": "output/verification/portable-022-runtime.json",
+        "status": "historical-original-evidence-awaiting-recovery"
+      },
+      {
+        "doc": "docs/portable.md",
+        "line": 143,
+        "target": "../output/verification/five-gaps-022-archive-main-review.json",
+        "resolvedPath": "output/verification/five-gaps-022-archive-main-review.json",
+        "status": "historical-original-evidence-awaiting-recovery"
+      },
+      {
+        "doc": "docs/portable.md",
+        "line": 145,
+        "target": "verification.md",
+        "resolvedPath": "docs/verification.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/portable.md",
+        "line": 195,
+        "target": "./verification.md",
+        "resolvedPath": "docs/verification.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/portable.md",
+        "line": 195,
+        "target": "./progress.md",
+        "resolvedPath": "docs/progress.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/product-roadmap.md",
+        "line": 9,
+        "target": "phase1-development-acceptance.md",
+        "resolvedPath": "docs/phase1-development-acceptance.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/product-roadmap.md",
+        "line": 23,
+        "target": "./verification.md",
+        "resolvedPath": "docs/verification.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/product-roadmap.md",
+        "line": 27,
+        "target": "phase1-acceptance-register.md",
+        "resolvedPath": "docs/phase1-acceptance-register.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/product-roadmap.md",
+        "line": 27,
+        "target": "acceptance-fixtures/s1-v1/README.md",
+        "resolvedPath": "docs/acceptance-fixtures/s1-v1/README.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/product-roadmap.md",
+        "line": 27,
+        "target": "verification.md",
+        "resolvedPath": "docs/verification.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/product-roadmap.md",
+        "line": 49,
+        "target": "./verification.md",
+        "resolvedPath": "docs/verification.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/product-roadmap.md",
+        "line": 49,
+        "target": "./progress.md",
+        "resolvedPath": "docs/progress.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/product-roadmap.md",
+        "line": 53,
+        "target": "extended-features.md",
+        "resolvedPath": "docs/extended-features.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/product-roadmap.md",
+        "line": 137,
+        "target": "./references.md",
+        "resolvedPath": "docs/references.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/extended-features.md",
+        "line": 7,
+        "target": "phase1-development-acceptance.md",
+        "resolvedPath": "docs/phase1-development-acceptance.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/extended-features.md",
+        "line": 13,
+        "target": "verification.md",
+        "resolvedPath": "docs/verification.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/extended-features.md",
+        "line": 15,
+        "target": "verification.md",
+        "resolvedPath": "docs/verification.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/extended-features.md",
+        "line": 17,
+        "target": "phase1-acceptance-register.md",
+        "resolvedPath": "docs/phase1-acceptance-register.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/extended-features.md",
+        "line": 19,
+        "target": "acceptance-fixtures/s1-v1/README.md",
+        "resolvedPath": "docs/acceptance-fixtures/s1-v1/README.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/extended-features.md",
+        "line": 110,
+        "target": "verification.md",
+        "resolvedPath": "docs/verification.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/extended-features.md",
+        "line": 112,
+        "target": "portable.md",
+        "resolvedPath": "docs/portable.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/host-integration.md",
+        "line": 3,
+        "target": "./portable.md",
+        "resolvedPath": "docs/portable.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/host-integration.md",
+        "line": 3,
+        "target": "./verification.md",
+        "resolvedPath": "docs/verification.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/host-integration.md",
+        "line": 8,
+        "target": "./verification.md",
+        "resolvedPath": "docs/verification.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/host-integration.md",
+        "line": 10,
+        "target": "./verification.md",
+        "resolvedPath": "docs/verification.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/host-integration.md",
+        "line": 12,
+        "target": "verification.md",
+        "resolvedPath": "docs/verification.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/host-integration.md",
+        "line": 13,
+        "target": "phase1-acceptance-register.md",
+        "resolvedPath": "docs/phase1-acceptance-register.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/host-integration.md",
+        "line": 22,
+        "target": "./verification.md",
+        "resolvedPath": "docs/verification.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/host-integration.md",
+        "line": 25,
+        "target": "./verification.md",
+        "resolvedPath": "docs/verification.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/host-integration.md",
+        "line": 30,
+        "target": "./verification.md",
+        "resolvedPath": "docs/verification.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/phase1-acceptance-register.md",
+        "line": 3,
+        "target": "phase1-development-acceptance.md",
+        "resolvedPath": "docs/phase1-development-acceptance.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/phase1-acceptance-register.md",
+        "line": 40,
+        "target": "acceptance-fixtures/s1-v1/README.md",
+        "resolvedPath": "docs/acceptance-fixtures/s1-v1/README.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/phase1-acceptance-register.md",
+        "line": 48,
+        "target": "../output/verification/candidate-0.2.3-20261128-83c736/office-sheet-events.json",
+        "resolvedPath": "output/verification/candidate-0.2.3-20261128-83c736/office-sheet-events.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/phase1-acceptance-register.md",
+        "line": 48,
+        "target": "../output/verification/candidate-0.2.3-20261128-83c736/native-observations.json",
+        "resolvedPath": "output/verification/candidate-0.2.3-20261128-83c736/native-observations.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/phase1-acceptance-register.md",
+        "line": 49,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/native-ui-observations.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/native-ui-observations.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/phase1-acceptance-register.md",
+        "line": 50,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/native-ui-observations.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/native-ui-observations.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/phase1-acceptance-register.md",
+        "line": 50,
+        "target": "../output/verification/overall-acceptance-20261128-8849f478/session-preservation-reviewed.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/session-preservation-reviewed.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/acceptance-fixtures/s1-v1/README.md",
+        "line": 3,
+        "target": "../../phase1-acceptance-register.md",
+        "resolvedPath": "docs/phase1-acceptance-register.md",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/acceptance-fixtures/s1-v1/README.md",
+        "line": 42,
+        "target": "../../../output/verification/overall-acceptance-20261128-8849f478/s1-fixture-logic-report-formatted.json",
+        "resolvedPath": "output/verification/overall-acceptance-20261128-8849f478/s1-fixture-logic-report-formatted.json",
+        "status": "exists"
+      },
+      {
+        "doc": "docs/acceptance-fixtures/s1-v1/README.md",
+        "line": 42,
+        "target": "../../verification.md",
+        "resolvedPath": "docs/verification.md",
+        "status": "exists"
+      }
+    ]
+  },
+  "commands": [
+    {
+      "executable": "C:\\Program Files\\nodejs\\node.exe",
+      "args": [
+        "node_modules/prettier/bin/prettier.cjs",
+        "--check",
+        "README.md",
+        "docs/progress.md",
+        "docs/verification.md",
+        "docs/portable.md",
+        "docs/product-roadmap.md",
+        "docs/extended-features.md",
+        "docs/host-integration.md",
+        "docs/phase1-development-acceptance.md",
+        "docs/phase1-acceptance-register.md",
+        "docs/acceptance-fixtures/s1-v1/README.md",
+        "docs/acceptance-fixtures/s1-v1/bid-response-materials.json",
+        "docs/acceptance-fixtures/s1-v1/format-case.json",
+        "docs/acceptance-fixtures/s1-v1/oracle.json"
+      ],
+      "exitCode": 0,
+      "stdout": "Checking formatting...\nAll matched files use Prettier code style!\n",
+      "stderr": ""
+    },
+    {
+      "executable": "git",
+      "args": [
+        "diff",
+        "--check"
+      ],
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": "warning: in the working copy of 'README.md', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'docs/extended-features.md', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'docs/host-integration.md', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'docs/portable.md', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'docs/product-roadmap.md', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'docs/progress.md', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'docs/verification.md', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'scripts/prepare-native-check.mjs', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'src/adapters/office/adapter.ts', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'src/adapters/office/format.test.ts', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'src/adapters/office/spacing.test.ts', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'src/adapters/office/spacing.ts', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'src/adapters/office/tasks.test.ts', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'src/adapters/office/tasks.ts', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'src/adapters/wps/bridge.ts', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'src/adapters/wps/tasks.test.ts', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'src/adapters/wps/tasks.ts', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'src/dev/extended-check-host.ts', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'src/dev/extended-check-session.ts', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'src/dev/extended-check.ts', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'src/dev/word-format-check.ts', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'tests/portable/verify-release-runtime.mjs', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'tests/unit/extended-check.test.ts', LF will be replaced by CRLF the next time Git touches it\n"
+    }
+  ],
+  "priorPreservationReport": "session-preservation-reviewed.json",
+  "limits": [
+    "This indexes evidence and checks local file links, formatting, diffs and frozen file hashes; it does not run new native or business cases.",
+    "The original failed inventory report is preserved. The reviewed report distinguishes 43 unchanged original package files from two live Office owner-lock files; current index does not assert a pristine package inventory.",
+    "Certificate trust and UI entries refer to their recorded observation times. No new trust inspection, native UI assertion or service restart is performed here.",
+    "Six logical fixture checks and 32 runtime requests are separate scopes; neither completes the 15 business subitems or the four-host acceptance matrix.",
+    "Historical five-gaps-022-vitest.json, five-gaps-022-browser.json and five-gaps-022-build.txt are also documented as awaiting recovery; they are not current evidence."
+  ],
+  "nextUserAction": "Handle unrelated WPS 工作簿2 according to the user’s needs, then exit WPS normally before a new-run restart."
+}

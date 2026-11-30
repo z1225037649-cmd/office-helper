@@ -200,6 +200,10 @@ export function parseDelimitedFile(
 }
 
 function csvField(value: SheetCellValue): string {
+  if (value instanceof Date) {
+    if (!Number.isFinite(value.getTime())) throw new TypeError('CSV 输出含无效日期。');
+    return value.toISOString();
+  }
   const text = value === null || value === undefined ? '' : String(value);
   return /[",\r\n\t]/u.test(text) ? `"${text.replace(/"/gu, '""')}"` : text;
 }

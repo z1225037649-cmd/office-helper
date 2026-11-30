@@ -1,0 +1,26 @@
+[
+  {
+    "path": "src/core/contracts.ts",
+    "bytes": 8346,
+    "sha256": "d0cbe5e9721530018b66d15c0811bb994a157ff243be87d728b061e984e0fd99",
+    "backup": "before/src/core/contracts.ts"
+  },
+  {
+    "path": "src/features/check-records/feature.ts",
+    "bytes": 9321,
+    "sha256": "42831b65b3594996c60095a7fb16d5dd6f587d3783b629482d0ac1e8b80a2a3d",
+    "backup": "before/src/features/check-records/feature.ts"
+  },
+  {
+    "path": "src/ui/App.tsx",
+    "bytes": 20856,
+    "sha256": "13a9c5f0d74954f4341434482fd9af7331cc1ed95eb8be20b89013683aab0061",
+    "backup": "before/src/ui/App.tsx"
+  },
+  {
+    "path": "vite.config.ts",
+    "bytes": 869,
+    "sha256": "d30679dbe17d277f8ba2b331ae262a3a5ae77414f778a3e37c3132b4210db8bd",
+    "backup": "before/vite.config.ts"
+  }
+]

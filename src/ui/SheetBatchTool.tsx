@@ -1,34 +1,83 @@
 import { useMemo, useRef, useState } from 'react';
 import { Download, FileSpreadsheet, Trash2, X } from 'lucide-react';
+import { analyzeSheetNormalization } from '../features/sheet-batch/analyze';
 import {
-  analyzeSheetNormalization,
-  createSheetBatchPlan,
+  previewSheetCleaning,
+  serializeSheetCleaningChangeLog,
+  serializeSheetCleaningCsv,
+  sheetCleaningRuleLabels,
+  type SheetCleaningPreview,
+  type SheetCleaningRule,
+} from '../features/sheet-batch/cleaning';
+import { createSheetBatchPlan } from '../features/sheet-batch/consolidate';
+import {
   formulaLikeTextCells,
   parseDelimitedFile,
   serializeSheetBatchCsv,
-  type NormalizationFinding,
-  type SheetBatchSource,
-} from '../features/sheet-batch';
+} from '../features/sheet-batch/delimited';
+import { createSheetBatchExportTable } from '../features/sheet-batch/provenance';
+import {
+  analyzeSheetBatchRecords,
+  mapSheetBatchRecordOptions,
+  type SheetBatchRecordOptions,
+} from '../features/sheet-batch/records';
+import {
+  validateSheetBatchExportSize,
+  validateSheetBatchXlsxOutputSize,
+} from '../features/sheet-batch/limits';
+import type {
+  NormalizationFinding,
+  SheetBatchSource,
+  SheetCellValue,
+} from '../features/sheet-batch/types';
+import type { XlsxRangePreview, XlsxWorksheetInfo } from '../features/sheet-batch/xlsx';
+import { mapXlsxRangeColumns } from '../features/sheet-batch/xlsx-mapping';
+import { validateSources } from '../features/sheet-batch/validate';
 
 interface BatchInput {
   id: string;
   source: SheetBatchSource;
   size: number;
+  kind: 'csv' | 'xlsx';
+  workbookId?: string;
+  selectionId?: string;
+}
+
+interface XlsxSelectionDraft {
+  id: string;
+  sheetName: string;
+  range: string;
+  preview?: XlsxRangePreview;
+  mappedHeaders: string[];
+  inputId?: string;
+  loading?: boolean;
+  error?: string;
+}
+
+interface XlsxWorkbookDraft {
+  id: string;
+  file: File;
+  size: number;
+  worksheets: readonly XlsxWorksheetInfo[];
+  selections: XlsxSelectionDraft[];
 }
 
 const maximumFiles = 10;
 const maximumFileBytes = 10 * 1024 * 1024;
 const maximumTotalBytes = 50 * 1024 * 1024;
-const maximumRows = 100_000;
-const maximumCells = 1_000_000;
-const maximumColumns = 200;
 
-function uniqueLabel(fileName: string, inputs: readonly BatchInput[]): string {
-  const labels = new Set(inputs.map(({ source }) => source.sourceLabel));
-  if (!labels.has(fileName)) return fileName;
-  const dot = fileName.lastIndexOf('.');
-  const stem = dot > 0 ? fileName.slice(0, dot) : fileName;
-  const extension = dot > 0 ? fileName.slice(dot) : '';
+function uniqueLabel(
+  label: string,
+  inputs: readonly BatchInput[],
+  excludedInputId?: string,
+): string {
+  const labels = new Set(
+    inputs.filter(({ id }) => id !== excludedInputId).map(({ source }) => source.sourceLabel),
+  );
+  if (!labels.has(label)) return label;
+  const dot = label.lastIndexOf('.');
+  const stem = dot > 0 ? label.slice(0, dot) : label;
+  const extension = dot > 0 ? label.slice(dot) : '';
   for (let index = 2; ; index += 1) {
     const candidate = `${stem} (${index})${extension}`;
     if (!labels.has(candidate)) return candidate;
@@ -36,17 +85,76 @@ function uniqueLabel(fileName: string, inputs: readonly BatchInput[]): string {
 }
 
 function findingLocation(finding: NormalizationFinding): string {
-  return finding.rowIndex === null
-    ? `整列「${finding.columnName}」`
-    : `第 ${finding.rowIndex + 1} 条记录「${finding.columnName}」`;
+  const location =
+    finding.rowIndex === null
+      ? `整列「${finding.columnName}」`
+      : `第 ${finding.rowIndex + 1} 条记录「${finding.columnName}」`;
+  if (finding.sourceAddress) return `${location} · ${finding.sourceAddress}`;
+  if (finding.relatedSourceAddresses?.length) {
+    const shown = finding.relatedSourceAddresses.slice(0, 3).join('、');
+    const more = finding.relatedSourceAddresses.length > 3 ? '等' : '';
+    return `${location} · 示例位置 ${shown}${more}`;
+  }
+  return location;
+}
+
+function displayValue(value: unknown): string {
+  if (value === undefined) return '—';
+  if (value === null) return '空值';
+  if (value instanceof Date)
+    return Number.isFinite(value.getTime()) ? value.toISOString() : '无效日期';
+  return String(value);
+}
+
+function checkBatchLimits(inputs: readonly BatchInput[]): void {
+  const sources = inputs.map(({ source }) => source);
+  if (sources.length) validateSources(sources);
+  const rowCount = sources.reduce((sum, source) => sum + source.rows.length, 0);
+  const columnCount = new Set(sources.flatMap((source) => source.headers)).size;
+  validateSheetBatchExportSize(rowCount, columnCount);
+}
+
+function xlsxOutputSizeError(rowCount: number, columnCount: number): string {
+  try {
+    validateSheetBatchXlsxOutputSize(rowCount, columnCount);
+    return '';
+  } catch (cause) {
+    return cause instanceof Error ? cause.message : '输出超过 XLSX 安全上限。';
+  }
+}
+
+function triggerDownload(fileName: string, content: string | ArrayBuffer): void {
+  const type = fileName.toLowerCase().endsWith('.xlsx')
+    ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    : 'text/csv;charset=utf-8';
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = fileName;
+  anchor.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function recordNumber(source: SheetBatchSource, rowIndex: number): number {
+  return source.provenance?.firstDataRow ? source.provenance.firstDataRow + rowIndex : rowIndex + 1;
 }
 
 export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () => void }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [inputs, setInputs] = useState<BatchInput[]>([]);
+  const [workbooks, setWorkbooks] = useState<XlsxWorkbookDraft[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
+  const [recordOptions, setRecordOptions] = useState<SheetBatchRecordOptions>({
+    keyColumns: [],
+    requiredColumns: [],
+    trimWhitespace: true,
+    ignoreCase: false,
+    hasHeader: true,
+  });
+  const [selectedCleaningRules, setSelectedCleaningRules] = useState<SheetCleaningRule[]>([]);
+  const [confirmedCleaning, setConfirmedCleaning] = useState<SheetCleaningPreview>();
 
   const plan = useMemo(
     () => (inputs.length ? createSheetBatchPlan(inputs.map(({ source }) => source)) : undefined),
@@ -57,85 +165,447 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
       inputs.length ? analyzeSheetNormalization(inputs.map(({ source }) => source)) : undefined,
     [inputs],
   );
-  const combinedSource = useMemo(
-    () =>
-      plan
-        ? {
-            sourceLabel: 'merged.csv',
-            headers: [...plan.columns, '来源文件', '原始记录号'],
-            rows: plan.rows.map(({ values, sourceLabel, originalRowIndex }) => [
-              ...values,
-              sourceLabel,
-              originalRowIndex + 1,
-            ]),
-          }
-        : undefined,
-    [plan],
-  );
-  const unsafeCells = combinedSource ? formulaLikeTextCells(combinedSource) : 0;
+  const exportTable = useMemo(() => (plan ? createSheetBatchExportTable(plan) : undefined), [plan]);
+  const unsafeCells = exportTable ? formulaLikeTextCells(exportTable.source) : 0;
   const previewRows = plan?.rows.slice(0, 8) ?? [];
   const previewFindings = analysis?.findings.slice(0, 30) ?? [];
+  const recordsReport = useMemo(() => {
+    if (!plan) return undefined;
+    const mappedOptions = mapSheetBatchRecordOptions(plan.columns, recordOptions);
+    return mappedOptions.keyColumns.length || mappedOptions.requiredColumns.length
+      ? analyzeSheetBatchRecords(plan, mappedOptions)
+      : undefined;
+  }, [plan, recordOptions]);
+  const cleaningPreview = useMemo(
+    () =>
+      plan && selectedCleaningRules.length
+        ? previewSheetCleaning(plan, selectedCleaningRules)
+        : undefined,
+    [plan, selectedCleaningRules],
+  );
+  const cleaningCsv = useMemo(
+    () => (plan && cleaningPreview ? serializeSheetCleaningCsv(plan, cleaningPreview) : undefined),
+    [plan, cleaningPreview],
+  );
+  const cleaningLogCsv = useMemo(
+    () => (cleaningPreview ? serializeSheetCleaningChangeLog(cleaningPreview) : undefined),
+    [cleaningPreview],
+  );
+  const cleaningExportSources = useMemo(() => {
+    if (!plan || !exportTable || !cleaningPreview) return undefined;
+    const provenanceWidth = exportTable.columns.length - plan.columns.length;
+    const rows = cleaningPreview.rows.map((values, index) => [
+      ...values,
+      ...exportTable.rows[index]!.slice(plan.columns.length),
+    ]);
+    const logRows = cleaningPreview.changes.map((change) => [
+      change.sourceFile,
+      change.sheetName,
+      change.selectedRange,
+      change.originalRecordNumber,
+      change.columnName,
+      change.oldValue,
+      change.newValue,
+      sheetCleaningRuleLabels[change.rule],
+    ]);
+    return {
+      result: {
+        sourceLabel: 'cleaned.csv',
+        headers: exportTable.columns,
+        rows,
+      },
+      log: {
+        sourceLabel: 'cleaning-changes.csv',
+        headers: [
+          '来源文件',
+          '来源工作表',
+          '来源范围',
+          '原始记录号',
+          '列名',
+          '原值',
+          '新值',
+          '规则',
+        ],
+        rows: logRows,
+      },
+      provenanceWidth,
+    };
+  }, [plan, exportTable, cleaningPreview]);
+  const cleaningUnsafeCells = cleaningExportSources
+    ? formulaLikeTextCells(cleaningExportSources.result) +
+      formulaLikeTextCells(cleaningExportSources.log)
+    : 0;
+  const cleaningLogXlsxError = cleaningExportSources
+    ? xlsxOutputSizeError(
+        cleaningExportSources.log.rows.length,
+        cleaningExportSources.log.headers.length,
+      )
+    : '';
+  const csvCount = inputs.filter(({ kind }) => kind === 'csv').length;
+  const fileCount = csvCount + workbooks.length;
+  const totalBytes =
+    inputs.filter(({ kind }) => kind === 'csv').reduce((sum, item) => sum + item.size, 0) +
+    workbooks.reduce((sum, item) => sum + item.size, 0);
+
+  function clearConfirmedResult() {
+    setConfirmedCleaning(undefined);
+    setStatus('');
+  }
+
+  async function downloadXlsxOutput(
+    fileName: string,
+    columns: readonly string[],
+    rows: readonly (readonly SheetCellValue[])[],
+  ) {
+    setError('');
+    try {
+      const { serializeSheetBatchXlsx } = await import('../features/sheet-batch/xlsx');
+      triggerDownload(fileName, serializeSheetBatchXlsx(columns, rows));
+      setStatus('已交给浏览器下载，请在下载列表中核对文件名和内容。');
+    } catch (cause) {
+      setError(cause instanceof Error ? `无法生成 XLSX：${cause.message}` : '无法生成 XLSX 文件。');
+    }
+  }
 
   async function addFiles(fileList: FileList | null) {
     if (!fileList?.length) return;
     setLoading(true);
     setError('');
     setStatus('');
+    setConfirmedCleaning(undefined);
     try {
       const incoming = Array.from(fileList);
-      if (inputs.length + incoming.length > maximumFiles)
+      if (fileCount + incoming.length > maximumFiles)
         throw new TypeError(`一次最多处理 ${maximumFiles} 个文件。`);
-      if (incoming.some((file) => !/\.(?:csv|tsv)$/iu.test(file.name)))
-        throw new TypeError(
-          '请选择 CSV 或 TSV 文件。Excel 工作簿请先另存为 CSV 或制表符分隔文件。',
-        );
+      if (incoming.some((file) => !/\.(?:csv|tsv|xlsx)$/iu.test(file.name)))
+        throw new TypeError('请选择 CSV、TSV 或 XLSX 工作簿文件。');
       if (incoming.some((file) => file.size > maximumFileBytes))
         throw new TypeError('单个文件不能超过 10 MB。');
-      const nextBytes =
-        inputs.reduce((sum, item) => sum + item.size, 0) +
-        incoming.reduce((sum, file) => sum + file.size, 0);
-      if (nextBytes > maximumTotalBytes) throw new TypeError('所有文件合计不能超过 50 MB。');
+      if (totalBytes + incoming.reduce((sum, file) => sum + file.size, 0) > maximumTotalBytes)
+        throw new TypeError('所有文件合计不能超过 50 MB。');
 
       const parsed: BatchInput[] = [];
+      const addedWorkbooks: XlsxWorkbookDraft[] = [];
       let labels = [...inputs];
       for (const file of incoming) {
+        if (/\.xlsx$/iu.test(file.name)) {
+          const { inspectXlsxWorkbook } = await import('../features/sheet-batch/xlsx');
+          const worksheets = inspectXlsxWorkbook(await file.arrayBuffer(), file.name);
+          if (!worksheets.length) throw new TypeError(`工作簿“${file.name}”没有工作表。`);
+          const workbookId = crypto.randomUUID();
+          const initialSheet = worksheets[0]!;
+          addedWorkbooks.push({
+            id: workbookId,
+            file,
+            size: file.size,
+            worksheets,
+            selections: [
+              {
+                id: crypto.randomUUID(),
+                sheetName: initialSheet.name,
+                range: initialSheet.usedRange,
+                mappedHeaders: [],
+              },
+            ],
+          });
+          continue;
+        }
+
         const label = uniqueLabel(file.name, labels);
         const source = parseDelimitedFile(await file.arrayBuffer(), label);
-        parsed.push({ id: crypto.randomUUID(), source, size: file.size });
-        labels = [...labels, parsed[parsed.length - 1]!];
+        const input: BatchInput = {
+          id: crypto.randomUUID(),
+          source,
+          size: file.size,
+          kind: 'csv',
+        };
+        parsed.push(input);
+        labels = [...labels, input];
       }
 
       const next = [...inputs, ...parsed];
-      const rowCount = next.reduce((sum, item) => sum + item.source.rows.length, 0);
-      const columnCount = new Set(next.flatMap((item) => item.source.headers)).size;
-      if (rowCount > maximumRows)
-        throw new TypeError(`数据行数超过 ${maximumRows.toLocaleString()} 行，请拆成较小批次。`);
-      if (columnCount > maximumColumns)
-        throw new TypeError(`合并后的列数超过 ${maximumColumns} 列，请先核对表头。`);
-      if (rowCount * columnCount > maximumCells)
-        throw new TypeError('合并后的数据量超过本工具的安全预览上限，请拆成较小批次。');
-
+      checkBatchLimits(next);
       setInputs(next);
+      setWorkbooks((current) => [...current, ...addedWorkbooks]);
+      if (incoming.some((file) => /\.xlsx$/iu.test(file.name))) {
+        setStatus('工作簿已读取。请选择工作表和范围、检查列映射，再加入批次。');
+      }
     } catch (reason) {
-      setError(
-        reason instanceof Error ? reason.message : '文件读取失败，请另存为 UTF-8 CSV 后重试。',
-      );
+      setError(reason instanceof Error ? reason.message : '文件读取失败，请检查文件格式后重试。');
     } finally {
       setLoading(false);
       if (inputRef.current) inputRef.current.value = '';
     }
   }
 
+  function updateSelection(
+    workbookId: string,
+    selectionId: string,
+    update: (selection: XlsxSelectionDraft) => XlsxSelectionDraft,
+  ) {
+    const currentWorkbook = workbooks.find((workbook) => workbook.id === workbookId);
+    const currentSelection = currentWorkbook?.selections.find(({ id }) => id === selectionId);
+    if (currentSelection?.inputId) {
+      setInputs((current) => current.filter(({ id }) => id !== currentSelection.inputId));
+    }
+    clearConfirmedResult();
+    setWorkbooks((current) =>
+      current.map((workbook) =>
+        workbook.id !== workbookId
+          ? workbook
+          : {
+              ...workbook,
+              selections: workbook.selections.map((selection) =>
+                selection.id === selectionId ? update(selection) : selection,
+              ),
+            },
+      ),
+    );
+  }
+
+  function editSelection(
+    workbookId: string,
+    selectionId: string,
+    changes: Partial<Pick<XlsxSelectionDraft, 'sheetName' | 'range' | 'mappedHeaders'>>,
+    clearRangePreview: boolean,
+  ) {
+    updateSelection(workbookId, selectionId, (selection) => ({
+      ...selection,
+      ...changes,
+      inputId: undefined,
+      error: undefined,
+      ...(clearRangePreview ? { preview: undefined, mappedHeaders: [] } : {}),
+    }));
+  }
+
+  async function loadSelectionRange(workbook: XlsxWorkbookDraft, selection: XlsxSelectionDraft) {
+    updateSelection(workbook.id, selection.id, (current) => ({
+      ...current,
+      loading: true,
+      error: undefined,
+      inputId: undefined,
+    }));
+    setInputs((current) => current.filter(({ id }) => id !== selection.inputId));
+    clearConfirmedResult();
+    try {
+      const { readXlsxRange } = await import('../features/sheet-batch/xlsx');
+      const preview = readXlsxRange(
+        await workbook.file.arrayBuffer(),
+        workbook.file.name,
+        selection.sheetName,
+        selection.range,
+      );
+      setWorkbooks((current) =>
+        current.map((item) =>
+          item.id !== workbook.id
+            ? item
+            : {
+                ...item,
+                selections: item.selections.map((entry) =>
+                  entry.id !== selection.id
+                    ? entry
+                    : {
+                        ...entry,
+                        preview,
+                        mappedHeaders: [...preview.sourceHeaders],
+                        loading: false,
+                        error: undefined,
+                      },
+                ),
+              },
+        ),
+      );
+    } catch (reason) {
+      const message = reason instanceof Error ? reason.message : '无法读取所选工作表范围。';
+      setWorkbooks((current) =>
+        current.map((item) =>
+          item.id !== workbook.id
+            ? item
+            : {
+                ...item,
+                selections: item.selections.map((entry) =>
+                  entry.id === selection.id ? { ...entry, loading: false, error: message } : entry,
+                ),
+              },
+        ),
+      );
+    }
+  }
+
+  function addSelectionToBatch(workbook: XlsxWorkbookDraft, selection: XlsxSelectionDraft) {
+    if (!selection.preview) return;
+    try {
+      const sourceLabel = uniqueLabel(selection.preview.sourceLabel, inputs, selection.inputId);
+      const source = mapXlsxRangeColumns(
+        { ...selection.preview, sourceLabel },
+        selection.mappedHeaders,
+      );
+      const input: BatchInput = {
+        id: selection.inputId ?? crypto.randomUUID(),
+        source,
+        size: workbook.size,
+        kind: 'xlsx',
+        workbookId: workbook.id,
+        selectionId: selection.id,
+      };
+      const next = [...inputs.filter(({ id }) => id !== selection.inputId), input];
+      checkBatchLimits(next);
+      setInputs(next);
+      setWorkbooks((current) =>
+        current.map((item) =>
+          item.id !== workbook.id
+            ? item
+            : {
+                ...item,
+                selections: item.selections.map((entry) =>
+                  entry.id === selection.id
+                    ? { ...entry, inputId: input.id, error: undefined }
+                    : entry,
+                ),
+              },
+        ),
+      );
+      setError('');
+      setStatus('所选工作表范围已加入批次。');
+      setConfirmedCleaning(undefined);
+    } catch (reason) {
+      const message = reason instanceof Error ? reason.message : '无法加入所选工作表范围。';
+      setWorkbooks((current) =>
+        current.map((item) =>
+          item.id !== workbook.id
+            ? item
+            : {
+                ...item,
+                selections: item.selections.map((entry) =>
+                  entry.id === selection.id ? { ...entry, error: message } : entry,
+                ),
+              },
+        ),
+      );
+    }
+  }
+
+  function addAnotherRange(workbook: XlsxWorkbookDraft) {
+    const sheet = workbook.worksheets[0];
+    if (!sheet) return;
+    setWorkbooks((current) =>
+      current.map((item) =>
+        item.id !== workbook.id
+          ? item
+          : {
+              ...item,
+              selections: [
+                ...item.selections,
+                {
+                  id: crypto.randomUUID(),
+                  sheetName: sheet.name,
+                  range: sheet.usedRange,
+                  mappedHeaders: [],
+                },
+              ],
+            },
+      ),
+    );
+  }
+
+  function removeWorkbook(workbookId: string) {
+    setWorkbooks((current) => current.filter(({ id }) => id !== workbookId));
+    setInputs((current) => current.filter(({ workbookId: id }) => id !== workbookId));
+    clearConfirmedResult();
+  }
+
+  function removeBatchInput(input: BatchInput) {
+    setInputs((current) => current.filter(({ id }) => id !== input.id));
+    if (input.kind === 'xlsx' && input.workbookId && input.selectionId) {
+      setWorkbooks((current) =>
+        current.map((workbook) =>
+          workbook.id !== input.workbookId
+            ? workbook
+            : {
+                ...workbook,
+                selections: workbook.selections.map((selection) =>
+                  selection.id === input.selectionId
+                    ? { ...selection, inputId: undefined }
+                    : selection,
+                ),
+              },
+        ),
+      );
+    }
+    clearConfirmedResult();
+  }
+
   function downloadMerged() {
-    if (!plan || !combinedSource || unsafeCells > 0 || busy || loading) return;
-    const csv = serializeSheetBatchCsv(combinedSource.headers, combinedSource.rows);
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = '合并结果.csv';
-    anchor.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if (!exportTable || busy || loading) return;
+    void downloadXlsxOutput('合并结果.xlsx', exportTable.columns, exportTable.rows);
+  }
+
+  function downloadMergedCsv() {
+    if (!exportTable || unsafeCells > 0 || busy || loading) return;
+    triggerDownload('合并结果.csv', serializeSheetBatchCsv(exportTable.columns, exportTable.rows));
     setStatus('已交给浏览器下载，请在下载列表中核对文件名和内容。');
+  }
+
+  function toggleCleaningRule(rule: SheetCleaningRule, checked: boolean) {
+    setSelectedCleaningRules((current) =>
+      checked
+        ? current.includes(rule)
+          ? current
+          : [...current, rule]
+        : current.filter((candidate) => candidate !== rule),
+    );
+    setConfirmedCleaning(undefined);
+    setStatus('');
+  }
+
+  function toggleRecordColumn(key: 'keyColumns' | 'requiredColumns', column: string) {
+    setRecordOptions((current) => ({
+      ...current,
+      [key]: current[key].includes(column)
+        ? current[key].filter((candidate) => candidate !== column)
+        : [...current[key], column],
+    }));
+  }
+
+  function cancelCleaning() {
+    setSelectedCleaningRules([]);
+    setConfirmedCleaning(undefined);
+    setStatus('已取消清洗；没有生成清洗文件。');
+  }
+
+  function confirmCleaning() {
+    if (!cleaningPreview || !cleaningPreview.changes.length) return;
+    setConfirmedCleaning(cleaningPreview);
+    setStatus('已确认规则。清洗结果和逐项变更记录可分别下载为新文件。');
+  }
+
+  function downloadCleaningResult() {
+    if (!plan || !confirmedCleaning || cleaningUnsafeCells > 0 || busy || loading) return;
+    triggerDownload('批量清洗结果.csv', serializeSheetCleaningCsv(plan, confirmedCleaning));
+  }
+
+  function downloadCleaningLog() {
+    if (!confirmedCleaning || cleaningUnsafeCells > 0 || busy || loading) return;
+    triggerDownload('批量清洗变更记录.csv', serializeSheetCleaningChangeLog(confirmedCleaning));
+  }
+
+  function downloadCleaningResultXlsx() {
+    if (!cleaningExportSources || !confirmedCleaning || busy || loading) return;
+    void downloadXlsxOutput(
+      '批量清洗结果.xlsx',
+      cleaningExportSources.result.headers,
+      cleaningExportSources.result.rows,
+    );
+  }
+
+  function downloadCleaningLogXlsx() {
+    if (!cleaningExportSources || !confirmedCleaning || cleaningLogXlsxError || busy || loading)
+      return;
+    void downloadXlsxOutput(
+      '批量清洗变更记录.xlsx',
+      cleaningExportSources.log.headers,
+      cleaningExportSources.log.rows,
+    );
   }
 
   return (
@@ -146,7 +616,7 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
         </span>
         <div>
           <h2>批量合并与数据检查</h2>
-          <p>导入多个 CSV／TSV，按完全相同的列名对齐，先预览再下载。</p>
+          <p>导入多个文件，按映射后的列名对齐，预览来源和结果后下载。</p>
         </div>
         <button type="button" className="icon-button" aria-label="关闭批量工具" onClick={onClose}>
           <X size={18} />
@@ -154,40 +624,52 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
       </div>
 
       <p className="sheet-batch-note">
-        支持 UTF-8、UTF-16 和 GB18030 编码。最多 10 个文件、每个 10 MB、合计 50
-        MB；结果只在浏览器生成，不会改动当前工作簿。含公式样式文字时会暂停 CSV
-        下载，避免打开文件时触发公式。
+        支持 CSV、TSV 与 XLSX；最多 10 个文件、每个 10 MB、合计 50 MB。XLSX
+        输出保留数字、布尔、日期及文本类型；公式只保留表达式文本，不会计算。CSV
+        不保存单元格类型；合并结果、清洗结果和变更记录若需保留前导零、日期类型或单元格内换行，建议下载
+        XLSX。Excel 旧版文本导入向导可能将 CSV 字段内换行拆成多行并造成错列。CSV
+        输出遇到公式风险文字时会暂停。所有清洗均在确认后生成独立文件，不修改原文件或当前工作簿。
       </p>
       <input
         ref={inputRef}
         className="visually-hidden-input"
         type="file"
-        accept=".csv,.tsv,text/csv,text/tab-separated-values"
+        accept=".csv,.tsv,.xlsx,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         multiple
-        aria-label="选择 CSV 或 TSV 文件"
-        disabled={busy || loading}
+        aria-label="选择 CSV、TSV 或 XLSX 文件"
+        disabled={busy || loading || fileCount >= maximumFiles}
         onChange={(event) => void addFiles(event.currentTarget.files)}
       />
       <div className="preview-buttons">
         <button
           type="button"
           className="primary-button"
-          disabled={busy || loading || inputs.length >= maximumFiles}
+          disabled={busy || loading || fileCount >= maximumFiles}
           onClick={() => inputRef.current?.click()}
         >
-          {loading ? '正在读取…' : '选择 CSV／TSV 文件'}
+          {loading ? '正在读取…' : '选择 CSV／TSV／XLSX 文件'}
         </button>
         {plan && (
-          <button
-            type="button"
-            className="secondary-button"
-            disabled={busy || loading || unsafeCells > 0}
-            title={unsafeCells ? '请先处理以公式符号开头的文字单元格，再导出 CSV。' : undefined}
-            onClick={downloadMerged}
-          >
-            <Download size={16} />
-            下载合并结果
-          </button>
+          <>
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={busy || loading}
+              onClick={downloadMerged}
+            >
+              <Download size={16} />
+              下载合并结果 XLSX
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={busy || loading || unsafeCells > 0}
+              title={unsafeCells ? '公式风险文字可能被表格软件执行，CSV 下载已暂停。' : undefined}
+              onClick={downloadMergedCsv}
+            >
+              <Download size={16} /> 下载合并结果 CSV
+            </button>
+          </>
         )}
       </div>
 
@@ -201,23 +683,148 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
           {status}
         </p>
       )}
+
+      {!!workbooks.length && (
+        <section className="sheet-batch-sources" aria-label="XLSX 工作簿范围选择">
+          {workbooks.map((workbook) => (
+            <article key={workbook.id}>
+              <p>
+                <strong>{workbook.file.name}</strong> · {workbook.worksheets.length} 个工作表
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={`移除工作簿 ${workbook.file.name}`}
+                  disabled={busy || loading}
+                  onClick={() => removeWorkbook(workbook.id)}
+                >
+                  <Trash2 size={16} />
+                </button>
+              </p>
+              {workbook.selections.map((selection, selectionIndex) => (
+                <fieldset key={selection.id} disabled={busy || loading || selection.loading}>
+                  <legend>
+                    范围 {selectionIndex + 1}
+                    {selection.inputId ? ' · 已加入批次' : ''}
+                  </legend>
+                  <label>
+                    工作表
+                    <select
+                      value={selection.sheetName}
+                      onChange={(event) =>
+                        editSelection(
+                          workbook.id,
+                          selection.id,
+                          {
+                            sheetName: event.currentTarget.value,
+                            range:
+                              workbook.worksheets.find(
+                                ({ name }) => name === event.currentTarget.value,
+                              )?.usedRange ?? '',
+                          },
+                          true,
+                        )
+                      }
+                    >
+                      {workbook.worksheets.map((sheet) => (
+                        <option key={sheet.name} value={sheet.name}>
+                          {sheet.name}
+                          {sheet.usedRange ? ` · ${sheet.usedRange}` : ' · 空工作表'}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    范围（含首行表头）
+                    <input
+                      type="text"
+                      value={selection.range}
+                      placeholder="A1:F20"
+                      onChange={(event) =>
+                        editSelection(
+                          workbook.id,
+                          selection.id,
+                          { range: event.currentTarget.value },
+                          true,
+                        )
+                      }
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    disabled={!selection.range.trim()}
+                    onClick={() => void loadSelectionRange(workbook, selection)}
+                  >
+                    {selection.loading ? '正在读取范围…' : '读取所选范围'}
+                  </button>
+                  {selection.error && (
+                    <p className="sheet-batch-error" role="alert">
+                      {selection.error}
+                    </p>
+                  )}
+                  {selection.preview && (
+                    <>
+                      <p>
+                        {selection.preview.provenance.sheetName}!
+                        {selection.preview.provenance.selectedRange} ·{' '}
+                        {selection.preview.rows.length.toLocaleString()} 条数据记录 ·{' '}
+                        {selection.preview.sourceHeaders.length} 列
+                      </p>
+                      <div className="sheet-batch-column-mapping">
+                        {selection.preview.sourceHeaders.map((header, headerIndex) => (
+                          <label key={headerIndex}>
+                            {`来源列：${header || `第 ${headerIndex + 1} 列`}`}
+                            <input
+                              type="text"
+                              value={selection.mappedHeaders[headerIndex] ?? ''}
+                              aria-label={`映射 ${header || `第 ${headerIndex + 1} 列`} 到输出列`}
+                              onChange={(event) => {
+                                const mappedHeaders = [...selection.mappedHeaders];
+                                mappedHeaders[headerIndex] = event.currentTarget.value;
+                                editSelection(workbook.id, selection.id, { mappedHeaders }, false);
+                              }}
+                            />
+                          </label>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        onClick={() => addSelectionToBatch(workbook, selection)}
+                      >
+                        {selection.inputId ? '更新批次映射' : '加入批次'}
+                      </button>
+                    </>
+                  )}
+                </fieldset>
+              ))}
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={busy || loading}
+                onClick={() => addAnotherRange(workbook)}
+              >
+                添加另一个工作表范围
+              </button>
+            </article>
+          ))}
+        </section>
+      )}
+
       {!!inputs.length && (
-        <ul className="sheet-batch-files" aria-label="已导入文件">
-          {inputs.map(({ id, source, size }) => (
-            <li key={id}>
+        <ul className="sheet-batch-files" aria-label="已加入批次的数据范围">
+          {inputs.map((input) => (
+            <li key={input.id}>
               <span>
-                {source.sourceLabel} · {source.rows.length.toLocaleString()} 行 ·{' '}
-                {(size / 1024).toFixed(0)} KB
+                {input.source.sourceLabel} · {input.source.rows.length.toLocaleString()} 行 ·{' '}
+                {(input.size / 1024).toFixed(0)} KB
               </span>
               <button
                 type="button"
                 className="icon-button"
-                aria-label={`移除 ${source.sourceLabel}`}
+                aria-label={`移除 ${input.source.sourceLabel}`}
                 disabled={busy || loading}
-                onClick={() => {
-                  setInputs((items) => items.filter((item) => item.id !== id));
-                  setStatus('');
-                }}
+                onClick={() => removeBatchInput(input)}
               >
                 <Trash2 size={16} />
               </button>
@@ -226,19 +833,20 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
         </ul>
       )}
 
-      {plan && analysis && (
+      {plan && analysis && exportTable && (
         <>
           <div className="sheet-batch-summary" role="status">
             <strong>
-              {plan.rowCountSummary.sourceCount} 个文件 ·{' '}
+              {plan.rowCountSummary.sourceCount} 个来源范围 ·{' '}
               {plan.rowCountSummary.plannedRowCount.toLocaleString()} 行 · {plan.columns.length} 列
             </strong>
             <span>
-              {analysis.findingCount.toLocaleString()}{' '}
-              条数据异常候选，仅供核对；没有自动转换或修改。
+              {analysis.findingCount.toLocaleString()} 条数据异常候选，仅供核对；没有自动清洗。
             </span>
             {unsafeCells > 0 && (
-              <span>发现 {unsafeCells} 个以公式符号开头的文字单元格，CSV 下载已暂停。</span>
+              <span>
+                发现 {unsafeCells} 个公式风险单元格，CSV 下载已暂停；XLSX 输出保留文本类型。
+              </span>
             )}
           </div>
 
@@ -264,28 +872,42 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
                   {plan.columns.map((column) => (
                     <th key={column}>{column}</th>
                   ))}
-                  <th>来源与原始记录</th>
+                  {exportTable.columns.slice(plan.columns.length).map((column) => (
+                    <th key={`provenance-${column}`}>{column}</th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
-                {previewRows.map((row) => (
-                  <tr key={`${row.sourceLabel}-${row.originalRowIndex}`}>
-                    {row.values.map((value, columnIndex) => (
-                      <td key={columnIndex}>
-                        {value === undefined ? '—' : value === null ? '空值' : String(value)}
+                {previewRows.map((row) => {
+                  const source = inputs.find(
+                    (item) => item.source.sourceLabel === row.sourceLabel,
+                  )?.source;
+                  return (
+                    <tr key={`${row.sourceLabel}-${row.originalRowIndex}`}>
+                      {row.values.map((value, columnIndex) => (
+                        <td key={columnIndex}>{displayValue(value)}</td>
+                      ))}
+                      <td className="sheet-batch-provenance">
+                        {row.provenance?.sourceFile ?? row.sourceLabel}
                       </td>
-                    ))}
-                    <td className="sheet-batch-provenance">
-                      {row.sourceLabel} · 第 {row.originalRowIndex + 1} 条记录
-                    </td>
-                  </tr>
-                ))}
+                      <td className="sheet-batch-provenance">{row.provenance?.sheetName ?? ''}</td>
+                      <td className="sheet-batch-provenance">
+                        {row.provenance?.selectedRange ?? ''}
+                      </td>
+                      <td className="sheet-batch-provenance">
+                        {source
+                          ? recordNumber(source, row.originalRowIndex)
+                          : row.originalRowIndex + 1}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
           <p className="sheet-batch-provenance-note">
-            预览显示前 8 条记录；下载会包含全部数据及来源文件／原始记录号列。记录号不含表头，按
-            CSV／TSV 逻辑记录计数，引用字段内的换行不另计行。
+            预览显示前 8 条记录；来源字段使用不冲突的列名。CSV／TSV 记录号按逻辑记录计数；XLSX
+            记录号为原工作表行号，范围首行是表头。
           </p>
 
           <section className="sheet-batch-findings" aria-label="数据异常候选">
@@ -311,6 +933,218 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
                 共 {analysis.findingCount.toLocaleString()} 条，当前仅显示前{' '}
                 {previewFindings.length} 条。
               </p>
+            )}
+          </section>
+
+          <section className="sheet-batch-findings" aria-label="重复与漏填检查">
+            <h3>重复与漏填检查</h3>
+            <p>
+              只检查合并后的业务列；来源追踪字段不参与判重或必填检查。结果只读，不会修改或删除原始数据。
+              请按结果中的来源文件、工作表和原始行号到原表核对；原文件已移动或不可用时，请重新选择文件。
+            </p>
+            <fieldset>
+              <legend>判重列（可组合为复合键）</legend>
+              {plan.columns.map((column, columnIndex) => (
+                <label key={`key-${columnIndex}`}>
+                  <input
+                    type="checkbox"
+                    checked={recordOptions.keyColumns.includes(column)}
+                    disabled={busy || loading}
+                    onChange={() => toggleRecordColumn('keyColumns', column)}
+                  />
+                  {column}
+                </label>
+              ))}
+            </fieldset>
+            <fieldset>
+              <legend>必填列</legend>
+              {plan.columns.map((column, columnIndex) => (
+                <label key={`required-${columnIndex}`}>
+                  <input
+                    type="checkbox"
+                    checked={recordOptions.requiredColumns.includes(column)}
+                    disabled={busy || loading}
+                    onChange={() => toggleRecordColumn('requiredColumns', column)}
+                  />
+                  {column}
+                </label>
+              ))}
+            </fieldset>
+            <div>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={recordOptions.hasHeader}
+                  disabled={busy || loading}
+                  onChange={(event) => {
+                    const checked = event.currentTarget.checked;
+                    setRecordOptions((current) => ({ ...current, hasHeader: checked }));
+                  }}
+                />
+                合并结果的列名行作为表头（不参与检查）
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={recordOptions.trimWhitespace}
+                  disabled={busy || loading}
+                  onChange={(event) => {
+                    const checked = event.currentTarget.checked;
+                    setRecordOptions((current) => ({ ...current, trimWhitespace: checked }));
+                  }}
+                />
+                判重时忽略文本首尾空格
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={recordOptions.ignoreCase}
+                  disabled={busy || loading}
+                  onChange={(event) => {
+                    const checked = event.currentTarget.checked;
+                    setRecordOptions((current) => ({ ...current, ignoreCase: checked }));
+                  }}
+                />
+                判重时忽略英文大小写
+              </label>
+            </div>
+            {!recordsReport ? (
+              <p>选择至少一个判重列或必填列后，即可查看检查结果。</p>
+            ) : (
+              <>
+                <p>{recordsReport.message}</p>
+                {recordsReport.findings.length > 0 && (
+                  <ul>
+                    {recordsReport.findings.slice(0, 30).map((finding) => (
+                      <li key={finding.id}>
+                        <strong>{finding.label}</strong>
+                        <span>
+                          {finding.sourceLocation} · {finding.description}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {recordsReport.returnedFindingCount > 30 && (
+                  <p>
+                    列表显示前 30 条；检查器最多返回 {recordsReport.displayLimit}{' '}
+                    条详细结果，完整数量见上方汇总。
+                  </p>
+                )}
+              </>
+            )}
+          </section>
+
+          <section className="sheet-batch-findings" aria-label="选择清洗规则">
+            <h3>清洗规则与预览</h3>
+            {(Object.keys(sheetCleaningRuleLabels) as SheetCleaningRule[]).map((rule) => (
+              <label key={rule}>
+                <input
+                  type="checkbox"
+                  checked={selectedCleaningRules.includes(rule)}
+                  disabled={busy || loading}
+                  onChange={(event) => toggleCleaningRule(rule, event.currentTarget.checked)}
+                />
+                {sheetCleaningRuleLabels[rule]}
+              </label>
+            ))}
+            {cleaningPreview && (
+              <>
+                <p>
+                  预览 {cleaningPreview.changes.length.toLocaleString()} 项变化；原始输入保持不变。
+                </p>
+                {cleaningPreview.changes.length > 0 && (
+                  <ul>
+                    {cleaningPreview.changes.slice(0, 30).map((change, index) => (
+                      <li
+                        key={`${change.sourceFile}-${change.originalRecordNumber}-${change.columnName}-${index}`}
+                      >
+                        <strong>
+                          {change.sourceFile}
+                          {change.sheetName ? ` · ${change.sheetName}!${change.selectedRange}` : ''}
+                          {' · '}第 {change.originalRecordNumber} 行 · {change.columnName}
+                        </strong>
+                        <span>
+                          {displayValue(change.oldValue)} → {displayValue(change.newValue)} ·{' '}
+                          {sheetCleaningRuleLabels[change.rule]}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {cleaningPreview.changes.length > 30 && (
+                  <p>仅显示前 30 项；确认后变更记录 CSV 包含全部变化。</p>
+                )}
+                {cleaningUnsafeCells > 0 && (
+                  <p role="alert">
+                    清洗结果或变更记录含公式风险文字，CSV 下载已暂停；XLSX 输出保留文本类型。
+                  </p>
+                )}
+                {cleaningPreview.changes.length === 0 && <p>所选规则当前没有产生变化。</p>}
+                {cleaningLogXlsxError && (
+                  <p role="alert">
+                    变更记录 XLSX 暂停下载：{cleaningLogXlsxError}
+                    请减少批次；无公式风险时仍可下载完整 CSV 记录。
+                  </p>
+                )}
+                <div className="preview-buttons">
+                  {!confirmedCleaning ? (
+                    <button
+                      type="button"
+                      className="primary-button"
+                      disabled={busy || loading || cleaningPreview.changes.length === 0}
+                      onClick={confirmCleaning}
+                    >
+                      确认清洗并生成下载
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        disabled={busy || loading || !cleaningExportSources}
+                        onClick={downloadCleaningResultXlsx}
+                      >
+                        <Download size={16} /> 下载清洗结果 XLSX
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        disabled={busy || loading || cleaningUnsafeCells > 0 || !cleaningCsv}
+                        onClick={downloadCleaningResult}
+                      >
+                        <Download size={16} /> 下载清洗结果 CSV
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        disabled={
+                          busy || loading || !cleaningExportSources || !!cleaningLogXlsxError
+                        }
+                        onClick={downloadCleaningLogXlsx}
+                      >
+                        <Download size={16} /> 下载变更记录 XLSX
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        disabled={busy || loading || cleaningUnsafeCells > 0 || !cleaningLogCsv}
+                        onClick={downloadCleaningLog}
+                      >
+                        <Download size={16} /> 下载变更记录 CSV
+                      </button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    disabled={busy || loading}
+                    onClick={cancelCleaning}
+                  >
+                    取消清洗
+                  </button>
+                </div>
+              </>
             )}
           </section>
         </>

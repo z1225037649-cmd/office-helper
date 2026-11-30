@@ -1,0 +1,125 @@
+{
+  "capturedAtUtc": "2026-11-28T14:48:17.7453165Z",
+  "userFacingDate": "2026-11-28",
+  "userFacingTimezone": "Asia/Shanghai",
+  "gitHead": "cfcdf1919df13d7dc6c38107aa57c62f55984515",
+  "workspaceHasPreexistingUncommittedChanges": true,
+  "scope": "Excel development taskpane fixed XLSX sample partial verification; overall incomplete",
+  "files": [
+    {
+      "role": "input",
+      "path": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\docs\\acceptance-fixtures\\s1-v1\\native-r2-20261128\\merge-workbook-a.xlsx",
+      "bytes": 9706,
+      "sha256": "bb43d21ea1619a065c15259dcb464c10c9952ae1f5932463c957403c70b74d69",
+      "matchesPriorAudit": true
+    },
+    {
+      "role": "input",
+      "path": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\docs\\acceptance-fixtures\\s1-v1\\native-r2-20261128\\merge-workbook-b.xlsx",
+      "bytes": 9754,
+      "sha256": "364ae104ad5d5cea2f514c39e2b93b50cf9e45b6327b69e02278a61a44de6efb",
+      "matchesPriorAudit": true
+    },
+    {
+      "role": "input",
+      "path": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\docs\\acceptance-fixtures\\s1-v1\\native-r2-20261128\\typed-values.xlsx",
+      "bytes": 16324,
+      "sha256": "744cc6399f682f049d8a31ca1ed8c2d85d68843220b7150cfefffdce48730423",
+      "matchesPriorAudit": true
+    },
+    {
+      "role": "input",
+      "path": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\docs\\acceptance-fixtures\\s1-v1\\native-r2-20261128\\error-cell.xlsx",
+      "bytes": 15898,
+      "sha256": "adbb12cd23225b645cf6de186e612078d91a133725fb33c46a26bfb8454a8d23",
+      "matchesPriorAudit": true
+    },
+    {
+      "role": "output",
+      "path": "C:\\Users\\user\\Downloads\\合并结果.xlsx",
+      "bytes": 9737,
+      "sha256": "64eaec54b299c802c6aa95e49a34eef5a0f2b35b6550621b7dbadcffaf821f14",
+      "matchesPriorAudit": true,
+      "archivedOutputPath": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\s1-excel-batch-native-r2-20261128\\outputs\\合并结果.xlsx"
+    },
+    {
+      "role": "output",
+      "path": "C:\\Users\\user\\Downloads\\批量清洗结果.xlsx",
+      "bytes": 9740,
+      "sha256": "85ed5e3048de376e0d54adf197d3e1efb6d1b411bf7f60f6e0d5bad2f6464562",
+      "matchesPriorAudit": true,
+      "archivedOutputPath": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\s1-excel-batch-native-r2-20261128\\outputs\\批量清洗结果.xlsx"
+    },
+    {
+      "role": "output",
+      "path": "C:\\Users\\user\\Downloads\\批量清洗变更记录.xlsx",
+      "bytes": 9005,
+      "sha256": "5065d1b89b57e431d6f6dc666fd8e8a02b057ae599011fe4d658c533e218115a",
+      "matchesPriorAudit": true,
+      "archivedOutputPath": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\s1-excel-batch-native-r2-20261128\\outputs\\批量清洗变更记录.xlsx"
+    }
+  ],
+  "documentationBaselines": [
+    {
+      "original": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\docs\\phase1-acceptance-register.md",
+      "baseline": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\s1-excel-batch-native-r2-20261128\\baselines\\phase1-acceptance-register.before.md",
+      "sha256": "70daeb959ddbea5c67b0db91ceb392feafa240c50c5f55bc87bcab07f7ceaded"
+    },
+    {
+      "original": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\docs\\verification.md",
+      "baseline": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\s1-excel-batch-native-r2-20261128\\baselines\\verification.before.md",
+      "sha256": "39e7b52d3500aa87069deb92a156586cc19a135cc6405667092a0c8e39ff450b"
+    },
+    {
+      "original": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\docs\\acceptance-fixtures\\s1-v1\\native-r2-20261128\\README.md",
+      "baseline": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\s1-excel-batch-native-r2-20261128\\baselines\\fixtures-readme.before.md",
+      "sha256": "4a831a0c2f0eb0c78a53a826bd1fc98f2d15a611dd68b380b5170e6b524413ef"
+    }
+  ],
+  "currentSourceFingerprints": [
+    {
+      "path": "src/ui/SheetBatchTool.tsx",
+      "sha256": "7c91faa734691b464adafa4b9b6e2e52b68d2fbf6d721a054c2eb2afab901ee2"
+    },
+    {
+      "path": "src/features/sheet-batch/xlsx.ts",
+      "sha256": "81f19a7f8a443e152d8a662e5dab11e48339a2c76eca5182f0dc618c5bf6b84e"
+    },
+    {
+      "path": "src/features/sheet-batch/xlsx-mapping.ts",
+      "sha256": "9cd7c8a2a70f728f0707930d0063c5d9cc0b69701cacde9e0b7bbf446fa1dd08"
+    },
+    {
+      "path": "src/features/sheet-batch/provenance.ts",
+      "sha256": "9419d369f05bcd7b5c8611ff81d04ae3460d0e755f4c958177f8c33e37b2e027"
+    },
+    {
+      "path": "src/features/sheet-batch/analyze.ts",
+      "sha256": "8c10a60a0b53ccc35713ec05cbf014856b6f5ca94b04e7e089b9146c1bcfee4b"
+    },
+    {
+      "path": "src/features/sheet-batch/consolidate.ts",
+      "sha256": "578eccd0d274a86337006b94394bb702681376e4e5f675f577ad25f7e25783ef"
+    },
+    {
+      "path": "src/features/sheet-batch/cleaning.ts",
+      "sha256": "2cca117c1b0528e507c0eaf29a5df94c759f54fce5133bcd8ecdfcfc16685a8c"
+    },
+    {
+      "path": "src/features/sheet-batch/records.ts",
+      "sha256": "8359ee242bb1e866933671b4f294c876f9ab06862c28a90bf1a112fcf288b96f"
+    },
+    {
+      "path": "src/features/sheet-batch/delimited.ts",
+      "sha256": "7f1bc02f771554f67e49817b7cae5814b49d219b6e283b27f929855cf1689c12"
+    },
+    {
+      "path": "src/features/sheet-batch/types.ts",
+      "sha256": "87fbbef95f19385120f334126025447bc6fb7c2fe70e3f0d780c6c9d5bd55541"
+    },
+    {
+      "path": "src/features/sheet-batch/index.ts",
+      "sha256": "123ae5d0b81a2f9e51f52956a68c24e2333ef300fa9911c8a5ac1f373510fe91"
+    }
+  ]
+}

@@ -1,0 +1,362 @@
+[
+  {
+    "path": "README.md",
+    "bytes": 3847,
+    "sha256": "dbfb6c95c2c4dd7e4af98977e0e0b1b6b4f4faea6992d43d2a63be0f09867200"
+  },
+  {
+    "path": "actual-diff-files.json",
+    "bytes": 651,
+    "sha256": "f9012315c51fc3c9f16d7f73e3e5e14c3078f89e3485e6159f4da9333d7f9411"
+  },
+  {
+    "path": "actual-whitespace.json",
+    "bytes": 444,
+    "sha256": "9a8712ad6432d9d9b7ba89db09c0966a9b6c4fd29a59532c4aca7785e2af473e"
+  },
+  {
+    "path": "after-hashes.json",
+    "bytes": 904,
+    "sha256": "126aabcba28d20ea3246fdcd1c67cd889609685fd4e2d487408dd84ba891b1a3"
+  },
+  {
+    "path": "after/src/core/contracts.ts",
+    "bytes": 8058,
+    "sha256": "0694b82ea0b90b7d7c99dd4b3fb4f75c5994f7606e8c995b1142058d870912cb"
+  },
+  {
+    "path": "after/src/features/check-records/feature.ts",
+    "bytes": 9101,
+    "sha256": "9529c8aa01a4515804574fdb440694606d2f1d291095b3eeed89e45f78421fc6"
+  },
+  {
+    "path": "after/src/ui/App.tsx",
+    "bytes": 20297,
+    "sha256": "169821428aacc307e91b026f301f1dd63731b842e75f94b4f936cb15a4f8a47e"
+  },
+  {
+    "path": "after/vite.config.ts",
+    "bytes": 844,
+    "sha256": "69d9e76b90b46df9d1c7682d501577b2c0ee8b42702b6f869580bfeb28730d5a"
+  },
+  {
+    "path": "all-source-hashes-after.json",
+    "bytes": 31860,
+    "sha256": "ab1e46a44b72ee4d05ec6ea724a7cc1df6494191f0bda73c1587a540e3bc3024"
+  },
+  {
+    "path": "all-source-hashes-before.json",
+    "bytes": 28494,
+    "sha256": "ca46ed80beebb168e4b073b4227d0b0f3aa6149684db57ac96dd6f79135c79da"
+  },
+  {
+    "path": "archive-integrity.json",
+    "bytes": 234,
+    "sha256": "84adaa58f78e2da462cb8179182bc7fba499eb02545c11f16e0207e8905f995e"
+  },
+  {
+    "path": "ast-eol-normalized/src/core/contracts.ts.after.json",
+    "bytes": 84379,
+    "sha256": "aef69e5a11e2c13b11bfc259ec10e7a1a5f69d33782cd34925cd996ddc54f9be"
+  },
+  {
+    "path": "ast-eol-normalized/src/core/contracts.ts.before.json",
+    "bytes": 84379,
+    "sha256": "aef69e5a11e2c13b11bfc259ec10e7a1a5f69d33782cd34925cd996ddc54f9be"
+  },
+  {
+    "path": "ast-eol-normalized/src/features/check-records/feature.ts.after.json",
+    "bytes": 115657,
+    "sha256": "aee2175c5a5208f5bf7796871687d6de145e795a61d26f5929aacd606da1f57d"
+  },
+  {
+    "path": "ast-eol-normalized/src/features/check-records/feature.ts.before.json",
+    "bytes": 115657,
+    "sha256": "aee2175c5a5208f5bf7796871687d6de145e795a61d26f5929aacd606da1f57d"
+  },
+  {
+    "path": "ast-eol-normalized/src/ui/App.tsx.after.json",
+    "bytes": 270369,
+    "sha256": "9bce0158845cfaa339de8511904a47053eafa811ffe822f0ad5424446dfdf28f"
+  },
+  {
+    "path": "ast-eol-normalized/src/ui/App.tsx.before.json",
+    "bytes": 270369,
+    "sha256": "9bce0158845cfaa339de8511904a47053eafa811ffe822f0ad5424446dfdf28f"
+  },
+  {
+    "path": "ast-eol-normalized/vite.config.ts.after.json",
+    "bytes": 11319,
+    "sha256": "c2aa224578ebc378030f2e0ce1401fd46d03f051f3b712a637af06308a5cc9fe"
+  },
+  {
+    "path": "ast-eol-normalized/vite.config.ts.before.json",
+    "bytes": 11319,
+    "sha256": "c2aa224578ebc378030f2e0ce1401fd46d03f051f3b712a637af06308a5cc9fe"
+  },
+  {
+    "path": "ast/src/core/contracts.ts.after.json",
+    "bytes": 84379,
+    "sha256": "aef69e5a11e2c13b11bfc259ec10e7a1a5f69d33782cd34925cd996ddc54f9be"
+  },
+  {
+    "path": "ast/src/core/contracts.ts.before.json",
+    "bytes": 84379,
+    "sha256": "aef69e5a11e2c13b11bfc259ec10e7a1a5f69d33782cd34925cd996ddc54f9be"
+  },
+  {
+    "path": "ast/src/features/check-records/feature.ts.after.json",
+    "bytes": 115657,
+    "sha256": "aee2175c5a5208f5bf7796871687d6de145e795a61d26f5929aacd606da1f57d"
+  },
+  {
+    "path": "ast/src/features/check-records/feature.ts.before.json",
+    "bytes": 115657,
+    "sha256": "aee2175c5a5208f5bf7796871687d6de145e795a61d26f5929aacd606da1f57d"
+  },
+  {
+    "path": "ast/src/ui/App.tsx.after.json",
+    "bytes": 270369,
+    "sha256": "9bce0158845cfaa339de8511904a47053eafa811ffe822f0ad5424446dfdf28f"
+  },
+  {
+    "path": "ast/src/ui/App.tsx.before.json",
+    "bytes": 270697,
+    "sha256": "a719a9bdd8d59aa2204bf77228e53bb6bbc1feb4a4ba3a607f708300e03224fd"
+  },
+  {
+    "path": "ast/vite.config.ts.after.json",
+    "bytes": 11319,
+    "sha256": "c2aa224578ebc378030f2e0ce1401fd46d03f051f3b712a637af06308a5cc9fe"
+  },
+  {
+    "path": "ast/vite.config.ts.before.json",
+    "bytes": 11319,
+    "sha256": "c2aa224578ebc378030f2e0ce1401fd46d03f051f3b712a637af06308a5cc9fe"
+  },
+  {
+    "path": "authorization-and-scope.json",
+    "bytes": 652,
+    "sha256": "6454ac5565f734e98bb81bada55689b1d3bfa16edf2826641c9be1aa09a07e16"
+  },
+  {
+    "path": "before-hashes.json",
+    "bytes": 801,
+    "sha256": "27ef22cdb3f463eb1f67dda1aedc580ecf69602e0a948557529b6f264aa760db"
+  },
+  {
+    "path": "before/src/core/contracts.ts",
+    "bytes": 8346,
+    "sha256": "d0cbe5e9721530018b66d15c0811bb994a157ff243be87d728b061e984e0fd99"
+  },
+  {
+    "path": "before/src/features/check-records/feature.ts",
+    "bytes": 9321,
+    "sha256": "42831b65b3594996c60095a7fb16d5dd6f587d3783b629482d0ac1e8b80a2a3d"
+  },
+  {
+    "path": "before/src/ui/App.tsx",
+    "bytes": 20856,
+    "sha256": "13a9c5f0d74954f4341434482fd9af7331cc1ed95eb8be20b89013683aab0061"
+  },
+  {
+    "path": "before/vite.config.ts",
+    "bytes": 869,
+    "sha256": "d30679dbe17d277f8ba2b331ae262a3a5ae77414f778a3e37c3132b4210db8bd"
+  },
+  {
+    "path": "commands.json",
+    "bytes": 5831,
+    "sha256": "d23749707d391b4e5b308282cf6e8d44f64525eb6dc87b3b6f89e75c92173143"
+  },
+  {
+    "path": "compare-typescript-ast.cjs",
+    "bytes": 5123,
+    "sha256": "f55b8a7312d78c08007aa909458c209b5514928b813be725ad54c1a515949a0b"
+  },
+  {
+    "path": "diff-check.log",
+    "bytes": 1802,
+    "sha256": "42efb8e4f2f941978a310299f7efd24d6ec1b4289dec97ded958b2c768c27e20"
+  },
+  {
+    "path": "final-source-hashes.json",
+    "bytes": 27607,
+    "sha256": "7b32ed8bfe1b363c386843fbf5a6669989465ef3a7a2235f3f826ebf52726915"
+  },
+  {
+    "path": "finalize.cjs",
+    "bytes": 11030,
+    "sha256": "f2e3f1ab024a78992ac50d2279acbba394c3a65de946653b3dcff7a85b5c1e85"
+  },
+  {
+    "path": "initial-summary.json",
+    "bytes": 1714,
+    "sha256": "d1497aa5273dce0fdbd68008c19688a4474bea85cfc96b106219f525444b64e1"
+  },
+  {
+    "path": "line-ending-only-proof.json",
+    "bytes": 2621,
+    "sha256": "3c0fdd8f94074b5c4334d0cf71fbbd2c9edd27f4e032914910276e315f5a496e"
+  },
+  {
+    "path": "line-ending-only-proof.log",
+    "bytes": 2621,
+    "sha256": "3c0fdd8f94074b5c4334d0cf71fbbd2c9edd27f4e032914910276e315f5a496e"
+  },
+  {
+    "path": "prettier-check.log",
+    "bytes": 138,
+    "sha256": "fbdd37869c73ce85afb11ffefa058e0181874c073fdfee7d7a4b5086b7ea3b1b"
+  },
+  {
+    "path": "prettier-write.log",
+    "bytes": 236,
+    "sha256": "7bb427d7441b140bdca2921c378cc418b8a4a556a462226056cf2dac63f3e52c"
+  },
+  {
+    "path": "prior-failure-hashes-after.json",
+    "bytes": 6573,
+    "sha256": "86e46ec4053d5ba97758b7cc0a0d847956212155268921610b1d5258941689e7"
+  },
+  {
+    "path": "prior-failure-hashes-before.json",
+    "bytes": 6705,
+    "sha256": "ddfee1eaee31da050e7c60cf46c7246bcb5fffe8e197edcf715443bc1c5a18cc"
+  },
+  {
+    "path": "prove-line-ending-only.cjs",
+    "bytes": 2797,
+    "sha256": "5f3055eaa704ab10901917a298be9eb1b76a6b38a4c0ebc8e87e33895b76221a"
+  },
+  {
+    "path": "run.ps1",
+    "bytes": 5808,
+    "sha256": "a4c4192fe5da07206b4a7329aa7086b2ff40c3129e73f9690a3d63498ceafb76"
+  },
+  {
+    "path": "scope-preservation.json",
+    "bytes": 1569,
+    "sha256": "32347efb31542cba816f9a8e01d187d01513a98473fae487a37ef9b5feae6a18"
+  },
+  {
+    "path": "scoped-files.json",
+    "bytes": 119,
+    "sha256": "383e62e596701fa4bdb7bdbedf2dca6a8ee926d02a922921da8144a82d5dcc4f"
+  },
+  {
+    "path": "src__core__contracts.ts.byte-diff.json",
+    "bytes": 3141,
+    "sha256": "3145e0ffad51be113cf70a530dcb301f962c2b343bacbfb56841cc3844e8655d"
+  },
+  {
+    "path": "src__core__contracts.ts.diff",
+    "bytes": 1330,
+    "sha256": "5e7c10ab899a4bf59193dd664fddc5929efd4bf18cf5a7c80abeb64fe9143a4a"
+  },
+  {
+    "path": "src__core__contracts.ts.raw.diff",
+    "bytes": 17655,
+    "sha256": "e745583d436f136bd2c32f5273b41c545e68aee2596920852726b8922f81e89b"
+  },
+  {
+    "path": "src__core__contracts.ts.raw.diff.stderr.log",
+    "bytes": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": "src__features__check-records__feature.ts.byte-diff.json",
+    "bytes": 2545,
+    "sha256": "50ed0ef7cd508481351b4513ca0552413167d0ddfc4df75ab69b8b0a9ec72ae8"
+  },
+  {
+    "path": "src__features__check-records__feature.ts.diff",
+    "bytes": 1366,
+    "sha256": "db80ecd75755101a8cecbeca22a24a1ed62fb8127550d80acfb49b282363aa3c"
+  },
+  {
+    "path": "src__features__check-records__feature.ts.raw.diff",
+    "bytes": 19605,
+    "sha256": "0cf8565fb97201e2a675c17b229fda2e31866351bdce1e15ee197bb58cc7de3d"
+  },
+  {
+    "path": "src__features__check-records__feature.ts.raw.diff.stderr.log",
+    "bytes": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": "src__ui__App.tsx.byte-diff.json",
+    "bytes": 5575,
+    "sha256": "3e353000adc386ba8ce8b21e7294844654c61311e89804e44e0b5e732ef3a161"
+  },
+  {
+    "path": "src__ui__App.tsx.diff",
+    "bytes": 1316,
+    "sha256": "ebe924ad7ff6e4bc23388536f9eaa5b9a283851d0ffef90695205546dcf2b3c0"
+  },
+  {
+    "path": "src__ui__App.tsx.raw.diff",
+    "bytes": 42918,
+    "sha256": "880c03e7c69b51fac02278fdf7aa2eb74355fdd5e3cc7570eca43184fed83acd"
+  },
+  {
+    "path": "src__ui__App.tsx.raw.diff.stderr.log",
+    "bytes": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": "summary.json",
+    "bytes": 2552,
+    "sha256": "d8ca2f5fa00ffe450b07fd15e3d1fc4f9d5479ff508a04c9cf4e61547ac3dd58"
+  },
+  {
+    "path": "supplemental-commands.json",
+    "bytes": 3974,
+    "sha256": "74a3d547b18e726ea85554fc6717c9ae341c904f60f24e6d9f5fbcbd9214ecfc"
+  },
+  {
+    "path": "typecheck.log",
+    "bytes": 108,
+    "sha256": "ab296c7a331a2438811d488cf237e33e57a4af71d7117b4af40578e2c6a09ad9"
+  },
+  {
+    "path": "typescript-ast-eol-normalized-equivalence.json",
+    "bytes": 3525,
+    "sha256": "49fc8220b74d451f080e1561a718b466255ccbe415843078127bd25d508762eb"
+  },
+  {
+    "path": "typescript-ast-eol-normalized-equivalence.log",
+    "bytes": 3525,
+    "sha256": "49fc8220b74d451f080e1561a718b466255ccbe415843078127bd25d508762eb"
+  },
+  {
+    "path": "typescript-ast-equivalence.json",
+    "bytes": 3480,
+    "sha256": "1091e4651b0e83a4b6a0c9c4a9e57209a7c5c002df4a97a998f0655ca431f159"
+  },
+  {
+    "path": "typescript-ast-equivalence.log",
+    "bytes": 7104,
+    "sha256": "1b28097a8d3c940b4064cf5e4d13e534c4768f34c82be90092cafdafe90bb02a"
+  },
+  {
+    "path": "vite.config.ts.byte-diff.json",
+    "bytes": 838,
+    "sha256": "37283dd82a376bf02c36dc64ff6e555a32c6db86eb35cf99e333d2ec0f25be46"
+  },
+  {
+    "path": "vite.config.ts.diff",
+    "bytes": 1316,
+    "sha256": "7be2602575547201c5c31a235a3fa8dce579a398dc6f80118c7e3534b2ac501f"
+  },
+  {
+    "path": "vite.config.ts.raw.diff",
+    "bytes": 2400,
+    "sha256": "a28651acfd2e405ca5a41b357057a1732b2eaaa5dce480b24b3bb0deea3827e9"
+  },
+  {
+    "path": "vite.config.ts.raw.diff.stderr.log",
+    "bytes": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+]

@@ -1,0 +1,65 @@
+{
+  "case": "R10 first preview, first confirmation, and restore attempt",
+  "observedAtLocalDate": "2026-11-30",
+  "windowTitle": "word-first-confirm-normalized-r10  -  兼容性模式 - Word",
+  "source": {
+    "path": "word-first-confirm-source-r10.docx",
+    "bytes": 4205,
+    "sha256": "f495789d663e27a0cb0400e19b35dbb3142e326b0115c7154dbd7b52dab78be2"
+  },
+  "preview": {
+    "attempts": 1,
+    "paragraphCount": 12,
+    "heading1": 1,
+    "heading2": 1,
+    "heading3": 1,
+    "existingHeading": 1,
+    "listAndTableSkipped": 2
+  },
+  "confirmation": {
+    "attempts": 1,
+    "succeeded": true,
+    "paneMessage": "完成了 / 已统一全文3个标题段落",
+    "navigationHeadings": [
+      "第一章 项目概况",
+      "1.2 服务范围",
+      "1.2.3 交付要求",
+      "第二章 已有标题"
+    ]
+  },
+  "saveAndRestore": {
+    "ctrlSAfterApplyAttemptedFromPaneFocus": true,
+    "ctrlSSavedAppliedPackage": false,
+    "restoreAttempts": 1,
+    "restoreSucceeded": true,
+    "restorePaneMessage": "已经恢复到上一次修改之前",
+    "restoredNavigationHeadings": [
+      "第二章 已有标题"
+    ],
+    "ctrlSAfterRestoreAttemptedFromPaneFocus": true,
+    "ctrlSSavedRestoredPackage": false
+  },
+  "diskEvidence": {
+    "before": {
+      "path": "word-before-first-confirm.docx",
+      "bytes": 20628,
+      "sha256": "7fac1827791151f3f29ff77d3ab9b768232051215d241fed3793b985cee3e2e3"
+    },
+    "afterApplyCtrlSAttempt": {
+      "path": "word-after-apply-ctrl-s-attempt.docx",
+      "bytes": 20628,
+      "sha256": "7fac1827791151f3f29ff77d3ab9b768232051215d241fed3793b985cee3e2e3"
+    },
+    "afterRestoreCtrlSAttempt": {
+      "path": "word-after-restore-ctrl-s-attempt.docx",
+      "bytes": 20628,
+      "sha256": "7fac1827791151f3f29ff77d3ab9b768232051215d241fed3793b985cee3e2e3"
+    },
+    "independentSavedPackageVerifierRun": false
+  },
+  "limitations": [
+    "The Word UI preview, confirm and restore succeeded in memory, but Ctrl+S from the pane focus did not produce an applied or restored package on disk.",
+    "This round does not establish native-save package acceptance; R11 is the subsequent saved-package run.",
+    "Screenshots are not persisted by the Computer Use workflow; this JSON records the observed UI and disk evidence."
+  ]
+}

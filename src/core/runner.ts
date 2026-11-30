@@ -10,6 +10,7 @@ import type {
   TaskResult,
 } from './contracts';
 import { isExtendedPlan } from './contracts';
+import { headingSelectionDiagnostic } from './document-style-diagnostic';
 import { HelperError } from './errors';
 import { validateExtendedPlan } from './extended-actions';
 import { FeatureRegistry } from './registry';
@@ -58,16 +59,35 @@ export class TaskRunner {
       assertSelectionLimit(selection);
       if (!feature.kinds.includes(selection.kind))
         throw new HelperError('UNAVAILABLE', '当前文件类型已改变，请重新打开助手。');
-      const { summary, plan, confirmLabel } = feature.prepare(
+      const { summary, plan, confirmLabel, previewDetails } = feature.prepare(
         structuredClone(selection),
         parameters,
       );
       this.validatePlan(plan, selection);
+      if (
+        previewDetails !== undefined &&
+        (!Array.isArray(previewDetails) ||
+          previewDetails.length > 1500 ||
+          previewDetails.some(
+            (detail) =>
+              !detail ||
+              typeof detail.id !== 'string' ||
+              !detail.id ||
+              typeof detail.label !== 'string' ||
+              !detail.label.trim() ||
+              detail.label.length > 160 ||
+              typeof detail.description !== 'string' ||
+              detail.description.length > 500,
+          ) ||
+          new Set(previewDetails.map(({ id }) => id)).size !== previewDetails.length)
+      )
+        throw new HelperError('INVALID_PLAN', '预览明细无效，请重新检查。');
       const view: PreparedTask = Object.freeze({
         id: crypto.randomUUID(),
         title: feature.title,
         target: `${selection.documentName} · ${selection.targetLabel}`,
         summary,
+        ...(previewDetails?.length ? { previewDetails: structuredClone(previewDetails) } : {}),
         changesDocument: plan.type !== 'report',
         ...(confirmLabel ? { confirmLabel } : {}),
       });
@@ -98,7 +118,24 @@ export class TaskRunner {
       const reason = this.registry.unavailableReason(feature, this.host.info);
       if (reason) throw new HelperError('UNAVAILABLE', reason);
       this.validatePlan(task.plan, task.selection);
-      assertSameSelection(task.selection, await this.host.readSelection(feature.readOptions));
+      const current = await this.host.readSelection(feature.readOptions);
+      try {
+        assertSameSelection(task.selection, current);
+      } catch (error) {
+        if (
+          import.meta.env.DEV &&
+          this.host.info.id === 'office' &&
+          task.plan.type === 'text.documentStyles' &&
+          error instanceof HelperError &&
+          error.code === 'STALE_SELECTION'
+        )
+          throw new HelperError(
+            error.code,
+            error.message +
+              headingSelectionDiagnostic(task.selection, current, 'runner-pre-execute'),
+          );
+        throw error;
+      }
       let message: string;
       let outcome: TaskResult['outcome'] = 'completed';
       let location: string | undefined;
@@ -178,7 +215,16 @@ export class TaskRunner {
       if (!this.receipt?.canUndo || !this.host.info.capabilities.includes('history.undo')) {
         throw new HelperError('UNAVAILABLE', '目前没有可以恢复的修改。');
       }
-      await this.host.undo(this.receipt);
+      try {
+        await this.host.undo(this.receipt);
+      } catch (error) {
+        if (
+          error instanceof HelperError &&
+          (error.code === 'EXPIRED_TASK' || error.code === 'INVALID_PLAN')
+        )
+          this.receipt = undefined;
+        throw error;
+      }
       this.receipt = undefined;
       this.pending.clear();
       this.entries = [

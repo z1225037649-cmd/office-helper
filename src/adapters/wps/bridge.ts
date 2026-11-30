@@ -17,6 +17,9 @@ export interface WpsSelection {
   Row?: number;
   Column?: number;
   Worksheet?: WpsWorksheet;
+  /** Read one worksheet row at a time; mixed-row heights can be null. */
+  RowHeight?: number | null;
+  EntireRow?: { Hidden?: boolean | number | null };
 }
 
 /** Minimal native cell handle; it stays inside the WPS adapter. */

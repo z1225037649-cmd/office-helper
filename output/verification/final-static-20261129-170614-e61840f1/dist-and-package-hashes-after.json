@@ -1,0 +1,137 @@
+﻿[
+    {
+        "path":  "dist/assets/adapter-BQOHT10O.js",
+        "bytes":  50610,
+        "sha256":  "e96ff6f438ffec5565fcd8d2fd691cdc864db088954c9511fbc0e6e04e668bbc"
+    },
+    {
+        "path":  "dist/assets/adapter-DmQEGehB.js",
+        "bytes":  32739,
+        "sha256":  "ed18b4f3296e7d13c734489c0780d2cd362a5ec63ada1f420cb87c2c9633e21d"
+    },
+    {
+        "path":  "dist/assets/bridge-D7iUEeid.js",
+        "bytes":  301,
+        "sha256":  "8f7196b17dcb876d0b38dc8aaf840bc377341dbcf168d5bc8d98ab718aa33fa5"
+    },
+    {
+        "path":  "dist/assets/icon-32.png",
+        "bytes":  183,
+        "sha256":  "c45e5717c0db168abfa9f9996b4988ddf290b864aa1fbbfc25114f0431a473de"
+    },
+    {
+        "path":  "dist/assets/icon-64.png",
+        "bytes":  330,
+        "sha256":  "68ee38468ea8e13735bf75e7bc13b65470da841f83cb49f762461b0e7e0b0e04"
+    },
+    {
+        "path":  "dist/assets/icon-80.png",
+        "bytes":  326,
+        "sha256":  "a1681f3b64564815b464e42c23bb37f9af35a98de1702e89c36dffdaaba37617"
+    },
+    {
+        "path":  "dist/assets/index-B4xNFzXO.js",
+        "bytes":  465908,
+        "sha256":  "e84c9587b825074a32cfd836ccd877852b9fa37bfd6f5ad5eeceaae944eeb552"
+    },
+    {
+        "path":  "dist/assets/index-DfQaawZy.css",
+        "bytes":  22377,
+        "sha256":  "fb6c3248276699f5da5d0306f2ff78b8ff6e07a9655819934de5f650669bc7b8"
+    },
+    {
+        "path":  "dist/assets/print-preview-CeGmI7B7.js",
+        "bytes":  3112,
+        "sha256":  "9539ebbc502424b00cd9450b142348bff82d63c4b80329b0d361004071b7c20b"
+    },
+    {
+        "path":  "dist/assets/xlsx-Blhv1m1C.js",
+        "bytes":  496697,
+        "sha256":  "c1bdfe7038fc6e1e983e741d15a4ee3c0be50db1f2e916ba31696e3bfa4b5c38"
+    },
+    {
+        "path":  "dist/favicon.svg",
+        "bytes":  274,
+        "sha256":  "9b0d45535db874af5589870ec2e149b8097c70805994829eab222160427fe73f"
+    },
+    {
+        "path":  "dist/index.html",
+        "bytes":  548,
+        "sha256":  "730eb89cfa1e16a404c34af3576007df2b45df75591b617995762d1a9ff02bab"
+    },
+    {
+        "path":  "dist/wps/index.html",
+        "bytes":  199,
+        "sha256":  "48c458347eddcf293b1f8bb96994f9c08c41388eb7ab6d0e3b65b306cba16474"
+    },
+    {
+        "path":  "dist/wps/main.js",
+        "bytes":  1204,
+        "sha256":  "21337d1092dac292449fe40593e5c23b5391bb2cc90f331ca7a685aac79af065"
+    },
+    {
+        "path":  "dist/wps/manifest.xml",
+        "bytes":  160,
+        "sha256":  "e4c2ac515ab35660554a7f706eeabbddefbea1ec4ef4bcef7d94102d020cd942"
+    },
+    {
+        "path":  "dist/wps/ribbon.xml",
+        "bytes":  444,
+        "sha256":  "d09329eac838df822f484569fd61e76acc1997c11423ab0f01e1c5dfaaf4405e"
+    },
+    {
+        "path":  "dist/wps/sheet/index.html",
+        "bytes":  199,
+        "sha256":  "48c458347eddcf293b1f8bb96994f9c08c41388eb7ab6d0e3b65b306cba16474"
+    },
+    {
+        "path":  "dist/wps/sheet/main.js",
+        "bytes":  1204,
+        "sha256":  "21337d1092dac292449fe40593e5c23b5391bb2cc90f331ca7a685aac79af065"
+    },
+    {
+        "path":  "dist/wps/sheet/manifest.xml",
+        "bytes":  161,
+        "sha256":  "8723574354bf019ea6e188904018730b1a80751c5363f2213fb7fd36448a179a"
+    },
+    {
+        "path":  "dist/wps/sheet/ribbon.xml",
+        "bytes":  444,
+        "sha256":  "d09329eac838df822f484569fd61e76acc1997c11423ab0f01e1c5dfaaf4405e"
+    },
+    {
+        "path":  "dist/wps/writer/index.html",
+        "bytes":  199,
+        "sha256":  "48c458347eddcf293b1f8bb96994f9c08c41388eb7ab6d0e3b65b306cba16474"
+    },
+    {
+        "path":  "dist/wps/writer/main.js",
+        "bytes":  1204,
+        "sha256":  "21337d1092dac292449fe40593e5c23b5391bb2cc90f331ca7a685aac79af065"
+    },
+    {
+        "path":  "dist/wps/writer/manifest.xml",
+        "bytes":  162,
+        "sha256":  "175d94ae08fe8453728e1f72c3b20f2c78c44c2ee13e046d4b9829121a91bbbf"
+    },
+    {
+        "path":  "dist/wps/writer/ribbon.xml",
+        "bytes":  444,
+        "sha256":  "d09329eac838df822f484569fd61e76acc1997c11423ab0f01e1c5dfaaf4405e"
+    },
+    {
+        "path":  "output/portable/OfficeHelper-0.2.1-win-x64.zip",
+        "bytes":  34743531,
+        "sha256":  "50aa56d6d161ccf57c3ac8c1e7b92575310c67ed21505738402b6d636e216e2d"
+    },
+    {
+        "path":  "output/portable/OfficeHelper-0.2.2-win-x64.zip",
+        "bytes":  34824460,
+        "sha256":  "9f807e256da200e54cb09427f6e0e342131a4401393dd239ed6f441630a06d36"
+    },
+    {
+        "path":  "output/portable/OfficeHelper-0.2.3-win-x64.zip",
+        "bytes":  34825029,
+        "sha256":  "3c146c410f6ea198fdcd35e6a62ff2ec4e62b23a9790dac7bb6507f360c6fc2c"
+    }
+]

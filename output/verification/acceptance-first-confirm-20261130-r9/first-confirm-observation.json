@@ -1,0 +1,140 @@
+{
+  "observedAt": "2026-11-29T17:08:07.997Z",
+  "case": "R9 first preview and first confirmation only",
+  "windowTitle": "word-first-confirm-normalized-r9  -  兼容性模式 - Word",
+  "preview": {
+    "paragraphCount": 12,
+    "heading1": 1,
+    "heading2": 1,
+    "heading3": 1,
+    "existingHeading": 1,
+    "listAndTableSkipped": 2
+  },
+  "result": "blocked-stale-before-apply",
+  "diagnostic": {
+    "phase": "runner-pre-execute",
+    "firstField": "revision",
+    "documentIdEqual": true,
+    "expectedCount": 12,
+    "actualCount": 12,
+    "textEqual": true,
+    "styleEqual": true,
+    "listEqual": true,
+    "tableEqual": true,
+    "revisionEqual": false,
+    "firstRevisionField": "xml",
+    "expectedXmlCount": 6,
+    "actualXmlCount": 6,
+    "expectedContextCount": 3,
+    "actualContextCount": 3,
+    "firstProof": {
+      "source": "xml",
+      "index": 0,
+      "expectedPresent": true,
+      "actualPresent": true,
+      "originEqual": true,
+      "fingerprintEqual": false,
+      "fingerprintRegion": "support",
+      "support": {
+        "expectedPartCount": 12,
+        "actualPartCount": 9,
+        "part": "/_rels/.rels",
+        "expectedPresent": true,
+        "actualPresent": true,
+        "firstNode": {
+          "expectedElement": "Relationships",
+          "actualElement": "Relationships",
+          "namespaceEqual": true,
+          "elementNameEqual": true,
+          "expectedAttributeCount": 0,
+          "actualAttributeCount": 0,
+          "expectedChildCount": 2,
+          "actualChildCount": 1,
+          "depth": 0,
+          "kind": "child-count"
+        }
+      }
+    },
+    "proofSummary": {
+      "xml": {
+        "pairedCount": 6,
+        "equalCount": 5,
+        "changedCount": 1,
+        "expectedOnlyCount": 0,
+        "actualOnlyCount": 0,
+        "originChangedCount": 0,
+        "remainingEqualCount": 6,
+        "remainingChangedCount": 0,
+        "unreadableCount": 0
+      },
+      "context": {
+        "pairedCount": 3,
+        "equalCount": 3,
+        "changedCount": 0,
+        "expectedOnlyCount": 0,
+        "actualOnlyCount": 0,
+        "originChangedCount": 0,
+        "remainingEqualCount": 3,
+        "remainingChangedCount": 0,
+        "unreadableCount": 0
+      }
+    },
+    "sidecarSummary": {
+      "proofData": "canonical-filtered",
+      "presenceChangedCount": 1,
+      "remainingSupportEqual": true,
+      "remainingSupportEqualCount": 9,
+      "remainingSupportChangedCount": 0,
+      "unreadableProofCount": 0,
+      "unpairedProofCount": 0,
+      "expected": {
+        "proofCount": 9,
+        "variantCount": 2,
+        "firstStateProofCount": 1,
+        "firstState": {
+          "presence": {
+            "taskpanes": true,
+            "webextension": true,
+            "relationships": true
+          },
+          "rootRelations": {
+            "officeDocument": 1,
+            "webextensionTaskpanes": 1,
+            "Other": 0
+          },
+          "exactTaskpaneRelations": 1,
+          "projectionAvailable": true,
+          "extension": {
+            "propertyCount": 0,
+            "autoShowCount": 0,
+            "autoShowValue": "absent",
+            "otherPropertyCount": 0,
+            "referenceStoreCategory": "registry-developer",
+            "referenceMatchesRepositoryManifestId": true
+          }
+        }
+      },
+      "actual": {
+        "proofCount": 9,
+        "variantCount": 1,
+        "firstStateProofCount": 9,
+        "firstState": {
+          "presence": {
+            "taskpanes": false,
+            "webextension": false,
+            "relationships": false
+          },
+          "rootRelations": {
+            "officeDocument": 1,
+            "webextensionTaskpanes": 0,
+            "Other": 0
+          },
+          "exactTaskpaneRelations": 0,
+          "projectionAvailable": true,
+          "extension": null
+        }
+      }
+    }
+  },
+  "scope": "Native Word developer pane; no prewarming, second preview, retry confirmation, or revision bypass."
+}

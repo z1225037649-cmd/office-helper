@@ -1,0 +1,162 @@
+diff --git a/scripts/prepare-extended-check.mjs b/scripts/prepare-extended-check.mjs
+index 3aa79fb..998d4d5 100644
+--- a/scripts/prepare-extended-check.mjs
++++ b/scripts/prepare-extended-check.mjs
+@@ -212,7 +212,7 @@ export async function prepareExtendedCheck(root = projectRoot, suppliedToken) {
+   const configs = [];
+   for (const matrix of matrices) {
+     const [host, kind] = matrix.split('-');
+-    const fileName = `OfficeHelper-Extended-Test.${kind === 'text' ? 'docx' : 'xlsx'}`;
++    const fileName = `OfficeHelper-Extended-Test-${run}-${matrix}.${kind === 'text' ? 'docx' : 'xlsx'}`;
+     const fixturePath = join(directory, 'fixtures', matrix, fileName);
+     const resultDirectory = join(directory, 'results', matrix);
+     await mkdir(dirname(fixturePath), { recursive: true });
+@@ -280,9 +280,13 @@ export async function prepareExtendedCheck(root = projectRoot, suppliedToken) {
+   }
+   await newFile(join(directory, 'run.json'), JSON.stringify({ schema: 1, run, configs }, null, 2));
+   await newFile(join(directory, 'CHECKLIST.md'), checklist(configs, directory));
++  const wpsFixtures = configs
++    .filter((config) => config.host === 'wps')
++    .map((config) => `fixtures/${config.matrix}/${config.fileName}`)
++    .join(' 或 ');
+   await newFile(
+     join(directory, 'WPS-ENTRY.md'),
+-    `# WPS 专项入口（由主线程正常 UI 加载）\n\n先启动本轮 WPS 开发服务，勿运行旧 prepare-native-check 或覆盖旧 WPS main.js。\n\n\`node scripts/prepare-extended-check.mjs --serve "${directory}" --host wps\`\n\n已有正常注册 http://127.0.0.1:5173/wps/writer/ 与 /wps/sheet/ 时，无需改 publish.xml 或重新注册。本次诊断服务仅在内存中拦截两个路径的 main.js；HTML、ribbon 和磁盘 public 文件仍用原入口。保留 OnAddinLoad / OnOpenHelper 和约 64 秒的有界短轮询；仅当前文件 Name、FullName 完整路径、全部正文／精确矩阵及 RUN/MATRIX 与本轮配置完全匹配才创建对应诊断任务窗格。普通文件不创建诊断窗格。服务就绪前已缓存旧脚本的宿主需要由主线程通过正常 UI 重新加载入口；本工具不自动刷新宿主。\n\n打开 fixtures/wps-text/OfficeHelper-Extended-Test.docx 或 fixtures/wps-sheet/OfficeHelper-Extended-Test.xlsx。可等短轮询核验开窗，或点击原“小帮手 → 帮我一下”。入口仅打开对应任务窗格，不自动执行 feature。任务窗格再点“连接并核验专用样本”领取单元。Word/WPS文字全选四段正文；表格选择 ExtendedData!B3:F10。\n\nrun.json 中 bootstrapUrl 和本轮 wps/wps-text 或 wps/wps-sheet 仍是可选独立开发入口；仅在正常受支持的开发加载 UI 中人工使用。独立入口需显式点击“隔离专项诊断 → 核验后打开诊断”，不会自动轮询。已有获授权任务窗格支持手工输入 URL 时，也可使用对应 url。诊断总会重新核对路径、文件名、内容、公式、RUN/MATRIX 和原生适配器。URL 含本地 token，不粘到公共日志。不要在普通浏览器中把页面结果当作宿主验收。没有受支持入口则记 unsupported，不改注册表绕过。\n\n本轮禁止自动注册、启动应用、修改证书或已有专用样本。Excel 登录设置阻挡应记 blocked，等主线程通过正常界面解除后再验；尚未调用宿主接口不能称为 unsupported 或 passed。其余步骤见 CHECKLIST.md。\n`,
++    `# WPS 专项入口（由主线程正常 UI 加载）\n\n先启动本轮 WPS 开发服务，勿运行旧 prepare-native-check 或覆盖旧 WPS main.js。\n\n\`node scripts/prepare-extended-check.mjs --serve "${directory}" --host wps\`\n\n已有正常注册 http://127.0.0.1:5173/wps/writer/ 与 /wps/sheet/ 时，无需改 publish.xml 或重新注册。本次诊断服务仅在内存中拦截两个路径的 main.js；HTML、ribbon 和磁盘 public 文件仍用原入口。保留 OnAddinLoad / OnOpenHelper 和约 64 秒的有界短轮询；仅当前文件 Name、FullName 完整路径、全部正文／精确矩阵及 RUN/MATRIX 与本轮配置完全匹配才创建对应诊断任务窗格。普通文件不创建诊断窗格。服务就绪前已缓存旧脚本的宿主需要由主线程通过正常 UI 重新加载入口；本工具不自动刷新宿主。\n\n打开 ${wpsFixtures}。可等短轮询核验开窗，或点击原“小帮手 → 帮我一下”。入口仅打开对应任务窗格，不自动执行 feature。任务窗格再点“连接并核验专用样本”领取单元。Word/WPS文字全选四段正文；表格选择 ExtendedData!B3:F10。\n\nrun.json 中 bootstrapUrl 和本轮 wps/wps-text 或 wps/wps-sheet 仍是可选独立开发入口；仅在正常受支持的开发加载 UI 中人工使用。独立入口需显式点击“隔离专项诊断 → 核验后打开诊断”，不会自动轮询。已有获授权任务窗格支持手工输入 URL 时，也可使用对应 url。诊断总会重新核对路径、文件名、内容、公式、RUN/MATRIX 和原生适配器。URL 含本地 token，不粘到公共日志。不要在普通浏览器中把页面结果当作宿主验收。没有受支持入口则记 unsupported，不改注册表绕过。\n\n本轮禁止自动注册、启动应用、修改证书或已有专用样本。Excel 登录设置阻挡应记 blocked，等主线程通过正常界面解除后再验；尚未调用宿主接口不能称为 unsupported 或 passed。其余步骤见 CHECKLIST.md。\n`,
+   );
+   return { directory, run, configs, token };
+ }
+diff --git a/src/dev/extended-check-spec.ts b/src/dev/extended-check-spec.ts
+index ac345e7..de9fb5a 100644
+--- a/src/dev/extended-check-spec.ts
++++ b/src/dev/extended-check-spec.ts
+@@ -61,12 +61,14 @@ function winPath(path: string): string {
+ }
+ 
+ export function assertExtendedConfig(config: ExtendedConfig): void {
++  const extension = config.kind === 'text' ? 'docx' : 'xlsx';
+   if (
+     config.schema !== 1 ||
+     !/^[a-f0-9]{32}$/u.test(config.run) ||
+     !extendedMatrices.includes(config.matrix) ||
+     config.matrix !== `${config.host}-${config.kind}` ||
+-    config.fileName !== `OfficeHelper-Extended-Test.${config.kind === 'text' ? 'docx' : 'xlsx'}` ||
++    (config.fileName !== `OfficeHelper-Extended-Test-${config.run}-${config.matrix}.${extension}` &&
++      config.fileName !== `OfficeHelper-Extended-Test.${extension}`) ||
+     config.text !== fixtureText(config.run, config.matrix) ||
+     !same(config.values, extendedRows)
+   )
+diff --git a/tests/unit/extended-check-fixture.test.mjs b/tests/unit/extended-check-fixture.test.mjs
+index 492d0b4..1509d82 100644
+--- a/tests/unit/extended-check-fixture.test.mjs
++++ b/tests/unit/extended-check-fixture.test.mjs
+@@ -92,7 +92,7 @@ afterAll(async () => {
+ });
+ 
+ describe('扩展专项隔离样本准备（文件测试，不代表宿主通过）', () => {
+-  it('四单元独立、标记逐轮不同，不改 token/已有样本；重复准备永不覆盖', async () => {
++  it('四单元跨轮文件名唯一且含完整 RUN/MATRIX，不改 token/已有样本；重复准备永不覆盖', async () => {
+     const root = await setup();
+     await mkdir(join(root, 'output/native'), { recursive: true });
+     const existing = join(root, 'output/native/OfficeHelper-Native-Test.docx');
+@@ -102,20 +102,34 @@ describe('扩展专项隔离样本准备（文件测试，不代表宿主通过
+     expect(first.directory).not.toBe(second.directory);
+     expect(first.run).not.toBe(second.run);
+     expect(first.configs.map((c) => c.matrix)).toEqual(matrices);
++    expect(second.configs.map((c) => c.matrix)).toEqual(matrices);
++    const configs = [...first.configs, ...second.configs];
++    expect(new Set(configs.map((c) => basename(c.fixturePath))).size).toBe(8);
+     expect(rows).toEqual(extendedRows);
+-    for (const config of first.configs) {
++    for (const config of configs) {
++      expect(config.fileName).toBe(
++        `OfficeHelper-Extended-Test-${config.run}-${config.matrix}.${config.kind === 'text' ? 'docx' : 'xlsx'}`,
++      );
++      expect(basename(config.fixturePath)).toBe(config.fileName);
+       expect(() => assertExtendedConfig(config)).not.toThrow();
+-      expect(config.text).toBe(fixtureText(first.run, config.matrix));
++      expect(config.text).toBe(fixtureText(config.run, config.matrix));
+       expect(await readdir(config.resultDirectory)).toEqual([]);
+       expect(config.fixturePath).toContain(config.matrix);
+       const zip = await JSZip.loadAsync(await readFile(config.fixturePath), { checkCRC32: true });
+       const part = config.kind === 'text' ? 'word/document.xml' : 'xl/worksheets/sheet1.xml';
+       const xml = await zip.file(part).async('string');
+-      expect(xml).toContain(first.run);
++      expect(xml).toContain(config.run);
+       expect(xml).toContain(config.matrix);
+       expect(zip.file('_rels/.rels')).not.toBeNull();
+       expect(zip.file('[Content_Types].xml')).not.toBeNull();
+     }
++    for (const result of [first, second]) {
++      const instructions = await readFile(join(result.directory, 'WPS-ENTRY.md'), 'utf8');
++      for (const config of result.configs.filter((c) => c.host === 'wps'))
++        expect(instructions).toContain(`fixtures/${config.matrix}/${config.fileName}`);
++      expect(instructions).not.toContain('fixtures/wps-text/OfficeHelper-Extended-Test.docx');
++      expect(instructions).not.toContain('fixtures/wps-sheet/OfficeHelper-Extended-Test.xlsx');
++    }
+     expect(await readFile(existing, 'utf8')).toBe('keep-existing');
+     expect(await readFile(join(root, '.local/native-token'), 'utf8')).toBe('a'.repeat(48));
+     expect(await readdir(join(root, '.local'))).toEqual(['native-token']);
+@@ -261,6 +275,7 @@ describe('扩展专项隔离样本准备（文件测试，不代表宿主通过
+       const script = response.end.mock.calls[0][0];
+       const config = result.configs.find((c) => c.matrix === `wps-${kind}`);
+       expect(script).toContain(JSON.stringify(config.url));
++      expect(script).toContain(JSON.stringify(config.fileName));
+       expect(script).toContain(JSON.stringify(config.fixturePath));
+       for (const other of result.configs.filter((c) => c !== config))
+         expect(script).not.toContain(JSON.stringify(other.url));
+diff --git a/tests/unit/extended-check.test.ts b/tests/unit/extended-check.test.ts
+index 54a392f..4043544 100644
+--- a/tests/unit/extended-check.test.ts
++++ b/tests/unit/extended-check.test.ts
+@@ -34,7 +34,7 @@ function config(kind: 'text' | 'sheet' = 'sheet', host: 'office' | 'wps' = 'wps'
+   const run = 'a'.repeat(32);
+   const matrix = `${host}-${kind}` as const;
+   const base = `C:\\workspace\\output\\native\\extended\\${run}`;
+-  const fileName = `OfficeHelper-Extended-Test.${kind === 'text' ? 'docx' : 'xlsx'}`;
++  const fileName = `OfficeHelper-Extended-Test-${run}-${matrix}.${kind === 'text' ? 'docx' : 'xlsx'}`;
+   return {
+     schema: 1,
+     run,
+@@ -317,6 +317,41 @@ describe('扩展专项门禁和原生只读证据', () => {
+       ).not.toThrow();
+     }
+   });
++  it.each(['office', 'wps'] as const)('兼容已有 %s 轮次的精确旧文件名', (host) => {
++    for (const kind of ['text', 'sheet'] as const) {
++      const c = config(kind, host);
++      const fileName = `OfficeHelper-Extended-Test.${kind === 'text' ? 'docx' : 'xlsx'}`;
++      const legacy = { ...c, fileName, fixturePath: c.fixturePath.replace(c.fileName, fileName) };
++      expect(() => assertExtendedConfig(legacy)).not.toThrow();
++      expect(() => assertSourcePath(legacy.fixturePath, legacy)).not.toThrow();
++    }
++  });
++  it.each(['run', 'short-run', 'matrix', 'extension', 'name', 'legacy-extension'] as const)(
++    '路径与文件名同步修改仍拒绝错误的 %s',
++    (mismatch) => {
++      for (const kind of ['text', 'sheet'] as const) {
++        const c = config(kind);
++        const extension = kind === 'text' ? 'docx' : 'xlsx';
++        const wrongExtension = kind === 'text' ? 'xlsx' : 'docx';
++        const names = {
++          run: c.fileName.replace(c.run, 'b'.repeat(32)),
++          'short-run': c.fileName.replace(c.run, c.run.slice(0, 8)),
++          matrix: c.fileName.replace(c.matrix, `office-${kind}`),
++          extension: c.fileName.replace(`.${extension}`, `.${wrongExtension}`),
++          name: `${c.fileName}.bak`,
++          'legacy-extension': `OfficeHelper-Extended-Test.${wrongExtension}`,
++        };
++        const fileName = names[mismatch];
++        expect(() =>
++          assertExtendedConfig({
++            ...c,
++            fileName,
++            fixturePath: c.fixturePath.replace(c.fileName, fileName),
++          }),
++        ).toThrow('配置');
++      }
++    },
++  );
+   it.each([
+     'matrix',
+     'fileName',

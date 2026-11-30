@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "kind": "native-wps-print-followup",
+  "recordedAt": "2026-11-28T12:51:40.5577672+08:00",
+  "runId": "760071f9e7969784d3392bc16196eed1",
+  "host": "WPS Spreadsheets",
+  "hostVersion": "12.1.0.29690",
+  "versionContext": "Working-tree WPS extended diagnostic; this is not a portable-package run.",
+  "fixture": {
+    "path": "output/native/extended/760071f9e7969784d3392bc16196eed1/fixtures/wps-sheet/OfficeHelper-Extended-Test.xlsx",
+    "sha256AfterRun": "c98a2ab124960a3aa8e2965b046952d97f7a29bba80784639f0509af906d2926",
+    "matchesRunConfiguration": true
+  },
+  "checks": {
+    "sheet.wrap": "preview, cancel, expired rejection, confirm, and undo passed",
+    "sheet.autofit": "preview, cancel, expired rejection, confirm, and undo passed",
+    "sheet.header": "preview, cancel, expired rejection, confirm, and undo passed",
+    "sheet.print": {
+      "previewCancelExpiredAndStaleRejection": "passed",
+      "confirm": "failed",
+      "failedAt": "2026-11-28T04:26:30.930Z",
+      "code": "INVALID_PLAN",
+      "message": "WPS 可能已部分修改，但读回核对未通过。请检查原范围并使用 WPS 原生撤销；助手没有可用的恢复凭证。",
+      "recoveryCredentialAvailable": false,
+      "successfulUndoEvent": false,
+      "nativeSetupWindowObservation": "显示“选定工作表”",
+      "nativePaginationPreviewVerified": false,
+      "printSubmitted": false
+    }
+  },
+  "shutdown": {
+    "dedicatedWpsPid29148Stopped": true,
+    "dedicatedEtPid5192Exited": true,
+    "workbookSaved": false,
+    "acceptanceServerPid26892Stopped": true,
+    "port5173Listening": false,
+    "runLockPreserved": "output/native/extended/760071f9e7969784d3392bc16196eed1/server-wps.lock"
+  },
+  "acceptance": "partial; this run does not establish phase-one overall acceptance"
+}

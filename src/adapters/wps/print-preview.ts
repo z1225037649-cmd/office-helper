@@ -35,6 +35,12 @@ const prefix = 'wps-print-preview:';
 const label = '打开原生打印预览（不打印）';
 const guidance =
   '请回到原 WPS 表格，选择“文件 → 打印”（或按 Ctrl+P），在原生预览中核对打印区域、纸张、分页、漏列和文字可读性；打印由你确认，助手不会提交打印。';
+const previewSources = new WeakMap<HostAdapter, HostAdapter>();
+
+/** Read-only provenance for this module's exact wrapper; caller must verify the source type. */
+export function getWpsPrintPreviewSource(host: HostAdapter): HostAdapter | undefined {
+  return previewSources.get(host);
+}
 
 interface NativeTarget {
   workbook: WpsWorkbook;
@@ -113,7 +119,7 @@ export function withWpsPrintPreview(
     if (disposed) expired();
   };
 
-  return {
+  const decorated: HostAdapter = {
     info: host.info,
     readSelection: (options) => host.readSelection(options),
     async apply(plan, expected) {
@@ -200,7 +206,10 @@ export function withWpsPrintPreview(
     dispose() {
       retained = undefined;
       disposed = true;
+      previewSources.delete(decorated);
       host.dispose();
     },
   };
+  previewSources.set(decorated, host);
+  return decorated;
 }

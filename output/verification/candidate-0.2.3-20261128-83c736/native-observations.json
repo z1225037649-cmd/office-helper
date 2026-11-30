@@ -1,0 +1,30 @@
+{
+  "observedAt": "2026-11-27T17:34:50.555Z",
+  "localDate": "2026-11-28",
+  "officeVersion": "16.0.20625.20142",
+  "wpsVersion": "12.1.0.29690",
+  "officeSheetRun": "740f6639bd5422748b460c0a26cb7663",
+  "checkRecordsLocations": [
+    "C5",
+    "D6",
+    "C9",
+    "C10"
+  ],
+  "hiddenRow9StillHidden": true,
+  "saveCopy": "unsupported/guidance; no automatic file saved",
+  "exportPdf": "unsupported/guidance; no automatic file saved",
+  "wpsRun": "83c736b354f3f0726b858349cec1f54f",
+  "wpsEntry": "Main resource content verification failed: http://127.0.0.1:5173/wps/sheet/index.html",
+  "wpsClaim": false,
+  "wpsCasesExecuted": 0,
+  "wpsServiceStopped": true,
+  "officeServiceStopped": true,
+  "documentsLeftOpen": true,
+  "unrelatedUnsavedWpsWorkbookPreserved": true,
+  "acceptance": "incomplete",
+  "remaining": [
+    "WPS current row-height restoration native retest",
+    "four-host extended matrix including Word outputs/notice",
+    "portable trusted TLS and launcher-to-taskpane UI flow"
+  ]
+}

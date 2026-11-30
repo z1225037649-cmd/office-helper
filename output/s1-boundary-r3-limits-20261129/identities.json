@@ -1,0 +1,197 @@
+{
+  "generatedAtUtc": "2026-11-28T18:14:18.909Z",
+  "hostUiStatus": "not-run",
+  "includeLargeFiles": true,
+  "files": [
+    {
+      "name": "boundary-offset.xlsx",
+      "bytes": 12005,
+      "sha256": "b5bd040bba156858ed1455933b03b5a45249f1bd0261cce5594881c9f8cd626e"
+    },
+    {
+      "name": "boundary-typed.xlsx",
+      "bytes": 9425,
+      "sha256": "5733a40528af9bf52e806921c7b84505940e40042d6274e3e877137ddef37c62"
+    },
+    {
+      "name": "boundary-errors.xlsx",
+      "bytes": 8888,
+      "sha256": "7cdf1750bd4d9d7419e610eb935f75292dbfeebd6781558b71372776c2f4201a"
+    },
+    {
+      "name": "boundary-utf8.csv",
+      "bytes": 151,
+      "sha256": "12c1d7ae1eaa01ff255cab1595239c193bcb5191339b64150087ec661f731497"
+    },
+    {
+      "name": "boundary-utf16be.tsv",
+      "bytes": 70,
+      "sha256": "3c23879f792b28e07047fbb7886d6dae9a40f6465b0a7b8dc51ae07bc894cfa0"
+    },
+    {
+      "name": "boundary-gb18030.csv",
+      "bytes": 22,
+      "sha256": "300ac2ae03c075e06a375d562eddd7fe24902a0519674af239ad95d0c6ed5b76"
+    },
+    {
+      "name": "schema-first.csv",
+      "bytes": 25,
+      "sha256": "b9a0f8cdaa91f10a7b57bd1536b36571adf2edcd338ae6aa257e9dc268fbb014"
+    },
+    {
+      "name": "schema-second.csv",
+      "bytes": 34,
+      "sha256": "de52c0cf700c023437eaa97a31b36973edf1f93eb4edcc5ec71edeb4ffcf83cc"
+    },
+    {
+      "name": "records-truncated.csv",
+      "bytes": 1218,
+      "sha256": "8d8552b0ca807adb5123034269aede96a347a3f07ee52459a57a3826765f01b4"
+    },
+    {
+      "name": "duplicate-headers.csv",
+      "bytes": 19,
+      "sha256": "284b0862c188b31ebc292addc45db83eaf755e6624ee2de00923f2837696cef9"
+    },
+    {
+      "name": "unclosed-quote.csv",
+      "bytes": 26,
+      "sha256": "2b8cef340aa2dbc02389bb255d207009b74eff1c5af3fe5d13fe805c3cb871e7"
+    },
+    {
+      "name": "mislabelled.xlsx",
+      "bytes": 20,
+      "sha256": "df6d9d5b8663c376dc15eb25a037af49e7e751763be5c52188bfd9f63b4f67a2"
+    },
+    {
+      "name": "damaged.xlsx",
+      "bytes": 5,
+      "sha256": "ab26c88d690490a5b3d849cb2940bc0d41c0581931fcc7642193e2389a85bcf5"
+    },
+    {
+      "name": "limit-input-columns.csv",
+      "bytes": 901,
+      "sha256": "ffdb4e58a4f052115abd18489af4b788f5f351142b43767c4d375fb4daeaadfe"
+    },
+    {
+      "name": "limit-output-columns.csv",
+      "bytes": 1276,
+      "sha256": "90daeeb79476ac1294f620a53091e92e907e0aea0b416cc9cf5164c133c32f9e"
+    },
+    {
+      "name": "limit-input-rows.csv",
+      "bytes": 200008,
+      "sha256": "87ba6fc1ad255292e676f42457fb4df4ce8a78ca99c648ee50246945d6ce6dc9"
+    },
+    {
+      "name": "limit-output-cells.csv",
+      "bytes": 1466687,
+      "sha256": "cae413ba789da7f20c8dfe4ba5ebfd3273d8f2176e638e5209f9e964cd4c89ae"
+    },
+    {
+      "name": "limit-cleaning-log.csv",
+      "bytes": 400018,
+      "sha256": "06dcf387b121e61b847f136839c47bc1580a0b41257df2cfe0e27594bf817779"
+    },
+    {
+      "name": "file-count-01.csv",
+      "bytes": 9,
+      "sha256": "e4c500a1e680541f71838b28e1d199a4ea0933c4d98ea714fbfa929789ab42e3"
+    },
+    {
+      "name": "file-count-02.csv",
+      "bytes": 9,
+      "sha256": "e4c500a1e680541f71838b28e1d199a4ea0933c4d98ea714fbfa929789ab42e3"
+    },
+    {
+      "name": "file-count-03.csv",
+      "bytes": 9,
+      "sha256": "e4c500a1e680541f71838b28e1d199a4ea0933c4d98ea714fbfa929789ab42e3"
+    },
+    {
+      "name": "file-count-04.csv",
+      "bytes": 9,
+      "sha256": "e4c500a1e680541f71838b28e1d199a4ea0933c4d98ea714fbfa929789ab42e3"
+    },
+    {
+      "name": "file-count-05.csv",
+      "bytes": 9,
+      "sha256": "e4c500a1e680541f71838b28e1d199a4ea0933c4d98ea714fbfa929789ab42e3"
+    },
+    {
+      "name": "file-count-06.csv",
+      "bytes": 9,
+      "sha256": "e4c500a1e680541f71838b28e1d199a4ea0933c4d98ea714fbfa929789ab42e3"
+    },
+    {
+      "name": "file-count-07.csv",
+      "bytes": 9,
+      "sha256": "e4c500a1e680541f71838b28e1d199a4ea0933c4d98ea714fbfa929789ab42e3"
+    },
+    {
+      "name": "file-count-08.csv",
+      "bytes": 9,
+      "sha256": "e4c500a1e680541f71838b28e1d199a4ea0933c4d98ea714fbfa929789ab42e3"
+    },
+    {
+      "name": "file-count-09.csv",
+      "bytes": 9,
+      "sha256": "e4c500a1e680541f71838b28e1d199a4ea0933c4d98ea714fbfa929789ab42e3"
+    },
+    {
+      "name": "file-count-10.csv",
+      "bytes": 9,
+      "sha256": "e4c500a1e680541f71838b28e1d199a4ea0933c4d98ea714fbfa929789ab42e3"
+    },
+    {
+      "name": "file-count-11.csv",
+      "bytes": 9,
+      "sha256": "e4c500a1e680541f71838b28e1d199a4ea0933c4d98ea714fbfa929789ab42e3"
+    },
+    {
+      "name": "limit-file-size.csv",
+      "bytes": 10485761,
+      "sha256": "34111573905b74b0a039b636887ee3cbc514a605077493cc923e64f5d3a831d9"
+    },
+    {
+      "name": "limit-total-size-1.csv",
+      "bytes": 9437184,
+      "sha256": "a77381aa72a3a4f8c70d61a4c31d45b3b9d94d10545e1033a473c22e101b4bda"
+    },
+    {
+      "name": "limit-total-size-2.csv",
+      "bytes": 9437184,
+      "sha256": "a77381aa72a3a4f8c70d61a4c31d45b3b9d94d10545e1033a473c22e101b4bda"
+    },
+    {
+      "name": "limit-total-size-3.csv",
+      "bytes": 9437184,
+      "sha256": "a77381aa72a3a4f8c70d61a4c31d45b3b9d94d10545e1033a473c22e101b4bda"
+    },
+    {
+      "name": "limit-total-size-4.csv",
+      "bytes": 9437184,
+      "sha256": "a77381aa72a3a4f8c70d61a4c31d45b3b9d94d10545e1033a473c22e101b4bda"
+    },
+    {
+      "name": "limit-total-size-5.csv",
+      "bytes": 9437184,
+      "sha256": "a77381aa72a3a4f8c70d61a4c31d45b3b9d94d10545e1033a473c22e101b4bda"
+    },
+    {
+      "name": "limit-total-size-6.csv",
+      "bytes": 9437184,
+      "sha256": "a77381aa72a3a4f8c70d61a4c31d45b3b9d94d10545e1033a473c22e101b4bda"
+    },
+    {
+      "name": "oracle.json",
+      "bytes": 11154,
+      "sha256": "888f7ef19933f4c765d9119c59877684ca28214b9e18d5d54fa5f96bf34ac705"
+    },
+    {
+      "name": "UI-CHECKLIST.md",
+      "bytes": 6343,
+      "sha256": "87217aab17918d8bd1363c8aad4c30b0cf953a48b7ea1bdc2ec00ed0440cd727"
+    }
+  ]
+}

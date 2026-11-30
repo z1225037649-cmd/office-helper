@@ -16,6 +16,8 @@ function matchesType(value: CellValue, type: CellType): boolean {
       return typeof value === 'string';
     case 'boolean':
       return typeof value === 'boolean';
+    case 'date':
+      return value instanceof Date && Number.isFinite(value.getTime());
     case 'empty':
       return value === null || value === '';
     case 'error':
@@ -77,7 +79,7 @@ export const averageSelection: FeatureDefinition = {
       unavailable();
 
     const numbers: number[] = [];
-    const ignored = { text: 0, empty: 0, boolean: 0 };
+    const ignored = { text: 0, empty: 0, boolean: 0, date: 0 };
     let errors = 0;
     const columns = values[0]?.length ?? 0;
     for (let row = 0; row < values.length; row++) {
@@ -99,7 +101,8 @@ export const averageSelection: FeatureDefinition = {
           if (!Number.isFinite(value))
             throw new HelperError('INVALID_PLAN', '选中范围含无法处理的非有限数字，平均值未计算。');
           numbers.push(value as number);
-        } else if (type === 'text' || type === 'empty' || type === 'boolean') ignored[type]++;
+        } else if (type === 'text' || type === 'empty' || type === 'boolean' || type === 'date')
+          ignored[type]++;
       }
     }
     if (errors)
@@ -116,7 +119,7 @@ export const averageSelection: FeatureDefinition = {
     const formatted = new Intl.NumberFormat('zh-CN', { maximumSignificantDigits: 15 }).format(
       result,
     );
-    const exclusions = `文字 ${ignored.text} 格、空白 ${ignored.empty} 格、布尔值 ${ignored.boolean} 格未计入`;
+    const exclusions = `文字 ${ignored.text} 格、空白 ${ignored.empty} 格、布尔值 ${ignored.boolean} 格、日期 ${ignored.date} 格未计入`;
     const scope = '包含选区内的隐藏行和筛选行';
     return {
       summary: `计算「${selection.targetLabel}」中 ${numbers.length} 个数字的平均值；${exclusions}。${scope}，结果只显示在助手中，不写回单元格。`,

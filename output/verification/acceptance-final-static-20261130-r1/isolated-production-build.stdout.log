@@ -1,0 +1,14 @@
+vite v7.3.8 building client environment for production...
+transforming...
+✓ 1643 modules transformed.
+rendering chunks...
+computing gzip size...
+output/verification/acceptance-final-static-20261130-r1/production-build/index.html                          0.55 kB │ gzip:   0.38 kB
+output/verification/acceptance-final-static-20261130-r1/production-build/assets/index-DfQaawZy.css          22.38 kB │ gzip:   5.42 kB
+output/verification/acceptance-final-static-20261130-r1/production-build/assets/bridge-DlkmP76l.js           0.30 kB │ gzip:   0.27 kB
+output/verification/acceptance-final-static-20261130-r1/production-build/assets/print-preview-DKruv_GF.js    3.11 kB │ gzip:   1.72 kB
+output/verification/acceptance-final-static-20261130-r1/production-build/assets/adapter-D8FwKpyA.js         50.00 kB │ gzip:  17.17 kB
+output/verification/acceptance-final-static-20261130-r1/production-build/assets/adapter-DsQIE23I.js         55.63 kB │ gzip:  19.56 kB
+output/verification/acceptance-final-static-20261130-r1/production-build/assets/index-DbYwfdVW.js          466.83 kB │ gzip: 149.94 kB
+output/verification/acceptance-final-static-20261130-r1/production-build/assets/xlsx-Sb3kwMD4.js           496.77 kB │ gzip: 162.65 kB
+✓ built in 14.63s

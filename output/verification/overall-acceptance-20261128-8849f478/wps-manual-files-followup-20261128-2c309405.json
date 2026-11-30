@@ -1,0 +1,195 @@
+{
+  "schema": 1,
+  "kind": "native-wps-manual-files-followup",
+  "observedAt": "2026-11-28T10:30:47.274Z",
+  "timezone": "Asia/Shanghai",
+  "overallAcceptance": "incomplete",
+  "outcome": "entry-blocked-before-claim",
+  "run": {
+    "id": "2c309405c88f2dec3f9f24474085a436",
+    "matrix": "wps-text",
+    "host": "wps",
+    "hostVersion": "WPS Office 12.1.0.29690",
+    "fixturePath": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\native\\extended\\2c309405c88f2dec3f9f24474085a436\\fixtures\\wps-text\\OfficeHelper-Extended-Test-2c309405c88f2dec3f9f24474085a436-wps-text.docx",
+    "uniqueFilenameUsesCompleteRunAndMatrix": true
+  },
+  "versionContext": {
+    "execution": "Working-tree diagnostic; not a portable-package run.",
+    "manualFilesPhasePatch": {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/extended-manual-files-phase-20261128.patch",
+      "bytes": 43469,
+      "sha256": "782b3a1eee358c4f2da1ce441a6f954b247b601ceaf4f1cc971e2e21f160c3a1"
+    },
+    "manualFilesPhaseValidation": {
+      "path": "output/verification/overall-acceptance-20261128-8849f478/extended-manual-files-phase-20261128-evidence.json",
+      "bytes": 6308,
+      "sha256": "1f786550ac2633a42ebc8f347fb9c0bfff86365bbb375337a593b6476073e836"
+    },
+    "targetedTestsPreviouslyPassed": 111,
+    "typecheckPreviouslyPassed": true,
+    "independentReadOnlyReview": "No blocking correction found; patch and five file/baseline fingerprints verified.",
+    "diagnosticInputs": [
+      {
+        "path": "src/dev/extended-check-session.ts",
+        "bytes": 22242,
+        "sha256": "c747708ba9f9ddf9a38f5b94247f18cac44ff93875ffbc93e48f996f24c8fd18",
+        "unchangedDuringNativeAttempt": true
+      },
+      {
+        "path": "src/dev/extended-check.ts",
+        "bytes": 10155,
+        "sha256": "ef9712ad3b9bc3dd65bd0fc5eb392adf614ce96f15ed04ae1a18e89b79451b03",
+        "unchangedDuringNativeAttempt": true
+      },
+      {
+        "path": "src/dev/extended-check-spec.ts",
+        "bytes": 6641,
+        "sha256": "ac3c9861f21b0c8e31e2c1e46e717106430b2ba2a6d7a9c931847a1412d1883a",
+        "unchangedDuringNativeAttempt": true
+      },
+      {
+        "path": "scripts/prepare-extended-check.mjs",
+        "bytes": 34295,
+        "sha256": "6863f29dcd3327a83fe16493382212931f1c68052398f795911a1a5fbabe94ad",
+        "unchangedDuringNativeAttempt": true
+      },
+      {
+        "path": "tests/unit/extended-check.test.ts",
+        "bytes": 47925,
+        "sha256": "2bad72dc70df2616797b1c156ee76563e6e29ca21b4c41af0cf1d866f93eca38",
+        "unchangedDuringNativeAttempt": true
+      },
+      {
+        "path": "tests/unit/extended-check-fixture.test.mjs",
+        "bytes": 22958,
+        "sha256": "525311ec31a07c22aab8e5d89c90f8f93c0d935ac410f2889c2187b4c8928e5d",
+        "unchangedDuringNativeAttempt": true
+      }
+    ],
+    "sourceEditedDuringNativeAttempt": false,
+    "rebuilt": false,
+    "published": false
+  },
+  "plannedScope": [
+    "saveCopy preview/cancel",
+    "saveCopy EXPIRED_TASK",
+    "saveCopy STALE_SELECTION",
+    "single saveCopy automatic confirm",
+    "terminal manual-files transition before native Save As",
+    "read-only service copy verification after native Save As",
+    "independent reopen from disk if UI permits",
+    "manual evidence and incomplete summary"
+  ],
+  "notRepeated": [
+    "exportPdf",
+    "notice",
+    "other three host matrices",
+    "fifteen S1 business subitems"
+  ],
+  "nativeObservation": {
+    "fixtureOpenedVia": "WPS native Ctrl+O with the complete unique fixture path.",
+    "allFourFixtureLinesVisible": true,
+    "runAndMatrixVisible": true,
+    "pageIndicator": "1/1",
+    "fullBodySelectedViaNativeCtrlA": true,
+    "registeredRibbonButtonClickedOnce": true,
+    "newRunPaneObserved": false,
+    "existingPane": "Disabled a10 stopped pane remained visible, including operation/failed identity-change message.",
+    "existingPaneControlsClicked": false,
+    "normalJsDebuggerOpenedForReadOnlyObservation": true,
+    "debuggerMessage": "Main resource content verification failed",
+    "debuggerResourcePath": "/wps/writer/index.html",
+    "debuggerNewTimestampVisible": false,
+    "debuggerInterpretation": "Message remained visible; this observation does not establish a new occurrence or a cache-related root cause.",
+    "javascriptInjected": false,
+    "cacheOrSecuritySettingsChanged": false,
+    "registrationChanged": false,
+    "debuggerClosedAfterObservation": true,
+    "independentScreenshotArtifactCreated": false
+  },
+  "checks": {
+    "claim": "not executed",
+    "nativeAdapterFixtureRead": "not executed",
+    "saveCopyPreviewCancelExpiredStaleAndConfirm": "not executed",
+    "terminalPhaseTransition": "not executed",
+    "nativeSaveAs": "not executed",
+    "serviceVerifyCopy": "not executed",
+    "independentOutputReopen": "not executed",
+    "manualEvidenceAndSummary": "not executed"
+  },
+  "events": {
+    "snapshot": "wps-manual-files-events-20261128-2c309405.json",
+    "sourceUnchangedSinceBeforeAttempt": true,
+    "counts": { "events": 0, "claim": 0, "extendedCase": 0, "extendedSummary": 0 },
+    "allFourMatricesHaveZeroEvents": true,
+    "historicalA10EventsUnchanged": true
+  },
+  "preservation": {
+    "fixtures": [
+      {
+        "matrix": "office-text",
+        "path": "output/native/extended/2c309405c88f2dec3f9f24474085a436/fixtures/office-text/OfficeHelper-Extended-Test-2c309405c88f2dec3f9f24474085a436-office-text.docx",
+        "bytes": 1279,
+        "sha256": "3db1bd062d24ffc81dfa836fbf5cf0e20839b082314ed90052da1dd5926f65a2",
+        "matchesConfiguredBaseline": true
+      },
+      {
+        "matrix": "office-sheet",
+        "path": "output/native/extended/2c309405c88f2dec3f9f24474085a436/fixtures/office-sheet/OfficeHelper-Extended-Test-2c309405c88f2dec3f9f24474085a436-office-sheet.xlsx",
+        "bytes": 3662,
+        "sha256": "018da92c94166c48ca45cc1ed547a2fec71308977fff78a44cf9793877317d31",
+        "matchesConfiguredBaseline": true
+      },
+      {
+        "matrix": "wps-text",
+        "path": "output/native/extended/2c309405c88f2dec3f9f24474085a436/fixtures/wps-text/OfficeHelper-Extended-Test-2c309405c88f2dec3f9f24474085a436-wps-text.docx",
+        "bytes": 1277,
+        "sha256": "6227177d78365abe14058c06e9674e6204ddc35076778430d735875baa8f34a1",
+        "matchesConfiguredBaseline": true
+      },
+      {
+        "matrix": "wps-sheet",
+        "path": "output/native/extended/2c309405c88f2dec3f9f24474085a436/fixtures/wps-sheet/OfficeHelper-Extended-Test-2c309405c88f2dec3f9f24474085a436-wps-sheet.xlsx",
+        "bytes": 3659,
+        "sha256": "f7c249e4fa67c4f37ca50220d34170c4b4549c694528537f30f1ee9f4083e97c",
+        "matchesConfiguredBaseline": true
+      }
+    ],
+    "outputs": [
+      { "matrix": "office-text", "files": [] },
+      { "matrix": "office-sheet", "files": [] },
+      { "matrix": "wps-text", "files": [] },
+      { "matrix": "wps-sheet", "files": [] }
+    ],
+    "oldRunReplayed": false,
+    "stoppedA10ActionRetried": false,
+    "stoppedA10EventsAppended": false,
+    "oldWpsSheetRecoveryDocumentTouched": false,
+    "existingDocumentsClosedSavedOrDiscarded": false,
+    "newFixtureLeftOpen": true,
+    "excelFourWorkbooksLeftOpen": true
+  },
+  "runHandling": {
+    "startupLock": {
+      "path": "output/native/extended/2c309405c88f2dec3f9f24474085a436/server-wps.lock",
+      "bytes": 5,
+      "sha256": "cc6ff90d8e357b10f7638f6503f6a48205e868a88098afa94bed05490fa847b4"
+    },
+    "servicePid": 32648,
+    "serviceStopped": true,
+    "stopMethod": "Ctrl+C sent only to this invocation exec session.",
+    "processAbsentAndPortsCheckedAt": "2026-11-28T18:28:42.7927146+08:00",
+    "listeningPortsAfterStop": [],
+    "checkedPorts": [5173, 3443, 18765, 18766],
+    "lockRetained": true,
+    "restartOrReplayAllowed": false,
+    "hostApplicationsStopped": false
+  },
+  "nextStep": "After the user handles open WPS documents and normally exits/reopens WPS, prepare another unique run and repeat the planned lifecycle regression through the supported entry.",
+  "limitations": [
+    "Entry blocked before claim; no native API capability, business action, or lifecycle regression outcome can be inferred.",
+    "The terminal manual-files repair has automatic evidence only; native Save As and independent DOCX reopen remain pending.",
+    "The historical a10 failure, manual output scope and missing summary remain unchanged.",
+    "No S1 business subitem or four-host extended matrix is completed by this attempt."
+  ]
+}

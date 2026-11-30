@@ -1,0 +1,31 @@
+{
+  "kind": "pre-execution-script-freeze-self-review",
+  "script": "verify_saved_packages_semantic.py",
+  "sha256": "0cc3402ff5c4a5490a275c6ec18734ebbc54c9b492f39df0fe83923d8088f602",
+  "selfReview": {
+    "passed": true,
+    "checks": {
+      "astParses": true,
+      "sevenTargetDefinitions": true,
+      "allTargetsUseParaIdOnly": true,
+      "allTargetsHaveObservedThreeStageValues": true,
+      "fiveRsidNamesExact": true,
+      "noProductParserImports": true,
+      "noRawInputMutationCalls": true,
+      "realSemanticEnginePasses": true,
+      "real25RulesPassAfterExactNormalization": true,
+      "real11GuardsPass": true,
+      "negativeCasesAllRejected": true,
+      "negativeCasesUseNoRawHashGate": true
+    },
+    "negativeCaseCount": 21,
+    "negativeCasePassedCount": 21,
+    "realCheckCount": 25,
+    "realGuardCount": 11
+  },
+  "inputSha256": {
+    "before": "9aa86f808ede08f64accb05dc151b41b2202175bb98e8b8e398b3b3583ac7504",
+    "applied": "9ef622e332750ebd844d38ce538c1bc4e53bd767d98bdd9f5f96fd05cc1c7f44",
+    "restored": "a45a7753ea9ac332bba0deedf2fb52968feeb66bfc4ea2d62445e6cab5d110c9"
+  }
+}

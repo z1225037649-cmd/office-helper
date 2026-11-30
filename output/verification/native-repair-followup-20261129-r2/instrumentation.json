@@ -1,0 +1,15 @@
+{
+  "at": "2026-11-29T08:22:00.755Z",
+  "temporaryNavigation": "/.local/acceptance-navigation-20261129-r2.html",
+  "wordRun": "heading-1a2e83d1-0508-48d5-8576-7c938f9cc4dd",
+  "wpsRun": "8090d61fd07ea324bf544c0bd0a72c13",
+  "appBeforeSha256": "13a9c5f0d74954f4341434482fd9af7331cc1ed95eb8be20b89013683aab0061",
+  "purpose": "Explicit host-pane navigation only; no apply/execute/claim on landing page; remove transient App anchor after diagnostics",
+  "viteBeforeSha256": "d30679dbe17d277f8ba2b331ae262a3a5ae77414f778a3e37c3132b4210db8bd",
+  "reportPluginSha256": "29d817757c3a47fbfb23676b5e19b41adc9d8a02ac450bd790f1fa5ee798ce96",
+  "reporting": "Temporary Vite plugin, exact origin/path/check/run/header; whitelisted readonly stages, bounded data, single claim, no global environment mutation",
+  "abandonedUnclaimedWpsRun": "8090d61fd07ea324bf544c0bd0a72c13",
+  "firstDiagnosticRun": "heading-77b524f3-1413-43d6-821d-a495966c1022",
+  "semanticDiagnosticRun": "heading-d1a51a15-4eb8-4e7d-b2e7-2c968e81c6b1",
+  "previousDiagnosticRun": "heading-fb1fbb0c-4b53-4663-b1ba-222b0d726ec9"
+}

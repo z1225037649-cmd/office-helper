@@ -1,0 +1,37 @@
+[
+  {
+    "file": "final-report.json",
+    "bytes": 8432,
+    "sha256": "5af42995710eeb63aa6baca1b2b8ee1f8439c129cded00302c62f78f2608198a"
+  },
+  {
+    "file": "npm-test.log",
+    "bytes": 5355,
+    "sha256": "d5292d2502a07d082c6cb49889289ef26431a1ad3b9fe19eb9221d0b59da9fbd"
+  },
+  {
+    "file": "prettier-check.log",
+    "bytes": 68,
+    "sha256": "f20510a9da4717c51c4cffee6d0dd88d6c9a723d0a83711d01216f5b48961283"
+  },
+  {
+    "file": "README.zh-CN.md",
+    "bytes": 1123,
+    "sha256": "4cec69988aaabebb0c5ff34b33a36f195b9ea08c7e5d296cb279b0e2d67a943d"
+  },
+  {
+    "file": "scoped-diff-check.log",
+    "bytes": 261,
+    "sha256": "bf1fecaf85ddd190322d5b061cd18444ba071004a9226efa22e8471db24409f6"
+  },
+  {
+    "file": "summary.json",
+    "bytes": 422,
+    "sha256": "6017ffeb31bcc8c6df63e8a72c84e977238ac54b250fa5963bf68a96a8ef40dc"
+  },
+  {
+    "file": "typecheck.log",
+    "bytes": 53,
+    "sha256": "6b851f06982d2461a68d20c814c0a68494f9243717e790749ca5ca5e833ae604"
+  }
+]

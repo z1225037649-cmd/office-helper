@@ -1,0 +1,364 @@
+{
+  "completedAt": "2026-11-29T14:30:10.109Z",
+  "fileCount": 17,
+  "allAccepted": true,
+  "files": [
+    {
+      "path": "package.json",
+      "beforeBytes": 2119,
+      "afterBytes": 2067,
+      "beforeSha256": "8ae023914bf213eff9f7e4eb163dd8287dbb59d487cd50f841c1688652426280",
+      "afterSha256": "3d7e16984b0c8dbf1ea764198bc59c00b073721faae75e5b55498eb50d32c6e8",
+      "beforeEol": {
+        "crlf": 52,
+        "loneCr": 0,
+        "lf": 52
+      },
+      "afterEol": {
+        "crlf": 0,
+        "loneCr": 0,
+        "lf": 52
+      },
+      "bytesEqualAfterOnlyEolNormalization": true,
+      "strictAstEqual": null,
+      "jsonDeepEqual": true,
+      "method": "JSON structural strict deep equality; EOL byte comparison"
+    },
+    {
+      "path": "scripts/build-portable.mjs",
+      "beforeBytes": 11996,
+      "afterBytes": 11727,
+      "beforeSha256": "8c5905f95a6862a045db59db0c6c2b0e58e97673f46f44ee568c1e14490d77f0",
+      "afterSha256": "0ee480f3173431cc60ef6f450f13171c0fc8cc11706ac7971dae2946ed78f124",
+      "beforeEol": {
+        "crlf": 269,
+        "loneCr": 0,
+        "lf": 269
+      },
+      "afterEol": {
+        "crlf": 0,
+        "loneCr": 0,
+        "lf": 269
+      },
+      "bytesEqualAfterOnlyEolNormalization": true,
+      "strictAstEqual": true,
+      "jsonDeepEqual": null,
+      "method": "Strict TypeScript AST after explicit CRLF/CR normalization to LF; EOL byte comparison"
+    },
+    {
+      "path": "scripts/prepare-extended-check.mjs",
+      "beforeBytes": 34295,
+      "afterBytes": 33788,
+      "beforeSha256": "6863f29dcd3327a83fe16493382212931f1c68052398f795911a1a5fbabe94ad",
+      "afterSha256": "cb686712ff6df9ebaf4fa2e098b4b2f7ca1ecd2245522e41913d3a5c894fad5e",
+      "beforeEol": {
+        "crlf": 507,
+        "loneCr": 0,
+        "lf": 507
+      },
+      "afterEol": {
+        "crlf": 0,
+        "loneCr": 0,
+        "lf": 507
+      },
+      "bytesEqualAfterOnlyEolNormalization": true,
+      "strictAstEqual": true,
+      "jsonDeepEqual": null,
+      "method": "Strict TypeScript AST after explicit CRLF/CR normalization to LF; EOL byte comparison"
+    },
+    {
+      "path": "scripts/prepare-s1-fixtures.mjs",
+      "beforeBytes": 12278,
+      "afterBytes": 12308,
+      "beforeSha256": "cc2b318ec76b9f1f334f50c3b09fe8a8577d89a60d77466a29fbe4392f298a5b",
+      "afterSha256": "5c61b24508759b743294be9e9d2ccade21b9d2af263b2a36e16823df4e32cdad",
+      "beforeEol": {
+        "crlf": 0,
+        "loneCr": 0,
+        "lf": 192
+      },
+      "afterEol": {
+        "crlf": 0,
+        "loneCr": 0,
+        "lf": 199
+      },
+      "bytesEqualAfterOnlyEolNormalization": false,
+      "strictAstEqual": true,
+      "jsonDeepEqual": null,
+      "method": "Strict TypeScript AST after explicit CRLF/CR normalization to LF; EOL byte comparison"
+    },
+    {
+      "path": "src/adapters/mock/adapter.ts",
+      "beforeBytes": 11748,
+      "afterBytes": 11442,
+      "beforeSha256": "0461f0bfc16ce99c2223e68e65c6b1180efe66cc4c2f9f04cd6bb20eec33c93d",
+      "afterSha256": "39910675233039116ef5c9602f309778d8fff1e93f55edc0f16962d00ec4eb61",
+      "beforeEol": {
+        "crlf": 312,
+        "loneCr": 0,
+        "lf": 312
+      },
+      "afterEol": {
+        "crlf": 0,
+        "loneCr": 0,
+        "lf": 312
+      },
+      "bytesEqualAfterOnlyEolNormalization": false,
+      "strictAstEqual": true,
+      "jsonDeepEqual": null,
+      "method": "Strict TypeScript AST after explicit CRLF/CR normalization to LF; EOL byte comparison"
+    },
+    {
+      "path": "src/adapters/wps/sheet-details.ts",
+      "beforeBytes": 2751,
+      "afterBytes": 2678,
+      "beforeSha256": "9faada2b4432176edbec12e59abb19717deba9d226e51935496036c9d974acdb",
+      "afterSha256": "1db9a6d2abd43ed08e0f04ad9b85874dae8170dbb9783719bc0f9786cc2d1a4f",
+      "beforeEol": {
+        "crlf": 73,
+        "loneCr": 0,
+        "lf": 73
+      },
+      "afterEol": {
+        "crlf": 0,
+        "loneCr": 0,
+        "lf": 73
+      },
+      "bytesEqualAfterOnlyEolNormalization": true,
+      "strictAstEqual": true,
+      "jsonDeepEqual": null,
+      "method": "Strict TypeScript AST after explicit CRLF/CR normalization to LF; EOL byte comparison"
+    },
+    {
+      "path": "src/features/average-selection/feature.ts",
+      "beforeBytes": 5592,
+      "afterBytes": 5405,
+      "beforeSha256": "0259061d0bc428dac280b8f14f475ec73ae6950f5d9e529ecb3cc493292edf8a",
+      "afterSha256": "7734960496073cef8d1ba632f54d54b22edd5645a10f28071ca8e3355a8c9f4d",
+      "beforeEol": {
+        "crlf": 137,
+        "loneCr": 0,
+        "lf": 137
+      },
+      "afterEol": {
+        "crlf": 0,
+        "loneCr": 0,
+        "lf": 132
+      },
+      "bytesEqualAfterOnlyEolNormalization": false,
+      "strictAstEqual": true,
+      "jsonDeepEqual": null,
+      "method": "Strict TypeScript AST after explicit CRLF/CR normalization to LF; EOL byte comparison"
+    },
+    {
+      "path": "src/features/sheet-batch/cleaning.ts",
+      "beforeBytes": 3881,
+      "afterBytes": 3888,
+      "beforeSha256": "2cca117c1b0528e507c0eaf29a5df94c759f54fce5133bcd8ecdfcfc16685a8c",
+      "afterSha256": "19e12672aa6a48fd1d7ab41644caa5da12522b51f355460f60a38642e779415d",
+      "beforeEol": {
+        "crlf": 0,
+        "loneCr": 0,
+        "lf": 112
+      },
+      "afterEol": {
+        "crlf": 0,
+        "loneCr": 0,
+        "lf": 115
+      },
+      "bytesEqualAfterOnlyEolNormalization": false,
+      "strictAstEqual": true,
+      "jsonDeepEqual": null,
+      "method": "Strict TypeScript AST after explicit CRLF/CR normalization to LF; EOL byte comparison"
+    },
+    {
+      "path": "src/features/sheet-batch/consolidate.ts",
+      "beforeBytes": 1870,
+      "afterBytes": 1814,
+      "beforeSha256": "578eccd0d274a86337006b94394bb702681376e4e5f675f577ad25f7e25783ef",
+      "afterSha256": "efd531d38000562d393e8f560c9208cdf0f3935d9fbbd3e092ce4c5f6284fe4c",
+      "beforeEol": {
+        "crlf": 56,
+        "loneCr": 0,
+        "lf": 56
+      },
+      "afterEol": {
+        "crlf": 0,
+        "loneCr": 0,
+        "lf": 56
+      },
+      "bytesEqualAfterOnlyEolNormalization": true,
+      "strictAstEqual": true,
+      "jsonDeepEqual": null,
+      "method": "Strict TypeScript AST after explicit CRLF/CR normalization to LF; EOL byte comparison"
+    },
+    {
+      "path": "src/features/sheet-batch/delimited.ts",
+      "beforeBytes": 8522,
+      "afterBytes": 8281,
+      "beforeSha256": "7f1bc02f771554f67e49817b7cae5814b49d219b6e283b27f929855cf1689c12",
+      "afterSha256": "5b91d4f54039f10edc34206a35d8068672b7c28315250f6ec625e4bcb255009a",
+      "beforeEol": {
+        "crlf": 241,
+        "loneCr": 0,
+        "lf": 241
+      },
+      "afterEol": {
+        "crlf": 0,
+        "loneCr": 0,
+        "lf": 241
+      },
+      "bytesEqualAfterOnlyEolNormalization": true,
+      "strictAstEqual": true,
+      "jsonDeepEqual": null,
+      "method": "Strict TypeScript AST after explicit CRLF/CR normalization to LF; EOL byte comparison"
+    },
+    {
+      "path": "src/features/sheet-batch/types.ts",
+      "beforeBytes": 3676,
+      "afterBytes": 3588,
+      "beforeSha256": "87fbbef95f19385120f334126025447bc6fb7c2fe70e3f0d780c6c9d5bd55541",
+      "afterSha256": "bf5e215643b9c8565839fa0f0efec0b3841a721cd86a630d3d0bd324862a079c",
+      "beforeEol": {
+        "crlf": 88,
+        "loneCr": 0,
+        "lf": 88
+      },
+      "afterEol": {
+        "crlf": 0,
+        "loneCr": 0,
+        "lf": 88
+      },
+      "bytesEqualAfterOnlyEolNormalization": true,
+      "strictAstEqual": true,
+      "jsonDeepEqual": null,
+      "method": "Strict TypeScript AST after explicit CRLF/CR normalization to LF; EOL byte comparison"
+    },
+    {
+      "path": "src/features/sheet-batch/xlsx.ts",
+      "beforeBytes": 11406,
+      "afterBytes": 11435,
+      "beforeSha256": "ad7e6a338368e7711179e33d0666c66807f70647fdc088a1485d52ecd0d5969c",
+      "afterSha256": "8ec71374daca822f98c0a96fde4f7a04d0144bc58d6acbf7f7d0efc6e9f893ba",
+      "beforeEol": {
+        "crlf": 0,
+        "loneCr": 0,
+        "lf": 324
+      },
+      "afterEol": {
+        "crlf": 0,
+        "loneCr": 0,
+        "lf": 327
+      },
+      "bytesEqualAfterOnlyEolNormalization": false,
+      "strictAstEqual": true,
+      "jsonDeepEqual": null,
+      "method": "Strict TypeScript AST after explicit CRLF/CR normalization to LF; EOL byte comparison"
+    },
+    {
+      "path": "tests/portable/package.test.mjs",
+      "beforeBytes": 11530,
+      "afterBytes": 11243,
+      "beforeSha256": "0a5acbad1f297cda95fab55d4c773465639f440dc3b0f78c0d66ea6f316f14fa",
+      "afterSha256": "5124baf943693798102d8b159aa443f6352a84810da433f7937b1a4f6b94dcd8",
+      "beforeEol": {
+        "crlf": 287,
+        "loneCr": 0,
+        "lf": 287
+      },
+      "afterEol": {
+        "crlf": 0,
+        "loneCr": 0,
+        "lf": 287
+      },
+      "bytesEqualAfterOnlyEolNormalization": true,
+      "strictAstEqual": true,
+      "jsonDeepEqual": null,
+      "method": "Strict TypeScript AST after explicit CRLF/CR normalization to LF; EOL byte comparison"
+    },
+    {
+      "path": "tests/unit/average-selection.test.ts",
+      "beforeBytes": 9192,
+      "afterBytes": 8954,
+      "beforeSha256": "752879e9bab47864ae54d66f4b131781a2e9e708c5c286a6ed87d0b2db7e0bc9",
+      "afterSha256": "2886ff190895123337cfa2547b171345579c41f6726e5615bf0852d6327eb2eb",
+      "beforeEol": {
+        "crlf": 238,
+        "loneCr": 0,
+        "lf": 238
+      },
+      "afterEol": {
+        "crlf": 0,
+        "loneCr": 0,
+        "lf": 238
+      },
+      "bytesEqualAfterOnlyEolNormalization": true,
+      "strictAstEqual": true,
+      "jsonDeepEqual": null,
+      "method": "Strict TypeScript AST after explicit CRLF/CR normalization to LF; EOL byte comparison"
+    },
+    {
+      "path": "tests/unit/bid-checklist.test.ts",
+      "beforeBytes": 4799,
+      "afterBytes": 4676,
+      "beforeSha256": "c5d71eef3bb017434f6871748ca17a97aa90ca63f5674715c3790bcb135a9b5d",
+      "afterSha256": "5e16d44901f43def3badf4d76b311f3eda0e410c007a4951afa776c127ded556",
+      "beforeEol": {
+        "crlf": 123,
+        "loneCr": 0,
+        "lf": 123
+      },
+      "afterEol": {
+        "crlf": 0,
+        "loneCr": 0,
+        "lf": 123
+      },
+      "bytesEqualAfterOnlyEolNormalization": true,
+      "strictAstEqual": true,
+      "jsonDeepEqual": null,
+      "method": "Strict TypeScript AST after explicit CRLF/CR normalization to LF; EOL byte comparison"
+    },
+    {
+      "path": "tests/unit/document-styles.test.ts",
+      "beforeBytes": 1925,
+      "afterBytes": 1882,
+      "beforeSha256": "5bfc856b487b42d0933008dc68342dd594e7c097b4101cbf6664f98730d2471c",
+      "afterSha256": "1d3b2081d6f46a422ed70bb36451b9ed417ab984ca40d49cd25456fc641147fb",
+      "beforeEol": {
+        "crlf": 43,
+        "loneCr": 0,
+        "lf": 43
+      },
+      "afterEol": {
+        "crlf": 0,
+        "loneCr": 0,
+        "lf": 43
+      },
+      "bytesEqualAfterOnlyEolNormalization": true,
+      "strictAstEqual": true,
+      "jsonDeepEqual": null,
+      "method": "Strict TypeScript AST after explicit CRLF/CR normalization to LF; EOL byte comparison"
+    },
+    {
+      "path": "tests/unit/extended-check-fixture.test.mjs",
+      "beforeBytes": 22958,
+      "afterBytes": 22452,
+      "beforeSha256": "525311ec31a07c22aab8e5d89c90f8f93c0d935ac410f2889c2187b4c8928e5d",
+      "afterSha256": "f212a65e651c64c335bbf56a42e09c4af6b095c7ed442f09aaf283858d02d36a",
+      "beforeEol": {
+        "crlf": 506,
+        "loneCr": 0,
+        "lf": 506
+      },
+      "afterEol": {
+        "crlf": 0,
+        "loneCr": 0,
+        "lf": 506
+      },
+      "bytesEqualAfterOnlyEolNormalization": true,
+      "strictAstEqual": true,
+      "jsonDeepEqual": null,
+      "method": "Strict TypeScript AST after explicit CRLF/CR normalization to LF; EOL byte comparison"
+    }
+  ]
+}

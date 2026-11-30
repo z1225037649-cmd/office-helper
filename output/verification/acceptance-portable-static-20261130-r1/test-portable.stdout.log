@@ -1,0 +1,69 @@
+
+> office-helper@0.2.3 test:portable
+> node --test tests/portable/*.test.mjs && powershell.exe -NoProfile -File tests/portable/certificates.tests.ps1 && powershell.exe -NoProfile -File tests/portable/controller.tests.ps1
+
+✔ Windows ZIP writer preserves Unicode/binary content with standard slash nodes and CRC (614.4035ms)
+✔ Windows ZIP writer refuses an existing destination without replacing its bytes (579.3303ms)
+✔ Windows ZIP writer rejects output outside its root before creating a file (515.6585ms)
+✔ Windows ZIP writer rejects junctions before creating the archive (532.6121ms)
+✔ portable release paths map 0.2.2 to a separate destination (1.5899ms)
+✔ portable versions reject traversal, prereleases and invalid Office components (1.0398ms)
+✔ each existing output blocks a release and is preserved byte for byte (20.5132ms)
+✔ an old 0.2.1 release does not block 0.2.2 or change its bytes (6.6407ms)
+✔ the public file policy excludes diagnostics, secrets, source maps and unknown WPS entries (0.9969ms)
+✔ clean built files are inspected, hashed and copied to an isolated site (88.5127ms)
+✔ site inspection rejects an incomplete build (4.791ms)
+✔ site inspection requires a compiled JavaScript bundle (33.3537ms)
+✔ site inspection fails closed for forbidden file native-check.html (30.4948ms)
+✔ site inspection fails closed for forbidden file assets/index.js.map (29.0534ms)
+✔ site inspection fails closed for forbidden file assets/localhost.key (28.4246ms)
+✔ site inspection fails closed for forbidden file .local/token (26.0462ms)
+✔ the content gate rejects diagnostic channels, tokens and PEMs without printing secrets (1.5391ms)
+✔ a safe filename cannot hide a diagnostic token inside a bundle (34.6517ms)
+✔ site inspection rejects directory junctions without following them (6.7243ms)
+✔ site files changing between inspection and copying abort the copy (51.4531ms)
+✔ copying an inspected site never overwrites existing destination files (59.0686ms)
+✔ portable manifest uses 1.0.2.2, the independent ID and the portable port (1.924ms)
+✔ manifest preparation rejects missing or duplicate version and ID targets (0.3449ms)
+✔ portable Excel sample populates ten addressed cells: self-closing (0.7753ms)
+✔ portable Excel sample populates ten addressed cells: empty (0.1616ms)
+✔ portable Excel sample populates ten addressed cells: populated (0.1493ms)
+✔ portable Excel sample populates ten addressed cells: prefixed (0.1103ms)
+✔ portable Excel sample populates ten addressed cells: commented decoy (0.1153ms)
+✔ sample dimension updates preserve attributes and ignore comment decoys (0.1535ms)
+✔ missing or ambiguous sample data is rejected (0.1608ms)
+✔ package and lockfile root versions agree on 0.2.3 (8.7994ms)
+✔ portable server serves built assets only and rejects hostile requests (77.2196ms)
+✔ portable server refuses an assets junction pointing outside the site (38.1076ms)
+✔ a port conflict leaves the existing service intact (9.3355ms)
+✔ portable CLI starts and stops from a Chinese path with no npm on PATH (207.157ms)
+ℹ tests 35
+ℹ suites 0
+ℹ pass 35
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2423.723
+PASS: 12 certificate lifecycle tests (in-memory trust; no OS trust changes).
+PASS: Inspect is read-only and reports discovered applications
+PASS: Registered WPS takes priority over running process discovery
+PASS: Custom running WPS is detected and opened without inventing Office installations
+PASS: Inaccessible and stale WPS processes are skipped before a valid process
+PASS: Invalid process paths cannot identify a WPS installation
+PASS: Unavailable process discovery does not break application inspection
+PASS: WPS registration preserves unrelated and development entries
+PASS: Portable package can move while user samples and registrations stay stable
+PASS: Missing selected host fails before configuration changes
+PASS: A busy portable port stops preparation without touching configuration
+PASS: Office consent is required and persisted for later maintenance
+PASS: Word and Excel launch visible samples without reusing a hidden Office window
+PASS: Missing Office sample does not start an empty or hidden application
+PASS: Development helper opens the requested Microsoft sample visibly with single-switch isolation
+PASS: Remove clears portable ownership only and preserves user files
+PASS: Incomplete package is rejected before certificate or registration changes
+PASS: Missing shared static policy fails before any configuration is created
+PASS: Malformed WPS config is rejected before Office changes in Both mode
+PASS: WPS uninstall failure does not prevent Office and certificate cleanup
+PASS: Damaged preferences do not block uninstalling owned configuration
+RESULT: 20 passed; 0 failed. No real registry, certificates, hosts, or ports were modified.

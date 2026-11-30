@@ -1,0 +1,160 @@
+{
+  "review": "Read-only package comparison of three Word outputs; no Word UI opened.",
+  "conclusion": {
+    "application": "PASS at package level: the first three direct body paragraphs changed from no explicit w:pStyle to heading style IDs 1, 2, 3, mapping to heading 1, heading 2, heading 3.",
+    "undoUi": "The accompanying native observation records that the product Undo UI reported success and the navigation view removed the newly added headings.",
+    "savedOutput": "FAIL / contradictory: word-restored-after-saved-undo-persisted.docx is byte-for-byte identical to word-applied-before-saved-undo.docx; first three paragraphs still carry pStyle IDs 1, 2, 3. Saved output does not demonstrate persisted restoration; end-to-end restoration cannot be certified."
+  },
+  "files": [
+    {
+      "name": "word-before-apply.docx",
+      "bytes": 20639,
+      "sha256": "B6E7A2F9B244E488983BE408ED8D843BCE547AB98A518851D786DB15DE172D6B",
+      "packageEntries": 19,
+      "documentXmlBytes": 7023,
+      "documentXmlSha256": "1680EAE9A1C2BBB2B1E8FF82939D3118FB1FBE2EF6E9DFC65A36210E567AA245",
+      "directBodyParagraphs": 11,
+      "allBodyParagraphsIncludingTable": 12,
+      "tables": 1,
+      "tableRows": 1,
+      "tableCells": 1,
+      "sections": 1,
+      "firstThree": [
+        {
+          "index": 1,
+          "text": "第一章 项目概况",
+          "pStyle": null
+        },
+        {
+          "index": 2,
+          "text": "1.2 服务范围",
+          "pStyle": null
+        },
+        {
+          "index": 3,
+          "text": "1.2.3 交付要求",
+          "pStyle": null
+        }
+      ]
+    },
+    {
+      "name": "word-applied-before-saved-undo.docx",
+      "bytes": 21906,
+      "sha256": "39BEE57A07B18D60F4E537DA2DB1F1BE86E81919FA82E0C4B5DA92494ACD2F56",
+      "packageEntries": 22,
+      "documentXmlBytes": 7131,
+      "documentXmlSha256": "E1510D3C5CC34FDB2F2950CE1CF8EB92CBA4DD5E13F1F61E0B377F29585C1680",
+      "directBodyParagraphs": 11,
+      "allBodyParagraphsIncludingTable": 12,
+      "tables": 1,
+      "tableRows": 1,
+      "tableCells": 1,
+      "sections": 1,
+      "firstThree": [
+        {
+          "index": 1,
+          "text": "第一章 项目概况",
+          "pStyle": "1"
+        },
+        {
+          "index": 2,
+          "text": "1.2 服务范围",
+          "pStyle": "2"
+        },
+        {
+          "index": 3,
+          "text": "1.2.3 交付要求",
+          "pStyle": "3"
+        }
+      ]
+    },
+    {
+      "name": "word-restored-after-saved-undo-persisted.docx",
+      "bytes": 21906,
+      "sha256": "39BEE57A07B18D60F4E537DA2DB1F1BE86E81919FA82E0C4B5DA92494ACD2F56",
+      "packageEntries": 22,
+      "documentXmlBytes": 7131,
+      "documentXmlSha256": "E1510D3C5CC34FDB2F2950CE1CF8EB92CBA4DD5E13F1F61E0B377F29585C1680",
+      "directBodyParagraphs": 11,
+      "allBodyParagraphsIncludingTable": 12,
+      "tables": 1,
+      "tableRows": 1,
+      "tableCells": 1,
+      "sections": 1,
+      "firstThree": [
+        {
+          "index": 1,
+          "text": "第一章 项目概况",
+          "pStyle": "1"
+        },
+        {
+          "index": 2,
+          "text": "1.2 服务范围",
+          "pStyle": "2"
+        },
+        {
+          "index": 3,
+          "text": "1.2.3 交付要求",
+          "pStyle": "3"
+        }
+      ]
+    }
+  ],
+  "styleIds": {
+    "1": "heading 1",
+    "2": "heading 2",
+    "3": "heading 3"
+  },
+  "packageComparisons": [
+    {
+      "left": "word-before-apply.docx",
+      "right": "word-applied-before-saved-undo.docx",
+      "added": [
+        "word/webextensions/_rels/taskpanes.xml.rels",
+        "word/webextensions/taskpanes.xml",
+        "word/webextensions/webextension1.xml"
+      ],
+      "removed": [],
+      "changed": [
+        "_rels/.rels",
+        "[Content_Types].xml",
+        "docProps/app.xml",
+        "docProps/core.xml",
+        "word/document.xml",
+        "word/endnotes.xml",
+        "word/footnotes.xml",
+        "word/settings.xml"
+      ]
+    },
+    {
+      "left": "word-before-apply.docx",
+      "right": "word-restored-after-saved-undo-persisted.docx",
+      "added": [
+        "word/webextensions/_rels/taskpanes.xml.rels",
+        "word/webextensions/taskpanes.xml",
+        "word/webextensions/webextension1.xml"
+      ],
+      "removed": [],
+      "changed": [
+        "_rels/.rels",
+        "[Content_Types].xml",
+        "docProps/app.xml",
+        "docProps/core.xml",
+        "word/document.xml",
+        "word/endnotes.xml",
+        "word/footnotes.xml",
+        "word/settings.xml"
+      ]
+    },
+    {
+      "left": "word-applied-before-saved-undo.docx",
+      "right": "word-restored-after-saved-undo-persisted.docx",
+      "added": [],
+      "removed": [],
+      "changed": [],
+      "byteIdentical": true
+    }
+  ],
+  "method": "Read DOCX ZIP entries, SHA-256 each package part, and parse word/document.xml and word/styles.xml. Compared only the three named output files.",
+  "scopeLimit": "This is static package evidence. It does not independently establish the live Word window state or whether the persisted file was captured after a fresh reopen."
+}

@@ -1,0 +1,88 @@
+{
+  "scope": "Final static regression only; not native host acceptance or a release build.",
+  "startedAt": "2026-11-29T15:37:25.0145865+08:00",
+  "completedAt": "2026-11-29T15:37:48.8065015+08:00",
+  "overallPassed": false,
+  "tests": {
+    "success": true,
+    "files": {
+      "total": 45,
+      "passed": 45,
+      "failed": 0
+    },
+    "tests": {
+      "total": 1456,
+      "passed": 1456,
+      "failed": 0,
+      "pending": 0,
+      "todo": 0
+    },
+    "focusedFiles": [
+      {
+        "path": "tests/unit/runner.test.ts",
+        "status": "passed",
+        "total": 20,
+        "passed": 20
+      },
+      {
+        "path": "src/adapters/office/document-styles.test.ts",
+        "status": "passed",
+        "total": 22,
+        "passed": 22
+      },
+      {
+        "path": "src/adapters/office/heading-ooxml.test.ts",
+        "status": "passed",
+        "total": 92,
+        "passed": 92
+      },
+      {
+        "path": "src/adapters/wps/document-styles.test.ts",
+        "status": "passed",
+        "total": 18,
+        "passed": 18
+      },
+      {
+        "path": "src/adapters/wps/print-preview.test.ts",
+        "status": "passed",
+        "total": 41,
+        "passed": 41
+      },
+      {
+        "path": "src/adapters/wps/tasks.test.ts",
+        "status": "passed",
+        "total": 165,
+        "passed": 165
+      }
+    ]
+  },
+  "exitCodes": {
+    "npmTest": 0,
+    "typecheck": 0,
+    "scopedPrettier": 1,
+    "scopedDiffCheck": 0
+  },
+  "scopedFileCount": 18,
+  "scopedWhitespaceViolations": 0,
+  "sourceFilesChecked": 175,
+  "sourceChanges": [],
+  "protectedDistAndPackageFilesChecked": 27,
+  "protectedDistAndPackageChanges": [],
+  "productionEditedByThisRun": false,
+  "nativeUiOperated": false,
+  "servicesOperated": false,
+  "buildExecuted": false,
+  "packagingExecuted": false,
+  "tokenValuesArchived": false,
+  "formattingWarningFiles": [
+    "src/core/runner.ts",
+    "tests/unit/runner.test.ts",
+    "src/adapters/wps/adapter.ts",
+    "src/adapters/wps/document-styles.ts",
+    "src/adapters/wps/document-styles.test.ts",
+    "src/adapters/wps/print-preview.ts",
+    "src/adapters/wps/print-preview.test.ts",
+    "src/dev/extended-check-spec.ts"
+  ],
+  "wrapperExitCode": 1
+}

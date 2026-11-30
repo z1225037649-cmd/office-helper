@@ -1,0 +1,190 @@
+{
+  "schema": 1,
+  "generatedAt": "2026-11-28T10:48:59.426Z",
+  "task": "Bounded redacted WPS print failure diagnostics",
+  "workspaceRoot": "C:\\Users\\user\\Desktop\\mimo\\office-helper",
+  "baselineRoot": "C:/Users/user/AppData/Local/Temp/office-helper-print-diagnostic-baseline-20261128T102930Z-6f87aa0c",
+  "baselineMetadataSha256": "de08272fb88f44a48be391cef9794084e249a6cc9e5bb7bbb624ebc17aba25f7",
+  "baselineExistingWorkingTreePatch": {
+    "bytes": 64011,
+    "sha256": "52d2552771d06a9b18101c808976ba9f0f3563c2abab096dd41de794daeb0011",
+    "lineEndings": {
+      "crlf": 0,
+      "lf": 1500
+    }
+  },
+  "preservedInitialMetadata": {
+    "bytes": 877,
+    "sha256": "4c6bc17d3befc39040e6d7992bbd0b7c9ff10e46435c31dead5cd3c7e17a4086",
+    "lineEndings": {
+      "crlf": 0,
+      "lf": 30
+    }
+  },
+  "preservedInitialDirtyPatch": {
+    "bytes": 13495,
+    "sha256": "8a0a5836f032d438682ac62e87b3eb6979da61acea12a100cda0e11aff8afba4",
+    "lineEndings": {
+      "crlf": 0,
+      "lf": 312
+    }
+  },
+  "incrementalOnly": true,
+  "existingDirtyChangesPreserved": true,
+  "files": [
+    {
+      "file": "src/adapters/wps/tasks.ts",
+      "before": {
+        "bytes": 54366,
+        "sha256": "b4769b97baf3882ae2ce99bd26b046c0046b2b261521c90cabd394db10d64679",
+        "lineEndings": {
+          "crlf": 0,
+          "lf": 1312
+        }
+      },
+      "after": {
+        "bytes": 62474,
+        "sha256": "1f19af8d48f82853cd3cc5217fa2ec101e324df7924b07eed9c27e4582d094fa",
+        "lineEndings": {
+          "crlf": 0,
+          "lf": 1544
+        }
+      },
+      "added": 263,
+      "removed": 31
+    },
+    {
+      "file": "src/adapters/wps/tasks.test.ts",
+      "before": {
+        "bytes": 60839,
+        "sha256": "2486d96938c0c260a95794820a5d8df1484e3b8fc6b5d3d3a515ac806e3bb308",
+        "lineEndings": {
+          "crlf": 0,
+          "lf": 1616
+        }
+      },
+      "after": {
+        "bytes": 73562,
+        "sha256": "13d5b877e952bfdd4a0adacde6fc2fed8a72d4fa3043f7ddb31fcdb18b10c1a1",
+        "lineEndings": {
+          "crlf": 0,
+          "lf": 1947
+        }
+      },
+      "added": 331,
+      "removed": 0
+    },
+    {
+      "file": "src/dev/extended-check-session.ts",
+      "before": {
+        "bytes": 22242,
+        "sha256": "c747708ba9f9ddf9a38f5b94247f18cac44ff93875ffbc93e48f996f24c8fd18",
+        "lineEndings": {
+          "crlf": 0,
+          "lf": 570
+        }
+      },
+      "after": {
+        "bytes": 22428,
+        "sha256": "19d5b35eb21cf7745733f242009ae23dd79a875aac3945059f53a31e3b9d442d",
+        "lineEndings": {
+          "crlf": 0,
+          "lf": 573
+        }
+      },
+      "added": 3,
+      "removed": 0
+    },
+    {
+      "file": "tests/unit/extended-check.test.ts",
+      "before": {
+        "bytes": 47925,
+        "sha256": "2bad72dc70df2616797b1c156ee76563e6e29ca21b4c41af0cf1d866f93eca38",
+        "lineEndings": {
+          "crlf": 0,
+          "lf": 1158
+        }
+      },
+      "after": {
+        "bytes": 56120,
+        "sha256": "214f18978204805d162c847291c6fca5d93ee7baeca07b01fb98b0b717221d01",
+        "lineEndings": {
+          "crlf": 0,
+          "lf": 1365
+        }
+      },
+      "added": 207,
+      "removed": 0
+    }
+  ],
+  "patch": {
+    "path": "C:\\Users\\user\\AppData\\Local\\Temp\\office-helper-print-diagnostic-baseline-20261128T102930Z-6f87aa0c\\incremental-print-diagnostic-change.patch",
+    "bytes": 37649,
+    "sha256": "4dc7f3bb7b2d755209493d496c67daf0f24dc0bc247bbe7187765742bcc2d91f",
+    "lineEndings": {
+      "crlf": 0,
+      "lf": 960
+    }
+  },
+  "validation": [
+    {
+      "command": "npm test -- src/adapters/wps/tasks.test.ts tests/unit/extended-check.test.ts",
+      "exitCode": 0,
+      "testFiles": 2,
+      "tests": 282,
+      "suites": [
+        {
+          "file": "src/adapters/wps/tasks.test.ts",
+          "passed": 161
+        },
+        {
+          "file": "tests/unit/extended-check.test.ts",
+          "passed": 121
+        }
+      ],
+      "source": "Observed successful tool output, 2026-11-28 18:47:50 Asia/Shanghai"
+    },
+    {
+      "command": "npm run typecheck",
+      "exitCode": 0,
+      "source": "Observed successful tool output after final TypeScript fix"
+    },
+    {
+      "command": "git diff --check",
+      "exitCode": 0,
+      "note": "Existing core.autocrlf line-ending warnings only; all four scoped source files remain LF."
+    },
+    {
+      "command": "git -c core.autocrlf=false apply --check --whitespace=error <incremental patch>",
+      "cwd": "C:/Users/user/AppData/Local/Temp/office-helper-print-diagnostic-baseline-20261128T102930Z-6f87aa0c",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": "",
+      "applied": false
+    }
+  ],
+  "protocol": {
+    "errorCode": "INVALID_PLAN",
+    "userMessageUnchanged": true,
+    "errorProperty": "printDiagnostic",
+    "version": 1,
+    "writeStep": "0 before assignments; 1..6 is current or most recently attempted assignment, never a count of successful assignments. Exact assignment order: PrintArea, Orientation, Zoom=false, FitToPagesWide, FitToPagesTall, Zoom=desired.Zoom.",
+    "actual": "Failure-only bounded diagnostic readback: each of five native getters read once independently; read failure or unsupported/nonfinite/oversized primitive becomes unknown. unknown is not proof of restoration.",
+    "printArea": "Only empty or bounded unqualified A1 cell/range within XFD1048576, plus finite unknown/redacted markers. No sheet name, workbook name, path, URL or arbitrary string.",
+    "developerBoundary": "Exact own enumerable data fields on plain records only. Reject accessors, native prototypes, unexpected keys/symbols/toJSON, unknown enum values, nested objects and invalid numeric/string values; return newly constructed plain objects."
+  },
+  "verified": [
+    "All six setter failures stop immediately and preserve attempted setter order, with independent diagnostic-only reads.",
+    "Ignored assignments identify first mismatching property; post-write getter failures give independent unknown fields; invalid fit values preserve rejection.",
+    "Layout/dimensions/identity/content/readback/match failures are attributed without storing source identity or cell content.",
+    "Actual TaskRunner -> preview wrapper -> WPS adapter retains identical failure instance and printDiagnostic; failed writes expire previous adapter and runner undo, do not create success receipt/history.",
+    "Native Error and host-object text, stack, cause, toJSON and object coercion are excluded; development failed reports whitelist the schema, and unsupported handling stays unchanged.",
+    "Native PrintPreview and PrintOut spies remain uncalled in failure tests; no automated recovery is added."
+  ],
+  "limitations": [
+    "Unit doubles and TypeScript validation only; no native WPS acceptance run, UI action, service launch or printing was performed.",
+    "Compatibility rules, setter order, INVALID_PLAN message and undo behavior are preserved. Diagnostics do not claim rollback or recovery.",
+    "Historical failed runs and blocked zero-claim entry remain historical evidence, not native acceptance of these changes."
+  ],
+  "frozenSource": true
+}

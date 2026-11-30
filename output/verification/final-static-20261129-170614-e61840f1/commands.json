@@ -1,0 +1,30 @@
+﻿[
+    {
+        "command":  "npm test -- --reporter=default --reporter=json --outputFile=\u003cevidence-dir\u003e/vitest.json",
+        "log":  "npm-test.log",
+        "exitCode":  0,
+        "startedAt":  "2026-11-29T17:06:16.3981490+08:00",
+        "completedAt":  "2026-11-29T17:06:31.7282423+08:00"
+    },
+    {
+        "command":  "npm run typecheck",
+        "log":  "typecheck.log",
+        "exitCode":  0,
+        "startedAt":  "2026-11-29T17:06:31.7312400+08:00",
+        "completedAt":  "2026-11-29T17:06:39.1592318+08:00"
+    },
+    {
+        "command":  "node_modules/.bin/prettier --check \u003cfiles listed in scoped-files.json\u003e",
+        "log":  "scoped-prettier.log",
+        "exitCode":  1,
+        "startedAt":  "2026-11-29T17:06:39.1642506+08:00",
+        "completedAt":  "2026-11-29T17:06:41.7736374+08:00"
+    },
+    {
+        "command":  "git diff --check -- \u003cfiles listed in scoped-files.json\u003e",
+        "log":  "scoped-diff-check.log",
+        "exitCode":  0,
+        "startedAt":  "2026-11-29T17:06:41.7756408+08:00",
+        "completedAt":  "2026-11-29T17:06:41.8611064+08:00"
+    }
+]

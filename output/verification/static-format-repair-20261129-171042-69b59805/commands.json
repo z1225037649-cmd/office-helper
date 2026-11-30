@@ -1,0 +1,127 @@
+﻿[
+    {
+        "executable":  "C:\\Users\\user\\Desktop\\mimo\\office-helper\\node_modules\\.bin\\prettier.cmd",
+        "arguments":  [
+                          "--write",
+                          "src/core/contracts.ts",
+                          "src/features/check-records/feature.ts",
+                          "src/ui/App.tsx",
+                          "vite.config.ts"
+                      ],
+        "log":  "prettier-write.log",
+        "exitCode":  0,
+        "startedAt":  "2026-11-29T17:12:16.1663069+08:00",
+        "completedAt":  "2026-11-29T17:12:16.7504857+08:00"
+    },
+    {
+        "executable":  "git",
+        "arguments":  [
+                          "diff",
+                          "--no-index",
+                          "--no-ext-diff",
+                          "--",
+                          "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\static-format-repair-20261129-171042-69b59805\\before\\src\\core\\contracts.ts",
+                          "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\static-format-repair-20261129-171042-69b59805\\after\\src\\core\\contracts.ts"
+                      ],
+        "log":  "src__core__contracts.ts.diff",
+        "exitCode":  0,
+        "startedAt":  "2026-11-29T17:12:16.8541899+08:00",
+        "completedAt":  "2026-11-29T17:12:16.9904222+08:00"
+    },
+    {
+        "executable":  "git",
+        "arguments":  [
+                          "diff",
+                          "--no-index",
+                          "--no-ext-diff",
+                          "--",
+                          "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\static-format-repair-20261129-171042-69b59805\\before\\src\\features\\check-records\\feature.ts",
+                          "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\static-format-repair-20261129-171042-69b59805\\after\\src\\features\\check-records\\feature.ts"
+                      ],
+        "log":  "src__features__check-records__feature.ts.diff",
+        "exitCode":  0,
+        "startedAt":  "2026-11-29T17:12:17.0004608+08:00",
+        "completedAt":  "2026-11-29T17:12:17.0653861+08:00"
+    },
+    {
+        "executable":  "git",
+        "arguments":  [
+                          "diff",
+                          "--no-index",
+                          "--no-ext-diff",
+                          "--",
+                          "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\static-format-repair-20261129-171042-69b59805\\before\\src\\ui\\App.tsx",
+                          "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\static-format-repair-20261129-171042-69b59805\\after\\src\\ui\\App.tsx"
+                      ],
+        "log":  "src__ui__App.tsx.diff",
+        "exitCode":  0,
+        "startedAt":  "2026-11-29T17:12:17.0690941+08:00",
+        "completedAt":  "2026-11-29T17:12:17.1251571+08:00"
+    },
+    {
+        "executable":  "git",
+        "arguments":  [
+                          "diff",
+                          "--no-index",
+                          "--no-ext-diff",
+                          "--",
+                          "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\static-format-repair-20261129-171042-69b59805\\before\\vite.config.ts",
+                          "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\static-format-repair-20261129-171042-69b59805\\after\\vite.config.ts"
+                      ],
+        "log":  "vite.config.ts.diff",
+        "exitCode":  0,
+        "startedAt":  "2026-11-29T17:12:17.1543027+08:00",
+        "completedAt":  "2026-11-29T17:12:17.2052390+08:00"
+    },
+    {
+        "executable":  "node",
+        "arguments":  [
+                          "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\static-format-repair-20261129-171042-69b59805\\compare-typescript-ast.cjs"
+                      ],
+        "log":  "typescript-ast-equivalence.log",
+        "exitCode":  1,
+        "startedAt":  "2026-11-29T17:12:17.2117614+08:00",
+        "completedAt":  "2026-11-29T17:12:17.7799608+08:00"
+    },
+    {
+        "executable":  "C:\\Users\\user\\Desktop\\mimo\\office-helper\\node_modules\\.bin\\prettier.cmd",
+        "arguments":  [
+                          "--check",
+                          "src/core/contracts.ts",
+                          "src/features/check-records/feature.ts",
+                          "src/ui/App.tsx",
+                          "vite.config.ts"
+                      ],
+        "log":  "prettier-check.log",
+        "exitCode":  0,
+        "startedAt":  "2026-11-29T17:12:17.7831492+08:00",
+        "completedAt":  "2026-11-29T17:12:18.3556658+08:00"
+    },
+    {
+        "executable":  "npm.cmd",
+        "arguments":  [
+                          "run",
+                          "typecheck"
+                      ],
+        "log":  "typecheck.log",
+        "exitCode":  0,
+        "startedAt":  "2026-11-29T17:12:18.3586643+08:00",
+        "completedAt":  "2026-11-29T17:12:26.1724005+08:00"
+    },
+    {
+        "executable":  "git",
+        "arguments":  [
+                          "diff",
+                          "--check",
+                          "--",
+                          "src/core/contracts.ts",
+                          "src/features/check-records/feature.ts",
+                          "src/ui/App.tsx",
+                          "vite.config.ts"
+                      ],
+        "log":  "diff-check.log",
+        "exitCode":  0,
+        "startedAt":  "2026-11-29T17:12:26.1753971+08:00",
+        "completedAt":  "2026-11-29T17:12:26.2380371+08:00"
+    }
+]

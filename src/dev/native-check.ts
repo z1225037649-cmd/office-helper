@@ -7,6 +7,7 @@ import type { HostAdapter } from '../core/contracts';
 import { checkWpsFormats } from './wps-format-check';
 import { checkWordFormats } from './word-format-check';
 import { checkSheetAverage } from './sheet-average-check';
+import { checkWordHeadingSnapshot } from './word-heading-check';
 
 const paragraphFixture = 'OFFICE_HELPER_NATIVE_TEST\r第二段：居中验收\r第三段：保持原样';
 
@@ -144,6 +145,14 @@ async function run() {
     capabilities: adapter.info.capabilities,
   });
   try {
+    if (params.get('check') === 'heading-snapshot') {
+      await checkWordHeadingSnapshot(adapter, report, {
+        token,
+        run: params.get('run') ?? '',
+        host: hostName,
+      });
+      return;
+    }
     let selection = await adapter.readSelection();
     const expectedName =
       adapter.info.kind === 'text'

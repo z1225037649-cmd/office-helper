@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "root": "C:\\Users\\user\\Desktop\\mimo\\office-helper",
+  "output": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\acceptance-format-fix-20261129-r1",
+  "startedAt": "2026-11-29T14:30:08.751Z",
+  "finishedAt": "2026-11-29T14:30:31.154Z",
+  "timeZoneForDisplay": "Asia/Shanghai",
+  "purpose": "Only authorized 17-file Prettier/EOL repair plus a new complete current-source static validation. Prior failed reports preserved. No build, packaging, UI or native acceptance.",
+  "formatFileCount": 87,
+  "repairedFileCount": 17,
+  "bytesOnlyEolFileCount": 12,
+  "strictAstEqualCount": 16,
+  "jsonDeepEqualCount": 1,
+  "semanticChanges": false,
+  "sourceBeforeRepairAggregateSha256": "0bbde0120d4059ae1cac728e6dc24ccb0bbafeca95b2c6d7719108d190f80094",
+  "validationSourceFileCount": 147,
+  "validationBeforeAggregateSha256": "f11a91b0180cc48873b77a5951b787d25035868d4b9b6062df19a139ebfc4dc2",
+  "validationAfterAggregateSha256": "f11a91b0180cc48873b77a5951b787d25035868d4b9b6062df19a139ebfc4dc2",
+  "validationSourceUnchanged": true,
+  "validationChanges": [],
+  "commands": [
+    {
+      "id": "format-write",
+      "display": "node node_modules/prettier/bin/prettier.cjs --write <allowed-files.json 17 files>",
+      "exitCode": 0
+    },
+    {
+      "id": "typecheck",
+      "display": "npm run typecheck",
+      "exitCode": 0
+    },
+    {
+      "id": "test",
+      "display": "npm test -- --reporter=default --reporter=json --outputFile=output/verification/acceptance-format-fix-20261129-r1/vitest.json",
+      "exitCode": 0
+    },
+    {
+      "id": "prettier",
+      "display": "node node_modules/prettier/bin/prettier.cjs --check <same original format-files.json 87 files>",
+      "exitCode": 0
+    },
+    {
+      "id": "diff-check",
+      "display": "git diff --check",
+      "exitCode": 0
+    }
+  ],
+  "tests": {
+    "success": true,
+    "files": 46,
+    "passedFiles": 46,
+    "totalTests": 1644,
+    "passedTests": 1644,
+    "failedTests": 0,
+    "pendingTests": 0
+  },
+  "overallPassed": true
+}

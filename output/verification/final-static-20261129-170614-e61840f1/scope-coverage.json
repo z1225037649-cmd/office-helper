@@ -1,0 +1,66 @@
+﻿{
+    "groups":  {
+                   "officeHeading":  [
+                                         "src/adapters/office/heading-ooxml.ts",
+                                         "src/adapters/office/heading-ooxml.test.ts",
+                                         "src/adapters/office/document-styles.test.ts"
+                                     ],
+                   "developmentDiagnostics":  [
+                                                  "src/dev/extended-check.ts",
+                                                  "src/dev/word-heading-check.ts",
+                                                  "src/dev/word-heading-check.test.ts"
+                                              ],
+                   "reportLabels":  [
+                                        "src/features/sheet-batch/records.ts",
+                                        "src/features/sheet-batch/records.test.ts"
+                                    ],
+                   "ambiguousSourceGuard":  [
+                                                "src/features/sheet-batch/validate.ts",
+                                                "src/ui/SheetBatchTool.tsx",
+                                                "src/features/sheet-batch/index.test.ts"
+                                            ],
+                   "revertedNormalEntry":  [
+                                               "src/ui/App.tsx",
+                                               "vite.config.ts"
+                                           ]
+               },
+    "allFiles":  [
+                     "src/adapters/office/adapter.ts",
+                     "src/adapters/office/heading-ooxml.ts",
+                     "src/adapters/office/heading-ooxml.test.ts",
+                     "src/adapters/office/heading-ooxml.test-support.ts",
+                     "src/adapters/office/document-styles.test.ts",
+                     "src/core/contracts.ts",
+                     "src/core/runner.ts",
+                     "tests/unit/runner.test.ts",
+                     "src/adapters/wps/adapter.ts",
+                     "src/adapters/wps/document-styles.ts",
+                     "src/adapters/wps/document-styles.test.ts",
+                     "src/adapters/wps/bridge.ts",
+                     "src/adapters/wps/tasks.ts",
+                     "src/adapters/wps/tasks.test.ts",
+                     "src/adapters/wps/print-preview.ts",
+                     "src/adapters/wps/print-preview.test.ts",
+                     "src/dev/extended-check-session.ts",
+                     "src/dev/extended-check-spec.ts",
+                     "src/dev/extended-check.ts",
+                     "src/dev/extended-check-host.ts",
+                     "src/dev/extended-check-batch.ts",
+                     "src/dev/word-heading-check.ts",
+                     "src/dev/word-heading-check.test.ts",
+                     "tests/unit/extended-check.test.ts",
+                     "tests/unit/extended-check-batch.test.ts",
+                     "src/features/check-records/feature.ts",
+                     "src/features/sheet-batch/records.ts",
+                     "src/features/sheet-batch/records.test.ts",
+                     "src/features/sheet-batch/validate.ts",
+                     "src/features/sheet-batch/index.test.ts",
+                     "src/ui/SheetBatchTool.tsx",
+                     "src/ui/App.tsx",
+                     "vite.config.ts"
+                 ],
+    "missingRequiredFiles":  [
+
+                             ],
+    "fileCount":  33
+}

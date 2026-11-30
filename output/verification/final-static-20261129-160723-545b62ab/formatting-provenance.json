@@ -1,0 +1,73 @@
+{
+  "provenance": "Reconstructed from the completed tool result and hash snapshots retained in this same agent conversation; formatter was not rerun for archival.",
+  "command": ".\\\\node_modules\\\\.bin\\\\prettier.cmd --write <the eight paths below, in listed order>",
+  "executable": "node_modules/.bin/prettier.cmd",
+  "arguments": [
+    "--write",
+    "src/core/runner.ts",
+    "tests/unit/runner.test.ts",
+    "src/adapters/wps/adapter.ts",
+    "src/adapters/wps/document-styles.ts",
+    "src/adapters/wps/document-styles.test.ts",
+    "src/adapters/wps/print-preview.ts",
+    "src/adapters/wps/print-preview.test.ts",
+    "src/dev/extended-check-spec.ts"
+  ],
+  "startedAt": "2026-11-29T16:05:11.0312769+08:00",
+  "completedAt": "2026-11-29T16:05:11.9495540+08:00",
+  "exitCode": 0,
+  "requestedFileCount": 8,
+  "operation": "Prettier formatting only; no semantic edits requested or performed in that command.",
+  "currentHashRecheckAt": "2026-11-29T16:08:00.4521989+08:00",
+  "currentHashMismatchCount": 0,
+  "files": [
+    {
+      "path": "src/core/runner.ts",
+      "beforeSha256": "93ecf614e6366ce6328de85a2d755e9cbb19cfd21950588680382733decbe621",
+      "afterSha256": "d4f0eaaadb684bf5a6515864dabf372ee734ca65872f6456db905c7b1c7646c3",
+      "verifiedCurrentSha256": "d4f0eaaadb684bf5a6515864dabf372ee734ca65872f6456db905c7b1c7646c3"
+    },
+    {
+      "path": "tests/unit/runner.test.ts",
+      "beforeSha256": "541ce63f33d2b0a61e508b2f72bbba234cffdafe96534097779f5ff915f06f32",
+      "afterSha256": "c1206488cf496bc4084eace8ecaa965bcf3b4f861ebe2f5468ddadfdd7f9dd74",
+      "verifiedCurrentSha256": "c1206488cf496bc4084eace8ecaa965bcf3b4f861ebe2f5468ddadfdd7f9dd74"
+    },
+    {
+      "path": "src/adapters/wps/adapter.ts",
+      "beforeSha256": "d1cf09f8e4ff73d749f3bab1558b83085fe6bc2f9628b4e557789494800ffd2b",
+      "afterSha256": "d2e4691c30d4ebef7772a4e9462cfa99571b3a62d38bae5da00fa615f364352a",
+      "verifiedCurrentSha256": "d2e4691c30d4ebef7772a4e9462cfa99571b3a62d38bae5da00fa615f364352a"
+    },
+    {
+      "path": "src/adapters/wps/document-styles.ts",
+      "beforeSha256": "a01974a62a96a294348bb644255f817c6c2649f632c3580a31d4c1d0960762cd",
+      "afterSha256": "bb63ba0a8e854d3ad09d2a88af341160a0e2c5a78797df46563704a76d77543e",
+      "verifiedCurrentSha256": "bb63ba0a8e854d3ad09d2a88af341160a0e2c5a78797df46563704a76d77543e"
+    },
+    {
+      "path": "src/adapters/wps/document-styles.test.ts",
+      "beforeSha256": "ec8b875774305b60b97574d7198495452f351d2cd3fbac67da0aaae58bf1e40e",
+      "afterSha256": "ccbc51d5f9bd990e5fde6dde8cfcd5b40a2496a94b8db6d495ad1f2f3cf0546c",
+      "verifiedCurrentSha256": "ccbc51d5f9bd990e5fde6dde8cfcd5b40a2496a94b8db6d495ad1f2f3cf0546c"
+    },
+    {
+      "path": "src/adapters/wps/print-preview.ts",
+      "beforeSha256": "575331af0f7ef27cc78c33577d303f914624aeaa70f99e13cf725bd9d841356d",
+      "afterSha256": "608d90b9a7ca4a3c150a48abdffa9f9e9a013cd6fb039901eb5808e6b290cb22",
+      "verifiedCurrentSha256": "608d90b9a7ca4a3c150a48abdffa9f9e9a013cd6fb039901eb5808e6b290cb22"
+    },
+    {
+      "path": "src/adapters/wps/print-preview.test.ts",
+      "beforeSha256": "1921dd24125befbaec84a2a6e38b852c1f6ec664276970f3269b2892da276d50",
+      "afterSha256": "a27f620a0536819efce4d41138346bb29dcfe2b109b6993d282d63dd4873ace0",
+      "verifiedCurrentSha256": "a27f620a0536819efce4d41138346bb29dcfe2b109b6993d282d63dd4873ace0"
+    },
+    {
+      "path": "src/dev/extended-check-spec.ts",
+      "beforeSha256": "ac3c9861f21b0c8e31e2c1e46e717106430b2ba2a6d7a9c931847a1412d1883a",
+      "afterSha256": "c91891c89c6ec55f3908f47e6048d18b59542874014974a82d267ddc26169b0b",
+      "verifiedCurrentSha256": "c91891c89c6ec55f3908f47e6048d18b59542874014974a82d267ddc26169b0b"
+    }
+  ]
+}

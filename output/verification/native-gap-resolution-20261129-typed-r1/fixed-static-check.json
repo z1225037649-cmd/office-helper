@@ -1,0 +1,438 @@
+{
+  "generatedAt": "2026-11-29T14:02:20.4756591+08:00",
+  "timeZone": "Asia/Shanghai",
+  "status": "passed-static",
+  "scope": "Independent ZIP/XML verification of the real taskpane download; no native UI claim.",
+  "method": ".NET ZipArchive and XML, without product XLSX import/export functions.",
+  "identities": [
+    {
+      "role": "real-download",
+      "path": "C:\\Users\\user\\Downloads\\合并结果 (4).xlsx",
+      "bytes": 9620,
+      "sha256": "45e47e4bb43492ee72ab12b2349533d67e9fb9694a46205530788c7831124579"
+    },
+    {
+      "role": "archived-identical-copy",
+      "path": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\native-gap-resolution-20261129-typed-r1\\Excel-typed-dateformat-fixed-real-download.xlsx",
+      "bytes": 9620,
+      "sha256": "45e47e4bb43492ee72ab12b2349533d67e9fb9694a46205530788c7831124579"
+    }
+  ],
+  "identicalSha256": true,
+  "oracle": {
+    "path": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\s1-boundary-r3-limits-20261129\\oracle.json",
+    "sha256": "888f7ef19933f4c765d9119c59877684ca28214b9e18d5d54fa5f96bf34ac705",
+    "section": "typed",
+    "datesComparedAs": "Exact ISO UTC date/time strings"
+  },
+  "workbook": {
+    "sheetCount": 1,
+    "sheetName": "合并结果",
+    "sheetPart": "xl/worksheets/sheet1.xml",
+    "range": "A1:J4",
+    "storedCellCount": 40
+  },
+  "oracleComparison": {
+    "checked": 40,
+    "passed": 40,
+    "mismatches": [],
+    "cells": [
+      {
+        "cell": "A1",
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "ID",
+        "expectedType": "text",
+        "expectedValue": "ID",
+        "pass": true
+      },
+      {
+        "cell": "B1",
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "Phone",
+        "expectedType": "text",
+        "expectedValue": "Phone",
+        "pass": true
+      },
+      {
+        "cell": "C1",
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "Count",
+        "expectedType": "text",
+        "expectedValue": "Count",
+        "pass": true
+      },
+      {
+        "cell": "D1",
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "Active",
+        "expectedType": "text",
+        "expectedValue": "Active",
+        "pass": true
+      },
+      {
+        "cell": "E1",
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "Created",
+        "expectedType": "text",
+        "expectedValue": "Created",
+        "pass": true
+      },
+      {
+        "cell": "F1",
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "Formula",
+        "expectedType": "text",
+        "expectedValue": "Formula",
+        "pass": true
+      },
+      {
+        "cell": "G1",
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "来源文件",
+        "expectedType": "text",
+        "expectedValue": "来源文件",
+        "pass": true
+      },
+      {
+        "cell": "H1",
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "来源工作表",
+        "expectedType": "text",
+        "expectedValue": "来源工作表",
+        "pass": true
+      },
+      {
+        "cell": "I1",
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "来源范围",
+        "expectedType": "text",
+        "expectedValue": "来源范围",
+        "pass": true
+      },
+      {
+        "cell": "J1",
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "原始记录号",
+        "expectedType": "text",
+        "expectedValue": "原始记录号",
+        "pass": true
+      },
+      {
+        "cell": "A2",
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "00042",
+        "expectedType": "text",
+        "expectedValue": "00042",
+        "pass": true
+      },
+      {
+        "cell": "B2",
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "0013800000000",
+        "expectedType": "text",
+        "expectedValue": "0013800000000",
+        "pass": true
+      },
+      {
+        "cell": "C2",
+        "storageType": "",
+        "actualType": "number",
+        "actualValue": "0",
+        "expectedType": "number",
+        "expectedValue": "0",
+        "pass": true
+      },
+      {
+        "cell": "D2",
+        "storageType": "b",
+        "actualType": "boolean",
+        "actualValue": "0",
+        "expectedType": "boolean",
+        "expectedValue": "0",
+        "pass": true
+      },
+      {
+        "cell": "E2",
+        "storageType": "d",
+        "actualType": "date",
+        "actualValue": "2024-02-29T12:34:56.000Z",
+        "expectedType": "date",
+        "expectedValue": "2024-02-29T12:34:56.000Z",
+        "pass": true
+      },
+      {
+        "cell": "F2",
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "=E5+1",
+        "expectedType": "text",
+        "expectedValue": "=E5+1",
+        "pass": true
+      },
+      {
+        "cell": "G2",
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "boundary-typed.xlsx",
+        "expectedType": "text",
+        "expectedValue": "boundary-typed.xlsx",
+        "pass": true
+      },
+      {
+        "cell": "H2",
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "Typed Boundary",
+        "expectedType": "text",
+        "expectedValue": "Typed Boundary",
+        "pass": true
+      },
+      {
+        "cell": "I2",
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "C4:H7",
+        "expectedType": "text",
+        "expectedValue": "C4:H7",
+        "pass": true
+      },
+      {
+        "cell": "J2",
+        "storageType": "",
+        "actualType": "number",
+        "actualValue": "5",
+        "expectedType": "number",
+        "expectedValue": "5",
+        "pass": true
+      },
+      {
+        "cell": "A3",
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "00043",
+        "expectedType": "text",
+        "expectedValue": "00043",
+        "pass": true
+      },
+      {
+        "cell": "B3",
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "0013800000001",
+        "expectedType": "text",
+        "expectedValue": "0013800000001",
+        "pass": true
+      },
+      {
+        "cell": "C3",
+        "storageType": "",
+        "actualType": "number",
+        "actualValue": "-2",
+        "expectedType": "number",
+        "expectedValue": "-2",
+        "pass": true
+      },
+      {
+        "cell": "D3",
+        "storageType": "b",
+        "actualType": "boolean",
+        "actualValue": "1",
+        "expectedType": "boolean",
+        "expectedValue": "1",
+        "pass": true
+      },
+      {
+        "cell": "E3",
+        "storageType": "d",
+        "actualType": "date",
+        "actualValue": "2026-11-28T07:08:09.000Z",
+        "expectedType": "date",
+        "expectedValue": "2026-11-28T07:08:09.000Z",
+        "pass": true
+      },
+      {
+        "cell": "F3",
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "=HYPERLINK(\"https://example.invalid\",\"literal\")",
+        "expectedType": "text",
+        "expectedValue": "=HYPERLINK(\"https://example.invalid\",\"literal\")",
+        "pass": true
+      },
+      {
+        "cell": "G3",
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "boundary-typed.xlsx",
+        "expectedType": "text",
+        "expectedValue": "boundary-typed.xlsx",
+        "pass": true
+      },
+      {
+        "cell": "H3",
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "Typed Boundary",
+        "expectedType": "text",
+        "expectedValue": "Typed Boundary",
+        "pass": true
+      },
+      {
+        "cell": "I3",
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "C4:H7",
+        "expectedType": "text",
+        "expectedValue": "C4:H7",
+        "pass": true
+      },
+      {
+        "cell": "J3",
+        "storageType": "",
+        "actualType": "number",
+        "actualValue": "6",
+        "expectedType": "number",
+        "expectedValue": "6",
+        "pass": true
+      },
+      {
+        "cell": "A4",
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "00044",
+        "expectedType": "text",
+        "expectedValue": "00044",
+        "pass": true
+      },
+      {
+        "cell": "B4",
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "0013800000002",
+        "expectedType": "text",
+        "expectedValue": "0013800000002",
+        "pass": true
+      },
+      {
+        "cell": "C4",
+        "storageType": "",
+        "actualType": "number",
+        "actualValue": "1",
+        "expectedType": "number",
+        "expectedValue": "1",
+        "pass": true
+      },
+      {
+        "cell": "D4",
+        "storageType": "b",
+        "actualType": "boolean",
+        "actualValue": "0",
+        "expectedType": "boolean",
+        "expectedValue": "0",
+        "pass": true
+      },
+      {
+        "cell": "E4",
+        "storageType": "d",
+        "actualType": "date",
+        "actualValue": "2024-03-01T00:00:00.000Z",
+        "expectedType": "date",
+        "expectedValue": "2024-03-01T00:00:00.000Z",
+        "pass": true
+      },
+      {
+        "cell": "F4",
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "\t+SUM(E5:E7)",
+        "expectedType": "text",
+        "expectedValue": "\t+SUM(E5:E7)",
+        "pass": true
+      },
+      {
+        "cell": "G4",
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "boundary-typed.xlsx",
+        "expectedType": "text",
+        "expectedValue": "boundary-typed.xlsx",
+        "pass": true
+      },
+      {
+        "cell": "H4",
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "Typed Boundary",
+        "expectedType": "text",
+        "expectedValue": "Typed Boundary",
+        "pass": true
+      },
+      {
+        "cell": "I4",
+        "storageType": "str",
+        "actualType": "text",
+        "actualValue": "C4:H7",
+        "expectedType": "text",
+        "expectedValue": "C4:H7",
+        "pass": true
+      },
+      {
+        "cell": "J4",
+        "storageType": "",
+        "actualType": "number",
+        "actualValue": "7",
+        "expectedType": "number",
+        "expectedValue": "7",
+        "pass": true
+      }
+    ]
+  },
+  "formulaNodes": 0,
+  "formulaParts": [
+    {
+      "part": "xl/worksheets/sheet1.xml",
+      "formulaNodes": 0
+    }
+  ],
+  "dateStyleReferences": [
+    {
+      "cell": "E2",
+      "styleIndex": 1,
+      "cellXfNumFmtId": 60,
+      "resolvedFormatCode": "yyyy-mm-dd hh:mm:ss",
+      "applyNumberFormat": "1",
+      "pass": true
+    },
+    {
+      "cell": "E3",
+      "styleIndex": 1,
+      "cellXfNumFmtId": 60,
+      "resolvedFormatCode": "yyyy-mm-dd hh:mm:ss",
+      "applyNumberFormat": "1",
+      "pass": true
+    },
+    {
+      "cell": "E4",
+      "styleIndex": 1,
+      "cellXfNumFmtId": 60,
+      "resolvedFormatCode": "yyyy-mm-dd hh:mm:ss",
+      "applyNumberFormat": "1",
+      "pass": true
+    }
+  ],
+  "dateStyleReferencesPassed": 3,
+  "nativeUiVerified": false,
+  "note": "Effective E2:E4 cell styles resolve through cellXfs to the complete date-time number format; declaration alone is not treated as sufficient. F4 includes a literal U+0009 tab. Native application checks are recorded separately."
+}

@@ -1,0 +1,72 @@
+{
+  "checkedAt": "2026-11-29T09:15:03.628Z",
+  "typescriptVersion": "5.9.3",
+  "sourceNewlinesNormalizedBeforeParsing": true,
+  "method": "Parse each before/after file with TypeScript TS/TSX parser, compare ordered syntax node kinds, all enumerable primitive syntax properties (including declaration flags, identifiers, literals and operator metadata), and recursively all compiler-reported child nodes. Exclude source text and position/printing/cache metadata. Additionally compare a variant that removes ParenthesizedExpression/ParenthesizedType wrappers; syntax tree relationships remain preserved.",
+  "excludedMetadata": [
+    "pos",
+    "end",
+    "id",
+    "transformFlags",
+    "modifierFlagsCache",
+    "originalKeywordKind",
+    "multiLine",
+    "singleQuote",
+    "hasExtendedUnicodeEscape",
+    "nodeCount",
+    "identifierCount",
+    "symbolCount"
+  ],
+  "scope": "Four explicitly authorized files only; comments are reviewed in the archived textual diffs, not represented by this AST comparison.",
+  "files": [
+    {
+      "path": "src/core/contracts.ts",
+      "beforeParseDiagnostics": [],
+      "afterParseDiagnostics": [],
+      "strictAstEqual": true,
+      "strictBeforeSha256": "47a81414aa5d79e0ed36dc9e222a99fdb03032b7c5556c6c5b4d010c7ca8ae6b",
+      "strictAfterSha256": "47a81414aa5d79e0ed36dc9e222a99fdb03032b7c5556c6c5b4d010c7ca8ae6b",
+      "parenthesesNormalizedAstEqual": true,
+      "normalizedBeforeSha256": "47a81414aa5d79e0ed36dc9e222a99fdb03032b7c5556c6c5b4d010c7ca8ae6b",
+      "normalizedAfterSha256": "47a81414aa5d79e0ed36dc9e222a99fdb03032b7c5556c6c5b4d010c7ca8ae6b",
+      "formattingOnly": true
+    },
+    {
+      "path": "src/features/check-records/feature.ts",
+      "beforeParseDiagnostics": [],
+      "afterParseDiagnostics": [],
+      "strictAstEqual": true,
+      "strictBeforeSha256": "7d46ed14f1fa4cdf968ed0f524c07572bea0df7be9a6db8f98a83d80bdf7e7d5",
+      "strictAfterSha256": "7d46ed14f1fa4cdf968ed0f524c07572bea0df7be9a6db8f98a83d80bdf7e7d5",
+      "parenthesesNormalizedAstEqual": true,
+      "normalizedBeforeSha256": "44f067f497f1d9142fe4a4ec32a83d22df42817cd1e80029091ea4bc51867835",
+      "normalizedAfterSha256": "44f067f497f1d9142fe4a4ec32a83d22df42817cd1e80029091ea4bc51867835",
+      "formattingOnly": true
+    },
+    {
+      "path": "src/ui/App.tsx",
+      "beforeParseDiagnostics": [],
+      "afterParseDiagnostics": [],
+      "strictAstEqual": true,
+      "strictBeforeSha256": "fc9c2e634fccda828565db478fbbf04e58524c82c53c08da7da7266253f58528",
+      "strictAfterSha256": "fc9c2e634fccda828565db478fbbf04e58524c82c53c08da7da7266253f58528",
+      "parenthesesNormalizedAstEqual": true,
+      "normalizedBeforeSha256": "80e2ad743e5a790ca9f27f3fd96ebde7d735d52f2fe3346f392d36e41a5bd3a6",
+      "normalizedAfterSha256": "80e2ad743e5a790ca9f27f3fd96ebde7d735d52f2fe3346f392d36e41a5bd3a6",
+      "formattingOnly": true
+    },
+    {
+      "path": "vite.config.ts",
+      "beforeParseDiagnostics": [],
+      "afterParseDiagnostics": [],
+      "strictAstEqual": true,
+      "strictBeforeSha256": "c77819f377c5a8879169b13d57f3c7f1f9bd7003921392462edeada54fe6cc5d",
+      "strictAfterSha256": "c77819f377c5a8879169b13d57f3c7f1f9bd7003921392462edeada54fe6cc5d",
+      "parenthesesNormalizedAstEqual": true,
+      "normalizedBeforeSha256": "78b9da4561129cd691994b6d46ca1e3b652a46b532beff4f19224d851eecdb29",
+      "normalizedAfterSha256": "78b9da4561129cd691994b6d46ca1e3b652a46b532beff4f19224d851eecdb29",
+      "formattingOnly": true
+    }
+  ],
+  "overallPassed": true
+}

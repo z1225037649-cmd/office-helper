@@ -1,0 +1,51 @@
+{
+  "completedAt": "2026-11-29T17:12:27.1742827+08:00",
+  "scope": "Only four-file formatting repair and requested checks; no full unit regression rerun",
+  "authorizedFiles": {
+    "value": [
+      "src/core/contracts.ts",
+      "src/features/check-records/feature.ts",
+      "src/ui/App.tsx",
+      "vite.config.ts"
+    ],
+    "Count": 4
+  },
+  "exitCodes": {
+    "prettierWrite": 0,
+    "typescriptAst": 1,
+    "prettierCheck": 0,
+    "typecheck": 0,
+    "gitDiffCheck": 0
+  },
+  "formattingOnlyProven": false,
+  "changedFiles": [
+    {
+      "path": "src/core/contracts.ts",
+      "beforeSha256": "d0cbe5e9721530018b66d15c0811bb994a157ff243be87d728b061e984e0fd99",
+      "afterSha256": "0694b82ea0b90b7d7c99dd4b3fb4f75c5994f7606e8c995b1142058d870912cb"
+    },
+    {
+      "path": "src/features/check-records/feature.ts",
+      "beforeSha256": "42831b65b3594996c60095a7fb16d5dd6f587d3783b629482d0ac1e8b80a2a3d",
+      "afterSha256": "9529c8aa01a4515804574fdb440694606d2f1d291095b3eeed89e45f78421fc6"
+    },
+    {
+      "path": "src/ui/App.tsx",
+      "beforeSha256": "13a9c5f0d74954f4341434482fd9af7331cc1ed95eb8be20b89013683aab0061",
+      "afterSha256": "169821428aacc307e91b026f301f1dd63731b842e75f94b4f936cb15a4f8a47e"
+    },
+    {
+      "path": "vite.config.ts",
+      "beforeSha256": "d30679dbe17d277f8ba2b331ae262a3a5ae77414f778a3e37c3132b4210db8bd",
+      "afterSha256": "69d9e76b90b46df9d1c7682d501577b2c0ee8b42702b6f869580bfeb28730d5a"
+    }
+  ],
+  "sourceFilesCompared": 177,
+  "changesOutsideAuthorizedFiles": [],
+  "whitespaceViolations": 0,
+  "overallPassed": false,
+  "fullUnitTestsRun": false,
+  "servicesOrUiOperated": false,
+  "oldEvidenceEdited": false,
+  "buildOrPackagingExecuted": false
+}

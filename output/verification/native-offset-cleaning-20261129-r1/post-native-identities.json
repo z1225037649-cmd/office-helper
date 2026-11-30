@@ -1,0 +1,31 @@
+{
+  "files": [
+    {
+      "bytes": 10149,
+      "name": "批量清洗结果 (1).xlsx",
+      "matchesIndependentValidation": true,
+      "sha256": "bd94984158736af9b6ace17858c5cbdba8dd3e2d137b7ad5e0f4fd917ae3e201"
+    },
+    {
+      "bytes": 759,
+      "name": "批量清洗结果.csv",
+      "matchesIndependentValidation": true,
+      "sha256": "a16a7cc052972d340d66b40f6cb5a139eeb540defb6afcf9441b277b19fa5bdc"
+    },
+    {
+      "bytes": 9465,
+      "name": "批量清洗变更记录 (1).xlsx",
+      "matchesIndependentValidation": true,
+      "sha256": "3aa5942965c6105eb2e33b5e94c6833af8a503c8eb444df6b7fef5c37f830bb6"
+    },
+    {
+      "bytes": 475,
+      "name": "批量清洗变更记录.csv",
+      "matchesIndependentValidation": true,
+      "sha256": "4076850921036be7345b04bff97dc97c5d4cd4865020af90fb4296576e911238"
+    }
+  ],
+  "generatedAtUtc": "2026-11-29T08:10:51.2396923Z",
+  "method": "Read-only System.IO.FileStream with FileShare.ReadWrite|Delete, permitting hash reads while Excel holds the XLSX open; no UI action or file writes to downloads.",
+  "allMatched": true
+}

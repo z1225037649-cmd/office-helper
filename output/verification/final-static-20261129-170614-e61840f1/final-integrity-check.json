@@ -1,0 +1,23 @@
+﻿{
+    "checkedAt":  "2026-11-29T17:08:51.1651478+08:00",
+    "archiveIntegrityPassed":  true,
+    "staticRegressionOverallPassed":  false,
+    "sourceFilesRechecked":  177,
+    "sourceMismatches":  [
+
+                         ],
+    "distAndPackageFilesRechecked":  27,
+    "distAndPackageMismatches":  [
+
+                                 ],
+    "requiredScopeComplete":  true,
+    "rawVitestTotalsMatchSummary":  true,
+    "readmeLocalLinksChecked":  25,
+    "brokenLocalLinks":  [
+
+                         ],
+    "archiveManifestExcludesOnlyItself":  true,
+    "sourceEditsByThisRun":  false,
+    "servicesOrUiOperatedByThisRun":  false,
+    "buildOrPackagingExecuted":  false
+}

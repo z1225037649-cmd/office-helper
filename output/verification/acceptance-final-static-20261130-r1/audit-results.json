@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "auditedAt": "2026-11-29T17:35:57.417Z",
+  "harnessRuns": 1,
+  "harnessSha256": "12f16a05678701ee9bd0fc589e71ce87d2430216d05c82cb8699e028ec2fdf59",
+  "commands": [
+    {
+      "id": "typecheck",
+      "exitCode": 0,
+      "commandJsonMatches": true,
+      "elapsedMs": 15955,
+      "stdoutBytes": 49,
+      "stderrBytes": 0,
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrLines": 0,
+      "stderrOnlyLineEndingWarnings": false
+    },
+    {
+      "id": "test",
+      "exitCode": 0,
+      "commandJsonMatches": true,
+      "elapsedMs": 22022,
+      "stdoutBytes": 7479,
+      "stderrBytes": 0,
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrLines": 0,
+      "stderrOnlyLineEndingWarnings": false
+    },
+    {
+      "id": "prettier",
+      "exitCode": 0,
+      "commandJsonMatches": true,
+      "elapsedMs": 12888,
+      "stdoutBytes": 66,
+      "stderrBytes": 0,
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrLines": 0,
+      "stderrOnlyLineEndingWarnings": false
+    },
+    {
+      "id": "diff-check",
+      "exitCode": 0,
+      "commandJsonMatches": true,
+      "elapsedMs": 144,
+      "stdoutBytes": 0,
+      "stderrBytes": 8020,
+      "stderrSha256": "41d923204c97b5cea46af2c52e0230b6c5972f1d541117c1858fe16dd179db75",
+      "stderrLines": 65,
+      "stderrOnlyLineEndingWarnings": true
+    },
+    {
+      "id": "isolated-production-build",
+      "exitCode": 0,
+      "commandJsonMatches": true,
+      "elapsedMs": 15283,
+      "stdoutBytes": 1263,
+      "stderrBytes": 0,
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrLines": 0,
+      "stderrOnlyLineEndingWarnings": false
+    }
+  ],
+  "tests": {
+    "fileCount": 47,
+    "passedFiles": 47,
+    "assertionCount": 1954,
+    "assertionCounts": {
+      "passed": 1954
+    },
+    "topLevelCountMatchesAssertions": true
+  },
+  "format": {
+    "fileCount": 89,
+    "originalCount": 87,
+    "additions": [
+      "src/core/document-style-diagnostic.ts",
+      "tests/unit/document-style-diagnostic.test.ts"
+    ],
+    "exactExpectedList": true,
+    "everyListedFileExists": true
+  },
+  "source": {
+    "fileCount": 149,
+    "recordedBeforeAggregate": "17cc3c792474934546fbc71419e9dea9d13df3459d210d16623e8f5871355c56",
+    "recordedAfterAggregate": "17cc3c792474934546fbc71419e9dea9d13df3459d210d16623e8f5871355c56",
+    "recalculatedBeforeAggregate": "17cc3c792474934546fbc71419e9dea9d13df3459d210d16623e8f5871355c56",
+    "recalculatedAfterAggregate": "17cc3c792474934546fbc71419e9dea9d13df3459d210d16623e8f5871355c56",
+    "beforeAfterRowsEqual": true,
+    "liveAggregateAtAudit": "17cc3c792474934546fbc71419e9dea9d13df3459d210d16623e8f5871355c56",
+    "liveChanged": []
+  },
+  "production": {
+    "javascriptFiles": [
+      "production-build/assets/adapter-D8FwKpyA.js",
+      "production-build/assets/adapter-DsQIE23I.js",
+      "production-build/assets/bridge-DlkmP76l.js",
+      "production-build/assets/index-DbYwfdVW.js",
+      "production-build/assets/print-preview-DKruv_GF.js",
+      "production-build/assets/xlsx-Sb3kwMD4.js",
+      "production-build/wps/main.js",
+      "production-build/wps/sheet/main.js",
+      "production-build/wps/writer/main.js"
+    ],
+    "broadMarkers": [
+      "[DEV heading-selection",
+      "[DEV heading-undo",
+      "runner-pre-execute",
+      "adapter-before-apply",
+      "before-undo-assert",
+      "[DEV"
+    ],
+    "hits": [],
+    "originalDiagnosticCountMatches": true
+  },
+  "limitations": [
+    "Full Vitest means the include patterns in vitest.config.ts (tests/unit/**/*.test.ts, tests/unit/**/*.test.mjs, src/**/*.test.ts); tests/portable Node/PowerShell suites were not run.",
+    "Prettier uses the exact 89-file recorded selection, not every repository file.",
+    "git diff --check does not cover untracked files; their applicable formatting and tests are covered separately.",
+    "Source hash scope is the exact 149-file set in validation-source-before.json; this does not claim every workspace file was hashed.",
+    "Isolated Vite build does not run build-wps-entries, produce a new portable candidate, exercise native Word, or prove all DEV logic absent; it verifies the listed diagnostics markers and broad [DEV marker are absent."
+  ],
+  "passed": true
+}

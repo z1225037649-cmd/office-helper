@@ -10,7 +10,11 @@ import { TaskRunner } from '../../core/runner';
 import { printCheck } from '../../features/print-check/feature';
 import { WpsAdapter } from './adapter';
 import type { WpsApplication, WpsPageSetup, WpsSelection, WpsWorkbook } from './bridge';
-import { withWpsPrintPreview, type WpsPrintPreviewWorksheet } from './print-preview';
+import {
+  getWpsPrintPreviewSource,
+  withWpsPrintPreview,
+  type WpsPrintPreviewWorksheet,
+} from './print-preview';
 
 function fixture() {
   const values: CellValue[][] = [
@@ -109,6 +113,18 @@ function actionId(result: { actions?: ChangeReceipt['actions'] }): string {
 }
 
 describe('WPS 安全原生打印预览入口', () => {
+  it('仅以内部身份记录包装来源，不信任复制属性或原型，释放时清除', () => {
+    const f = fixture();
+    const copied = { ...f.host, source: f.native };
+    expect(getWpsPrintPreviewSource(f.host)).toBe(f.native);
+    expect(getWpsPrintPreviewSource(f.native)).toBeUndefined();
+    expect(getWpsPrintPreviewSource(copied)).toBeUndefined();
+    expect(getWpsPrintPreviewSource(Object.create(f.host))).toBeUndefined();
+    expect(f.preview).not.toHaveBeenCalled();
+    f.host.dispose();
+    expect(getWpsPrintPreviewSource(f.host)).toBeUndefined();
+  });
+
   it('真实适配器与 runner：先确认设置，独立点击结果才调用 PrintPreview(false)，并保留恢复', async () => {
     const f = fixture();
     const original = structuredClone(f.page);
@@ -124,8 +140,8 @@ describe('WPS 安全原生打印预览入口', () => {
       Orientation: 2,
       Zoom: false,
       FitToPagesWide: 1,
-      // WPS stores automatic height as false; the public snapshot normalizes it to zero.
-      FitToPagesTall: false,
+      // Use numeric zero for automatic height; false is also accepted on strict read-back.
+      FitToPagesTall: 0,
     });
     const configured = structuredClone(f.page);
     await f.runner.openResult(id);

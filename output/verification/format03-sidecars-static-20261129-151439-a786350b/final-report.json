@@ -1,0 +1,224 @@
+{
+  "scope": "Static regression and source review only. Not native Word FORMAT-03 acceptance.",
+  "verifiedAt": "2026-11-29T07:15:54.937Z",
+  "results": {
+    "testFiles": {
+      "passed": 45,
+      "total": 45
+    },
+    "tests": {
+      "passed": 1452,
+      "total": 1452
+    },
+    "focusedHeadingTests": {
+      "helper": 92,
+      "adapter": 22,
+      "passed": 114
+    },
+    "runnerTests": {
+      "passed": 20,
+      "total": 20
+    },
+    "typecheck": "passed",
+    "prettierScoped": "passed",
+    "diffCheckScoped": "passed"
+  },
+  "sourceScopeOwnedByThisAgent": [
+    "src/adapters/office/adapter.ts",
+    "src/adapters/office/heading-ooxml.ts",
+    "src/adapters/office/heading-ooxml.test.ts",
+    "src/adapters/office/heading-ooxml.test-support.ts",
+    "src/adapters/office/document-styles.test.ts"
+  ],
+  "parentOwnedIntegrationFilesReadOnlyHere": [
+    "src/core/runner.ts",
+    "tests/unit/runner.test.ts"
+  ],
+  "sourceHashes": [
+    {
+      "path": "src/adapters/office/adapter.ts",
+      "sha256": "e7468fc56c9452aacf2c8fa9cecce58422721efa3987c5c5be9cb7879b7554a3"
+    },
+    {
+      "path": "src/adapters/office/heading-ooxml.ts",
+      "sha256": "efc3c1ecb69f500d577cba1a6ef04d46d6dc490693770d552bcbd173283a514b"
+    },
+    {
+      "path": "src/adapters/office/heading-ooxml.test.ts",
+      "sha256": "6474bef66d8f4a2a78d098d4ba20e49a017ff0cee12e91eeb5f1e2ba826207f5"
+    },
+    {
+      "path": "src/adapters/office/heading-ooxml.test-support.ts",
+      "sha256": "e132973882755ed619b0acd420d24ee5ae28e84c57b2af576739b77eba395fed"
+    },
+    {
+      "path": "src/adapters/office/document-styles.test.ts",
+      "sha256": "fce2410f35bdc2e20df1e298410f373f639aed7656fc76d3175a04292cd030fc"
+    },
+    {
+      "path": "src/core/runner.ts",
+      "sha256": "93ecf614e6366ce6328de85a2d755e9cbb19cfd21950588680382733decbe621"
+    },
+    {
+      "path": "tests/unit/runner.test.ts",
+      "sha256": "541ce63f33d2b0a61e508b2f72bbba234cffdafe96534097779f5ff915f06f32"
+    }
+  ],
+  "nativeShapeEvidence": {
+    "observed": {
+      "path": "output/verification/phase1-closeout-20261127/word-r6-observed-structure.json",
+      "sha256": "5277aaa6932640511bc6bd1a87799a0b2b87e153efedd668b2487807f64c6ccc",
+      "source": "Word task pane accessibility text; report exceeded endpoint limit and was not persisted to results.jsonl",
+      "bodyParts": [
+        {
+          "name": "/_rels/.rels",
+          "paragraphCount": 0
+        },
+        {
+          "name": "/word/document.xml",
+          "paragraphCount": 4
+        },
+        {
+          "name": "/word/_rels/document.xml.rels",
+          "paragraphCount": 0
+        },
+        {
+          "name": "/word/footnotes.xml",
+          "paragraphCount": 2
+        },
+        {
+          "name": "/word/endnotes.xml",
+          "paragraphCount": 2
+        },
+        {
+          "name": "/word/theme/theme1.xml",
+          "paragraphCount": 0
+        },
+        {
+          "name": "/word/settings.xml",
+          "paragraphCount": 0
+        },
+        {
+          "name": "/word/styles.xml",
+          "paragraphCount": 0
+        },
+        {
+          "name": "/word/webSettings.xml",
+          "paragraphCount": 0
+        },
+        {
+          "name": "/word/fontTable.xml",
+          "paragraphCount": 0
+        },
+        {
+          "name": "/word/webextensions/taskpanes.xml",
+          "paragraphCount": 0
+        },
+        {
+          "name": "/word/webextensions/webextension.xml",
+          "paragraphCount": 0
+        },
+        {
+          "name": "/word/webextensions/_rels/taskpanes.xml.rels",
+          "paragraphCount": 0
+        }
+      ]
+    },
+    "savedFixture": {
+      "path": "output/native/word-format-repair-20261127-r6/OfficeHelper-Native-Test.docx",
+      "sha256": "ada900893d78ad55024de53d6345f07c263d8171c122c86a3ddd3e54b8e3e3f9",
+      "footnotesPersistedInDocx": false,
+      "endnotesPersistedInDocx": false,
+      "addonStructure": [
+        {
+          "part": "/word/webextensions/taskpanes.xml",
+          "sha256": "b1ed4e9811265ed73cc2c450140fa9f30fee04b091c3ccfa6cd475db0fe3ce31",
+          "elements": [
+            {
+              "namespace": "http://schemas.microsoft.com/office/webextensions/taskpanes/2010/11",
+              "localName": "taskpanes"
+            },
+            {
+              "namespace": "http://schemas.microsoft.com/office/webextensions/taskpanes/2010/11",
+              "localName": "taskpane"
+            },
+            {
+              "namespace": "http://schemas.microsoft.com/office/webextensions/taskpanes/2010/11",
+              "localName": "webextensionref"
+            }
+          ],
+          "relationshipTargets": []
+        },
+        {
+          "part": "/word/webextensions/_rels/taskpanes.xml.rels",
+          "sha256": "b0f3acdaf43ea41f8f7264805386cc599c0c9c1168168917aaca126ca01b0099",
+          "elements": [
+            {
+              "namespace": "http://schemas.openxmlformats.org/package/2006/relationships",
+              "localName": "Relationships"
+            },
+            {
+              "namespace": "http://schemas.openxmlformats.org/package/2006/relationships",
+              "localName": "Relationship"
+            }
+          ],
+          "relationshipTargets": [
+            {
+              "type": "http://schemas.microsoft.com/office/2011/relationships/webextension",
+              "target": "/word/webextensions/webextension.xml",
+              "external": false
+            }
+          ]
+        },
+        {
+          "part": "/word/webextensions/webextension.xml",
+          "sha256": "cdcbae4c345d3986daf4ca17b59b0349c6d44b6e04c6d7e038543bf9fa8fab40",
+          "elements": [
+            {
+              "namespace": "http://schemas.microsoft.com/office/webextensions/webextension/2010/11",
+              "localName": "webextension"
+            },
+            {
+              "namespace": "http://schemas.microsoft.com/office/webextensions/webextension/2010/11",
+              "localName": "reference"
+            },
+            {
+              "namespace": "http://schemas.microsoft.com/office/webextensions/webextension/2010/11",
+              "localName": "alternateReferences"
+            },
+            {
+              "namespace": "http://schemas.microsoft.com/office/webextensions/webextension/2010/11",
+              "localName": "properties"
+            },
+            {
+              "namespace": "http://schemas.microsoft.com/office/webextensions/webextension/2010/11",
+              "localName": "bindings"
+            }
+          ],
+          "relationshipTargets": []
+        }
+      ]
+    },
+    "limits": [
+      "Observed getOoxml evidence records part names and paragraph counts, not exact note XML.",
+      "Saved r6 DOCX confirms the local add-in chain but does not contain the automatically included note XML.",
+      "Separator validation uses strict synthetic fixtures; native Word acceptance is still required."
+    ]
+  },
+  "preservationContract": [
+    "Only target paragraph pStyle is changed; no heading style setter is used.",
+    "Only namespace-checked separator id -1 and continuationSeparator id 0 note entries are allowed; note text/references are rejected.",
+    "Only one local taskpane-to-webextension relationship chain with no bindings or alternate references is allowed.",
+    "All accepted sidecar XML and referenced separator style inheritance enter the preservation fingerprint.",
+    "Unrelated complex eligible paragraphs receive read-only full-package fingerprints and cannot authorize writes.",
+    "All assigned targets are preflighted before the first native write; unsafe later targets prevent the whole group.",
+    "Apply/undo native errors invalidate the adapter receipt; no success receipt or automatic rollback is produced after uncertainty.",
+    "Runner expires canUndo for EXPIRED_TASK and INVALID_PLAN; write-before-conflict or unknown connection errors retain the existing entry."
+  ],
+  "residualLimits": [
+    "Unknown package shapes, actual note bodies, protected/revision documents, fields, anchors, comments and unsupported structures in assigned paragraphs continue to fail closed.",
+    "A race caught during the immediate native prewrite reread can conservatively report possible partial modification even when no insertion occurred.",
+    "No build, UI operation, Word native apply/undo, or user working-file operation was performed by this agent."
+  ],
+  "tokenDataIncluded": false
+}

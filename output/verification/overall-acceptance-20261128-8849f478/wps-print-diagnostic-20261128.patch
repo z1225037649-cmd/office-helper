@@ -1,0 +1,960 @@
+diff --git a/src/adapters/wps/tasks.ts b/src/adapters/wps/tasks.ts
+index 9fca7c7..ea73f36 100644
+--- a/src/adapters/wps/tasks.ts
++++ b/src/adapters/wps/tasks.ts
+@@ -342,6 +342,179 @@ type PrintState = {
+   FitToPagesTall: number | false;
+ };
+ const printKeys = ['PrintArea', 'Orientation', 'Zoom', 'FitToPagesWide', 'FitToPagesTall'] as const;
++type PrintProperty = (typeof printKeys)[number];
++const printFailureStages = [
++  'write',
++  'layout-readback',
++  'dimensions-readback',
++  'identity-check',
++  'content-readback',
++  'print-readback',
++  'layout-match',
++  'print-match',
++] as const;
++const printErrorKinds = [
++  'host-error',
++  'type-error',
++  'range-error',
++  'unavailable',
++  'stale-selection',
++  'unknown',
++] as const;
++type PrintWriteStep = 0 | 1 | 2 | 3 | 4 | 5 | 6;
++type PrintProgress = {
++  stage: (typeof printFailureStages)[number];
++  property: PrintProperty | 'none';
++  // Current/most recently attempted assignment, not a count of successful writes.
++  writeStep: PrintWriteStep;
++};
++type PrintDiagnosticValues = {
++  PrintArea: string;
++  Orientation: number | 'unknown';
++  Zoom: number | false | 'unknown';
++  FitToPagesWide: number | false | 'unknown';
++  FitToPagesTall: number | false | 'unknown';
++};
++export type WpsPrintDiagnostic = PrintProgress & {
++  version: 1;
++  errorKind: (typeof printErrorKinds)[number];
++  before: PrintDiagnosticValues;
++  desired: PrintDiagnosticValues;
++  actual: PrintDiagnosticValues;
++};
++
++/** Diagnostics accept only an unqualified A1 cell/range; never a sheet/book name or path. */
++function diagnosticPrintArea(value: unknown): string {
++  if (value === 'unknown' || value === 'redacted' || value === '') return value;
++  if (typeof value !== 'string') return 'unknown';
++  if (value.length > 32) return 'redacted';
++  const match =
++    /^\$?([A-Za-z]{1,3})\$?([1-9]\d{0,6})(?::\$?([A-Za-z]{1,3})\$?([1-9]\d{0,6}))?$/u.exec(value);
++  if (!match) return 'redacted';
++  for (const [column, row] of [
++    [match[1]!, match[2]!],
++    [match[3], match[4]],
++  ]) {
++    if (!column || !row) continue;
++    let index = 0;
++    for (const character of column.toUpperCase()) index = index * 26 + character.charCodeAt(0) - 64;
++    if (index > 16384 || Number(row) > 1048576) return 'redacted';
++  }
++  return value;
++}
++
++function diagnosticPrintNumber(value: unknown): number | 'unknown' {
++  return typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= 1_000_000
++    ? value
++    : 'unknown';
++}
++
++/** Each native getter is attempted once and independently, even after another getter fails. */
++function diagnosticPrintValues(read: (key: PrintProperty) => unknown): PrintDiagnosticValues {
++  const safeRead = (key: PrintProperty): unknown => {
++    try {
++      return read(key);
++    } catch {
++      return undefined;
++    }
++  };
++  const scale = (key: 'Zoom' | 'FitToPagesWide' | 'FitToPagesTall') => {
++    const value = safeRead(key);
++    return value === false ? false : diagnosticPrintNumber(value);
++  };
++  return {
++    PrintArea: diagnosticPrintArea(safeRead('PrintArea')),
++    Orientation: diagnosticPrintNumber(safeRead('Orientation')),
++    Zoom: scale('Zoom'),
++    FitToPagesWide: scale('FitToPagesWide'),
++    FitToPagesTall: scale('FitToPagesTall'),
++  };
++}
++
++function printErrorKind(error: unknown): WpsPrintDiagnostic['errorKind'] {
++  try {
++    if (error instanceof HelperError) {
++      if (error.code === 'UNAVAILABLE') return 'unavailable';
++      if (error.code === 'STALE_SELECTION') return 'stale-selection';
++    }
++    if (error instanceof TypeError) return 'type-error';
++    if (error instanceof RangeError) return 'range-error';
++    return error instanceof Error ? 'host-error' : 'unknown';
++  } catch {
++    return 'unknown';
++  }
++}
++
++/** Exact own data fields only: do not invoke accessors, toJSON or native object coercion. */
++function diagnosticRecord(
++  value: unknown,
++  keys: readonly string[],
++): Record<string, unknown> | undefined {
++  if (!value || typeof value !== 'object') return undefined;
++  const prototype: unknown = Object.getPrototypeOf(value);
++  if (prototype !== Object.prototype && prototype !== null) return undefined;
++  if (Reflect.ownKeys(value).length !== keys.length) return undefined;
++  const record: Record<string, unknown> = {};
++  for (const key of keys) {
++    const descriptor = Object.getOwnPropertyDescriptor(value, key);
++    if (!descriptor || !('value' in descriptor) || !descriptor.enumerable) return undefined;
++    record[key] = descriptor.value;
++  }
++  return record;
++}
++
++/** Development reporting boundary: copy only this bounded schema, never the error itself. */
++export function readWpsPrintDiagnostic(error: unknown): WpsPrintDiagnostic | undefined {
++  try {
++    if (!error || (typeof error !== 'object' && typeof error !== 'function')) return undefined;
++    const descriptor = Object.getOwnPropertyDescriptor(error, 'printDiagnostic');
++    if (!descriptor || !('value' in descriptor)) return undefined;
++    const record = diagnosticRecord(descriptor.value, [
++      'version',
++      'stage',
++      'property',
++      'writeStep',
++      'errorKind',
++      'before',
++      'desired',
++      'actual',
++    ]);
++    if (
++      !record ||
++      record.version !== 1 ||
++      !(printFailureStages as readonly unknown[]).includes(record.stage) ||
++      !([...printKeys, 'none'] as readonly unknown[]).includes(record.property) ||
++      !(printErrorKinds as readonly unknown[]).includes(record.errorKind) ||
++      typeof record.writeStep !== 'number' ||
++      !Number.isInteger(record.writeStep) ||
++      record.writeStep < 0 ||
++      record.writeStep > 6
++    )
++      return undefined;
++    const values = (raw: unknown): PrintDiagnosticValues | undefined => {
++      const fields = diagnosticRecord(raw, printKeys);
++      if (!fields) return undefined;
++      const copy = diagnosticPrintValues((key) => fields[key]);
++      return printKeys.every((key) => fields[key] === copy[key]) ? copy : undefined;
++    };
++    const before = values(record.before);
++    const desired = values(record.desired);
++    const actual = values(record.actual);
++    if (!before || !desired || !actual) return undefined;
++    return {
++      version: 1,
++      stage: record.stage as WpsPrintDiagnostic['stage'],
++      property: record.property as WpsPrintDiagnostic['property'],
++      writeStep: record.writeStep as PrintWriteStep,
++      errorKind: record.errorKind as WpsPrintDiagnostic['errorKind'],
++      before,
++      desired,
++      actual,
++    };
++  } catch {
++    return undefined;
++  }
++}
+ 
+ function orientationEnum(app: WpsApplication, key: 'xlLandscape' | 'xlPortrait'): number {
+   const value = app.Enum?.[key] ?? app.Enum?.XlPageOrientation?.[key];
+@@ -350,28 +523,39 @@ function orientationEnum(app: WpsApplication, key: 'xlLandscape' | 'xlPortrait')
+   return value;
+ }
+ 
+-function printState(setup: WpsPageSetup | undefined): PrintState {
++function printState(
++  setup: WpsPageSetup | undefined,
++  reading?: (key: PrintProperty) => void,
++): PrintState {
++  const read = <Key extends PrintProperty>(key: Key): PrintState[Key] => {
++    reading?.(key);
++    return setup![key] as PrintState[Key];
++  };
+   if (
+     !setup ||
+-    typeof setup.PrintArea !== 'string' ||
+-    typeof setup.Orientation !== 'number' ||
+-    !Number.isFinite(setup.Orientation) ||
++    typeof read('PrintArea') !== 'string' ||
++    typeof read('Orientation') !== 'number' ||
++    !Number.isFinite(read('Orientation')) ||
+     !(
+-      setup.Zoom === false ||
+-      (typeof setup.Zoom === 'number' && Number.isFinite(setup.Zoom) && setup.Zoom > 0)
++      read('Zoom') === false ||
++      (typeof read('Zoom') === 'number' &&
++        Number.isFinite(read('Zoom')) &&
++        (read('Zoom') as number) > 0)
+     ) ||
+-    ![setup.FitToPagesWide, setup.FitToPagesTall].every(
+-      (value) =>
+-        value === false || (typeof value === 'number' && Number.isInteger(value) && value >= 0),
+-    )
++    ![read('FitToPagesWide'), read('FitToPagesTall')].every((value, index) => {
++      reading?.(index === 0 ? 'FitToPagesWide' : 'FitToPagesTall');
++      return (
++        value === false || (typeof value === 'number' && Number.isInteger(value) && value >= 0)
++      );
++    })
+   )
+     throw unavailable('当前版本无法完整读取页面设置，不能安全写入或恢复。');
+   return {
+-    PrintArea: setup.PrintArea,
+-    Orientation: setup.Orientation,
+-    Zoom: setup.Zoom,
+-    FitToPagesWide: setup.FitToPagesWide!,
+-    FitToPagesTall: setup.FitToPagesTall!,
++    PrintArea: read('PrintArea'),
++    Orientation: read('Orientation'),
++    Zoom: read('Zoom'),
++    FitToPagesWide: read('FitToPagesWide'),
++    FitToPagesTall: read('FitToPagesTall'),
+   };
+ }
+ 
+@@ -585,9 +769,19 @@ export class WpsTasks {
+     let after: SheetLayoutSnapshot;
+     let afterPrint: PrintState | undefined;
+     let afterRows: RowState[] | undefined;
++    const printProgress: PrintProgress = { stage: 'write', property: 'none', writeStep: 0 };
++    const printStage = (stage: PrintProgress['stage']) => {
++      printProgress.stage = stage;
++      printProgress.property = 'none';
++    };
+     try {
+-      if (plan.type === 'sheet.print') this.writePrint(setup!, desiredPrint!);
++      if (plan.type === 'sheet.print')
++        this.writePrint(setup!, desiredPrint!, (property, writeStep) => {
++          printProgress.property = property;
++          printProgress.writeStep = writeStep;
++        });
+       else this.writeLayout(range, plan.type);
++      printStage('layout-readback');
+       after = readWpsSheetLayout(app, range);
+       if (plan.type === 'sheet.wrap') {
+         afterRows = readWrapRows(range);
+@@ -600,15 +794,26 @@ export class WpsTasks {
+         )
+           throw stale();
+       }
++      printStage('dimensions-readback');
+       const [rows, columns] = dimensions(range);
+-      if (
+-        this.host.documentId(app) !== expected.documentId ||
+-        !same(readWpsValues(range, rows, columns), expected.values)
+-      )
+-        throw stale();
++      printStage('identity-check');
++      if (this.host.documentId(app) !== expected.documentId) throw stale();
++      printStage('content-readback');
++      if (!same(readWpsValues(range, rows, columns), expected.values)) throw stale();
+       if (plan.type === 'sheet.print') {
+-        afterPrint = printState(setup);
+-        if (!same(after, before) || !this.printMatches(afterPrint, desiredPrint!)) throw stale();
++        printStage('print-readback');
++        afterPrint = printState(setup, (key) => {
++          printProgress.property = key;
++        });
++        printStage('layout-match');
++        if (!same(after, before)) throw stale();
++        printStage('print-match');
++        if (
++          !this.printMatches(afterPrint, desiredPrint!, (key) => {
++            printProgress.property = key;
++          })
++        )
++          throw stale();
+       } else {
+         const key = layoutProperty(plan.type);
+         const projected = { ...before, [key]: after[key] };
+@@ -620,11 +825,23 @@ export class WpsTasks {
+         )
+           throw stale();
+       }
+-    } catch {
+-      throw new HelperError(
++    } catch (error) {
++      const failure = new HelperError(
+         'INVALID_PLAN',
+         'WPS 可能已部分修改，但读回核对未通过。请检查原范围并使用 WPS 原生撤销；助手没有可用的恢复凭证。',
+       );
++      if (plan.type === 'sheet.print')
++        Object.assign(failure, {
++          printDiagnostic: {
++            version: 1,
++            ...printProgress,
++            errorKind: printErrorKind(error),
++            before: diagnosticPrintValues((key) => beforePrint![key]),
++            desired: diagnosticPrintValues((key) => desiredPrint![key]),
++            actual: diagnosticPrintValues((key) => setup?.[key]),
++          } satisfies WpsPrintDiagnostic,
++        });
++      throw failure;
+     }
+     const token = `wps-task:${crypto.randomUUID()}`;
+     const base = {
+@@ -733,22 +950,37 @@ export class WpsTasks {
+       }
+   }
+ 
+-  private writePrint(setup: WpsPageSetup, values: PrintState): void {
++  private writePrint(
++    setup: WpsPageSetup,
++    values: PrintState,
++    writing?: (key: PrintProperty, step: Exclude<PrintWriteStep, 0>) => void,
++  ): void {
+     // Zoom=false must precede the fit-to-page values; never call PrintOut.
++    writing?.('PrintArea', 1);
+     setup.PrintArea = values.PrintArea;
++    writing?.('Orientation', 2);
+     setup.Orientation = values.Orientation;
++    writing?.('Zoom', 3);
+     setup.Zoom = false;
++    writing?.('FitToPagesWide', 4);
+     setup.FitToPagesWide = values.FitToPagesWide;
++    writing?.('FitToPagesTall', 5);
+     setup.FitToPagesTall = values.FitToPagesTall;
++    writing?.('Zoom', 6);
+     setup.Zoom = values.Zoom;
+   }
+ 
+-  private printMatches(actual: PrintState, expected: PrintState): boolean {
+-    return printKeys.every((key) =>
+-      key === 'FitToPagesTall' || key === 'FitToPagesWide'
++  private printMatches(
++    actual: PrintState,
++    expected: PrintState,
++    checking?: (key: PrintProperty) => void,
++  ): boolean {
++    return printKeys.every((key) => {
++      checking?.(key);
++      return key === 'FitToPagesTall' || key === 'FitToPagesWide'
+         ? (actual[key] || 0) === (expected[key] || 0)
+-        : actual[key] === expected[key],
+-    );
++        : actual[key] === expected[key];
++    });
+   }
+ 
+   async undo(receipt: ChangeReceipt): Promise<void> {
+diff --git a/src/adapters/wps/tasks.test.ts b/src/adapters/wps/tasks.test.ts
+index cb5626d..c699823 100644
+--- a/src/adapters/wps/tasks.test.ts
++++ b/src/adapters/wps/tasks.test.ts
+@@ -4,6 +4,8 @@ import type { CellValue, ExtendedActionPlan, NoticeFields } from '../../core/con
+ import { noticeText } from '../../core/extended-actions';
+ import { autofitColumns, emphasizeHeader } from '../../features/sheet-layout/feature';
+ import { WpsAdapter } from './adapter';
++import { withWpsPrintPreview } from './print-preview';
++import { readWpsPrintDiagnostic } from './tasks';
+ import type {
+   WpsApplication,
+   WpsDocument,
+@@ -767,6 +769,335 @@ describe('WPS 页面设置与原生打印预览指引', () => {
+   });
+ });
+ 
++describe('WPS 打印失败的有界脱敏诊断', () => {
++  const properties = [
++    'PrintArea',
++    'Orientation',
++    'Zoom',
++    'FitToPagesWide',
++    'FitToPagesTall',
++  ] as const;
++  type Property = (typeof properties)[number];
++  const order = ['PrintArea', 'Orientation', 'Zoom', 'FitToPagesWide', 'FitToPagesTall', 'Zoom'];
++  const message =
++    'WPS 可能已部分修改，但读回核对未通过。请检查原范围并使用 WPS 原生撤销；助手没有可用的恢复凭证。';
++  const nativeSecret =
++    'C:\\private\\source.xlsx https://invalid.test/?token=NATIVE_SECRET CELL_SECRET';
++  const desired = {
++    PrintArea: '$B$2:$C$4',
++    Orientation: 2,
++    Zoom: false,
++    FitToPagesWide: 1,
++    FitToPagesTall: false,
++  };
++
++  function fixture() {
++    const f = sheetFixture();
++    const original = { ...f.page };
++    const current: Record<Property, unknown> = { ...f.page } as Record<Property, unknown>;
++    const writes: { property: Property; value: unknown }[] = [];
++    const readsAfterWrite: Property[] = [];
++    const behavior = {
++      failAt: 0,
++      ignore: undefined as Property | undefined,
++      unreadable: [] as Property[],
++      error: new Error(nativeSecret) as unknown,
++      afterWrite: undefined as (() => void) | undefined,
++    };
++    for (const property of properties)
++      Object.defineProperty(f.page, property, {
++        enumerable: true,
++        configurable: true,
++        get() {
++          if (writes.length) {
++            readsAfterWrite.push(property);
++            if (behavior.unreadable.includes(property)) throw behavior.error;
++          }
++          return current[property];
++        },
++        set(value: unknown) {
++          writes.push({ property, value });
++          if (writes.length === behavior.failAt) throw behavior.error;
++          if (property !== behavior.ignore) current[property] = value;
++          behavior.afterWrite?.();
++        },
++      });
++    const preview = vi.fn();
++    const print = vi.fn();
++    for (const target of [f.app, f.book, f.sheet, f.range])
++      Object.assign(target, { PrintPreview: preview, PrintOut: print });
++    const noNativeOutput = () => {
++      expect(preview).not.toHaveBeenCalled();
++      expect(print).not.toHaveBeenCalled();
++    };
++    return { ...f, original, current, writes, readsAfterWrite, behavior, noNativeOutput };
++  }
++
++  it.each([1, 2, 3, 4, 5, 6])(
++    '第 %s 步 setter 抛错后立即停写，同一错误穿过真实 runner 和预览包装器且旧恢复作废',
++    async (step) => {
++      const f = fixture();
++      f.behavior.failAt = step;
++      f.behavior.error =
++        step === 3
++          ? new TypeError(nativeSecret)
++          : step === 6
++            ? new RangeError(nativeSecret)
++            : new Error(nativeSecret);
++      const apply = f.host.apply.bind(f.host);
++      let adapterError: unknown;
++      const receipts: Awaited<ReturnType<typeof apply>>[] = [];
++      vi.spyOn(f.host, 'apply').mockImplementation(async (plan, expected) => {
++        try {
++          const receipt = await apply(plan, expected);
++          receipts.push(receipt);
++          return receipt;
++        } catch (error) {
++          adapterError = error;
++          throw error;
++        }
++      });
++      const { runner } = createRuntime(withWpsPrintPreview(f.host, () => f.app));
++      const oldTask = await runner.prepare('sheet.autofit');
++      await runner.execute(oldTask.id);
++      expect(runner.canUndo).toBe(true);
++      const history = runner.history;
++      const task = await runner.prepare('sheet.print');
++      const error: unknown = await runner.execute(task.id).catch((failure: unknown) => failure);
++      expect(error).toBe(adapterError);
++      expect(error).toMatchObject({ code: 'INVALID_PLAN', message });
++      const diagnostic = readWpsPrintDiagnostic(error);
++      expect(diagnostic).toStrictEqual({
++        version: 1,
++        stage: 'write',
++        property: order[step - 1],
++        writeStep: step,
++        errorKind: step === 3 ? 'type-error' : step === 6 ? 'range-error' : 'host-error',
++        before: f.original,
++        desired,
++        actual: { ...f.current },
++      });
++      expect(f.writes).toStrictEqual(
++        [
++          { property: 'PrintArea', value: desired.PrintArea },
++          { property: 'Orientation', value: desired.Orientation },
++          { property: 'Zoom', value: false },
++          { property: 'FitToPagesWide', value: desired.FitToPagesWide },
++          { property: 'FitToPagesTall', value: desired.FitToPagesTall },
++          { property: 'Zoom', value: desired.Zoom },
++        ].slice(0, step),
++      );
++      expect(f.readsAfterWrite).toStrictEqual(properties);
++      expect(receipts).toHaveLength(1);
++      expect(runner.history).toStrictEqual(history);
++      expect(runner.canUndo).toBe(false);
++      await expect(runner.undo()).rejects.toMatchObject({ code: 'UNAVAILABLE' });
++      await expect(f.host.undo(receipts[0]!)).rejects.toMatchObject({ code: 'EXPIRED_TASK' });
++      const log = JSON.stringify({ message: (error as Error).message, diagnostic });
++      for (const secret of ['private', 'invalid.test', 'NATIVE_SECRET', 'CELL_SECRET', '费用.xlsx'])
++        expect(log).not.toContain(secret);
++      f.noNativeOutput();
++    },
++  );
++
++  it.each(properties)('忽略 %s 赋值时指出首个读回差异，不产生成功或恢复凭证', async (property) => {
++    const f = fixture();
++    f.behavior.ignore = property;
++    const { runner } = createRuntime(f.host);
++    const task = await runner.prepare('sheet.print');
++    const error: unknown = await runner.execute(task.id).catch((failure: unknown) => failure);
++    expect(error).toMatchObject({ code: 'INVALID_PLAN', message });
++    expect(readWpsPrintDiagnostic(error)).toStrictEqual({
++      version: 1,
++      stage: 'print-match',
++      property,
++      writeStep: 6,
++      errorKind: 'stale-selection',
++      before: f.original,
++      desired,
++      actual: { ...desired, [property]: f.original[property] },
++    });
++    expect(f.writes.map((entry) => entry.property)).toStrictEqual(order);
++    expect(runner.history).toHaveLength(0);
++    expect(runner.canUndo).toBe(false);
++    f.noNativeOutput();
++  });
++
++  it('写后 getter 抛错时逐项继续读取诊断，失败属性各自为 unknown', async () => {
++    const f = fixture();
++    f.behavior.unreadable = ['Orientation', 'FitToPagesWide'];
++    const error: unknown = await f.host
++      .apply({ type: 'sheet.print' }, await f.printPreview())
++      .catch((failure: unknown) => failure);
++    expect(error).toMatchObject({ code: 'INVALID_PLAN', message });
++    expect(readWpsPrintDiagnostic(error)).toStrictEqual({
++      version: 1,
++      stage: 'print-readback',
++      property: 'Orientation',
++      writeStep: 6,
++      errorKind: 'host-error',
++      before: f.original,
++      desired,
++      actual: { ...desired, Orientation: 'unknown', FitToPagesWide: 'unknown' },
++    });
++    expect(f.readsAfterWrite).toStrictEqual(['PrintArea', 'Orientation', ...properties]);
++    expect(f.writes.map((entry) => entry.property)).toStrictEqual(order);
++    f.noNativeOutput();
++  });
++
++  it.each(['FitToPagesWide', 'FitToPagesTall'] as const)(
++    '%s 写后返回不合法值时指出该属性，保持原校验失败行为',
++    async (property) => {
++      const f = fixture();
++      f.behavior.afterWrite = () => {
++        if (f.writes.length === 6) f.current[property] = -1;
++      };
++      const { runner } = createRuntime(f.host);
++      const task = await runner.prepare('sheet.print');
++      const error: unknown = await runner.execute(task.id).catch((failure: unknown) => failure);
++      expect(error).toMatchObject({ code: 'INVALID_PLAN', message });
++      expect(readWpsPrintDiagnostic(error)).toStrictEqual({
++        version: 1,
++        stage: 'print-readback',
++        property,
++        writeStep: 6,
++        errorKind: 'unavailable',
++        before: f.original,
++        desired,
++        actual: { ...desired, [property]: -1 },
++      });
++      expect(f.writes.map((entry) => entry.property)).toStrictEqual(order);
++      expect(runner.canUndo).toBe(false);
++      expect(runner.history).toHaveLength(0);
++      f.noNativeOutput();
++    },
++  );
++
++  it.each([
++    ['layout-readback', 'host-error'],
++    ['dimensions-readback', 'host-error'],
++    ['identity-check', 'stale-selection'],
++    ['content-readback', 'stale-selection'],
++    ['layout-match', 'stale-selection'],
++  ] as const)('%s 失败保留具体阶段，不记录身份或内容', async (stage, errorKind) => {
++    const f = fixture();
++    if (stage === 'dimensions-readback') {
++      let reads = 0;
++      Object.defineProperty(f.range.Rows!, 'Count', {
++        get() {
++          if (f.writes.length === 6 && ++reads === 2) throw f.behavior.error;
++          return 3;
++        },
++      });
++    }
++    f.behavior.afterWrite = () => {
++      if (f.writes.length !== 6) return;
++      if (stage === 'layout-readback')
++        Object.defineProperty(f.range, 'Cells', {
++          get() {
++            throw f.behavior.error;
++          },
++        });
++      if (stage === 'identity-check') f.book.FullName = 'C:\\private\\SENSITIVE_SOURCE.xlsx';
++      if (stage === 'content-readback') f.state.values[1]![0] = 'SENSITIVE_CELL';
++      if (stage === 'layout-match') f.state.widths[0] = 19;
++    };
++    const { runner } = createRuntime(f.host);
++    const task = await runner.prepare('sheet.print');
++    const error: unknown = await runner.execute(task.id).catch((failure: unknown) => failure);
++    expect(error).toMatchObject({ code: 'INVALID_PLAN', message });
++    const diagnostic = readWpsPrintDiagnostic(error);
++    expect(diagnostic).toStrictEqual({
++      version: 1,
++      stage,
++      property: 'none',
++      writeStep: 6,
++      errorKind,
++      before: f.original,
++      desired,
++      actual: desired,
++    });
++    expect(JSON.stringify(diagnostic)).not.toMatch(/SENSITIVE|private|CELL_SECRET/u);
++    expect(runner.history).toHaveLength(0);
++    expect(runner.canUndo).toBe(false);
++    expect(f.writes.map((entry) => entry.property)).toStrictEqual(order);
++    f.noNativeOutput();
++  });
++
++  it('含工作簿身份的区域读回不匹配时仅记录 redacted 和有界 A1 目标', async () => {
++    const f = fixture();
++    f.current.PrintArea = "'[C:\\private\\source.xlsx]SECRET_SHEET'!$A$1:$F$20";
++    f.behavior.ignore = 'PrintArea';
++    const error: unknown = await f.host
++      .apply({ type: 'sheet.print' }, await f.printPreview())
++      .catch((failure: unknown) => failure);
++    const diagnostic = readWpsPrintDiagnostic(error);
++    expect(diagnostic).toStrictEqual({
++      version: 1,
++      stage: 'print-match',
++      property: 'PrintArea',
++      writeStep: 6,
++      errorKind: 'stale-selection',
++      before: { ...f.original, PrintArea: 'redacted' },
++      desired,
++      actual: { ...desired, PrintArea: 'redacted' },
++    });
++    expect(JSON.stringify(diagnostic)).not.toMatch(/private|source|SECRET_SHEET/u);
++    f.noNativeOutput();
++  });
++
++  it('宿主异常对象、非有限数和越界数值均转为有限标记，绝不读取或序列化原始异常', async () => {
++    const f = fixture();
++    const text = vi.fn(() => nativeSecret);
++    const serialize = vi.fn(() => ({ secret: nativeSecret }));
++    const native = { toString: text, valueOf: text, toJSON: serialize };
++    Object.defineProperties(native, {
++      message: { get: text },
++      stack: { get: text },
++      cause: { get: text },
++    });
++    f.behavior.error = native;
++    f.behavior.failAt = 3;
++    f.behavior.afterWrite = () => {
++      if (f.writes.length !== 2) return;
++      Object.assign(f.current, {
++        PrintArea: nativeSecret,
++        Orientation: native,
++        Zoom: Infinity,
++        FitToPagesWide: 1_000_001,
++        FitToPagesTall: native,
++      });
++    };
++    const error: unknown = await f.host
++      .apply({ type: 'sheet.print' }, await f.printPreview())
++      .catch((failure: unknown) => failure);
++    expect(error).toMatchObject({ code: 'INVALID_PLAN', message });
++    const diagnostic = readWpsPrintDiagnostic(error);
++    expect(diagnostic).toStrictEqual({
++      version: 1,
++      stage: 'write',
++      property: 'Zoom',
++      writeStep: 3,
++      errorKind: 'unknown',
++      before: f.original,
++      desired,
++      actual: {
++        PrintArea: 'redacted',
++        Orientation: 'unknown',
++        Zoom: 'unknown',
++        FitToPagesWide: 'unknown',
++        FitToPagesTall: 'unknown',
++      },
++    });
++    expect(JSON.stringify(diagnostic)).not.toContain(nativeSecret);
++    expect(text).not.toHaveBeenCalled();
++    expect(serialize).not.toHaveBeenCalled();
++    expect(f.writes).toHaveLength(3);
++    expect(f.readsAfterWrite).toStrictEqual(properties);
++    f.noNativeOutput();
++  });
++});
++
+ describe('WPS 保存副本、PDF与opaque结果动作', () => {
+   it.each(['selection', 'activeSheet'] as const)(
+     '%s 遇到工作表分组或未知单表状态时不弹保存窗口，不调用任何导出器',
+diff --git a/src/dev/extended-check-session.ts b/src/dev/extended-check-session.ts
+index 4d352f8..aca06e1 100644
+--- a/src/dev/extended-check-session.ts
++++ b/src/dev/extended-check-session.ts
+@@ -1,4 +1,5 @@
+ import { createRuntime } from '../app/runtime';
++import { readWpsPrintDiagnostic } from '../adapters/wps/tasks';
+ import type { HostAdapter, PreparedTask, SelectionSnapshot, TaskResult } from '../core/contracts';
+ import { noticeText } from '../core/extended-actions';
+ import {
+@@ -131,9 +132,11 @@ export class ExtendedCheckSession {
+         });
+       } else {
+         this.stopped = true;
++        const printDiagnostic = readWpsPrintDiagnostic(error);
+         await this.record('operation', 'failed', {
+           reason: error instanceof Error ? error.message : String(error),
+           code: errorCode(error) ?? '',
++          ...(printDiagnostic ? { printDiagnostic } : {}),
+         });
+       }
+       throw error;
+diff --git a/tests/unit/extended-check.test.ts b/tests/unit/extended-check.test.ts
+index c57d1bc..70301a5 100644
+--- a/tests/unit/extended-check.test.ts
++++ b/tests/unit/extended-check.test.ts
+@@ -11,6 +11,7 @@ import { noticeText } from '../../src/core/extended-actions';
+ import { MockAdapter } from '../../src/adapters/mock/adapter';
+ import { WpsAdapter } from '../../src/adapters/wps/adapter';
+ import { withWpsPrintPreview } from '../../src/adapters/wps/print-preview';
++import type { WpsPrintDiagnostic } from '../../src/adapters/wps/tasks';
+ import {
+   ExtendedUnsupported,
+   assertNativeFixture,
+@@ -835,6 +836,212 @@ describe('真实 runtime runner 编排单测（不是实机验收）', () => {
+   });
+ });
+ 
++describe('打印失败的开发报告白名单', () => {
++  const message =
++    'WPS 可能已部分修改，但读回核对未通过。请检查原范围并使用 WPS 原生撤销；助手没有可用的恢复凭证。';
++  function diagnostic(): WpsPrintDiagnostic {
++    return {
++      version: 1,
++      stage: 'write',
++      property: 'Orientation',
++      writeStep: 2,
++      errorKind: 'host-error',
++      before: {
++        PrintArea: '$A$1:$F$20',
++        Orientation: 1,
++        Zoom: 75,
++        FitToPagesWide: 2,
++        FitToPagesTall: 3,
++      },
++      desired: {
++        PrintArea: '$B$3:$F$10',
++        Orientation: 2,
++        Zoom: false,
++        FitToPagesWide: 1,
++        FitToPagesTall: false,
++      },
++      actual: {
++        PrintArea: '$B$3:$F$10',
++        Orientation: 'unknown',
++        Zoom: 75,
++        FitToPagesWide: 2,
++        FitToPagesTall: 3,
++      },
++    };
++  }
++
++  it('真实 runner 的失败 action 只复制合法结构化诊断，保持原文案、错误实例及停止语义', async () => {
++    const { host, session, report } = await setup();
++    const original = diagnostic();
++    const error = Object.assign(new HelperError('INVALID_PLAN', message), {
++      printDiagnostic: original,
++    });
++    const nativeText = vi.fn(() => 'C:\\private\\source.xlsx?token=RAW_TOKEN');
++    const serialize = vi.fn(() => ({ secret: 'RAW_TOKEN' }));
++    Object.defineProperties(error, {
++      stack: { get: nativeText },
++      cause: { get: nativeText },
++      toJSON: { value: serialize },
++    });
++    host.apply.mockRejectedValueOnce(error);
++    await session.prepare('sheet.print');
++    await expect(session.action(() => session.confirm())).rejects.toBe(error);
++    const failed = report.mock.calls.find(
++      ([, details]) => details.check === 'operation' && details.status === 'failed',
++    );
++    expect(failed).toStrictEqual([
++      'extended-case',
++      {
++        check: 'operation',
++        status: 'failed',
++        reason: message,
++        code: 'INVALID_PLAN',
++        printDiagnostic: original,
++      },
++    ]);
++    const logged = failed![1].printDiagnostic as WpsPrintDiagnostic;
++    expect(logged).not.toBe(original);
++    for (const key of ['before', 'desired', 'actual'] as const) {
++      expect(logged[key]).not.toBe(original[key]);
++      expect(Object.getPrototypeOf(logged[key])).toBe(Object.prototype);
++    }
++    expect(JSON.stringify(failed)).not.toMatch(/RAW_TOKEN|private|source.xlsx/u);
++    expect(nativeText).not.toHaveBeenCalled();
++    expect(serialize).not.toHaveBeenCalled();
++    expect(session.state.stopped).toBe(true);
++    expect(session.state.undo).toBeUndefined();
++    expect(session.state.result).toBeUndefined();
++    expect(session.evidence).not.toContainEqual({ check: 'sheet.print.confirm', status: 'passed' });
++    expect(host.undo).not.toHaveBeenCalled();
++  });
++
++  it.each([
++    'accessor',
++    'native-object',
++    'extra-error-text',
++    'extra-value-text',
++    'nested-host-value',
++    'unknown-stage',
++    'unknown-property',
++    'unknown-error-kind',
++    'write-step',
++    'schema-version',
++    'nan',
++    'infinity',
++    'large-number',
++    'numeric-string',
++    'unsafe-area-path',
++    'unsafe-area-url',
++    'unsafe-area-sheet',
++    'unsafe-area-book',
++    'oversized-area',
++    'outside-grid',
++    'symbol',
++    'toJSON',
++    'throwing-proxy',
++  ])('拒绝 %s，不读取 accessor、序列化宿主对象或将原始错误文本写入诊断', async (invalid) => {
++    const { host, session, report } = await setup();
++    const candidate = diagnostic() as unknown as Record<string, unknown>;
++    const actual = candidate.actual as Record<string, unknown>;
++    const unsafeText = 'C:\\private\\source.xlsx https://invalid.test/?token=RAW_TOKEN CELL_SECRET';
++    const read = vi.fn(() => unsafeText);
++    const serialize = vi.fn(() => ({ secret: unsafeText }));
++    const native = { toString: read, valueOf: read, toJSON: serialize };
++    let raw: unknown = candidate;
++    if (invalid === 'accessor')
++      Object.defineProperty(actual, 'Orientation', { enumerable: true, get: read });
++    if (invalid === 'native-object')
++      raw = Object.assign(Object.create(native) as object, candidate);
++    if (invalid === 'extra-error-text') candidate.message = unsafeText;
++    if (invalid === 'extra-value-text') actual.message = unsafeText;
++    if (invalid === 'nested-host-value') actual.Zoom = native;
++    if (invalid === 'unknown-stage') candidate.stage = unsafeText;
++    if (invalid === 'unknown-property') candidate.property = unsafeText;
++    if (invalid === 'unknown-error-kind') candidate.errorKind = unsafeText;
++    if (invalid === 'write-step') candidate.writeStep = 7;
++    if (invalid === 'schema-version') candidate.version = 2;
++    if (invalid === 'nan') actual.Orientation = NaN;
++    if (invalid === 'infinity') actual.Zoom = Infinity;
++    if (invalid === 'large-number') actual.FitToPagesWide = 1_000_001;
++    if (invalid === 'numeric-string') actual.Zoom = '75';
++    if (invalid === 'unsafe-area-path') actual.PrintArea = 'C:\\private\\source.xlsx!$A$1';
++    if (invalid === 'unsafe-area-url') actual.PrintArea = 'https://invalid.test/?token=RAW_TOKEN';
++    if (invalid === 'unsafe-area-sheet') actual.PrintArea = 'SECRET_SHEET!$A$1:$F$20';
++    if (invalid === 'unsafe-area-book') actual.PrintArea = '[source.xlsx]Sheet!$A$1';
++    if (invalid === 'oversized-area') actual.PrintArea = 'A'.repeat(10000);
++    if (invalid === 'outside-grid') actual.PrintArea = '$XFE$1048577';
++    if (invalid === 'symbol')
++      Object.defineProperty(candidate, Symbol('secret'), { value: unsafeText });
++    if (invalid === 'toJSON') Object.defineProperty(candidate, 'toJSON', { value: serialize });
++    if (invalid === 'throwing-proxy')
++      raw = new Proxy(candidate, {
++        getPrototypeOf() {
++          throw native;
++        },
++      });
++    const error = Object.assign(new HelperError('INVALID_PLAN', message), { printDiagnostic: raw });
++    host.apply.mockRejectedValueOnce(error);
++    await session.prepare('sheet.print');
++    await expect(session.action(() => session.confirm())).rejects.toBe(error);
++    const failed = report.mock.calls.find(
++      ([, details]) => details.check === 'operation' && details.status === 'failed',
++    );
++    expect(failed).toStrictEqual([
++      'extended-case',
++      {
++        check: 'operation',
++        status: 'failed',
++        reason: message,
++        code: 'INVALID_PLAN',
++      },
++    ]);
++    expect(read).not.toHaveBeenCalled();
++    expect(serialize).not.toHaveBeenCalled();
++    expect(JSON.stringify(failed)).not.toMatch(/RAW_TOKEN|CELL_SECRET|private|invalid.test/u);
++    expect(session.state.stopped).toBe(true);
++    expect(session.state.undo).toBeUndefined();
++  });
++
++  it('错误上的 printDiagnostic accessor 不会被开发报告读取', async () => {
++    const { host, session, report } = await setup();
++    const read = vi.fn(() => diagnostic());
++    const error = new HelperError('INVALID_PLAN', message);
++    Object.defineProperty(error, 'printDiagnostic', { get: read });
++    host.apply.mockRejectedValueOnce(error);
++    await session.prepare('sheet.print');
++    await expect(session.action(() => session.confirm())).rejects.toBe(error);
++    expect(read).not.toHaveBeenCalled();
++    expect(report.mock.calls.at(-1)).toStrictEqual([
++      'extended-case',
++      {
++        check: 'operation',
++        status: 'failed',
++        reason: message,
++        code: 'INVALID_PLAN',
++      },
++    ]);
++  });
++
++  it('UNAVAILABLE 仍只报告 unsupported，不添加诊断或停止会话', async () => {
++    const { host, session, report } = await setup();
++    const error = Object.assign(new HelperError('UNAVAILABLE', '原生接口不可用'), {
++      printDiagnostic: diagnostic(),
++    });
++    host.apply.mockRejectedValueOnce(error);
++    await session.prepare('sheet.print');
++    await expect(session.action(() => session.confirm())).rejects.toBe(error);
++    expect(report.mock.calls.at(-1)).toStrictEqual([
++      'extended-case',
++      {
++        check: 'operation',
++        status: 'unsupported',
++        reason: '原生接口不可用',
++      },
++    ]);
++    expect(session.state.stopped).toBe(false);
++  });
++});
++
+ describe('终结性人工文件核验阶段', () => {
+   it('活动原稿身份改变即停止，不能先向本地文件核对端点请求或借新阶段恢复', async () => {
+     const { host, session, observer, local, report } = await setup();

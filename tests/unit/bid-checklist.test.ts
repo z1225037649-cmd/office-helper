@@ -4,6 +4,8 @@ import { FeatureRegistry } from '../../src/core/registry';
 import { TaskRunner } from '../../src/core/runner';
 import type { DocumentParagraphSnapshot, SelectionSnapshot } from '../../src/core/contracts';
 import { features } from '../../src/features';
+import { analyzeBidChecklist } from '../../src/features/bid-checklist/analyze';
+import { bidRequirementId } from '../../src/features/bid-checklist/association';
 import { bidChecklist } from '../../src/features/bid-checklist/feature';
 
 describe('标书要求候选清单工作流', () => {
@@ -39,28 +41,57 @@ describe('标书要求候选清单工作流', () => {
       options?.includeDocumentParagraphs ? structuredClone(selection) : readSelection(options);
     const runner = new TaskRunner(host, new FeatureRegistry(features));
     const before = await host.readSelection({ includeDocumentParagraphs: true });
-    const prepared = await runner.prepare('document.bidChecklist');
+    const requirementEntries = documentParagraphs.flatMap((paragraph) =>
+      analyzeBidChecklist(paragraph.text).map((candidate) => ({
+        paragraphIndex: paragraph.index,
+        candidate,
+      })),
+    );
+    const prepared = await runner.prepare('document.bidChecklist', {
+      bidMaterials: [
+        { id: 'license', fileName: '营业执照.docx', text: '营业执照有效期至 2035 年。' },
+      ],
+      bidAssociations: [
+        {
+          requirementId: bidRequirementId(requirementEntries[0]!),
+          status: 'found',
+          responseText: '已提供有效营业执照。',
+          materialIds: ['license'],
+          note: '已对照附件营业执照。',
+        },
+        {
+          requirementId: bidRequirementId(requirementEntries[1]!),
+          status: 'manual-review',
+          responseText: '响应方案满足技术参数。',
+          materialIds: [],
+          note: '需技术人员确认每项参数。',
+        },
+      ],
+    });
 
     expect(prepared.changesDocument).toBe(false);
-    expect(prepared.summary).toContain('人工确认');
+    expect(prepared.summary).toContain('已找到 1 条');
     const result = await runner.execute(prepared.id);
 
     expect(result.canUndo).toBe(false);
-    expect(result.message).toContain('不是完整性或合规结论');
+    expect(result.message).toContain('不自动替用户断言合规');
     expect(result.findings).toEqual([
       expect.objectContaining({
-        label: '资格与资质 · 待核对',
+        label: '资格与资质 · 已找到',
         sourceExcerpt: '投标人必须提供有效营业执照。',
         category: 'qualification',
+        status: 'found',
         row: 0,
         column: 0,
         startOffset: 0,
         endOffset: '投标人必须提供有效营业执照。'.length,
+        description: expect.stringContaining('营业执照.docx'),
       }),
       expect.objectContaining({
-        label: '技术要求 · 待核对',
+        label: '技术要求 · 待人工核对',
         sourceExcerpt: '响应方案应满足技术参数。',
         category: 'technical',
+        status: 'manual-review',
         row: 1,
       }),
     ]);

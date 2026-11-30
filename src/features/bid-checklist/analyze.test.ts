@@ -155,6 +155,8 @@ describe('analyzeBidChecklist', () => {
       'The bidder is not required to attach this optional schedule.',
       'This item is not mandatory.',
       'Please note that no additional form is required.',
+      'No license and insurance are required.',
+      'The bidder is not required to attach the schedule and provide additional copies.',
       '投标人必须提供有效营业执照。',
       '投标人不得转让本合同。',
     ].join('\n');
@@ -163,6 +165,26 @@ describe('analyzeBidChecklist', () => {
       '投标人必须提供有效营业执照。',
       '投标人不得转让本合同。',
     ]);
+  });
+
+  it('retains mixed optional and mandatory clauses with complete source text and offsets', () => {
+    const lines = [
+      '无需提交纸质副本，但必须提供电子版。',
+      'The bidder is not required to provide paper copies, but must submit an electronic copy.',
+      'No separate certificate is required. The supplier shall maintain valid insurance.',
+      '投标人必须提交响应文件，无需提供纸质副本。',
+      'The bidder is not required to provide paper copies and must submit an electronic copy.',
+      'This item is not mandatory; no separate form is required.',
+      '无需提供纸质副本，也不必附加证明。',
+    ];
+    const source = lines.join('\r\n');
+    const candidates = analyzeBidChecklist(source);
+
+    expect(candidates.map(({ originalExcerpt }) => originalExcerpt)).toEqual(lines.slice(0, 5));
+    for (const candidate of candidates)
+      expect(source.slice(candidate.startOffset, candidate.endOffset)).toBe(
+        candidate.originalExcerpt,
+      );
   });
 
   it('returns no candidates for empty text, headings, or blank lines', () => {

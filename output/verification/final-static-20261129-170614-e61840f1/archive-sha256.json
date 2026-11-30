@@ -1,0 +1,127 @@
+﻿[
+    {
+        "path":  "command-invocations.json",
+        "bytes":  5707,
+        "sha256":  "38fe51e7348001f9f899856fc4833bb9a46a9da163568d6478c42f53130f511b"
+    },
+    {
+        "path":  "commands.json",
+        "bytes":  1159,
+        "sha256":  "8766bda87afba4c44204c6a58945f0ce5b2d68ac0b631df6955db5d647bda0bc"
+    },
+    {
+        "path":  "dist-and-package-hashes-after.json",
+        "bytes":  4766,
+        "sha256":  "ba92fa247bc1bd01bae9c94e123bc7af00e1f23453edcb3d08a625b6352599ca"
+    },
+    {
+        "path":  "dist-and-package-hashes-before.json",
+        "bytes":  4766,
+        "sha256":  "ba92fa247bc1bd01bae9c94e123bc7af00e1f23453edcb3d08a625b6352599ca"
+    },
+    {
+        "path":  "environment.json",
+        "bytes":  781,
+        "sha256":  "0a71482aee220ba9553485fd180a485de33fed85e25d2c952626826cde8d93cd"
+    },
+    {
+        "path":  "final-integrity-check.json",
+        "bytes":  708,
+        "sha256":  "e590dbc9224777fc25f7e949a867a4c9509a19b3fe5afc571cc636edb162ac35"
+    },
+    {
+        "path":  "finalize.ps1",
+        "bytes":  10929,
+        "sha256":  "d1bf26a1418dae8473089098f28579e12cd26b85fd4dfcbf853b49e0ff3584ab"
+    },
+    {
+        "path":  "format-findings.json",
+        "bytes":  471,
+        "sha256":  "9ec18527808e1e1ba1bfaa70e1da166251939da97505f57fc407dac41a47b9cc"
+    },
+    {
+        "path":  "npm-test.log",
+        "bytes":  8890,
+        "sha256":  "e8f6d50e2b9bf0b7d6c6db75fab2858feb346d973e892df6bfb0b973f7d462ad"
+    },
+    {
+        "path":  "preservation-check.json",
+        "bytes":  148,
+        "sha256":  "c6b5d2101927ecde0a86055c2b2db1f4f183de8941c8c70e20f213547b44eade"
+    },
+    {
+        "path":  "README.md",
+        "bytes":  3347,
+        "sha256":  "95ef35b6a9d4654063b441abc6ffe894d126961d76416f6ef5c1ff2f00938544"
+    },
+    {
+        "path":  "run-origin.json",
+        "bytes":  308,
+        "sha256":  "f671d58e7bd4d92471f265439c6f0d7a572bd177f57dbc0410fb0535d03fb7fb"
+    },
+    {
+        "path":  "scope-coverage.json",
+        "bytes":  3580,
+        "sha256":  "13b7cd9852eff8bda7c2e0e4ccb013ccc344f4f969dd454d83d0d56d40b84cb7"
+    },
+    {
+        "path":  "scoped-diff-check.log",
+        "bytes":  5928,
+        "sha256":  "021dd7065ec7c57e1047eaac5ad0ee5f3398d577b2a33657ce2ec432b489980c"
+    },
+    {
+        "path":  "scoped-files.json",
+        "bytes":  1345,
+        "sha256":  "51edbed8c633bf4be8b459d2bc5dd7fbbb85f581b17ea6ef789248ae68983eb3"
+    },
+    {
+        "path":  "scoped-prettier.log",
+        "bytes":  1324,
+        "sha256":  "bc8e6c4ddaa328c4092475b4ac0c3747a5f63cda0ff2e0fa789c0243468b8458"
+    },
+    {
+        "path":  "scoped-whitespace-check.json",
+        "bytes":  2106,
+        "sha256":  "6eeaa7d2e33cb119fe8d07b010162a4b5f51e0db4f2c2cb8e6dfb5bee71a30f2"
+    },
+    {
+        "path":  "source-git-status-after.txt",
+        "bytes":  3616,
+        "sha256":  "6bd2481c69b303e42eca77be9072fc064e4b7851f2d39c63a649512a40cadde3"
+    },
+    {
+        "path":  "source-git-status-before.txt",
+        "bytes":  3616,
+        "sha256":  "6bd2481c69b303e42eca77be9072fc064e4b7851f2d39c63a649512a40cadde3"
+    },
+    {
+        "path":  "source-hashes-after.json",
+        "bytes":  31860,
+        "sha256":  "6a6b7c2342af597b90bf9734759a7b34855c996fdae1a1d6bf97feb21a9edf5a"
+    },
+    {
+        "path":  "source-hashes-before.json",
+        "bytes":  31860,
+        "sha256":  "6a6b7c2342af597b90bf9734759a7b34855c996fdae1a1d6bf97feb21a9edf5a"
+    },
+    {
+        "path":  "summary.json",
+        "bytes":  5566,
+        "sha256":  "92ed0a88e0ac47acb83a191f959e58954a43c02d840cf060b2c6adb09c67020f"
+    },
+    {
+        "path":  "typecheck.log",
+        "bytes":  108,
+        "sha256":  "ab296c7a331a2438811d488cf237e33e57a4af71d7117b4af40578e2c6a09ad9"
+    },
+    {
+        "path":  "verify.ps1",
+        "bytes":  11695,
+        "sha256":  "195ed82cb4d81e3907e33b041c1503d20da52c4c5d451bc0e765800c61cf3a79"
+    },
+    {
+        "path":  "vitest.json",
+        "bytes":  549572,
+        "sha256":  "ba57fd914c0fec5a91c45134bca5ed3a59bb285bd566314ecee057cb3c6da56a"
+    }
+]

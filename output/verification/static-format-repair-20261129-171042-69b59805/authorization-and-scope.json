@@ -1,0 +1,18 @@
+{
+  "startedAt": "2026-11-29T17:10:42.5343836+08:00",
+  "directory": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\verification\\static-format-repair-20261129-171042-69b59805",
+  "authorizedFiles": [
+    "src/core/contracts.ts",
+    "src/features/check-records/feature.ts",
+    "src/ui/App.tsx",
+    "vite.config.ts"
+  ],
+  "previousFailureEvidence": "output/verification/final-static-20261129-170614-e61840f1",
+  "restrictions": [
+    "Only scoped Prettier may write source",
+    "No other production writes",
+    "No full unit rerun",
+    "No service or UI operations",
+    "Keep previous failure archive unchanged"
+  ]
+}

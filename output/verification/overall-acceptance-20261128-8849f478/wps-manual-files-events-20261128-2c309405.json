@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "kind": "native-wps-manual-files-event-snapshot",
+  "observedAt": "2026-11-28T10:30:47.211Z",
+  "run": "2c309405c88f2dec3f9f24474085a436",
+  "source": "output/native/results.jsonl",
+  "sourceBytes": 232585,
+  "sourceSha256": "fe5f3cb015024c0f29fde8a47ea26357271a8206619ea50fba87fbadbed20483",
+  "sourceUnchangedSinceBeforeNativeAttempt": true,
+  "filter": { "suite": "extended", "runId": "2c309405c88f2dec3f9f24474085a436" },
+  "counts": { "events": 0, "claim": 0, "extendedCase": 0, "extendedSummary": 0 },
+  "events": [],
+  "allFourMatricesHaveZeroEvents": true,
+  "historicalA10EventsUnchanged": true
+}

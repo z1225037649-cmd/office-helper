@@ -7,6 +7,7 @@ export function validateSources(sources: readonly SheetBatchSource[]): void {
   }
 
   const labels = new Set<string>();
+  const origins = new Map<string, string>();
   for (const source of sources) {
     if (!source || typeof source.sourceLabel !== 'string' || source.sourceLabel.trim() === '') {
       throw new TypeError('Each source must have a non-blank label.');
@@ -15,6 +16,18 @@ export function validateSources(sources: readonly SheetBatchSource[]): void {
       throw new TypeError(`Source labels must be unique: ${source.sourceLabel}`);
     }
     labels.add(source.sourceLabel);
+
+    if (source.provenance) {
+      const { sourceFile, sheetName, selectedRange } = source.provenance;
+      const origin = JSON.stringify([sourceFile, sheetName ?? '', selectedRange ?? '']);
+      const previousLabel = origins.get(origin);
+      if (previousLabel !== undefined) {
+        throw new TypeError(
+          `来源“${source.sourceLabel}”与“${previousLabel}”的实际文件名、工作表和范围相同，无法区分导出来源。若为重复导入，请移除重复范围；若为不同的同名文件，请将文件另存为不同文件名后重新选择。`,
+        );
+      }
+      origins.set(origin, source.sourceLabel);
+    }
 
     if (!Array.isArray(source.headers) || source.headers.length === 0) {
       throw new TypeError(`Source "${source.sourceLabel}" must have at least one header.`);

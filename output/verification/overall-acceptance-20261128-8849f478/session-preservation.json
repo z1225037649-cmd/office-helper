@@ -1,0 +1,160 @@
+{
+  "schema": 1,
+  "kind": "overall-acceptance-session-preservation-and-cleanup",
+  "checkedAt": "2026-11-27T18:24:11.837Z",
+  "productSourceModifiedThisSession": false,
+  "candidate": {
+    "version": "0.2.3",
+    "archive": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\portable\\OfficeHelper-0.2.3-win-x64.zip",
+    "bytes": 34825029,
+    "sha256": "3c146c410f6ea198fdcd35e6a62ff2ec4e62b23a9790dac7bb6507f360c6fc2c",
+    "unchanged": true,
+    "packageFolder": {
+      "checked": 43,
+      "mismatches": [],
+      "extra": [
+        "samples/~$ficeHelper-Sample.docx",
+        "samples/~$OfficeHelper-Sample.xlsx"
+      ],
+      "unchanged": false
+    }
+  },
+  "frozenInputs": {
+    "checked": 151,
+    "mismatches": [],
+    "extra": [],
+    "unchanged": true
+  },
+  "frozenDist": {
+    "checked": 23,
+    "mismatches": [],
+    "extra": [],
+    "unchanged": true
+  },
+  "preservedReleases": [
+    {
+      "path": "output/portable/OfficeHelper-0.2.1-win-x64",
+      "type": "directory",
+      "checked": 40,
+      "mismatches": [],
+      "extra": [],
+      "unchanged": true
+    },
+    {
+      "path": "output/portable/OfficeHelper-0.2.1-win-x64.zip",
+      "type": "file",
+      "bytes": 34743531,
+      "sha256": "50aa56d6d161ccf57c3ac8c1e7b92575310c67ed21505738402b6d636e216e2d",
+      "unchanged": true
+    },
+    {
+      "path": "output/portable/OfficeHelper-0.2.1-win-x64.zip.sha256",
+      "type": "file",
+      "bytes": 97,
+      "sha256": "d880b47d5539f473115e82dd81629008655660839ab7560bad7f54ca3fdfe9b7",
+      "unchanged": true
+    },
+    {
+      "path": "output/portable/OfficeHelper-0.2.2-win-x64",
+      "type": "directory",
+      "checked": 43,
+      "mismatches": [],
+      "extra": [],
+      "unchanged": true
+    },
+    {
+      "path": "output/portable/OfficeHelper-0.2.2-win-x64.zip",
+      "type": "file",
+      "bytes": 34824460,
+      "sha256": "9f807e256da200e54cb09427f6e0e342131a4401393dd239ed6f441630a06d36",
+      "unchanged": true
+    },
+    {
+      "path": "output/portable/OfficeHelper-0.2.2-win-x64.zip.sha256",
+      "type": "file",
+      "bytes": 97,
+      "sha256": "e77bed75c728494d4788a7490a237b9674393ece0ab6f1baa504d24ebbd2ebfb",
+      "unchanged": true
+    }
+  ],
+  "nativeRun": {
+    "run": "58dcfba2a4c188cd1b66c2d9099c9a2c",
+    "nativeFixtures": [
+      {
+        "matrix": "office-text",
+        "fixturePath": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\native\\extended\\58dcfba2a4c188cd1b66c2d9099c9a2c\\fixtures\\office-text\\OfficeHelper-Extended-Test.docx",
+        "expectedSha256": "71c296f879116b969d1a799733d51193e2c7d52cb172cbe5baf656a31c4b8553",
+        "actualSha256": "71c296f879116b969d1a799733d51193e2c7d52cb172cbe5baf656a31c4b8553",
+        "unchanged": true
+      },
+      {
+        "matrix": "office-sheet",
+        "fixturePath": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\native\\extended\\58dcfba2a4c188cd1b66c2d9099c9a2c\\fixtures\\office-sheet\\OfficeHelper-Extended-Test.xlsx",
+        "expectedSha256": "d77de6bb5f970a9b9d66951a68ef4ebfe8a51f97434c3584005f49089eb18136",
+        "actualSha256": "d77de6bb5f970a9b9d66951a68ef4ebfe8a51f97434c3584005f49089eb18136",
+        "unchanged": true
+      },
+      {
+        "matrix": "wps-text",
+        "fixturePath": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\native\\extended\\58dcfba2a4c188cd1b66c2d9099c9a2c\\fixtures\\wps-text\\OfficeHelper-Extended-Test.docx",
+        "expectedSha256": "57d2c2ceed33148c492204da2edf5e6224e15b79795be977579ee3c583c32b9e",
+        "actualSha256": "57d2c2ceed33148c492204da2edf5e6224e15b79795be977579ee3c583c32b9e",
+        "unchanged": true
+      },
+      {
+        "matrix": "wps-sheet",
+        "fixturePath": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\native\\extended\\58dcfba2a4c188cd1b66c2d9099c9a2c\\fixtures\\wps-sheet\\OfficeHelper-Extended-Test.xlsx",
+        "expectedSha256": "01be8e46574dbf72023ecb806e38a456a46a26042015e1d68698522682d757ae",
+        "actualSha256": "01be8e46574dbf72023ecb806e38a456a46a26042015e1d68698522682d757ae",
+        "unchanged": true
+      }
+    ],
+    "resultsLog": "output/native/results.jsonl",
+    "resultsLogSha256AtArchive": "aa03a31564f559cd901d4ee71537030413899ba991b44fdd61faa79c5094a39e",
+    "parseErrorLineNumbers": [],
+    "eventCount": 0,
+    "claimCount": 0,
+    "caseCount": 0,
+    "resultFiles": [
+      {
+        "matrix": "office-text",
+        "files": []
+      },
+      {
+        "matrix": "office-sheet",
+        "files": []
+      },
+      {
+        "matrix": "wps-text",
+        "files": []
+      },
+      {
+        "matrix": "wps-sheet",
+        "files": []
+      }
+    ],
+    "lock": {
+      "path": "C:\\Users\\user\\Desktop\\mimo\\office-helper\\output\\native\\extended\\58dcfba2a4c188cd1b66c2d9099c9a2c\\server-wps.lock",
+      "retained": true,
+      "recordedPid": 23860,
+      "recordedPidStillExists": false
+    },
+    "replayAllowed": false,
+    "acceptance": "blocked-before-taskpane-no-cases",
+    "consoleLimit": "Previously open debugger retained a resource-verification error without a new error timestamp; do not assert a new error event",
+    "unrelatedUnsavedWorkbook": {
+      "name": "工作簿2",
+      "preserved": true,
+      "requiredUserAction": "Handle its unsaved content before a normal WPS exit/restart"
+    }
+  },
+  "serviceSnapshot": {
+    "checkedAt": "2026-11-27T18:24:11.7668931Z",
+    "ports": [],
+    "lockPidProcesses": []
+  },
+  "sourceAndArtifactsUnchanged": false,
+  "observedPortsReleased": true,
+  "originalUserFilesSavedOrClosedByAgent": false,
+  "overallAcceptance": "incomplete"
+}

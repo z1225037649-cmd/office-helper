@@ -1,0 +1,767 @@
+diff --git a/src/dev/extended-check-session.ts b/src/dev/extended-check-session.ts
+index 0b84fc6..4d352f8 100644
+--- a/src/dev/extended-check-session.ts
++++ b/src/dev/extended-check-session.ts
+@@ -32,11 +32,14 @@ function expect(value: unknown, message: string): asserts value {
+ 
+ /** Development-only coordinator; all feature writes use createRuntime(host).runner. */
+ export class ExtendedCheckSession {
+-  readonly runtime;
++  private readonly runtime;
+   private claimed = false;
+   private sourceId = '';
+   private busy = false;
+   private stopped = false;
++  private phase: 'source' | 'manual-files' = 'source';
++  private enteringManualFiles = false;
++  private sourceOperations = 0;
+   private preview?: Preview;
+   private change?: Preview & { after: Capture };
+   private records?: { before: Capture; result: TaskResult };
+@@ -60,6 +63,7 @@ export class ExtendedCheckSession {
+     return {
+       claimed: this.claimed,
+       stopped: this.stopped,
++      phase: this.phase,
+       pending: this.preview?.feature,
+       undo: this.change?.feature,
+       preview: this.preview?.task.summary,
+@@ -70,6 +74,7 @@ export class ExtendedCheckSession {
+   }
+ 
+   async initialize(): Promise<void> {
++    expect(!this.stopped && !this.busy, '已停止或仍有操作正在执行。');
+     expect(!this.claimed, '此任务窗格已领取。');
+     const capture = await this.capture();
+     this.sourceId = capture.selection.documentId;
+@@ -87,6 +92,7 @@ export class ExtendedCheckSession {
+   }
+ 
+   private async capture(feature?: ExtendedFeature, requireRange = true): Promise<Capture> {
++    expect(this.phase === 'source' && !this.stopped, '原稿核验已结束或会话已停止。');
+     const native = await this.observer.read();
+     assertNativeFixture(native, this.config);
+     const featureOptions = feature ? this.runtime.registry.get(feature).readOptions : undefined;
+@@ -136,7 +142,40 @@ export class ExtendedCheckSession {
+     }
+   }
+ 
++  async enterManualFiles(): Promise<void> {
++    this.requireSourcePhase();
++    expect(!this.busy, '仍有操作正在执行，不能结束原稿测试。');
++    expect(!this.sourceOperations, '原稿操作尚未结束，不能进入人工文件核验。');
++    expect(!this.preview && !this.change, '请先取消预览或完成本项恢复。');
++    await this.action(async () => {
++      this.enteringManualFiles = true;
++      try {
++        await this.capture();
++        // Seal before reporting: a failed report must never reopen source operations.
++        this.phase = 'manual-files';
++        this.records = undefined;
++        this.result = undefined;
++        this.host.dispose();
++        await this.record('manual-files.enter', 'manual-required', {
++          irreversible: true,
++          sourceValidated: true,
++          acceptance: 'incomplete',
++          next: '原稿测试已结束；仅可只读核对结果文件、记录人工证据和输出汇总，不能返回执行或恢复。',
++        });
++      } catch (error) {
++        this.stopped = true;
++        throw error;
++      } finally {
++        this.enteringManualFiles = false;
++      }
++    });
++  }
++
+   async prepare(feature: ExtendedFeature): Promise<void> {
++    await this.sourceOperation(() => this.prepareSource(feature));
++  }
++
++  private async prepareSource(feature: ExtendedFeature): Promise<void> {
+     expect(!this.change && !this.preview, '请先取消预览或完成本项恢复。');
+     expect(featuresFor(this.config.kind).includes(feature), '功能不属于此矩阵。');
+     const before = await this.capture(feature);
+@@ -150,6 +189,10 @@ export class ExtendedCheckSession {
+   }
+ 
+   async cancel(): Promise<void> {
++    await this.sourceOperation(() => this.cancelSource());
++  }
++
++  private async cancelSource(): Promise<void> {
+     const item = this.requirePreview();
+     this.runtime.runner.cancel(item.task.id);
+     this.preview = undefined;
+@@ -161,6 +204,10 @@ export class ExtendedCheckSession {
+   }
+ 
+   async supersede(): Promise<void> {
++    await this.sourceOperation(() => this.supersedeSource());
++  }
++
++  private async supersedeSource(): Promise<void> {
+     const item = this.requirePreview();
+     const replacement = await this.runtime.runner.prepare(
+       item.feature,
+@@ -174,6 +221,10 @@ export class ExtendedCheckSession {
+   }
+ 
+   async stale(): Promise<void> {
++    await this.sourceOperation(() => this.staleSource());
++  }
++
++  private async staleSource(): Promise<void> {
+     const item = this.requirePreview();
+     const current = await this.capture(item.feature, false);
+     expect(
+@@ -188,6 +239,10 @@ export class ExtendedCheckSession {
+   }
+ 
+   async confirm(): Promise<void> {
++    await this.sourceOperation(() => this.confirmSource());
++  }
++
++  private async confirmSource(): Promise<void> {
+     const item = this.requirePreview();
+     expect(same(item.before, await this.capture(item.feature)), '确认前快照变化，请重新预览。');
+     const file = item.feature === 'document.saveCopy' || item.feature === 'document.exportPdf';
+@@ -278,6 +333,10 @@ export class ExtendedCheckSession {
+   }
+ 
+   async undo(): Promise<void> {
++    await this.sourceOperation(() => this.undoSource());
++  }
++
++  private async undoSource(): Promise<void> {
+     const change = this.change;
+     expect(change, '没有待恢复的本轮修改。');
+     await this.capture(change.feature);
+@@ -300,6 +359,10 @@ export class ExtendedCheckSession {
+   }
+ 
+   async conflict(): Promise<void> {
++    await this.sourceOperation(() => this.conflictSource());
++  }
++
++  private async conflictSource(): Promise<void> {
+     const change = this.change;
+     expect(change, '请先确认一项可恢复修改，再用原生 UI 修改本项属性。');
+     const current = await this.capture(change.feature);
+@@ -315,6 +378,10 @@ export class ExtendedCheckSession {
+   }
+ 
+   async locate(id: string): Promise<void> {
++    await this.sourceOperation(() => this.locateSource(id));
++  }
++
++  private async locateSource(id: string): Promise<void> {
+     const records = this.records;
+     const expected = expectedFindings.find((finding) => finding.id === id);
+     expect(records && expected, '没有本轮原始报告或未知结果。');
+@@ -331,6 +398,10 @@ export class ExtendedCheckSession {
+   }
+ 
+   async openResult(id: string): Promise<void> {
++    await this.sourceOperation(() => this.openResultSource(id));
++  }
++
++  private async openResultSource(id: string): Promise<void> {
+     expect(
+       this.result?.actions?.some((action) => action.id === id),
+       '未知结果操作。',
+@@ -343,14 +414,17 @@ export class ExtendedCheckSession {
+   }
+ 
+   async verifyOutput(pdf: boolean): Promise<void> {
+-    await this.capture(undefined, false);
++    this.requireSession();
++    if (this.phase === 'source') await this.sourceOperation(() => this.capture(undefined, false));
+     const evidence = await this.local(pdf ? 'verify-pdf' : 'verify-copy');
+     await this.record(pdf ? 'manual.pdf-file' : 'manual.copy-file', 'manual-required', {
++      phase: this.phase,
+       evidence,
+     });
+   }
+ 
+   async manual(check: string, evidence: string): Promise<void> {
++    this.requireSession();
+     expect(
+       [
+         'native-dialog-cancel',
+@@ -375,8 +449,10 @@ export class ExtendedCheckSession {
+   }
+ 
+   async summary(): Promise<void> {
++    this.requireSession();
+     await this.report('extended-summary', {
+       acceptance: 'incomplete',
++      phase: this.phase,
+       evidence: this.evidence.slice(-60),
+       evidenceCount: this.evidence.length,
+       pending: this.state.pending ?? null,
+@@ -385,6 +461,26 @@ export class ExtendedCheckSession {
+     });
+   }
+ 
++  private requireSession(): void {
++    expect(this.claimed && !this.stopped, '尚未核验或已停止。');
++  }
++
++  private requireSourcePhase(): void {
++    this.requireSession();
++    expect(this.phase === 'source', '已进入人工文件核验，不能返回原稿执行、恢复或定位。');
++    expect(!this.enteringManualFiles, '正在结束原稿测试，不能开始其他原稿操作。');
++  }
++
++  private async sourceOperation<T>(operation: () => Promise<T>): Promise<T> {
++    this.requireSourcePhase();
++    this.sourceOperations++;
++    try {
++      return await operation();
++    } finally {
++      this.sourceOperations--;
++    }
++  }
++
+   private requirePreview(): Preview {
+     expect(this.preview, '请先选择功能并预览。');
+     return this.preview;
+diff --git a/src/dev/extended-check.ts b/src/dev/extended-check.ts
+index 24355fb..86810d1 100644
+--- a/src/dev/extended-check.ts
++++ b/src/dev/extended-check.ts
+@@ -46,6 +46,8 @@ async function start() {
+   info.textContent = `${config.matrix}；样本：${config.fixturePath}；唯一结果目录：${config.resultDirectory}。连接前请按 CHECKLIST.md 选中全部正文或 ExtendedData!B3:F10。`;
+   root.append(info);
+   let session: ExtendedCheckSession | undefined;
++  const sourcePhase = () =>
++    !!session?.state.claimed && !session.state.stopped && session.state.phase === 'source';
+   const report = async (stage: string, details: Record<string, unknown>) => {
+     const response = await fetch('/__native-report', {
+       method: 'POST',
+@@ -69,7 +71,8 @@ async function start() {
+   const refresh = () => {
+     for (const control of controls)
+       control.button.disabled = running || !!session?.state.stopped || !control.enabled();
+-    feature.disabled = running || !!session?.state.pending || !!session?.state.undo;
++    feature.disabled =
++      running || !sourcePhase() || !!session?.state.pending || !!session?.state.undo;
+   };
+   const button = (
+     label: string,
+@@ -135,19 +138,19 @@ async function start() {
+     feature.append(option);
+   }
+   root.append(feature);
+-  const pending = () => !!session?.state.pending;
+-  const undo = () => !!session?.state.undo;
++  const pending = () => sourcePhase() && !!session?.state.pending;
++  const undo = () => sourcePhase() && !!session?.state.undo;
+   button(
+     '所选表格功能完整核心验收：预览/取消/过期/确认/恢复（遇错即停）',
+     () => runExtendedCoreCycle(session!, feature.value as ExtendedFeature),
+     true,
+-    () => !!session?.state.claimed && !pending() && !undo() && feature.value.startsWith('sheet.'),
++    () => sourcePhase() && !pending() && !undo() && feature.value.startsWith('sheet.'),
+   );
+   button(
+     '2. 只预览所选功能',
+     () => session!.prepare(feature.value as ExtendedFeature),
+     true,
+-    () => !!session?.state.claimed && !pending() && !undo(),
++    () => sourcePhase() && !pending() && !undo(),
+   );
+   button('3a. 取消并验证无写入', () => session!.cancel(), true, pending);
+   button(
+@@ -174,6 +177,7 @@ async function start() {
+   root.append(results);
+   const renderResults = () => {
+     results.replaceChildren();
++    if (!sourcePhase()) return;
+     for (const finding of session?.state.findings ?? []) {
+       const item = document.createElement('button');
+       item.textContent = `定位 ${finding.id}：${finding.label}`;
+@@ -188,7 +192,7 @@ async function start() {
+     }
+   };
+   const runResult = (operation: () => Promise<unknown>) => {
+-    if (running || session?.state.stopped) return;
++    if (running || !sourcePhase()) return;
+     running = true;
+     refresh();
+     void session!
+@@ -201,7 +205,17 @@ async function start() {
+         refresh();
+       });
+   };
+-  button('只读核对专用目录中的副本（可用于原生 UI 手工保存后）', () =>
++  const manualInstructions = document.createElement('p');
++  manualInstructions.textContent =
++    '先完成全部原稿自动测试、预览取消及恢复，再全选原稿进入人工文件核验。进入后不可返回执行、恢复、定位或打开结果；之后才用原生 UI 手工另存、打开输出并核对。此阶段只读核对磁盘文件，仍须人工核对内容与位置，不能挽救已失败的旧轮次。';
++  root.append(manualInstructions);
++  button(
++    '6. 结束原稿测试，进入人工文件核验（不可返回）',
++    () => session!.enterManualFiles(),
++    false,
++    () => sourcePhase() && !pending() && !undo(),
++  );
++  button('只读核对专用目录中的副本（手工保存前先进入人工文件核验）', () =>
+     session!.verifyOutput(false),
+   );
+   button('只读核对专用目录中的 PDF（仍须人工核对全范围）', () => session!.verifyOutput(true));
+diff --git a/scripts/prepare-extended-check.mjs b/scripts/prepare-extended-check.mjs
+index 998d4d5..e357b7c 100644
+--- a/scripts/prepare-extended-check.mjs
++++ b/scripts/prepare-extended-check.mjs
+@@ -292,7 +292,7 @@ export async function prepareExtendedCheck(root = projectRoot, suppliedToken) {
+ }
+ 
+ function checklist(configs, directory) {
+-  return `# 扩展能力真实宿主验收准备（尚未实机执行）\n\n本轮：${configs[0].run}\n\n启动：\n\n\`node scripts/prepare-extended-check.mjs --serve "${directory}" --host office\`\n\n或 --host wps。仅复用现有 Vite 配置和 nativeReportPlugin；Office 只读取已存在的开发证书，缺失即失败，不安装。不要同时启动占用同端口的服务器。\n\n报告复用 output/native/results.jsonl；按 suite=extended、run、matrix 筛选。token 只在本轮 run.json 的本机 URL 内，勿分享。报告中的 claim 使用 extended:run:matrix；多任务窗格抢占即拒绝。启动锁持久保留；服务停止或重启必须生成新一轮，不删除锁、不重放旧目录。\n\n## 四个独立单元\n\n${configs.map((c) => `- ${c.matrix}: ${c.fixturePath}\n  - 结果唯一目录：${c.resultDirectory}\n  - URL 见 run.json；Office 使用本轮 ${c.matrix}.xml 通过正常开发加载流程人工加载。\n`).join('')}\nWPS 由已获授权的正常开发任务窗格入口人工打开 URL；本工具不写注册表、不生成或替换既有 WPS 启动脚本。若宿主不提供打开开发任务窗格的入口，记 unsupported，不能用浏览器替代。\n\n## 每个单元的操作\n\n1. 只打开该单元的专用文件；Word 全选四段正文，表格选择 ExtendedData!B3:F10。核验文件名、磁盘路径、RUN、MATRIX、全部正文／精确矩阵、F8=SUM(F4:F5)、第2表哨兵。隐藏的第9行不可删除或漏查。\n2. 每项先预览后取消；另测新预览替换旧预览（EXPIRED_TASK），以及预览后用原生 UI 移动选区，再点验证过期（STALE_SELECTION）。预览/取消必须保持正文、值、公式、顺序、格式和打印设置不变。切换文件测试只使用本轮另一个专用样本，人工记录，绝不在个人文件上尝试。\n3. 表格排版三项逐一确认并读回，再恢复并逐项比对原值。用原生 UI 修改本项属性后，验证恢复冲突；不得覆盖后续编辑。按页面显示的“确认后快照”手动还原冲突属性，再恢复到原始快照；恢复前不得开始下一项。\n4. 打印设置确认后核对选区区域、横向、宽1页/高自动；打开 Ctrl+P，用正常 UI 核对实际页数、漏列、可读性，取消返回；绝不提交打印。再恢复到原打印区域 B3:D6、纵向、85% 等实测原值。也测恢复冲突。缺接口显示 unsupported。\n5. 查重漏填预期 duplicate-2=C5、missing-3-2=D6、duplicate-6=C9（隐藏行）、missing-7-1=C10。逐一点击定位，确认原始行列；不删、排、写值。移动选区后仍定位原范围；改数据后定位应拒绝（人工记录，之后恢复专用样本）。\n6. 副本/PDF 只能用页面给出的唯一文件名和本单元新结果目录。Office 传入明确目录将走原生指引，自动接口计 unsupported；按正常 UI 补足保存对话框。在原生对话框测取消、已有路径时取消覆盖、选择其它目录时取消。已有路径测试只取消，不点击覆盖；不得写出专用目录。每种自动导出每轮只允许尝试一次，失败可能留残件，不得重试或覆盖。通过服务“只读核对结果文件”验证文件头、包结构和原样本磁盘哈希，再人工重新打开核对实际位置及整篇／所有工作表（含 ScopeSentinel）和 PDF 分页。正常 UI 手工完成单独记 manual，不把 unsupported/download/guidance 写成 passed。\n7. 通知先核对完整预览、取消和返回修改，再确认新建。核对原件未改、新窗口独立且未保存、五项字段完全一致；不发送、不保存原件。Office 无法从原任务窗格读取新窗口时计 manual-required；WPS 可读回时核验新文档身份和完整正文。保留新窗口供复查，手动返回专用原件后才进行下一项。\n\n## 证据规则\n\n页面只向同源 token 报告端点 POST；运行前必须成功 claim。failed 后停止，不自动修复或关闭宿主。指导、下载、取消输出和缺少接口均不算原生功能通过。清单人工项附实际软件版本、证据路径、原生对话框结果；人工项只能记 manual，不覆盖自动项状态。四单元均完成自动与人工证据前，不得宣称五项实机总验收通过。此目录不纳入生产包。\n`;
++  return `# 扩展能力真实宿主验收准备（尚未实机执行）\n\n本轮：${configs[0].run}\n\n启动：\n\n\`node scripts/prepare-extended-check.mjs --serve "${directory}" --host office\`\n\n或 --host wps。仅复用现有 Vite 配置和 nativeReportPlugin；Office 只读取已存在的开发证书，缺失即失败，不安装。不要同时启动占用同端口的服务器。\n\n报告复用 output/native/results.jsonl；按 suite=extended、run、matrix 筛选。token 只在本轮 run.json 的本机 URL 内，勿分享。报告中的 claim 使用 extended:run:matrix；多任务窗格抢占即拒绝。启动锁持久保留；服务停止或重启必须生成新一轮，不删除锁、不重放旧目录。\n\n## 四个独立单元\n\n${configs.map((c) => `- ${c.matrix}: ${c.fixturePath}\n  - 结果唯一目录：${c.resultDirectory}\n  - URL 见 run.json；Office 使用本轮 ${c.matrix}.xml 通过正常开发加载流程人工加载。\n`).join('')}\nWPS 由已获授权的正常开发任务窗格入口人工打开 URL；本工具不写注册表、不生成或替换既有 WPS 启动脚本。若宿主不提供打开开发任务窗格的入口，记 unsupported，不能用浏览器替代。\n\n## 每个单元的操作\n\n1. 只打开该单元的专用文件；Word 全选四段正文，表格选择 ExtendedData!B3:F10。核验文件名、磁盘路径、RUN、MATRIX、全部正文／精确矩阵、F8=SUM(F4:F5)、第2表哨兵。隐藏的第9行不可删除或漏查。\n2. 每项先预览后取消；另测新预览替换旧预览（EXPIRED_TASK），以及预览后用原生 UI 移动选区，再点验证过期（STALE_SELECTION）。预览/取消必须保持正文、值、公式、顺序、格式和打印设置不变。切换文件测试只使用本轮另一个专用样本，人工记录，绝不在个人文件上尝试。\n3. 表格排版三项逐一确认并读回，再恢复并逐项比对原值。用原生 UI 修改本项属性后，验证恢复冲突；不得覆盖后续编辑。按页面显示的“确认后快照”手动还原冲突属性，再恢复到原始快照；恢复前不得开始下一项。\n4. 打印设置确认后核对选区区域、横向、宽1页/高自动；打开 Ctrl+P，用正常 UI 核对实际页数、漏列、可读性，取消返回；绝不提交打印。再恢复到原打印区域 B3:D6、纵向、85% 等实测原值。也测恢复冲突。缺接口显示 unsupported。\n5. 查重漏填预期 duplicate-2=C5、missing-3-2=D6、duplicate-6=C9（隐藏行）、missing-7-1=C10。逐一点击定位，确认原始行列；不删、排、写值。移动选区后仍定位原范围；改数据后定位应拒绝（人工记录，之后恢复专用样本）。\n6. 原稿阶段只完成副本/PDF 的自动预览、取消和各一次确认。只能用页面给出的唯一文件名和本单元新结果目录；每种自动导出每轮只允许尝试一次，失败可能留残件，不得重试或覆盖。Office 传入明确目录将走原生指引，自动接口计 unsupported；需要人工保存对话框时先取消返回，手工保存成功必须等第8步转入人工文件核验之后。guidance/download/cancelled 不能写成 passed；此时不手动另存或重新打开输出。\n7. 通知先核对完整预览、取消和返回修改，再确认新建。核对原件未改、新窗口独立且未保存、五项字段完全一致；不发送、不保存原件。Office 无法从原任务窗格读取新窗口时计 manual-required；WPS 可读回时核验新文档身份和完整正文。保留新窗口供复查，通过已有窗口/标签返回原专用文件，不关闭再打开、不用 Ctrl+O 重开原稿。完成全部原稿自动测试、预览取消、定位、冲突与恢复后，才可执行第8步。\n8. 全选原稿四段正文或 ExtendedData!B3:F10，确认本轮已 claim、未停止、无待处理预览、无待恢复修改且无正在执行的操作，点击“结束原稿测试，进入人工文件核验（不可返回）”。入口会再次严格核对原稿身份、内容和选区后记录一次转换事件并释放宿主适配器。转换不可逆；之后所有执行、预览、取消、恢复、冲突、定位和打开结果入口均拒绝调用，只允许只读 verify-copy/verify-pdf、记录人工证据及输出汇总，不再读取宿主。失败或已停止的旧轮次不能进入或继续，不能用此阶段挽救旧轮次、重新绑定 sourceId 或把 unsupported 提升为 passed。严格核验或转换报告失败即停止，不能返回原稿操作。\n9. 仅在第8步成功后，才通过正常 UI 手工另存副本/导出 PDF、打开输出并核对；已由自动接口生成的文件只做核对，不覆盖。仍仅使用原预览给出的精确唯一名称和本单元结果目录，原稿磁盘内容必须保持不变。在原生对话框测取消、已有路径时取消覆盖、选择其它目录时取消；已有路径测试只取消，不点击覆盖，不得写出专用目录。若此前失败留下同名残件，不重试、不覆盖，停止并记录证据。通过服务“只读核对结果文件”验证精确路径、文件头、包结构和原样本磁盘哈希，再人工重新打开核对实际位置及整篇／所有工作表（含 ScopeSentinel）和 PDF 分页。文件核对始终计 manual-required；正常 UI 手工完成单独记 manual，不改变原有 unsupported/failed 状态；总报告始终 acceptance=incomplete。\n\n## 证据规则\n\n页面只向同源 token 报告端点 POST；运行前必须成功 claim。failed 后停止，不自动修复或关闭宿主。指导、下载、取消输出和缺少接口均不算原生功能通过。清单人工项附实际软件版本、证据路径、原生对话框结果；人工项只能记 manual，不覆盖自动项状态。四单元均完成自动与人工证据前，不得宣称五项实机总验收通过。此目录不纳入生产包。\n`;
+ }
+ 
+ async function plainFile(path) {
+diff --git a/tests/unit/extended-check.test.ts b/tests/unit/extended-check.test.ts
+index 4043544..c57d1bc 100644
+--- a/tests/unit/extended-check.test.ts
++++ b/tests/unit/extended-check.test.ts
+@@ -18,6 +18,7 @@ import {
+   type ExtendedNativeState,
+ } from '../../src/dev/extended-check-host';
+ import { ExtendedCheckSession } from '../../src/dev/extended-check-session';
++import { runExtendedCoreCycle } from '../../src/dev/extended-check-batch';
+ import {
+   assertExtendedConfig,
+   assertExtendedSelection,
+@@ -60,6 +61,7 @@ function config(kind: 'text' | 'sheet' = 'sheet', host: 'office' | 'wps' = 'wps'
+ class UnitHost implements HostAdapter {
+   readonly info;
+   native: ExtendedNativeState;
++  documentId = 'unit-source';
+   moved = false;
+   print = {
+     available: true,
+@@ -178,7 +180,7 @@ class UnitHost implements HostAdapter {
+   }
+   async readSelection(options?: SelectionReadOptions): Promise<SelectionSnapshot> {
+     const base = {
+-      documentId: 'unit-source',
++      documentId: this.documentId,
+       documentName: this.config.fileName,
+       kind: this.config.kind,
+       targetId: this.moved ? this.address : 'original',
+@@ -223,7 +225,7 @@ class UnitHost implements HostAdapter {
+       ...(options?.includePrintSettings ? { printSettings: structuredClone(this.print) } : {}),
+     };
+   }
+-  dispose() {}
++  dispose = vi.fn();
+ }
+ async function setup(
+   kind: 'text' | 'sheet' = 'sheet',
+@@ -235,16 +237,38 @@ async function setup(
+   const report = vi.fn(async (_stage: string, _details: Record<string, unknown>) => {});
+   const local = vi.fn(async (_op: string) => ({ status: 'manual-required' }));
+   const observer = {
+-    read: async () => structuredClone(host.native),
+-    notice: async () => ({
++    read: vi.fn(async () => structuredClone(host.native)),
++    notice: vi.fn(async () => ({
+       source: structuredClone(host.native),
+       text: host.notice,
+       independent: true,
+-    }),
++    })),
+   };
+   const session = new ExtendedCheckSession(host, c, observer, report, local);
+   await session.initialize();
+-  return { c, host, report, local, session };
++  return { c, host, report, local, observer, session };
++}
++
++function deferred<T>() {
++  let resolve!: (value: T | PromiseLike<T>) => void;
++  const promise = new Promise<T>((done) => {
++    resolve = done;
++  });
++  return { promise, resolve };
++}
++
++function sourceOperations(session: ExtendedCheckSession) {
++  return [
++    () => session.prepare('sheet.wrap'),
++    () => session.cancel(),
++    () => session.supersede(),
++    () => session.stale(),
++    () => session.confirm(),
++    () => session.undo(),
++    () => session.conflict(),
++    () => session.locate('duplicate-2'),
++    () => session.openResult('unit-open'),
++  ];
+ }
+ 
+ function stubWpsNativeState(native: ExtendedNativeState) {
+@@ -810,3 +834,325 @@ describe('真实 runtime runner 编排单测（不是实机验收）', () => {
+     expect(session.state.stopped).toBe(true);
+   });
+ });
++
++describe('终结性人工文件核验阶段', () => {
++  it('活动原稿身份改变即停止，不能先向本地文件核对端点请求或借新阶段恢复', async () => {
++    const { host, session, observer, local, report } = await setup();
++    const original = structuredClone(host.native);
++    host.documentId = 'reopened-source-with-same-path-and-content';
++    await expect(session.action(() => session.verifyOutput(false))).rejects.toThrow(
++      '原生文件身份已改变',
++    );
++    expect(host.native).toEqual(original);
++    expect(local).not.toHaveBeenCalled();
++    expect(session.state).toMatchObject({ phase: 'source', stopped: true });
++    host.documentId = 'unit-source';
++    const readCount = observer.read.mock.calls.length;
++    const reportCount = report.mock.calls.length;
++    for (const operation of [
++      () => session.enterManualFiles(),
++      () => session.initialize(),
++      () => session.verifyOutput(false),
++      () => session.verifyOutput(true),
++      () => session.manual('output-scope-location', '不得用已停止的旧轮次补人工保存证据。'),
++      () => session.summary(),
++      ...sourceOperations(session),
++    ])
++      await expect(operation()).rejects.toThrow('停止');
++    expect(observer.read).toHaveBeenCalledTimes(readCount);
++    expect(report).toHaveBeenCalledTimes(reportCount);
++    expect(local).not.toHaveBeenCalled();
++    expect(host.dispose).not.toHaveBeenCalled();
++  });
++
++  it('尚未 claim 的会话不能进入、核对文件、补证或输出汇总', async () => {
++    const c = config();
++    const host = new UnitHost(c);
++    const read = vi.fn(async () => host.native);
++    const report = vi.fn(async () => {});
++    const local = vi.fn(async () => ({}));
++    const session = new ExtendedCheckSession(host, c, { read, notice: vi.fn() }, report, local);
++    for (const operation of [
++      () => session.enterManualFiles(),
++      () => session.verifyOutput(false),
++      () => session.manual('output-scope-location', '尚未领取的本轮不能补写人工证据。'),
++      () => session.summary(),
++      ...sourceOperations(session),
++    ])
++      await expect(operation()).rejects.toThrow('尚未核验');
++    expect(read).not.toHaveBeenCalled();
++    expect(report).not.toHaveBeenCalled();
++    expect(local).not.toHaveBeenCalled();
++  });
++
++  it('待取消预览和待恢复修改均阻止转入，仍可继续取消和恢复', async () => {
++    const { host, session, observer, report } = await setup();
++    await session.prepare('sheet.wrap');
++    let reads = observer.read.mock.calls.length;
++    await expect(session.enterManualFiles()).rejects.toThrow('取消预览或完成本项恢复');
++    expect(observer.read).toHaveBeenCalledTimes(reads);
++    expect(session.state).toMatchObject({ stopped: false, phase: 'source', pending: 'sheet.wrap' });
++    await session.cancel();
++    await session.prepare('sheet.wrap');
++    await session.confirm();
++    reads = observer.read.mock.calls.length;
++    await expect(session.enterManualFiles()).rejects.toThrow('取消预览或完成本项恢复');
++    expect(observer.read).toHaveBeenCalledTimes(reads);
++    expect(session.state).toMatchObject({ stopped: false, phase: 'source', undo: 'sheet.wrap' });
++    expect(host.dispose).not.toHaveBeenCalled();
++    expect(report.mock.calls.some(([, details]) => details.check === 'manual-files.enter')).toBe(
++      false,
++    );
++    await session.undo();
++    await session.enterManualFiles();
++    expect(session.state.phase).toBe('manual-files');
++  });
++
++  it('已有 action 忙碌时不读取原稿、不停止；结束后可以转入', async () => {
++    const { session, host, observer } = await setup();
++    const gate = deferred<void>();
++    const active = session.action(() => gate.promise);
++    const reads = observer.read.mock.calls.length;
++    await expect(session.enterManualFiles()).rejects.toThrow('仍有操作正在执行');
++    expect(observer.read).toHaveBeenCalledTimes(reads);
++    expect(host.dispose).not.toHaveBeenCalled();
++    expect(session.state.stopped).toBe(false);
++    gate.resolve();
++    await active;
++    await session.enterManualFiles();
++    expect(session.state.phase).toBe('manual-files');
++  });
++
++  it('直接调用的 prepare 真正在途时也不能转入，完成后可取消并转入', async () => {
++    const { session, host, observer } = await setup();
++    const gate = deferred<ExtendedNativeState>();
++    observer.read.mockReturnValueOnce(gate.promise);
++    const preparing = session.prepare('sheet.wrap');
++    await expect(session.enterManualFiles()).rejects.toThrow('原稿操作尚未结束');
++    expect(session.state).toMatchObject({ pending: undefined, stopped: false, phase: 'source' });
++    expect(host.dispose).not.toHaveBeenCalled();
++    gate.resolve(structuredClone(host.native));
++    await preparing;
++    await session.cancel();
++    await session.enterManualFiles();
++    expect(session.state.phase).toBe('manual-files');
++  });
++
++  it('直接调用的 confirm 在宿主写入中时也不能转入，完成并恢复后才允许', async () => {
++    const { session, host } = await setup();
++    await session.prepare('sheet.wrap');
++    const started = deferred<void>();
++    const gate = deferred<void>();
++    const apply = host.apply.getMockImplementation()!;
++    host.apply.mockImplementationOnce(async (plan) => {
++      started.resolve();
++      await gate.promise;
++      return apply(plan);
++    });
++    const confirming = session.confirm();
++    await started.promise;
++    expect(session.state.pending).toBeUndefined();
++    await expect(session.enterManualFiles()).rejects.toThrow('原稿操作尚未结束');
++    expect(session.state).toMatchObject({ stopped: false, phase: 'source' });
++    expect(host.dispose).not.toHaveBeenCalled();
++    gate.resolve();
++    await confirming;
++    await session.undo();
++    await session.enterManualFiles();
++    expect(session.state.phase).toBe('manual-files');
++  });
++
++  it('批量核心验收仍可套用现有 action，不自锁或遗留在途计数', async () => {
++    const { session } = await setup();
++    await session.action(() => runExtendedCoreCycle(session, 'sheet.wrap'));
++    expect(session.state).toMatchObject({ stopped: false, pending: undefined, undo: undefined });
++    await session.enterManualFiles();
++    expect(session.state.phase).toBe('manual-files');
++  });
++
++  it.each(['identity', 'content', 'selection', 'unobservable'] as const)(
++    '转入前严格 capture 拒绝 %s 并停止，不记录转换也不调用本地端点',
++    async (what) => {
++      const { session, host, local, report } = await setup();
++      if (what === 'identity') host.documentId = 'changed-source';
++      else if (what === 'content') host.native.formulas![7]![5] = null;
++      else if (what === 'selection') host.moved = true;
++      else delete host.native.rowHeights;
++      await expect(session.enterManualFiles()).rejects.toThrow();
++      expect(session.state).toMatchObject({ stopped: true, phase: 'source' });
++      expect(host.dispose).not.toHaveBeenCalled();
++      expect(local).not.toHaveBeenCalled();
++      expect(report.mock.calls.some(([, details]) => details.check === 'manual-files.enter')).toBe(
++        false,
++      );
++      await expect(session.enterManualFiles()).rejects.toThrow('停止');
++      await expect(session.prepare('sheet.wrap')).rejects.toThrow('停止');
++    },
++  );
++
++  it('转入 capture 挂起期间拒绝第二次转入、新 runner 操作和普通 action', async () => {
++    const { session, host, observer, report } = await setup();
++    const gate = deferred<ExtendedNativeState>();
++    observer.read.mockReturnValueOnce(gate.promise);
++    const entering = session.enterManualFiles();
++    const reads = observer.read.mock.calls.length;
++    await expect(session.enterManualFiles()).rejects.toThrow('正在结束原稿测试');
++    for (const operation of sourceOperations(session))
++      await expect(operation()).rejects.toThrow('正在结束原稿测试');
++    await expect(session.verifyOutput(false)).rejects.toThrow('正在结束原稿测试');
++    await expect(session.action(() => session.summary())).rejects.toThrow('仍有操作正在执行');
++    expect(observer.read).toHaveBeenCalledTimes(reads);
++    expect(host.apply).not.toHaveBeenCalled();
++    expect(host.dispose).not.toHaveBeenCalled();
++    gate.resolve(structuredClone(host.native));
++    await entering;
++    expect(host.dispose).toHaveBeenCalledOnce();
++    expect(
++      report.mock.calls.filter(([, details]) => details.check === 'manual-files.enter'),
++    ).toHaveLength(1);
++  });
++
++  it('成功转换只记录一次且清理结果入口，转入后全部 runner 会话方法直接拒绝', async () => {
++    const { session, host, observer, report, local } = await setup();
++    await session.prepare('sheet.checkRecords');
++    await session.confirm();
++    expect(session.state.findings).toHaveLength(4);
++    const readSelection = vi.spyOn(host, 'readSelection');
++    const reads = observer.read.mock.calls.length;
++    await session.enterManualFiles();
++    expect(observer.read).toHaveBeenCalledTimes(reads + 1);
++    expect(readSelection).toHaveBeenCalledExactlyOnceWith({ includePrintSettings: true });
++    expect(host.dispose).toHaveBeenCalledOnce();
++    expect(session.state).toMatchObject({ phase: 'manual-files', stopped: false });
++    expect(session.state.findings).toBeUndefined();
++    expect(session.state.result).toBeUndefined();
++    expect(
++      report.mock.calls.filter(([, details]) => details.check === 'manual-files.enter'),
++    ).toEqual([
++      [
++        'extended-case',
++        expect.objectContaining({
++          check: 'manual-files.enter',
++          status: 'manual-required',
++          irreversible: true,
++          sourceValidated: true,
++          acceptance: 'incomplete',
++        }),
++      ],
++    ]);
++    host.documentId = 'some-output-window';
++    observer.read.mockRejectedValue(new Error('manual phase must never read host'));
++    readSelection.mockRejectedValue(new Error('manual phase must never read selection'));
++    const reportCount = report.mock.calls.length;
++    for (const operation of [...sourceOperations(session), () => session.enterManualFiles()])
++      await expect(operation()).rejects.toThrow('已进入人工文件核验');
++    await expect(session.initialize()).rejects.toThrow('已领取');
++    expect(observer.read).toHaveBeenCalledTimes(reads + 1);
++    expect(readSelection).toHaveBeenCalledOnce();
++    expect(host.apply).not.toHaveBeenCalled();
++    expect(host.undo).not.toHaveBeenCalled();
++    expect(host.locate).not.toHaveBeenCalled();
++    expect(report).toHaveBeenCalledTimes(reportCount);
++    expect(local).not.toHaveBeenCalled();
++    expect(session.state.stopped).toBe(false);
++  });
++
++  it('转换后仅本地只读核对与人工补证可继续，宿主已换身份也不读取且 unsupported 不升级', async () => {
++    const { session, host, observer, report, local } = await setup();
++    host.outcome = 'guidance';
++    await session.prepare('document.exportPdf');
++    await session.confirm();
++    await session.enterManualFiles();
++    const earlier = structuredClone(session.evidence);
++    host.documentId = 'manual-output-opened-with-new-id';
++    host.native = { path: 'C:\\other\\output.xlsx' };
++    observer.read.mockClear().mockRejectedValue(new Error('host was disposed'));
++    observer.notice.mockClear().mockRejectedValue(new Error('host was disposed'));
++    const readSelection = vi.spyOn(host, 'readSelection').mockRejectedValue(new Error('disposed'));
++    local.mockClear();
++    await session.action(() => session.verifyOutput(false));
++    await session.action(() => session.verifyOutput(true));
++    await session.action(() =>
++      session.manual(
++        'output-scope-location',
++        'WPS 测试版本；正常 UI 已打开本轮输出检查完整范围及实际位置，证据位于隔离目录。',
++      ),
++    );
++    await session.action(() => session.summary());
++    expect(local.mock.calls).toEqual([['verify-copy'], ['verify-pdf']]);
++    expect(observer.read).not.toHaveBeenCalled();
++    expect(observer.notice).not.toHaveBeenCalled();
++    expect(readSelection).not.toHaveBeenCalled();
++    expect(session.evidence.slice(0, earlier.length)).toEqual(earlier);
++    expect(session.evidence).toContainEqual({
++      check: 'document.exportPdf.confirm',
++      status: 'unsupported',
++    });
++    expect(session.evidence).toContainEqual({
++      check: 'manual.copy-file',
++      status: 'manual-required',
++    });
++    expect(session.evidence).toContainEqual({
++      check: 'manual.pdf-file',
++      status: 'manual-required',
++    });
++    expect(report.mock.calls.at(-1)).toEqual([
++      'extended-summary',
++      expect.objectContaining({
++        acceptance: 'incomplete',
++        phase: 'manual-files',
++        pending: null,
++        undo: null,
++      }),
++    ]);
++    expect(session.state).toMatchObject({ stopped: false, phase: 'manual-files' });
++  });
++
++  it.each(['generic', 'host-connection'] as const)(
++    '转换报告 %s 失败仍封存并停止，不能重新领取或返回原稿操作',
++    async (what) => {
++      const { session, host, report, local } = await setup();
++      report.mockImplementation(async (_stage, details) => {
++        if (details.check === 'manual-files.enter')
++          throw what === 'generic'
++            ? new Error('transition report denied')
++            : new HelperError('HOST_CONNECTION', 'transition report denied');
++      });
++      await expect(session.enterManualFiles()).rejects.toThrow('transition report denied');
++      expect(session.state).toMatchObject({ phase: 'manual-files', stopped: true });
++      expect(host.dispose).toHaveBeenCalledOnce();
++      expect(session.evidence.some((item) => item.check === 'manual-files.enter')).toBe(false);
++      for (const operation of [
++        () => session.enterManualFiles(),
++        () => session.initialize(),
++        () => session.verifyOutput(false),
++        () => session.summary(),
++        ...sourceOperations(session),
++      ])
++        await expect(operation()).rejects.toThrow('停止');
++      expect(local).not.toHaveBeenCalled();
++    },
++  );
++
++  it('转换后文件核对失败仍停止，不允许继续补证、汇总、核对或重新转入', async () => {
++    const { session, local, observer, report } = await setup();
++    await session.enterManualFiles();
++    observer.read.mockClear();
++    local.mockRejectedValueOnce(new Error('原始样本磁盘内容已变'));
++    await expect(session.action(() => session.verifyOutput(false))).rejects.toThrow('磁盘内容已变');
++    expect(session.state).toMatchObject({ stopped: true, phase: 'manual-files' });
++    const reportCount = report.mock.calls.length;
++    for (const operation of [
++      () => session.enterManualFiles(),
++      () => session.verifyOutput(false),
++      () => session.verifyOutput(true),
++      () => session.manual('output-scope-location', '已停止轮次不得继续补写人工完成证据。'),
++      () => session.summary(),
++      ...sourceOperations(session),
++    ])
++      await expect(operation()).rejects.toThrow('停止');
++    expect(local).toHaveBeenCalledExactlyOnceWith('verify-copy');
++    expect(observer.read).not.toHaveBeenCalled();
++    expect(report).toHaveBeenCalledTimes(reportCount);
++  });
++});
+diff --git a/tests/unit/extended-check-fixture.test.mjs b/tests/unit/extended-check-fixture.test.mjs
+index 1509d82..8a3c780 100644
+--- a/tests/unit/extended-check-fixture.test.mjs
++++ b/tests/unit/extended-check-fixture.test.mjs
+@@ -166,6 +166,29 @@ describe('扩展专项隔离样本准备（文件测试，不代表宿主通过
+       '不点击覆盖',
+     ])
+       expect(list).toContain(text);
++    const sourceExports = list.indexOf('\n6. 原稿阶段');
++    const sourceNotice = list.indexOf('\n7. 通知');
++    const terminal = list.indexOf('\n8. 全选原稿');
++    const manualFiles = list.indexOf('\n9. 仅在第8步成功后');
++    expect(sourceExports).toBeGreaterThan(0);
++    expect(sourceNotice).toBeGreaterThan(sourceExports);
++    expect(terminal).toBeGreaterThan(sourceNotice);
++    expect(manualFiles).toBeGreaterThan(terminal);
++    expect(list.slice(sourceExports, terminal)).toContain(
++      '完成全部原稿自动测试、预览取消、定位、冲突与恢复后',
++    );
++    expect(list.slice(sourceNotice, terminal)).toContain('不关闭再打开、不用 Ctrl+O 重开原稿');
++    for (const text of [
++      '不可返回',
++      '无待处理预览、无待恢复修改且无正在执行的操作',
++      '再次严格核对原稿身份、内容和选区',
++      '不再读取宿主',
++      '不能用此阶段挽救旧轮次、重新绑定 sourceId',
++      '严格核验或转换报告失败即停止',
++      '文件核对始终计 manual-required',
++      '总报告始终 acceptance=incomplete',
++    ])
++      expect(list.slice(terminal)).toContain(text);
+   });
+ 
+   it('表格具有偏移矩阵、混合格式、原始打印值、公式、隐藏重复行及第二表哨兵', async () => {

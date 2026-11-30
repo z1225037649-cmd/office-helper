@@ -1,6 +1,7 @@
 import { createAdapter } from '../adapters';
 import { createExtendedObserver } from './extended-check-host';
 import { ExtendedCheckSession } from './extended-check-session';
+import { runExtendedCoreCycle } from './extended-check-batch';
 import {
   assertExtendedConfig,
   featuresFor,
@@ -45,6 +46,8 @@ async function start() {
   info.textContent = `${config.matrix}；样本：${config.fixturePath}；唯一结果目录：${config.resultDirectory}。连接前请按 CHECKLIST.md 选中全部正文或 ExtendedData!B3:F10。`;
   root.append(info);
   let session: ExtendedCheckSession | undefined;
+  const sourcePhase = () =>
+    !!session?.state.claimed && !session.state.stopped && session.state.phase === 'source';
   const report = async (stage: string, details: Record<string, unknown>) => {
     const response = await fetch('/__native-report', {
       method: 'POST',
@@ -68,7 +71,8 @@ async function start() {
   const refresh = () => {
     for (const control of controls)
       control.button.disabled = running || !!session?.state.stopped || !control.enabled();
-    feature.disabled = running || !!session?.state.pending || !!session?.state.undo;
+    feature.disabled =
+      running || !sourcePhase() || !!session?.state.pending || !!session?.state.undo;
   };
   const button = (
     label: string,
@@ -134,13 +138,19 @@ async function start() {
     feature.append(option);
   }
   root.append(feature);
-  const pending = () => !!session?.state.pending;
-  const undo = () => !!session?.state.undo;
+  const pending = () => sourcePhase() && !!session?.state.pending;
+  const undo = () => sourcePhase() && !!session?.state.undo;
+  button(
+    '所选表格功能完整核心验收：预览/取消/过期/确认/恢复（遇错即停）',
+    () => runExtendedCoreCycle(session!, feature.value as ExtendedFeature),
+    true,
+    () => sourcePhase() && !pending() && !undo() && feature.value.startsWith('sheet.'),
+  );
   button(
     '2. 只预览所选功能',
     () => session!.prepare(feature.value as ExtendedFeature),
     true,
-    () => !!session?.state.claimed && !pending() && !undo(),
+    () => sourcePhase() && !pending() && !undo(),
   );
   button('3a. 取消并验证无写入', () => session!.cancel(), true, pending);
   button(
@@ -167,6 +177,7 @@ async function start() {
   root.append(results);
   const renderResults = () => {
     results.replaceChildren();
+    if (!sourcePhase()) return;
     for (const finding of session?.state.findings ?? []) {
       const item = document.createElement('button');
       item.textContent = `定位 ${finding.id}：${finding.label}`;
@@ -181,7 +192,7 @@ async function start() {
     }
   };
   const runResult = (operation: () => Promise<unknown>) => {
-    if (running || session?.state.stopped) return;
+    if (running || !sourcePhase()) return;
     running = true;
     refresh();
     void session!
@@ -194,7 +205,17 @@ async function start() {
         refresh();
       });
   };
-  button('只读核对专用目录中的副本（可用于原生 UI 手工保存后）', () =>
+  const manualInstructions = document.createElement('p');
+  manualInstructions.textContent =
+    '先完成全部原稿自动测试、预览取消及恢复，再全选原稿进入人工文件核验。进入后不可返回执行、恢复、定位或打开结果；之后才用原生 UI 手工另存、打开输出并核对。此阶段只读核对磁盘文件，仍须人工核对内容与位置，不能挽救已失败的旧轮次。';
+  root.append(manualInstructions);
+  button(
+    '6. 结束原稿测试，进入人工文件核验（不可返回）',
+    () => session!.enterManualFiles(),
+    false,
+    () => sourcePhase() && !pending() && !undo(),
+  );
+  button('只读核对专用目录中的副本（手工保存前先进入人工文件核验）', () =>
     session!.verifyOutput(false),
   );
   button('只读核对专用目录中的 PDF（仍须人工核对全范围）', () => session!.verifyOutput(true));

@@ -1,0 +1,13 @@
+﻿{
+    "check":  "Scoped Prettier --check; no formatting writes performed",
+    "exitCode":  1,
+    "sourceLog":  "scoped-prettier.log",
+    "files":  [
+                  "src/core/contracts.ts",
+                  "src/features/check-records/feature.ts",
+                  "src/ui/App.tsx",
+                  "vite.config.ts"
+              ],
+    "count":  4,
+    "action":  "Recorded only; source remains frozen and unchanged by this verification run."
+}

@@ -1,0 +1,26 @@
+﻿[
+    {
+        "path":  "src/core/contracts.ts",
+        "diff":  "src__core__contracts.ts.diff",
+        "exitCode":  0,
+        "changed":  false
+    },
+    {
+        "path":  "src/features/check-records/feature.ts",
+        "diff":  "src__features__check-records__feature.ts.diff",
+        "exitCode":  0,
+        "changed":  false
+    },
+    {
+        "path":  "src/ui/App.tsx",
+        "diff":  "src__ui__App.tsx.diff",
+        "exitCode":  0,
+        "changed":  false
+    },
+    {
+        "path":  "vite.config.ts",
+        "diff":  "vite.config.ts.diff",
+        "exitCode":  0,
+        "changed":  false
+    }
+]
