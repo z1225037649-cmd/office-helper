@@ -3,6 +3,7 @@ import type { SheetBatchPlan, SheetCellValue } from '../sheet-batch/types';
 import { blank, display, fieldIndex, result, withResults } from './tables';
 
 export const cleaningLabels = {
+  trim: '去掉文字首尾空格',
   date: '日期统一为年-月-日',
   mobile: '手机号码去区号、空格和连接符',
   amount: '金额去人民币符号和千位分隔，保留两位小数',
@@ -74,12 +75,19 @@ function validId(text: string) {
 
 const mobileFormat = /^1[3-9]\d{9}$/u;
 
-export function cleanField(plan: SheetBatchPlan, field: string, rule: CleaningRule, remove = '') {
+export function prepareFieldCleaning(
+  plan: SheetBatchPlan,
+  field: string,
+  rule: CleaningRule,
+  remove = '',
+) {
   const column = fieldIndex(plan.columns, field);
   const characters = new Set(remove);
   function clean(value: SheetCellValue) {
     const text = display(value);
     switch (rule) {
+      case 'trim':
+        return typeof value === 'string' ? text.trim() : value;
       case 'date':
         return normalizedDate(value);
       case 'mobile': {
@@ -107,22 +115,26 @@ export function cleanField(plan: SheetBatchPlan, field: string, rule: CleaningRu
     }
   }
   let changed = 0;
-  let invalid = 0;
-  const sheet = withResults(plan, '清洗结果', [`清洗后 · ${field}`, '处理情况'], (row) => {
+  const invalid = new Set<number>();
+  const sheet = withResults(plan, '清洗结果', [`清洗后 · ${field}`, '处理情况'], (row, index) => {
     const before = row[column];
     if (before == null || before === '') return [before, '空白'];
     const after = clean(before);
     if (after == null) {
-      invalid++;
+      invalid.add(index);
       return [before, '无法转换，保留原值'];
     }
     if (after === before) return [before, '相同'];
     changed++;
     return [after, '已转换'];
   });
-  return result(`已转换 ${changed} 行，${invalid} 行无法转换。日期、手机和金额结果按文本保存。`, [
-    sheet,
-  ]);
+  const summary = `已转换 ${changed} 行，${invalid.size} 行无法转换。`;
+  return { sheet, summary, invalid };
+}
+
+export function cleanField(plan: SheetBatchPlan, field: string, rule: CleaningRule, remove = '') {
+  const { sheet, summary } = prepareFieldCleaning(plan, field, rule, remove);
+  return result(`${summary}日期、手机和金额结果按文本保存。`, [sheet]);
 }
 
 export function checkField(plan: SheetBatchPlan, field: string, rule: CheckRule, argument = '') {
