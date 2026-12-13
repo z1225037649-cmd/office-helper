@@ -1,0 +1,164 @@
+.document-template-tool {
+  color: #465448;
+  font-size: 13px;
+}
+
+.document-template-tool > p,
+.document-template-tool section > p,
+.document-template-tool details > p {
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.document-template-tool label {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0;
+  color: #425545;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.document-template-tool :is(select, input[type='text'], input[type='file']) {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-height: 38px;
+  border: 1px solid #cbd5c6;
+  border-radius: 6px;
+  padding: 7px 9px;
+  background: #fff;
+  color: #29362e;
+  font: inherit;
+  font-weight: 400;
+}
+
+.document-template-tool :is(select, input):focus-visible {
+  outline: 2px solid #36765d;
+  outline-offset: 2px;
+}
+
+.document-template-tool :is(button, select, input):disabled {
+  cursor: not-allowed;
+  opacity: 0.62;
+}
+
+.document-template-tool button {
+  cursor: pointer;
+}
+
+.document-template-tool > .document-template-create,
+.document-template-tool > section,
+.document-template-extracted {
+  margin: 12px 0;
+  border: 1px solid #d9e1d2;
+  border-radius: 8px;
+  padding: 12px;
+  background: #fbfcf9;
+}
+
+.document-template-tool > .document-template-create > summary,
+.document-template-tool li details > summary {
+  cursor: pointer;
+  color: #385643;
+  font-weight: 650;
+}
+
+.document-template-delete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.document-template-delete .secondary-button,
+.document-template-tool > .secondary-button,
+.document-template-tool section .secondary-button,
+.document-template-tool p .secondary-button {
+  display: inline-flex;
+  width: auto;
+  min-height: 36px;
+  margin: 4px 6px 4px 0;
+}
+
+.document-template-tool ol {
+  margin: 10px 0;
+  padding-left: 24px;
+  list-style: decimal;
+}
+
+.document-template-tool ul {
+  margin: 8px 0;
+  padding-left: 20px;
+  list-style: disc;
+}
+
+.document-template-tool li {
+  display: list-item;
+  padding: 10px 0;
+  border-bottom: 1px solid #e6ebe2;
+  overflow-wrap: anywhere;
+}
+
+.document-template-tool li > p {
+  margin: 5px 0;
+  line-height: 1.6;
+}
+
+.document-template-tool li > label {
+  margin: 10px 0 4px;
+}
+
+.document-template-tool li details {
+  margin-top: 8px;
+}
+
+.document-template-tool li details > p {
+  margin: 6px 0;
+  color: #647466;
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+}
+
+.document-template-tool section h3 {
+  margin: 4px 0 10px;
+  color: #2c4937;
+  font-size: 15px;
+}
+
+.document-template-suggestion {
+  border-left: 3px solid #b9c9ae;
+  padding-left: 8px;
+  color: #5d6957;
+  font-size: 12px;
+}
+
+.document-template-suggestion.confidence-high {
+  border-left-color: #5b8c64;
+}
+
+.document-template-suggestion.confidence-low {
+  border-left-color: #c39a54;
+}
+
+.document-template-extracted > div {
+  margin: 10px 0;
+  border-top: 1px solid #e2e8dc;
+  padding-top: 8px;
+}
+
+.document-template-tool :is(.error-card, [role='status']) {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 520px) {
+  .document-template-tool > section,
+  .document-template-extracted {
+    padding: 9px;
+  }
+
+  .document-template-tool :is(.secondary-button, .primary-button) {
+    max-width: 100%;
+  }
+}

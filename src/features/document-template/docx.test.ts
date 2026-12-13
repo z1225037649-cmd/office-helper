@@ -6,6 +6,7 @@ import {
   applyDocxTemplate,
   cancelDocxTemplate,
   docxTemplateLimits,
+  extractDocxTemplateStyles,
   inspectDocxTemplateSource,
   prepareDocxTemplate,
   restoreDocxTemplate,
@@ -113,6 +114,68 @@ describe('isolated DOCX template file workflow', () => {
     });
     expect(inspection.paragraphs[0]).not.toHaveProperty('role');
     expect(bytes).toEqual(before);
+  });
+
+  it('extracts only matching, explicit direct XML formatting for confirmed roles', async () => {
+    const body = `<w:p><w:pPr><w:spacing w:line="360" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:rFonts w:eastAsia="宋体" w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr><w:t>范文标题</w:t></w:r></w:p><w:sectPr><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"/></w:sectPr>`;
+    const bytes = await zipFixture(body);
+    const inspection = await inspectDocxTemplateSource(bytes);
+    const extraction = await extractDocxTemplateStyles(
+      bytes,
+      choices(inspection, { 'paragraph:0': 'title', 'section:0': 'document-section' }),
+    );
+
+    expect(extraction).toEqual({
+      styles: [
+        {
+          kind: 'paragraph',
+          role: 'title',
+          properties: {
+            fontEastAsia: '宋体',
+            fontLatin: 'Arial',
+            fontSize: { unit: 'pt', value: 12 },
+            lineSpacing: { mode: 'multiple', value: 1.5 },
+            alignment: 'center',
+          },
+        },
+        {
+          kind: 'section',
+          role: 'document-section',
+          properties: {
+            marginTop: { unit: 'pt', value: 72 },
+            marginRight: { unit: 'pt', value: 72 },
+            marginBottom: { unit: 'pt', value: 72 },
+            marginLeft: { unit: 'pt', value: 72 },
+            headerDistance: { unit: 'pt', value: 36 },
+            footerDistance: { unit: 'pt', value: 36 },
+          },
+        },
+      ],
+      unresolvedFields: [],
+      representation: 'direct-xml-only',
+    });
+  });
+
+  it('leaves inherited and inconsistent properties unresolved across same-role samples', async () => {
+    const body =
+      '<w:p><w:r><w:rPr><w:rFonts w:eastAsia="宋体"/></w:rPr><w:t>样例一</w:t></w:r></w:p><w:p><w:r><w:t>样例二</w:t></w:r></w:p><w:sectPr/>';
+    const bytes = await zipFixture(body);
+    const inspection = await inspectDocxTemplateSource(bytes);
+    const extraction = await extractDocxTemplateStyles(
+      bytes,
+      choices(inspection, { 'paragraph:0': 'body', 'paragraph:1': 'body' }),
+    );
+
+    expect(extraction.styles).toEqual([]);
+    expect(extraction.unresolvedFields).toContain(
+      'body：fontEastAsia未显式设置、无法表示或在示例位置间不一致',
+    );
+    expect(extraction.unresolvedFields).toContain(
+      'body：lineSpacing未显式设置、无法表示或在示例位置间不一致',
+    );
+    expect(extraction.unresolvedFields).toContain(
+      'body：alignment未显式设置、无法表示或在示例位置间不一致',
+    );
   });
 
   it('previews direct representations, binds source/template hashes, then verifies each output part', async () => {
