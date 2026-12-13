@@ -6,6 +6,7 @@ export interface BidSource {
 export interface SourceLine {
   source: string;
   line: number;
+  endLine?: number;
   text: string;
 }
 
@@ -18,7 +19,16 @@ export function sourceLines(source: BidSource, role: string): SourceLine[] {
 }
 
 export function position(line: SourceLine): string {
-  return `${line.source} 第 ${line.line} 行`;
+  const range = line.endLine ? `${line.line}–${line.endLine}` : line.line;
+  return `${line.source} 第 ${range} 行`;
+}
+
+export function lineRange(first: SourceLine, last: SourceLine): SourceLine {
+  return {
+    ...first,
+    endLine: last.endLine ?? last.line,
+    text: `${first.text}\n${last.text}`,
+  };
 }
 
 export function materialName(material: BidSource, index: number): string {
@@ -41,6 +51,7 @@ export const categories = {
 export type Category = keyof typeof categories;
 export interface InspectionItem {
   category: Category;
+  subject?: string;
   original: SourceLine;
   reason: string;
   attention: boolean;
