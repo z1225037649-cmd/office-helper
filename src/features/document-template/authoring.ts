@@ -9,6 +9,8 @@ import type { DocxTemplateStyleExtraction } from './docx';
 
 export const documentTemplateLibraryKey = 'office-helper.document-templates.v1';
 export const documentTemplateLibraryLimit = 12;
+export const documentTemplateLibraryReadError =
+  '无法读取本地模板库。内容无效或浏览器本地存储不可用，请检查此浏览器的本地存储设置后重试。';
 
 export interface SavedDocxTemplate {
   id: string;
@@ -194,20 +196,20 @@ export function readSavedDocxTemplates(storage: Pick<Storage, 'getItem'>): Saved
     if (serialized === null) return [];
     return parseSavedDocxTemplates(JSON.parse(serialized));
   } catch {
-    throw new Error(
-      '无法读取本地模板库。内容无效或浏览器本地存储不可用，请检查此浏览器的本地存储设置后重试。',
-    );
+    throw new Error(documentTemplateLibraryReadError);
   }
 }
 
 export function writeSavedDocxTemplates(
-  storage: Pick<Storage, 'setItem'>,
+  storage: Pick<Storage, 'getItem' | 'setItem'>,
   templates: readonly SavedDocxTemplate[],
 ): void {
   if (templates.length > documentTemplateLibraryLimit) throw new Error('最多保存12份个人模板。');
   const canonical = parseSavedDocxTemplates({ schemaVersion: 1, templates });
   const serialized = JSON.stringify({ schemaVersion: 1, templates: canonical });
   if (serialized.length > 100_000) throw new Error('模板设置超过本地存储限制。');
+  // Never replace data that could not be parsed by the same reader used at startup.
+  readSavedDocxTemplates(storage);
   try {
     storage.setItem(documentTemplateLibraryKey, serialized);
   } catch {

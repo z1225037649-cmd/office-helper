@@ -22,6 +22,7 @@ import { parseDocumentTemplateSpec } from '../features/document-styles/template-
 import {
   createSavedDocxTemplate,
   documentTemplateLibraryLimit,
+  documentTemplateLibraryReadError,
   readSavedDocxTemplates,
   suggestDocxTemplateRole,
   type SavedDocxTemplate,
@@ -574,6 +575,28 @@ export function downloadDocumentTemplateFile(file: { name: string; bytes: Uint8A
 
 const pageSize = 20;
 
+interface TemplateLibraryState {
+  templates: SavedDocxTemplate[];
+  readable: boolean;
+}
+
+function templateLibraryStorage(): Storage {
+  try {
+    return window.localStorage;
+  } catch {
+    throw new Error(documentTemplateLibraryReadError);
+  }
+}
+
+function readTemplateLibrary(): TemplateLibraryState {
+  if (typeof window === 'undefined') return { templates: [], readable: true };
+  try {
+    return { templates: readSavedDocxTemplates(templateLibraryStorage()), readable: true };
+  } catch {
+    return { templates: [], readable: false };
+  }
+}
+
 export function DocumentTemplateTool({
   busy,
   onBusyChange,
@@ -588,14 +611,7 @@ export function DocumentTemplateTool({
   const [page, setPage] = useState(0);
   const [changePage, setChangePage] = useState(0);
   const [downloadError, setDownloadError] = useState('');
-  const [savedTemplates, setSavedTemplates] = useState<SavedDocxTemplate[]>(() => {
-    if (typeof window === 'undefined') return [];
-    try {
-      return readSavedDocxTemplates(window.localStorage);
-    } catch {
-      return [];
-    }
-  });
+  const [library, setLibrary] = useState(readTemplateLibrary);
   const [libraryError, setLibraryError] = useState('');
   const [libraryMessage, setLibraryMessage] = useState('');
   const [templateName, setTemplateName] = useState('');
@@ -631,9 +647,23 @@ export function DocumentTemplateTool({
     (location) => !!view.roles[documentTemplateLocationKey(location)],
   ).length;
   const allChosen = locations.length > 0 && selectedCount === locations.length;
+  const libraryReady = library.readable;
+  const displayedLibraryError = libraryReady ? libraryError : documentTemplateLibraryReadError;
+  const savedTemplates = library.templates;
   const selectedTemplate = savedTemplates.find((item) => item.id === view.templateId);
   const selectedProfile = selectedTemplate?.profile ?? genericReportRequestProfile;
-  const canSaveTemplate = savedTemplates.length < documentTemplateLibraryLimit;
+  const canSaveTemplate = libraryReady && savedTemplates.length < documentTemplateLibraryLimit;
+  const reloadTemplateLibrary = () => {
+    if (blocked || typeof window === 'undefined') return;
+    const nextLibrary = readTemplateLibrary();
+    if (!nextLibrary.readable) return;
+    setLibrary(nextLibrary);
+    setLibraryError('');
+    setLibraryMessage('已重新读取本机模板库。');
+    setDeleteConfirmation('');
+    const active = nextLibrary.templates.find((item) => item.id === session.snapshot.templateId);
+    session.selectTemplate(active?.profile ?? genericReportRequestProfile);
+  };
   const extractTemplate = async () => {
     setLibraryError('');
     setLibraryMessage('');
@@ -644,36 +674,38 @@ export function DocumentTemplateTool({
     const extracted = await session.extractCurrentTemplate(templateName);
     if (extracted) setPendingTemplate(extracted);
   };
-  const storePendingTemplate = () => {
-    if (!pendingTemplate || typeof window === 'undefined') return;
+  const saveLibrary = (next: SavedDocxTemplate[]): boolean => {
+    if (blocked || !libraryReady || typeof window === 'undefined') return false;
     try {
-      const next = [...savedTemplates, pendingTemplate];
-      writeSavedDocxTemplates(window.localStorage, next);
-      setSavedTemplates(next);
-      setPendingTemplate(undefined);
-      setTemplateName('');
+      writeSavedDocxTemplates(templateLibraryStorage(), next);
+      setLibrary({ templates: next, readable: true });
       setLibraryError('');
-      setLibraryMessage('个人模板已保存在此浏览器的本机存储中。上传新文档即可复用。');
-      session.selectTemplate(pendingTemplate.profile);
+      return true;
     } catch (reason) {
-      setLibraryError(
-        reason instanceof Error ? reason.message : '无法保存模板。请检查本地存储空间。',
-      );
+      if (reason instanceof Error && reason.message === documentTemplateLibraryReadError)
+        setLibrary((current) => ({ ...current, readable: false }));
+      setLibraryMessage('');
+      setLibraryError(reason instanceof Error ? reason.message : '无法更新本机模板库。');
+      return false;
     }
   };
-  const deleteSavedTemplate = (id: string) => {
-    if (typeof window === 'undefined') return;
-    try {
-      const next = savedTemplates.filter((item) => item.id !== id);
-      writeSavedDocxTemplates(window.localStorage, next);
-      setSavedTemplates(next);
-      if (view.templateId === id) session.selectTemplate(genericReportRequestProfile);
-      setDeleteConfirmation('');
-      setLibraryError('');
-      setLibraryMessage('已从本机模板库删除。');
-    } catch (reason) {
-      setLibraryError(reason instanceof Error ? reason.message : '无法更新本机模板库。');
+  const storePendingTemplate = () => {
+    if (!pendingTemplate || !canSaveTemplate) return;
+    if (savedTemplates.some((item) => item.name === pendingTemplate.name)) {
+      setLibraryError('已有同名模板，请换一个名称。');
+      return;
     }
+    if (!saveLibrary([...savedTemplates, pendingTemplate])) return;
+    setPendingTemplate(undefined);
+    setTemplateName('');
+    setLibraryMessage('个人模板已保存在此浏览器的本机存储中。上传新文档即可复用。');
+    session.selectTemplate(pendingTemplate.profile);
+  };
+  const deleteSavedTemplate = (id: string) => {
+    if (!saveLibrary(savedTemplates.filter((item) => item.id !== id))) return;
+    if (view.templateId === id) session.selectTemplate(genericReportRequestProfile);
+    setDeleteConfirmation('');
+    setLibraryMessage('已从本机模板库删除。');
   };
   const download = (restored: boolean) => {
     if (blocked) return;
@@ -700,7 +732,7 @@ export function DocumentTemplateTool({
         选择排版模板
         <select
           value={view.templateId}
-          disabled={blocked}
+          disabled={blocked || !libraryReady}
           onChange={(event) => {
             const id = event.currentTarget.value;
             const chosen = savedTemplates.find((item) => item.id === id);
@@ -726,7 +758,7 @@ export function DocumentTemplateTool({
               <button
                 type="button"
                 className="secondary-button"
-                disabled={blocked}
+                disabled={blocked || !libraryReady}
                 onClick={() => deleteSavedTemplate(selectedTemplate.id)}
               >
                 确认删除
@@ -744,7 +776,7 @@ export function DocumentTemplateTool({
             <button
               type="button"
               className="secondary-button"
-              disabled={blocked}
+              disabled={blocked || !libraryReady}
               onClick={() => setDeleteConfirmation(selectedTemplate.id)}
             >
               删除当前个人模板
@@ -752,10 +784,20 @@ export function DocumentTemplateTool({
           )}
         </div>
       )}
-      {libraryError && (
+      {displayedLibraryError && (
         <p className="error-card" role="alert">
-          {libraryError}
+          {displayedLibraryError}
         </p>
+      )}
+      {!libraryReady && (
+        <button
+          type="button"
+          className="secondary-button"
+          disabled={blocked}
+          onClick={reloadTemplateLibrary}
+        >
+          重新读取本机模板库
+        </button>
       )}
       {libraryMessage && <p role="status">{libraryMessage}</p>}
       <details className="document-template-create">
@@ -783,7 +825,7 @@ export function DocumentTemplateTool({
         >
           检查范文的直接格式
         </button>
-        {!canSaveTemplate && <p>本机最多保存12份个人模板，请先删除一份。</p>}
+        {libraryReady && !canSaveTemplate && <p>本机最多保存12份个人模板，请先删除一份。</p>}
         {pendingTemplate && (
           <section className="document-template-extracted" aria-label="范文格式提取结果">
             <h3>请核对后保存：{pendingTemplate.name}</h3>
@@ -808,7 +850,7 @@ export function DocumentTemplateTool({
             <button
               type="button"
               className="secondary-button"
-              disabled={blocked}
+              disabled={blocked || !canSaveTemplate}
               onClick={storePendingTemplate}
             >
               保存到本地模板库

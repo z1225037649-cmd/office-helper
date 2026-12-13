@@ -191,7 +191,7 @@ function allocateColumn(base: string, used: Set<string>): string {
 function columnsForOutput(
   left: SheetBatchSource,
   right: SheetBatchSource,
-  comparisons: readonly { left: number; right: number }[],
+  pairedColumns: readonly { left: number; right: number }[],
   supplements: readonly number[],
 ): {
   readonly columns: readonly string[];
@@ -206,7 +206,7 @@ function columnsForOutput(
   add('匹配结果');
   add('差异字段');
   left.headers.forEach((header) => add(`左侧 · ${header}`));
-  const rightIndexes = [...new Set([...comparisons.map(({ right }) => right), ...supplements])];
+  const rightIndexes = [...new Set([...pairedColumns.map(({ right }) => right), ...supplements])];
   rightIndexes.forEach((index) => add(`右侧 · ${right.headers[index]!}`));
   for (const sideName of ['左侧', '右侧']) {
     add(`${sideName}来源文件`);
@@ -322,7 +322,12 @@ export function createSheetReconcilePlan(
       const rightCount = rightByKey.get(key)?.length ?? 0;
       return count + (leftCount > 1 || rightCount > 1 ? leftCount + rightCount : 1);
     }, 0);
-  const output = columnsForOutput(left.source, right.source, comparisons, supplementIndexes);
+  const output = columnsForOutput(
+    left.source,
+    right.source,
+    [...keys, ...comparisons],
+    supplementIndexes,
+  );
   validateSheetBatchXlsxOutputSize(outputRowCount, output.columns.length);
 
   const counts: {
@@ -445,7 +450,7 @@ export function createSheetReconcilePlan(
     }
     if (leftByKey.has(key)) {
       // The key appears only in an ambiguous left group. It cannot be paired safely.
-      addRecord('right-ambiguous', undefined, rightRecord);
+      addRecord('left-ambiguous', undefined, rightRecord);
       return;
     }
     addRecord('right-only', undefined, rightRecord);

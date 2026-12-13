@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { BidRequirementAssociation } from '../../core/contracts';
 import { analyzeBidChecklist } from './analyze';
 import {
   bidRequirementId,
@@ -83,6 +84,12 @@ describe('bid response and proof associations', () => {
         [],
       ),
     ).toThrow('要求清单已变化');
+  });
+
+  it('rejects malformed association entries with the validation message', () => {
+    expect(() =>
+      prepareBidAssociationFindings(entries, [null as unknown as BidRequirementAssociation], []),
+    ).toThrow('每条要求都需要有效状态、核对说明及已导入的材料来源。');
   });
 
   it('keeps Unicode intact when response and review-note excerpts are shortened', () => {

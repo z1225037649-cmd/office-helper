@@ -47,6 +47,7 @@ const featureLabels: Record<string, { label: string; Icon: LucideIcon }> = {
 };
 
 const fallbackIcons = { text: Type, sum: Sigma, inspect: ScanText };
+const maximumQuickFeatures = 4;
 const groups = [
   { id: 'text', label: '文字' },
   { id: 'paragraph', label: '段落' },
@@ -107,11 +108,11 @@ export function FeatureBrowser({
     ...entries.filter(
       ({ feature }) => !preferredIds.includes(feature.id) && !pinnedIds.includes(feature.id),
     ),
-  ].slice(0, 4);
+  ].slice(0, maximumQuickFeatures);
   const quickFeatures = [
     ...pinnedFeatures,
     ...defaultQuickFeatures.filter(({ feature }) => !pinnedIds.includes(feature.id)),
-  ].slice(0, 4);
+  ].slice(0, maximumQuickFeatures);
   const query = search.trim().toLocaleLowerCase();
   const batchLabels = ['批量合并与数据检查', 'csv', 'tsv', '批量'];
   const showBatchTool =
@@ -191,6 +192,12 @@ export function FeatureBrowser({
           <span className="feature-count">{quickFeatures.length}</span>
         </div>
         <div className="quick-features">{quickFeatures.map((entry) => renderFeature(entry))}</div>
+        {pinnedFeatures.length > maximumQuickFeatures && (
+          <p className="feature-management-hint" role="status">
+            已固定 {pinnedFeatures.length} 项，这里显示前 {maximumQuickFeatures}{' '}
+            项。展开“全部功能”，点击实心星号可取消固定。
+          </p>
+        )}
         {pinError && (
           <p className="catalog-empty" role="status">
             {pinError}

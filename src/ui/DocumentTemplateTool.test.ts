@@ -171,6 +171,45 @@ describe('逐项明确绑定，不执行上传正文指令', () => {
     expect(render(true)).toContain('disabled=""');
   });
 
+  it('显示个人模板库读取错误，并在重新读取前锁定模板库变更', () => {
+    const setItem = vi.fn();
+    vi.stubGlobal('window', {
+      localStorage: {
+        getItem: () => '{"schemaVersion":1,"templates":[{"broken":true}]}',
+        setItem,
+      },
+    });
+    const { session } = fixture();
+    const markup = renderToStaticMarkup(
+      createElement(DocumentTemplateTool, { busy: false, onBusyChange: vi.fn(), session }),
+    );
+
+    expect(markup).toContain('无法读取本地模板库');
+    expect(markup).toContain('重新读取本机模板库');
+    expect(markup).not.toContain('请先删除一份');
+    expect(markup).toMatch(/<select[^>]*disabled="">/u);
+    expect(markup).toMatch(/<input[^>]*type="text"[^>]*disabled=""/u);
+    expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>检查范文的直接格式<\/button>/u);
+    expect(markup).toMatch(/<input type="file" accept="\.docx"\/>/u);
+    expect(setItem).not.toHaveBeenCalled();
+  });
+
+  it('浏览器拒绝访问本地存储时，提示检查设置并允许继续使用通用模板', () => {
+    vi.stubGlobal('window', {
+      get localStorage() {
+        throw new Error('SecurityError: Access denied');
+      },
+    });
+    const markup = renderToStaticMarkup(
+      createElement(DocumentTemplateTool, { busy: false, onBusyChange: vi.fn() }),
+    );
+
+    expect(markup).toContain('请检查此浏览器的本地存储设置后重试');
+    expect(markup).not.toContain('SecurityError');
+    expect(markup).toContain('通用中文报告／请示');
+    expect(markup).toMatch(/<input type="file" accept="\.docx"\/>/u);
+  });
+
   it('每个段落和节均需显式角色或preserve，绑定完整原XML SHA，不接受多余/越权位置', () => {
     const { inspection } = fixture();
     expect(() => documentTemplateBindings(inspection, {})).toThrow();

@@ -98,7 +98,7 @@ describe('createSheetReconcilePlan', () => {
       '右表.csv',
       ['记录号', '姓名', '年龄'],
       [
-        ['D1', '右侧重复', 62],
+        ['D1', '右侧唯一', 62],
         ['  ', '空白键', 64],
         ['U1', '正常', 65],
       ],
@@ -114,17 +114,58 @@ describe('createSheetReconcilePlan', () => {
       same: 1,
       leftKeyMissing: 1,
       rightKeyMissing: 1,
-      leftAmbiguous: 2,
-      rightAmbiguous: 1,
+      leftAmbiguous: 3,
+      rightAmbiguous: 0,
     });
     expect(plan.rows.map((row) => row[0])).toEqual([
       '左侧关键字段重复，无法配对',
       '左侧关键字段重复，无法配对',
       '左侧关键字段缺失',
       '一致',
-      '右侧关键字段重复，无法配对',
+      '左侧关键字段重复，无法配对',
       '右侧关键字段缺失',
     ]);
+  });
+
+  it('keeps original right-side compound keys in preview and XLSX even for unpaired rows', () => {
+    const left = source('左表.xlsx', ['编号', '组别', '金额'], [['a', 0, 4]]);
+    const right = source(
+      '右表.xlsx',
+      ['id', '组', '合计'],
+      [
+        [' A ', 0, 4],
+        ['007', false, 5],
+        ['009', null, 6],
+        ['D1', 2, 7],
+        ['D1', 2, 8],
+      ],
+    );
+    const plan = createSheetReconcilePlan(left, right, {
+      ...baseOptions,
+      keyColumns: [
+        { left: '编号', right: 'id' },
+        { left: '组别', right: '组' },
+      ],
+      ignoreKeyCase: true,
+      supplementColumns: ['组'],
+    });
+
+    expect(plan.outputColumns.filter((column) => column === '右侧 · 组')).toHaveLength(1);
+    const rightId = plan.outputColumns.indexOf('右侧 · id');
+    const rightGroup = plan.outputColumns.indexOf('右侧 · 组');
+    const bytes = serializeSheetBatchXlsx(plan.outputColumns, plan.rows);
+    const range = `A1:${String.fromCharCode(64 + plan.outputColumns.length)}${plan.rows.length + 1}`;
+    const imported = readXlsxRange(bytes, '对账结果.xlsx', '合并结果', range);
+    expect(imported.sourceHeaders).toEqual(plan.outputColumns);
+    for (const rows of [sheetReconcilePreviewRows(plan), imported.rows]) {
+      expect(rows.map((row) => [row[0], row[rightId], row[rightGroup] ?? null])).toEqual([
+        ['一致', ' A ', 0],
+        ['仅右侧有', '007', false],
+        ['右侧关键字段缺失', '009', null],
+        ['右侧关键字段重复，无法配对', 'D1', 2],
+        ['右侧关键字段重复，无法配对', 'D1', 2],
+      ]);
+    }
   });
 
   it('attributes a repeated right-side key to the right side when the left key is unique', () => {

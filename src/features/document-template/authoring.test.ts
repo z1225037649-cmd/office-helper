@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   createSavedDocxTemplate,
   documentTemplateLibraryKey,
@@ -84,6 +84,26 @@ describe('本地个人DOCX模板', () => {
     expect(() => readSavedDocxTemplates(inaccessibleStorage)).toThrow(expectedMessage);
   });
 
+  it('does not overwrite unreadable existing template data during a save', () => {
+    const saved = createSavedDocxTemplate(
+      '单位格式',
+      referenceSha256,
+      extraction(),
+      1_800_000_000_000,
+    );
+    const original = '{"schemaVersion":1,"templates":[{"broken":true}]}';
+    const setItem = vi.fn();
+    const storage = {
+      getItem: () => original,
+      setItem,
+    };
+
+    expect(() => writeSavedDocxTemplates(storage, [saved])).toThrow(
+      '无法读取本地模板库。内容无效或浏览器本地存储不可用，请检查此浏览器的本地存储设置后重试。',
+    );
+    expect(setItem).not.toHaveBeenCalled();
+  });
+
   it('rejects invalid or oversized saved template collections', () => {
     const saved = createSavedDocxTemplate(
       '单位格式',
@@ -106,8 +126,8 @@ describe('本地个人DOCX模板', () => {
     expect(() =>
       parseSavedDocxTemplates({ schemaVersion: 1, templates: [invalidTemplate] }),
     ).toThrow(/不能把保留原样设为格式角色/u);
-    expect(() => writeSavedDocxTemplates({ setItem() {} }, Array(13).fill(saved))).toThrow(
-      /最多保存12份/u,
-    );
+    expect(() =>
+      writeSavedDocxTemplates({ getItem: () => null, setItem() {} }, Array(13).fill(saved)),
+    ).toThrow(/最多保存12份/u);
   });
 });

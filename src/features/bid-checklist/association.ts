@@ -116,9 +116,10 @@ export function prepareBidAssociationFindings(
   const materialById = new Map(materials.map((material) => [material.id, material]));
   const associationById = new Map<string, BidRequirementAssociation>();
   for (const association of associations ?? []) {
-    if (associationById.has(association.requirementId))
+    const checked = checkedAssociation(association, materialById);
+    if (associationById.has(checked.requirementId))
       throw new TypeError('同一条要求不能重复提交关联结果。');
-    associationById.set(association.requirementId, checkedAssociation(association, materialById));
+    associationById.set(checked.requirementId, checked);
   }
   const validIds = new Set(entries.map(bidRequirementId));
   if ([...associationById.keys()].some((id) => !validIds.has(id)))

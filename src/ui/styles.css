@@ -519,7 +519,7 @@ p {
 .quick-feature-entry {
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 32px;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: stretch;
   gap: 3px;
 }
@@ -543,8 +543,9 @@ p {
   line-height: 1.5;
 }
 .feature-pin-button {
-  width: 32px;
-  min-height: 36px;
+  width: 44px;
+  min-height: 44px;
+  flex-shrink: 0;
   display: grid;
   place-items: center;
   align-self: center;
@@ -576,10 +577,6 @@ p {
 .catalog-feature-entry .catalog-item {
   flex: 1;
   min-width: 0;
-}
-.catalog-feature-entry .feature-pin-button {
-  flex: 0 0 32px;
-  min-height: 32px;
 }
 .quick-feature:not(:disabled):hover,
 .catalog-item:not(:disabled):hover {
@@ -726,6 +723,13 @@ p {
   font-size: 12px;
   line-height: 1.7;
   color: #7a8871;
+}
+.feature-management-hint {
+  margin: 7px 0 0;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
 }
 .undo-button {
   display: flex;
@@ -1084,6 +1088,7 @@ p {
   font-size: 16px;
 }
 .large-text .quick-feature,
+.large-text .feature-management-hint,
 .large-text .catalog-item,
 .large-text .primary-button,
 .large-text .secondary-button {
@@ -1245,8 +1250,6 @@ p {
     flex-wrap: wrap;
     gap: 3px 12px;
   }
-}
-@media (max-width: 300px) {
   .quick-features {
     grid-template-columns: minmax(0, 1fr);
   }
