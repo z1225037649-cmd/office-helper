@@ -201,6 +201,34 @@ describe('正文识别、格式检查、目录和对比', () => {
     expect(preview.lines.join()).toContain('可能不一致');
   });
 
+  it('按域边界识别跨 run 的原生目录，保留嵌套页码域并仅导出核对报告', async () => {
+    const toc = `<w:p>
+      <w:r><w:fldChar w:fldCharType="begin"/></w:r>
+      <w:r><w:instrText xml:space="preserve"> TO</w:instrText></w:r>
+      <w:r><w:instrText xml:space="preserve">C \\o "1-3" </w:instrText></w:r>
+      <w:r><w:fldChar w:fldCharType="separate"/></w:r>
+      <w:r><w:t>项目安排</w:t></w:r>
+      <w:r><w:fldChar w:fldCharType="begin"/><w:instrText> PAGEREF _Toc1 </w:instrText></w:r>
+      <w:r><w:fldChar w:fldCharType="separate"/><w:t>2</w:t><w:fldChar w:fldCharType="end"/></w:r>
+      <w:r><w:fldChar w:fldCharType="end"/></w:r>
+    </w:p>`;
+    const file = await sample(toc + p('项目安排', '<w:pStyle w:val="Heading1"/>'));
+    const output = await result({ kind: 'contents' }, file);
+    expect(output.name).toBe('报告.目录核对.txt');
+    expect(new TextDecoder().decode(output.bytes)).toContain('已有 Word 目录');
+  });
+
+  it('独立域之间的文字及引用目标中的 TOC 不形成目录指令', async () => {
+    const field = (code: string) =>
+      `<w:r><w:fldChar w:fldCharType="begin"/><w:instrText>${code}</w:instrText><w:fldChar w:fldCharType="end"/></w:r>`;
+    const fields = `<w:p>${field(' TO')}${field('C ')}<w:fldSimple w:instr=" REF TOC "/></w:p>`;
+    const source = await sample(fields + p('项目安排', '<w:pStyle w:val="Heading1"/>'));
+    const doc = await openDocument(await result({ kind: 'contents' }, source));
+    expect(all(doc.body, 'sdt')).toHaveLength(1);
+    expect(all(doc.body, 'instrText').map((node) => node.textContent)).toEqual([' TO', 'C ']);
+    expect(attr(all(doc.body, 'fldSimple')[0], 'instr')).toBe(' REF TOC ');
+  });
+
   it('根据本地化样式 ID 对应的名称和大纲级别核对原生目录', async () => {
     const styles = `<w:styles xmlns:w="${W}"><w:style w:styleId="a3"><w:name w:val="toc 2"/></w:style><w:style w:styleId="12"><w:name w:val="小节"/><w:pPr><w:outlineLvl w:val="1"/></w:pPr></w:style></w:styles>`;
     const file = await sample(
@@ -370,6 +398,105 @@ describe('格式、替换、文书和图表', () => {
 });
 
 describe('合并与分章', () => {
+  it('按继承的大纲生成目录和分章，尊重显式正文级别并终止循环引用', async () => {
+    const styles = `<w:styles xmlns:w="${W}">
+      <w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:pPr><w:outlineLvl w:val="0"/></w:pPr></w:style>
+      <w:style w:type="paragraph" w:styleId="Chapter"><w:basedOn w:val="Heading1"/></w:style>
+      <w:style w:type="paragraph" w:styleId="Region"><w:basedOn w:val="Chapter"/></w:style>
+      <w:style w:type="paragraph" w:styleId="Body"><w:basedOn w:val="Chapter"/><w:pPr><w:outlineLvl w:val="9"/></w:pPr></w:style>
+      <w:style w:type="paragraph" w:styleId="LoopA"><w:basedOn w:val="LoopB"/></w:style>
+      <w:style w:type="paragraph" w:styleId="LoopB"><w:basedOn w:val="LoopA"/></w:style>
+    </w:styles>`;
+    const source = await sample(
+      p('年度计划', '<w:pStyle w:val="Heading1"/>') +
+        p('一、仅列作正文', '<w:pStyle w:val="Heading1"/><w:outlineLvl w:val="9"/>') +
+        p('区域计划', '<w:pStyle w:val="Region"/>') +
+        p('二、正文条目', '<w:pStyle w:val="Body"/>') +
+        p('循环样式正文。', '<w:pStyle w:val="LoopA"/>') +
+        p('预算', '<w:pStyle w:val="Heading1"/>'),
+      '计划.docx',
+      { 'word/styles.xml': styles },
+    );
+    const doc = await openDocument(await result({ kind: 'contents' }, source));
+    expect(all(all(doc.body, 'sdtContent')[0]!, 'p').map(paragraphText)).toEqual([
+      '目录',
+      '年度计划',
+      '区域计划',
+      '预算',
+    ]);
+    const split = await result({ kind: 'split', level: 1 }, source);
+    const zip = await JSZip.loadAsync(split.bytes, { checkCRC32: true });
+    expect(Object.keys(zip.files)).toEqual([
+      '01-年度计划.docx',
+      '02-区域计划.docx',
+      '03-预算.docx',
+    ]);
+    const chapter = await openDocument({
+      name: '02-区域计划.docx',
+      bytes: await zip.file('02-区域计划.docx')!.async('uint8array'),
+    });
+    expect(chapter.paragraphs.map(paragraphText)).toEqual([
+      '区域计划',
+      '二、正文条目',
+      '循环样式正文。',
+    ]);
+  });
+
+  it('仅在实际使用编号样式时阻止合并与拆分，按源文档和合并后的样式检查', async () => {
+    const numbering = `<w:style w:type="paragraph" w:styleId="ListNumber"><w:pPr><w:numPr><w:numId w:val="5"/></w:numPr></w:pPr></w:style>`;
+    const styles = `<w:styles xmlns:w="${W}">${numbering}
+      <w:style w:type="paragraph" w:styleId="Steps"><w:basedOn w:val="ListNumber"/></w:style>
+      <w:style w:type="paragraph" w:styleId="Plain"><w:basedOn w:val="Steps"/><w:pPr><w:numPr><w:numId w:val="0"/></w:numPr></w:pPr></w:style>
+    </w:styles>`;
+    const parts = { 'word/styles.xml': styles };
+    const body = (id: string) =>
+      p('一、开始') + p('步骤内容', `<w:pStyle w:val="${id}"/>`) + p('二、结束');
+    const numbered = await sample(body('Steps'), '编号.docx', parts);
+    const plain = await sample(body('Plain'), '普通.docx', parts);
+    const defaults = await sample(p('一、开始') + p('二、结束'), '默认编号.docx', {
+      'word/styles.xml': `<w:styles xmlns:w="${W}">${numbering.replace('w:type=', 'w:default="1" w:type=')}</w:styles>`,
+    });
+    for (const doc of [numbered, defaults]) {
+      await expect(result({ kind: 'merge' }, plain, doc)).rejects.toThrow(/编号列表/);
+      await expect(result({ kind: 'split', level: 1 }, doc)).rejects.toThrow(/编号列表/);
+    }
+    const sameId = await sample(body('Steps'), '同名样式.docx', {
+      'word/styles.xml': styles.replace('w:val="5"', 'w:val="0"'),
+    });
+    await expect(result({ kind: 'merge' }, plain, sameId)).rejects.toThrow(/编号列表/);
+    const merged = await openDocument(await result({ kind: 'merge' }, plain, plain));
+    expect(merged.paragraphs.map(paragraphText)).toEqual([
+      '一、开始',
+      '步骤内容',
+      '二、结束',
+      '\n',
+      '一、开始',
+      '步骤内容',
+      '二、结束',
+    ]);
+    const split = await result({ kind: 'split', level: 1 }, plain);
+    expect(Object.keys((await JSZip.loadAsync(split.bytes)).files)).toEqual([
+      '01-一、开始.docx',
+      '02-二、结束.docx',
+    ]);
+  });
+
+  it('段落直接取消默认编号时合并仍可用，新增分页段同样禁用编号', async () => {
+    const styles = `<w:styles xmlns:w="${W}"><w:style w:type="paragraph" w:default="1" w:styleId="List">
+      <w:pPr><w:numPr><w:numId w:val="8"/></w:numPr></w:pPr></w:style></w:styles>`;
+    const plain = await sample(
+      p('普通段落', '<w:numPr><w:numId w:val="0"/></w:numPr>'),
+      '普通.docx',
+      {
+        'word/styles.xml': styles,
+      },
+    );
+    const doc = await openDocument(await result({ kind: 'merge' }, plain, plain));
+    expect(doc.paragraphs.map((node) => attr(all(node, 'numId')[0]))).toEqual(['0', '0', '0']);
+    const numbered = await sample(p('编号条目', '<w:numPr><w:numId w:val="7"/></w:numPr>'));
+    await expect(result({ kind: 'merge' }, plain, numbered)).rejects.toThrow(/编号列表/);
+  });
+
   it('按输入顺序保留普通表格和段落，在文档间分页', async () => {
     const first = await sample(p('乙稿') + table);
     const second = await sample(p('甲稿'));

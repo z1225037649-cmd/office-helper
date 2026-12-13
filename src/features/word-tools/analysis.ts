@@ -1,5 +1,5 @@
 import { suggestDocxTemplateRole } from '../document-template/authoring';
-import { all, attr, child, paragraphText, type WordDocument } from './package';
+import { all, attr, child, paragraphStyle, paragraphText, type WordDocument } from './package';
 
 export interface ParagraphInfo {
   node: Element;
@@ -38,15 +38,10 @@ export function analyze(doc: WordDocument): ParagraphInfo[] {
     }
     if (node.parentNode !== doc.body) return result('preserve', '表格、文本框或内容控件内的段落');
     if (!value) return result('preserve', '空段或图形');
-    const pPr = child(node, 'pPr');
-    const styleId = attr(child(pPr, 'pStyle'));
-    const definition = doc.styles.get(styleId);
-    const outline = attr(child(pPr, 'outlineLvl')) || definition?.outline || '';
-    const style = definition?.name || styleId;
+    const { name: style, outline } = paragraphStyle(doc, child(node, 'pPr'));
     if (/^(?:toc|目录)\s*\d+$/iu.test(style)) return result('preserve', '目录条目');
-    const heading = /^(?:heading|标题)\s*([1-9])$/iu.exec(style);
-    if (heading || /^[0-8]$/u.test(outline)) {
-      const level = /^[0-8]$/u.test(outline) ? Number(outline) + 1 : Number(heading![1]);
+    if (/^[0-8]$/u.test(outline)) {
+      const level = Number(outline) + 1;
       return result(`level${level}-heading`, '段落样式或大纲级别', level);
     }
     if (/^(?:附件|附录)(?:\s*[\d一二三四五六七八九十A-Z]+)?(?:\s*[:：、.]|\s|$)/u.test(value))
@@ -55,6 +50,7 @@ export function analyze(doc: WordDocument): ParagraphInfo[] {
     if (/^(?:签名|落款|签发人|申请人|证明人|申请单位|出具单位)\s*[:：]/u.test(value))
       return result('signature', '署名标记');
     if (/^(?:title|标题)$/iu.test(style)) return result('title', '标题样式');
+    if (outline === '9') return result('body', '大纲级别为正文');
     if (/^\d{1,3}(?:[、．]|\.\s+|\s+)\S/u.test(value))
       return result('level1-heading', '数字编号', 1);
     const suggestion = suggestDocxTemplateRole(value, index === first ? 0 : 1, () => true, true);
