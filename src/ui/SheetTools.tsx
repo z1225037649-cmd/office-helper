@@ -16,7 +16,15 @@ import {
   type FieldOperation,
 } from '../features/sheet-tools/fields';
 import { generateFormula } from '../features/sheet-tools/formulas';
-import { compareRosters } from '../features/sheet-tools/roster';
+import { compareRosters, type RosterSettings } from '../features/sheet-tools/roster';
+import {
+  batchLibraryKey,
+  batchTemplate,
+  readBatches,
+  replayBatch,
+  type InputLayout,
+  type SavedBatch,
+} from '../features/sheet-tools/replay';
 import { chartPoints, summarize, type ChartKind } from '../features/sheet-tools/statistics';
 import {
   display,
@@ -58,6 +66,7 @@ interface SheetToolsProps {
   busy: boolean;
   plan?: SheetBatchPlan;
   sources?: readonly SheetBatchSource[];
+  layouts?: readonly InputLayout[];
   workflow?: string;
 }
 
@@ -540,13 +549,134 @@ function WorkflowFields({
   );
 }
 
+function ReplayPanel({
+  item,
+  busy,
+  remove,
+}: {
+  item: SavedBatch;
+  busy: boolean;
+  remove: () => void;
+}) {
+  const [output, setOutput] = useState<ToolResult>();
+  const [error, setError] = useState('');
+  const [running, setRunning] = useState(false);
+  const inputs = useRef<(HTMLInputElement | null)[]>([]);
+  const alive = useRef(false);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  async function execute() {
+    setError('');
+    setOutput(undefined);
+    setRunning(true);
+    try {
+      const files = inputs.current.map((input) => Array.from(input?.files ?? []));
+      const result = await replayBatch(item, files);
+      const { serializeToolResult } = await import('../features/sheet-tools/workbooks');
+      if (!alive.current) return;
+      backupFiles(files.flat());
+      setOutput(result);
+      download(
+        new Blob([serializeToolResult(result)], {
+          type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        }),
+        `${item.name}.xlsx`,
+      );
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '请核对新文件和流程设置。');
+    } finally {
+      setRunning(false);
+    }
+  }
+  const action = item.operation;
+  return (
+    <details className="sheet-tools">
+      <summary>换文件复用 · {item.name}</summary>
+      <div className="sheet-tools-body">
+        <p>
+          {action.kind === 'workflow'
+            ? `按${action.settings.key}查重，检查${action.settings.required}，清洗${action.settings.clean}，按${action.settings.group}汇总${action.settings.measure || '记录数'}。`
+            : `按${action.settings.currentKey}和上期${action.settings.previousKey}比对，按${action.settings.department}统计人数。`}
+        </p>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void execute();
+          }}
+          onChange={() => {
+            setOutput(undefined);
+            setError('');
+          }}
+        >
+          <fieldset className="sheet-tools-fields" disabled={busy || running}>
+            {item.groups.map((group, index) => {
+              const previous = group.some((rule) => rule.previous);
+              return (
+                <label key={index}>
+                  {previous
+                    ? '含上期名单的文件'
+                    : action.kind === 'roster'
+                      ? '本期名单（可多选）'
+                      : '新文件（可多选）'}
+                  {group.map((rule, i) => (
+                    <small key={i}>
+                      {action.kind === 'roster' && (rule.previous ? '上期 · ' : '本期 · ')}
+                      {rule.sheet
+                        ? `${rule.sheet} · ${rule.range || '全部数据行'}`
+                        : 'CSV / TSV'} ·{' '}
+                      {rule.original
+                        .map((name, column) =>
+                          name === rule.mapped[column] ? name : `${name} → ${rule.mapped[column]}`,
+                        )
+                        .join('、')}
+                    </small>
+                  ))}
+                  <input
+                    type="file"
+                    required
+                    ref={(input) => {
+                      inputs.current[index] = input;
+                    }}
+                    multiple={!previous}
+                    accept={group[0]!.sheet ? '.xlsx' : '.csv,.tsv'}
+                  />
+                </label>
+              );
+            })}
+            <button type="submit" className="secondary-button">
+              {running ? '正在处理…' : '执行完整流程并下载 XLSX'}
+            </button>
+            <button type="button" className="secondary-button" onClick={remove}>
+              删除已保存的表格流程
+            </button>
+          </fieldset>
+        </form>
+        {error && (
+          <p role="alert" className="sheet-batch-error">
+            {error}
+          </p>
+        )}
+        {output && <Output output={output} />}
+      </div>
+    </details>
+  );
+}
+
 function TaskForm({
   task,
   busy,
   plan,
   sources = [],
+  layouts,
+  saveBatch,
   workflow = '',
-}: SheetToolsProps & { task: Task }) {
+}: SheetToolsProps & { task: Task; saveBatch: (template: SavedBatch) => void }) {
+  const [batchName, setBatchName] = useState('');
+  const [rosterSettings, setRosterSettings] = useState<RosterSettings>();
   const [settings, setSettings] = useState(() =>
     initialWorkflowSettings(workflow, plan?.columns ?? []),
   );
@@ -636,15 +766,16 @@ function TaskForm({
       );
     if (!plan) throw new TypeError('请先添加数据范围。');
     switch (task) {
-      case 'roster':
-        return setOutput(
-          compareRosters(plan, {
-            previous: text('previous'),
-            currentKey: text('currentKey'),
-            previousKey: text('previousKey'),
-            department: text('department'),
-          }),
-        );
+      case 'roster': {
+        const roster = {
+          previous: text('previous'),
+          currentKey: text('currentKey'),
+          previousKey: text('previousKey'),
+          department: text('department'),
+        };
+        setRosterSettings(roster);
+        return setOutput(compareRosters(plan, roster));
+      }
       case 'workflow':
         return setOutput(previewWorkflow(plan, settings));
       case 'split':
@@ -943,6 +1074,43 @@ function TaskForm({
       {output && (
         <>
           <Output key={identity(output)} output={output} />
+          {layouts && (task === 'workflow' || (task === 'roster' && rosterSettings)) && (
+            <>
+              <label>
+                表格流程名称
+                <input
+                  disabled={busy || pending}
+                  maxLength={64}
+                  value={batchName}
+                  onChange={(event) => setBatchName(event.currentTarget.value)}
+                  placeholder="例如，每月部门人员统计"
+                />
+              </label>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={busy || pending || !batchName.trim()}
+                onClick={() =>
+                  void run(async () => {
+                    saveBatch(
+                      batchTemplate(
+                        batchName,
+                        sources,
+                        layouts,
+                        task === 'roster' ? rosterSettings! : settings,
+                      ),
+                    );
+                    setStatus(
+                      '已保存范围、列映射和处理参数。下次在“换文件复用”选择新文件即可执行。',
+                    );
+                    setBatchName('');
+                  })
+                }
+              >
+                保存完整流程以便换文件复用
+              </button>
+            </>
+          )}
           {contactField && (
             <ContactReview
               sheet={output.sheets[0]!}
@@ -1012,7 +1180,41 @@ function TaskForm({
   );
 }
 
-function ToolsPanel({ busy, plan, sources = [], workflow }: SheetToolsProps) {
+function ToolsPanel({ busy, plan, sources = [], workflow, layouts }: SheetToolsProps) {
+  const [batches, setBatches] = useState<SavedBatch[]>([]);
+  const [notice, setNotice] = useState('');
+  useEffect(() => {
+    function refresh() {
+      try {
+        setBatches(readBatches(localStorage));
+        setNotice('');
+      } catch {
+        setNotice('无法读取本机表格流程，请检查浏览器存储。');
+      }
+    }
+    refresh();
+    window.addEventListener('storage', refresh);
+    return () => window.removeEventListener('storage', refresh);
+  }, []);
+  function saveBatch(template: SavedBatch) {
+    const items = readBatches(localStorage);
+    if (items.some((item) => item.name === template.name))
+      throw new TypeError('已有同名表格流程，请换一个名称。');
+    const next = [...items, template];
+    localStorage.setItem(batchLibraryKey, JSON.stringify(next));
+    setBatches(next);
+  }
+  function removeBatch(template: SavedBatch) {
+    try {
+      const next = readBatches(localStorage).filter(
+        (item) => JSON.stringify(item) !== JSON.stringify(template),
+      );
+      localStorage.setItem(batchLibraryKey, JSON.stringify(next));
+      setBatches(next);
+    } catch {
+      setNotice('无法删除表格流程，请检查浏览器存储。');
+    }
+  }
   const [selected, setSelected] = useState<Task>();
   const task = selected ?? sheetWorkflowKind(workflow ?? '') ?? (plan ? 'summary' : 'formula');
   const independent = task === 'formula' || task === 'visible' || task === 'audit';
@@ -1020,20 +1222,33 @@ function ToolsPanel({ busy, plan, sources = [], workflow }: SheetToolsProps) {
     ? task
     : `${task}-${plan ? identity(plan) : ''}-${sources.map(identity).join(',')}`;
   return (
-    <details className="sheet-tools" open={Boolean(workflow)}>
-      <summary>更多表格工具 · 汇总、清洗、公式与图表</summary>
-      <div className="sheet-tools-body">
-        <RuleSelector label="要做什么？" choices={tasks} value={task} change={setSelected} />
-        <TaskForm
-          key={inputKey}
-          task={task}
-          plan={plan}
-          sources={sources}
+    <>
+      {notice && <p role="alert">{notice}</p>}
+      {batches.map((item) => (
+        <ReplayPanel
+          key={JSON.stringify(item)}
+          item={item}
           busy={busy}
-          workflow={workflow}
+          remove={() => removeBatch(item)}
         />
-      </div>
-    </details>
+      ))}
+      <details className="sheet-tools" open={Boolean(workflow)}>
+        <summary>更多表格工具 · 汇总、清洗、公式与图表</summary>
+        <div className="sheet-tools-body">
+          <RuleSelector label="要做什么？" choices={tasks} value={task} change={setSelected} />
+          <TaskForm
+            key={inputKey}
+            task={task}
+            plan={plan}
+            sources={sources}
+            layouts={layouts}
+            saveBatch={saveBatch}
+            busy={busy}
+            workflow={workflow}
+          />
+        </div>
+      </details>
+    </>
   );
 }
 

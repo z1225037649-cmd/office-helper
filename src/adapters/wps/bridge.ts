@@ -138,6 +138,7 @@ export interface WpsFileSystem {
 
 export interface WpsDocument {
   Name: string;
+  SaveCopyAs?(fileName: string): unknown;
   FullName?: string;
   ReadOnly?: boolean;
   ProtectionType?: number;

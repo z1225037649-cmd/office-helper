@@ -9,7 +9,10 @@ import {
 import type { TaskRunner } from '../core/runner';
 import {
   downloadFile,
+  fileStorage,
   forgetFiles,
+  loadFileStorage,
+  persistOutputs,
   recentFiles,
   watchFiles,
   type RecentFile,
@@ -31,6 +34,7 @@ interface LocalSpeech {
 interface SpeechConstructor {
   new (): LocalSpeech;
   available?: (options: { langs: string[]; processLocally: boolean }) => Promise<string>;
+  install?: (options: { langs: string[] }) => Promise<boolean>;
 }
 function speechEngine() {
   const browser = window as Window & {
@@ -46,6 +50,7 @@ export function VoiceInput({ busy, onInput }: { busy: boolean; onInput: (text: s
   const [message, setMessage] = useState('');
   const [listening, setListening] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [downloadable, setDownloadable] = useState(false);
   useEffect(
     () => () => {
       const engine = active.current;
@@ -54,12 +59,27 @@ export function VoiceInput({ busy, onInput }: { busy: boolean; onInput: (text: s
     },
     [],
   );
+  async function installPack() {
+    setChecking(true);
+    setMessage('正在下载本机中文语音包…');
+    try {
+      const installed = await speechEngine()?.install?.({ langs: ['zh-CN'] });
+      if (!installed) throw new Error();
+      setDownloadable(false);
+      setMessage('中文语音包已安装。点击“语音输入”开始说话。');
+    } catch {
+      setMessage('语音包安装未完成，请检查网络和浏览器权限后重试。');
+    } finally {
+      setChecking(false);
+    }
+  }
   async function toggle() {
     if (active.current) {
       active.current.stop();
       return;
     }
     const Engine = speechEngine();
+    setDownloadable(false);
     if (!Engine) return setMessage('当前窗口没有本机语音识别，请用键盘输入。');
     setChecking(true);
     try {
@@ -72,7 +92,12 @@ export function VoiceInput({ busy, onInput }: { busy: boolean; onInput: (text: s
         if (active.current !== engine) return;
         if (status !== 'available') {
           active.current = undefined;
-          setMessage('本机中文语音包暂不可用，请在浏览器中启用中文语音包，或直接输入。');
+          if (status === 'downloadable' && Engine.install) {
+            setDownloadable(true);
+            setMessage('首次使用需联网下载中文语音包。语音在本机识别。');
+          } else if (status === 'downloading') {
+            setMessage('浏览器正在下载中文语音包，完成后请重试。');
+          } else setMessage('本机中文语音包暂不可用，请在浏览器中启用中文语音包，或直接输入。');
           return;
         }
       }
@@ -120,6 +145,16 @@ export function VoiceInput({ busy, onInput }: { busy: boolean; onInput: (text: s
         {listening ? '停止录音' : '语音输入'}
       </button>
       {message && <p role="status">{message}</p>}
+      {downloadable && (
+        <button
+          type="button"
+          className="support-link"
+          disabled={busy || checking}
+          onClick={() => void installPack()}
+        >
+          下载中文语音包
+        </button>
+      )}
     </div>
   );
 }
@@ -149,10 +184,12 @@ async function checkReaders(signal: AbortSignal) {
 }
 export function EnvironmentCheck({
   host,
+  local,
   connected,
   busy = false,
 }: {
   host?: HostAdapter;
+  local?: boolean;
   connected?: boolean;
   busy?: boolean;
 }) {
@@ -194,9 +231,11 @@ export function EnvironmentCheck({
     <details className="support-panel" onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>运行环境自检</summary>
       <p>
-        {host
-          ? `${host.info.label} · ${host.info.id === 'mock' ? '演示环境' : connected ? '已读取文件' : '请检查文件连接'}`
-          : '当前插件连接失败，请检查宿主和加载项。'}
+        {local
+          ? '本机文件模式 · 直接处理选取的文件'
+          : host
+            ? `${host.info.label} · ${host.info.id === 'mock' ? '演示环境' : connected ? '已读取文件' : '请检查文件连接'}`
+            : '当前插件连接失败，请检查宿主和加载项。'}
       </p>
       {result.length ? (
         <ul>
@@ -221,6 +260,20 @@ export function EnvironmentCheck({
 function OpenFile({ file }: { file: RecentFile }) {
   const [url, setUrl] = useState('');
   const [preview, setPreview] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [message, setMessage] = useState('');
+  async function locate() {
+    setLocating(true);
+    setMessage('');
+    try {
+      const { revealDownload } = await import('../services/native-office');
+      await revealDownload(file.name, file.blob);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : '请在浏览器下载记录中查看文件位置。');
+    } finally {
+      setLocating(false);
+    }
+  }
   useEffect(() => {
     if (!/^(?:application\/pdf|image\/(?:png|jpeg|webp)|text\/plain)(?:;|$)/iu.test(file.blob.type))
       return;
@@ -251,7 +304,13 @@ function OpenFile({ file }: { file: RecentFile }) {
         >
           {file.backup ? '取回原件' : '再次下载'}
         </button>
+        {!file.backup && (
+          <button className="secondary-button" disabled={locating} onClick={() => void locate()}>
+            {locating ? '正在核对文件…' : '打开所在文件夹'}
+          </button>
+        )}
       </div>
+      {message && <p role="status">{message}</p>}
       {preview && (
         <Suspense fallback={<p>正在加载预览…</p>}>
           <RecentFilePreview file={file} />
@@ -339,17 +398,19 @@ export function RecentFiles({
   onOpen,
   onClear,
 }: {
-  runner: TaskRunner;
-  native: TaskResult[];
+  runner?: TaskRunner;
+  native?: TaskResult[];
   busy: boolean;
-  onOpen: (id: string) => void;
-  onClear: () => void;
+  onOpen?: (id: string) => void;
+  onClear?: () => void;
 }) {
   const files = useSyncExternalStore(watchFiles, recentFiles, recentFiles);
+  const storage = useSyncExternalStore(watchFiles, fileStorage, fileStorage);
+  useEffect(loadFileStorage, []);
   const [expanded, setExpanded] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
-  const backup = runner.fileBackup;
-  const count = files.length + native.length + (backup ? 1 : 0);
+  const backup = runner?.fileBackup;
+  const count = files.length + (native?.length ?? 0) + (backup ? 1 : 0);
   useEffect(() => setConfirmClear(false), [expanded, files, native, backup?.time]);
   return (
     <details className="support-panel" onToggle={(e) => setExpanded(e.currentTarget.open)}>
@@ -357,11 +418,21 @@ export function RecentFiles({
         <FileClock size={17} />
         最近文件与原件备份（{count}）
       </summary>
+      <label className="backup-option">
+        <input
+          type="checkbox"
+          checked={storage.enabled}
+          disabled={storage.busy || busy}
+          onChange={(event) => persistOutputs(event.target.checked)}
+        />
+        在本机保留生成文件，下次打开可继续查看
+      </label>
       <p>
-        只在本次打开期间保留。本地工具的原件和结果各保留最近 30 份，分别最多 150
-        MB。刷新或关闭后清空。
+        原件与生成文件各保留最近 30 份，分别最多 150 MB。原件只保留到窗口关闭。
+        {storage.enabled ? '关闭保留选项会清除本机缓存的生成文件。' : '生成文件刷新或关闭后清空。'}
       </p>
-      {backup && (
+      {storage.error && <p role="alert">{storage.error}</p>}
+      {runner && backup && (
         <div>
           <strong>{backup.name}</strong>
           <p>
@@ -380,7 +451,7 @@ export function RecentFiles({
           </button>
         </div>
       )}
-      {native.map((item) => (
+      {native?.map((item) => (
         <div key={item.actions?.[0]?.id}>
           {item.location}
           <div className="preview-buttons">
@@ -389,7 +460,7 @@ export function RecentFiles({
                 className="secondary-button"
                 key={action.id}
                 disabled={busy}
-                onClick={() => onOpen(action.id)}
+                onClick={() => onOpen?.(action.id)}
               >
                 {action.label}
               </button>
@@ -413,7 +484,7 @@ export function RecentFiles({
           </ol>
         </>
       )}
-      {count > 0 &&
+      {(count > 0 || storage.error) &&
         (confirmClear ? (
           <>
             <p>清空后，无法再从这里取回这 {count} 份文件和备份。已保存到电脑的文件会保留。</p>
@@ -426,7 +497,7 @@ export function RecentFiles({
                 disabled={busy}
                 onClick={() => {
                   forgetFiles();
-                  onClear();
+                  onClear?.();
                 }}
               >
                 确认清空
@@ -435,7 +506,9 @@ export function RecentFiles({
           </>
         ) : (
           <button className="support-link" disabled={busy} onClick={() => setConfirmClear(true)}>
-            清空本次文件记录及备份
+            {storage.enabled || storage.error
+              ? '清空本机和本次文件记录及备份'
+              : '清空本次文件记录及备份'}
           </button>
         ))}
     </details>

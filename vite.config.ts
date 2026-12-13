@@ -6,6 +6,15 @@ import { join, relative } from 'node:path';
 import { nativeReportPlugin } from './scripts/native-report-plugin';
 import { wpsDevEntryPlugin } from './scripts/wps-dev-entry-plugin';
 import { localReadersPlugin } from './scripts/local-readers-plugin';
+import { localOffice } from './portable/local-office.mjs';
+import type { PreviewServer, ViteDevServer } from 'vite';
+
+function officeFileRoutes(server: ViteDevServer | PreviewServer) {
+  server.middlewares.use((request, response, next) => {
+    if (!request.url?.startsWith('/local-office/')) return next();
+    void localOffice(request, response).catch(next);
+  });
+}
 
 // Word diagnostic probes under public/ belong to the development server only.
 function releaseAssets(): Plugin {
@@ -27,6 +36,11 @@ function releaseAssets(): Plugin {
 
 export default defineConfig(({ mode }) => ({
   plugins: [
+    {
+      name: 'local-office',
+      configureServer: officeFileRoutes,
+      configurePreviewServer: officeFileRoutes,
+    },
     wpsDevEntryPlugin(),
     releaseAssets(),
     localReadersPlugin(),

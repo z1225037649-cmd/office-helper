@@ -1,8 +1,10 @@
+import JSZip from 'jszip';
 import type {
   CellValue,
   ChangeReceipt,
   DocumentKind,
   ExtendedActionPlan,
+  FileBackup,
   PrintSettingsSnapshot,
   SelectionReadOptions,
   SelectionSnapshot,
@@ -842,6 +844,91 @@ export class WpsTasks {
   }
   private readonly results = new Map<string, { path: string; file?: string }>();
   constructor(private readonly host: TaskHost) {}
+
+  private backupSource() {
+    const app = this.host.application();
+    const source = this.host.kind === 'sheet' ? app.ActiveWorkbook : app.ActiveDocument;
+    const fs = app.FileSystem;
+    const path = source?.FullName && absolutePath(source.FullName);
+    if (
+      !source ||
+      !path ||
+      !fs ||
+      typeof fs.Exists !== 'function' ||
+      ![fs.readAsBinaryString, fs.ReadFileAsArrayBuffer, fs.ReadFile].some(
+        (reader) => typeof reader === 'function',
+      ) ||
+      !/\.(?:docx?|docm|wps|wpt|xlsx?|xlsm|xlsb|et|ett|csv)$/iu.test(path) ||
+      path.split('\\').at(-1)?.toLowerCase() !== source.Name.toLowerCase() ||
+      (source.Saved !== true && typeof source.SaveCopyAs !== 'function')
+    )
+      return;
+    return { app, source, fs, path };
+  }
+
+  get canBackupFile() {
+    try {
+      return !!this.backupSource();
+    } catch {
+      return false;
+    }
+  }
+
+  async captureFileBackup(expected: SelectionSnapshot): Promise<FileBackup> {
+    const current = this.backupSource();
+    if (!current) throw unavailable('请先在 WPS 保存原稿并重新预览，再备份整份文件。');
+    const { source, fs, path } = current;
+    const initialState = source.Saved;
+    const initialText =
+      this.host.kind === 'text' ? current.app.ActiveDocument?.Content?.Text : undefined;
+    const verify = () => {
+      const app = this.host.application();
+      const active = this.host.kind === 'sheet' ? app.ActiveWorkbook : app.ActiveDocument;
+      if (
+        app !== current.app ||
+        active !== source ||
+        app.FileSystem !== fs ||
+        active.Saved !== initialState ||
+        (initialText !== undefined && app.ActiveDocument?.Content?.Text !== initialText) ||
+        this.host.documentId(app) !== expected.documentId ||
+        absolutePath(active.FullName ?? '') !== path
+      )
+        throw stale();
+    };
+    verify();
+    const suffix = source.Name.slice(source.Name.lastIndexOf('.'));
+    const name = `${source.Name.slice(0, -suffix.length)}-操作前备份-${crypto.randomUUID().slice(0, 12)}${suffix}`;
+    let target = path;
+    if (initialState !== true) {
+      const copy = source.SaveCopyAs;
+      const destination = absolutePath(`${pathParent(path).replace(/\\$/u, '')}\\${name}`);
+      if (!destination || !copy || exists(fs, destination))
+        throw unavailable('无法创建唯一的 WPS 备份副本。');
+      verify();
+      if ((await copy.call(source, destination)) === false)
+        throw unavailable('WPS 未能保存操作前副本，请先保存原稿。');
+      target = destination;
+    }
+    verify();
+    if (!exists(fs, target)) throw unavailable('未能确认 WPS 备份文件，请检查原稿或备份位置。');
+    const data = fileBytes(fs, target);
+    verify();
+    const bytes = new Uint8Array(data.length);
+    for (let i = 0; i < data.length; i++) bytes[i] = data.charCodeAt(i);
+    if (/\.(?:docx|docm|xlsx|xlsm|xlsb)$/iu.test(suffix)) {
+      const archive = await JSZip.loadAsync(bytes).catch(() => undefined);
+      const main =
+        this.host.kind === 'text'
+          ? 'word/document.xml'
+          : /\.xlsb$/iu.test(suffix)
+            ? 'xl/workbook.bin'
+            : 'xl/workbook.xml';
+      if (!archive?.file('[Content_Types].xml') || !archive.file(main))
+        throw unavailable('未能读回完整的 WPS 备份，请保存文件后重新预览。');
+    }
+    verify();
+    return { name, bytes };
+  }
 
   clear(): void {
     this.changes.clear();

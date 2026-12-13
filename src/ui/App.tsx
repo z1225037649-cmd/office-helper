@@ -61,6 +61,89 @@ const DocumentTemplateTool = lazy(async () => ({
   default: (await import('./DocumentTemplateTool')).DocumentTemplateTool,
 }));
 
+function FilePanels({
+  text,
+  busy,
+  setBusy,
+}: {
+  text: boolean;
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
+}) {
+  const [loadFiles, setLoadFiles] = useState(false);
+  return (
+    <>
+      {text && (
+        <Suspense fallback={<p>正在加载文档工具…</p>}>
+          <WordTools busy={busy} />
+          <BidTools busy={busy} />
+        </Suspense>
+      )}
+      <Suspense fallback={<p>正在加载模板工具…</p>}>
+        <DocumentTemplateTool busy={busy} onBusyChange={setBusy} />
+      </Suspense>
+      <details
+        className="support-panel"
+        onToggle={(e) => {
+          if (e.currentTarget.open) setLoadFiles(true);
+        }}
+      >
+        <summary>PDF、图片识别与文件处理</summary>
+        {loadFiles && (
+          <Suspense fallback={<p>正在加载本机文件工具…</p>}>
+            <FileTools busy={busy} />
+          </Suspense>
+        )}
+      </details>
+    </>
+  );
+}
+
+export function LocalFilesApp({ reconnect }: { reconnect?: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [batch, setBatch] = useState(false);
+  return (
+    <div className="app native-mode">
+      <main className="app-layout">
+        <div className="assistant-panel">
+          <div className="assistant-top">
+            <div>
+              <Leaf size={18} />
+              <strong>本机文件工具</strong>
+            </div>
+            {reconnect && (
+              <button className="support-link" disabled={busy} onClick={reconnect}>
+                重新连接插件
+              </button>
+            )}
+          </div>
+          <div className="assistant-body">
+            <div className="welcome">
+              <p>选择电脑上的文件进行处理，结果会另存为副本。</p>
+            </div>
+            {batch ? (
+              <Suspense fallback={<p>正在加载表格工具…</p>}>
+                <SheetBatchTool busy={busy} onClose={() => setBatch(false)} />
+              </Suspense>
+            ) : (
+              <button
+                className="secondary-button sheet-tool-entry"
+                disabled={busy}
+                onClick={() => setBatch(true)}
+              >
+                批量合并、对账与高级表格工具
+              </button>
+            )}
+            <FilePanels text busy={busy} setBusy={setBusy} />
+            <RecentFiles busy={busy} />
+            <EnvironmentCheck local />
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}
+
 interface ActiveWorkflow {
   steps: WorkflowStep[];
   index: number;
@@ -92,7 +175,6 @@ export function App({
   const [busy, setBusy] = useState(false);
   const [large, setLarge] = useState(false);
   const [batchToolOpen, setBatchToolOpen] = useState(false);
-  const [loadFiles, setLoadFiles] = useState(false);
   const batchRef = useRef<HTMLDivElement>(null);
   const [batchRequest, setBatchRequest] = useState('');
   const [workflow, setWorkflow] = useState<ActiveWorkflow>();
@@ -181,15 +263,19 @@ export function App({
     };
     setFormContext(context);
     let parameters = step?.parameters;
-    if (step?.requiredHeader === '电话') {
+    const header = step?.requiredHeader;
+    if (header) {
       const columns =
-        current.values?.[0]?.flatMap((value, index) =>
-          /^(?:联系电话|手机号码?|手机号|电话号(?:码)?|电话|手机|联系方式|联系手机|联系电话号码)$/u.test(
-            String(value).trim(),
-          )
-            ? [index]
-            : [],
-        ) ?? [];
+        current.values?.[0]?.flatMap((value, index) => {
+          const name = String(value).normalize('NFKC').trim().toLowerCase();
+          const matches =
+            header === '电话'
+              ? /^(?:联系电话|手机号码?|手机号|电话号(?:码)?|电话|手机|联系方式|联系手机|联系电话号码)$/u.test(
+                  name,
+                )
+              : name === header.normalize('NFKC').toLowerCase();
+          return matches ? [index] : [];
+        }) ?? [];
       if (columns.length === 1) {
         parameters = {
           duplicates: {
@@ -200,8 +286,8 @@ export function App({
             hasHeader: true,
           },
         };
-        setHint('已按首行表头选好电话必填列，请核对后预览。');
-      } else setHint('请选中带表头的范围，核对哪一列需要填写电话，并勾选为必填列。');
+        setHint(`已按首行表头选好${header}必填列，请核对后预览。`);
+      } else setHint(`请选中带表头的范围，核对哪一列需要填写${header}，并勾选为必填列。`);
     }
     if (parameters) setFormReview({ context, parameters });
     await refreshSelection();
@@ -402,14 +488,14 @@ export function App({
     });
   }
 
-  async function submitIntent() {
+  async function submitIntent(request = input) {
     await perform(async () => {
       closeTask();
-      if (host.info.kind === 'sheet' && sheetWorkflowKind(input)) return openBatch(input);
+      if (host.info.kind === 'sheet' && sheetWorkflowKind(request)) return openBatch(request);
       const available = visibleFeatures.filter(
         (feature) => !registry.unavailableReason(feature, host.info),
       );
-      const response = await resolveWorkflow(input, available, intent);
+      const response = await resolveWorkflow(request, available, intent);
       if (response.type === 'workflow') {
         const current = await host.readSelection();
         if (response.steps.length > 1 || response.steps[0]?.selectionRole)
@@ -422,7 +508,7 @@ export function App({
         if (response.steps[0]?.selectionRole) return;
         await previewStep(response.steps[0]!, current.documentId);
       } else if (response.type === 'match') {
-        await previewStep({ ...response, input });
+        await previewStep({ ...response, input: request });
       } else if (response.type === 'choices') {
         setHint('请用“然后”连接每个操作，并写明数值，例如“加粗，然后行距设为1.5倍”。');
       } else if (response.type === 'clarify') {
@@ -593,6 +679,10 @@ export function App({
             <WorkflowControls
               busy={busy}
               input={input}
+              onRun={(value) => {
+                setInput(value);
+                void submitIntent(value);
+              }}
               onUse={(value) => {
                 closeTask();
                 setInput(value);
@@ -728,7 +818,11 @@ export function App({
                     />
                     修改前备份整份文件，最多 128
                     MB。本次打开期间只保留最近一份，可在“最近文件”取回。
+                    {host.info.id === 'wps' && '有未保存修改时，WPS 还会在原文件夹创建独立备份。'}
                   </label>
+                )}
+                {host.info.id === 'wps' && !offerBackup && runner.changesSource(preview.id) && (
+                  <p>当前 WPS 文件暂时无法整份备份。可先保存原稿，再重新预览。</p>
                 )}
                 {!!preview.previewDetails?.length && (
                   <details className="preview-detail-list">
@@ -905,28 +999,7 @@ export function App({
                 </Suspense>
               </div>
             )}
-            {host.info.kind === 'text' && (
-              <Suspense fallback={<p>正在加载文档工具…</p>}>
-                <WordTools busy={busy} />
-                <BidTools busy={busy} />
-              </Suspense>
-            )}
-            <Suspense fallback={<p>正在加载模板工具…</p>}>
-              <DocumentTemplateTool busy={busy} onBusyChange={setBusy} />
-            </Suspense>
-            <details
-              className="support-panel"
-              onToggle={(e) => {
-                if (e.currentTarget.open) setLoadFiles(true);
-              }}
-            >
-              <summary>PDF、图片识别与文件处理</summary>
-              {loadFiles && (
-                <Suspense fallback={<p>正在加载本机文件工具…</p>}>
-                  <FileTools busy={busy} />
-                </Suspense>
-              )}
-            </details>
+            <FilePanels text={host.info.kind === 'text'} busy={busy} setBusy={setBusy} />
             <RecentFiles
               runner={runner}
               native={nativeFiles}

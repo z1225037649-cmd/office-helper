@@ -121,6 +121,15 @@ export function withWpsPrintPreview(
 
   const decorated: HostAdapter = {
     info: host.info,
+    get canBackupFile() {
+      return !disposed && host.canBackupFile;
+    },
+    ...(host.captureFileBackup && {
+      captureFileBackup: (expected: SelectionSnapshot) => {
+        active();
+        return host.captureFileBackup!(expected);
+      },
+    }),
     readSelection: (options) => host.readSelection(options),
     ...(host.retainUndo && { retainUndo: (tokens: readonly string[]) => host.retainUndo!(tokens) }),
     async apply(plan, expected) {

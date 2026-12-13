@@ -133,6 +133,15 @@ export class WpsAdapter extends ReadOnlyAdapter {
     });
   }
 
+  get canBackupFile() {
+    return !this.disposed && this.tasks.canBackupFile;
+  }
+
+  captureFileBackup(expected: SelectionSnapshot) {
+    this.ensureActive();
+    return this.tasks.captureFileBackup(expected);
+  }
+
   async readSelection(options?: SelectionReadOptions): Promise<SelectionSnapshot> {
     this.ensureActive();
     const app = this.getApplication();

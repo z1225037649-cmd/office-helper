@@ -30,6 +30,8 @@ const original = await readFile('manifests/office/manifest.xml', 'utf8');
 const portableManifest = createPortableManifest(original, pkg.version);
 for (const file of [
   'server.mjs',
+  'local-office.mjs',
+  'local-office.ps1',
   'site-policy.mjs',
   'controller.ps1',
   'certificates.ps1',
@@ -45,7 +47,14 @@ await mkdir(destination);
 for (const part of ['app', 'runtime', 'site', 'manifests', 'samples', 'licenses'])
   await mkdir(join(destination, part), { recursive: true });
 await copyInspectedPortableSite('dist', join(destination, 'site'), siteFiles);
-for (const file of ['server.mjs', 'site-policy.mjs', 'controller.ps1', 'certificates.ps1']) {
+for (const file of [
+  'server.mjs',
+  'local-office.mjs',
+  'local-office.ps1',
+  'site-policy.mjs',
+  'controller.ps1',
+  'certificates.ps1',
+]) {
   const bytes = await readFile(join('portable', file));
   assertSafePortableContent(bytes, `app/${file}`);
   await writeFile(join(destination, 'app', file), bytes, { flag: 'wx' });

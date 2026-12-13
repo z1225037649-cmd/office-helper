@@ -206,7 +206,17 @@ async function addContent(
   canvas.width = 0;
 }
 
-export async function convertPdf(file: File, used: Set<string>, repeatHeader = false) {
+export async function convertPdf(
+  file: File,
+  used: Set<string>,
+  repeatHeader = false,
+  originalLayout = false,
+) {
+  if (originalLayout && /\.(?:docx|xlsx)$/iu.test(file.name)) {
+    const { renderOfficePdf } = await import('../../services/native-office');
+    const blob = await renderOfficePdf(file);
+    return { name: reserveName(file.name.replace(/\.[^.]+$/u, ''), '.pdf', used), blob };
+  }
   const pdf = await PDFDocument.create();
   if (imagePattern.test(file.name)) {
     const canvas = await imageCanvas(file);

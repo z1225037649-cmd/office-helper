@@ -5,7 +5,7 @@ import { createAdapter } from './adapters';
 import { createRuntime, type AppRuntime } from './app/runtime';
 import type { DocumentKind, HostAdapter } from './core/contracts';
 import { userMessage } from './core/errors';
-import { App } from './ui/App';
+import { App, LocalFilesApp } from './ui/App';
 import { EnvironmentCheck } from './ui/AssistantSupport';
 import { AcceptanceSnapshotLink } from './dev/AcceptanceSnapshotLink';
 import './ui/styles.css';
@@ -15,6 +15,7 @@ function Root() {
   const [runtime, setRuntime] = useState<AppRuntime>();
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [local, setLocal] = useState(false);
   useEffect(() => {
     let disposed = false;
     let adapter: HostAdapter | undefined;
@@ -38,6 +39,15 @@ function Root() {
     };
   }, [kind, attempt]);
 
+  if (error && local)
+    return (
+      <LocalFilesApp
+        reconnect={() => {
+          setLocal(false);
+          setAttempt(attempt + 1);
+        }}
+      />
+    );
   if (error)
     return (
       <div className="connection-screen" role="alert">
@@ -48,6 +58,9 @@ function Root() {
         <button className="primary-button" onClick={() => setAttempt(attempt + 1)}>
           <RefreshCw size={18} />
           重新连接
+        </button>
+        <button className="secondary-button" onClick={() => setLocal(true)}>
+          打开本机文件工具
         </button>
       </div>
     );
@@ -90,6 +103,6 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean
 createRoot(document.getElementById('root')!).render(
   <ErrorBoundary>
     {import.meta.env.DEV && <AcceptanceSnapshotLink />}
-    <Root />
+    {new URLSearchParams(location.search).get('host') === 'files' ? <LocalFilesApp /> : <Root />}
   </ErrorBoundary>,
 );

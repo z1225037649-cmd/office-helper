@@ -11,9 +11,10 @@ interface WorkflowControlsProps {
   busy: boolean;
   input: string;
   onUse: (input: string) => void;
+  onRun: (input: string) => void;
 }
 
-export function WorkflowControls({ busy, input, onUse }: WorkflowControlsProps) {
+export function WorkflowControls({ busy, input, onUse, onRun }: WorkflowControlsProps) {
   const [name, setName] = useState('');
   const [items, setItems] = useState<SavedWorkflow[]>([]);
   const [message, setMessage] = useState('');
@@ -83,6 +84,15 @@ export function WorkflowControls({ busy, input, onUse }: WorkflowControlsProps) 
           <strong>{item.name}</strong>
           <p>{item.input}</p>
           <div>
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={busy}
+              aria-label={`直接复用：${item.name}`}
+              onClick={() => onRun(item.input)}
+            >
+              直接复用
+            </button>
             <button
               type="button"
               className="secondary-button"

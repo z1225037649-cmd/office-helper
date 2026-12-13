@@ -265,6 +265,10 @@ with zipfile.ZipFile(io.BytesIO(payload)) as archive:
         "app/site-policy.mjs", "manifests/office.xml", "runtime/node.exe",
         "samples/OfficeHelper-Sample.docx", "samples/OfficeHelper-Sample.xlsx",
     }
+    scripts = ["server.mjs", "site-policy.mjs", "controller.ps1", "certificates.ps1"]
+    if tuple(map(int, VERSION.split("."))) >= (0, 2, 5):
+        scripts.extend(["local-office.mjs", "local-office.ps1"])
+        fixed.update(["app/local-office.mjs", "app/local-office.ps1"])
     for license_name in ["Node", "react", "react-dom", "scheduler", "lucide-react",
                          "office-addin-dev-settings"]:
         fixed.add("licenses/" + license_name + "-LICENSE.txt")
@@ -297,7 +301,7 @@ with zipfile.ZipFile(io.BytesIO(payload)) as archive:
             transforms.append(name)
         assert files["site/" + name] == expected_bytes, "Site mismatch: " + name
         assert sha(expected_bytes) == site_hashes[name], "Build-info mismatch: " + name
-    for name in ["server.mjs", "site-policy.mjs", "controller.ps1", "certificates.ps1"]:
+    for name in scripts:
         assert files["app/" + name] == (ROOT / "portable" / name).read_bytes()
     assert files["使用说明.txt"] == (ROOT / "portable/使用说明.txt").read_bytes()
     assert "候选试用" in files["使用说明.txt"].decode("utf-8")

@@ -41,6 +41,7 @@ internal sealed class HelperWindow : Form
     private readonly Button openWps = new Button { Text = "打开 WPS", Dock = DockStyle.Fill, Enabled = false };
     private readonly Button openWord = new Button { Text = "试用 Word", Dock = DockStyle.Fill, Enabled = false };
     private readonly Button openExcel = new Button { Text = "试用 Excel", Dock = DockStyle.Fill, Enabled = false };
+    private readonly Button openFiles = new Button { Text = "本机文件工具", Dock = DockStyle.Fill, Enabled = false };
     private readonly Label status = new Label { Text = "正在检查这台电脑…", AutoSize = true, MaximumSize = new Size(620, 0) };
     private readonly Label certStatus = new Label { Text = "选择常用的办公软件，点击开始。", AutoSize = true, MaximumSize = new Size(620, 0) };
     private readonly ProgressBar progress = new ProgressBar { Dock = DockStyle.Fill, Height = 8, Visible = false, Style = ProgressBarStyle.Marquee };
@@ -82,10 +83,10 @@ internal sealed class HelperWindow : Form
         start.BackColor = Color.FromArgb(35, 102, 83); start.ForeColor = Color.White; start.FlatStyle = FlatStyle.Flat; start.Font = new Font(Font.FontFamily, 14, FontStyle.Bold);
         layout.Controls.Add(start, 0, 3); layout.Controls.Add(progress, 0, 4);
         layout.Controls.Add(status, 0, 5); layout.Controls.Add(certStatus, 0, 6);
-        var opens = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1 };
+        var opens = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1 };
         opens.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        for (int i = 0; i < 3; i++) opens.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33F));
-        opens.Controls.Add(openWps); opens.Controls.Add(openWord); opens.Controls.Add(openExcel); layout.Controls.Add(opens, 0, 7);
+        for (int i = 0; i < 4; i++) opens.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
+        opens.Controls.Add(openFiles); opens.Controls.Add(openWps); opens.Controls.Add(openWord); opens.Controls.Add(openExcel); layout.Controls.Add(opens, 0, 7);
         var note = new Label { Text = "首次配置后，请保存文件并重新打开办公软件。\n保持本窗口运行；关闭后，插件会暂时断开。", AutoSize = true, ForeColor = Color.FromArgb(85, 100, 92), Margin = new Padding(0, 16, 0, 0) };
         layout.Controls.Add(note, 0, 8);
         var actions = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
@@ -97,6 +98,7 @@ internal sealed class HelperWindow : Form
         repair.Click += async (s, e) => { SetBusy(true); try { if (running) await StopServer(); } finally { SetBusy(false); } await StartHelper(); };
         stop.Click += async (s, e) => { SetBusy(true); try { await StopServer(); status.Text = "助手已停止，文件仍在办公软件中正常打开。"; } finally { SetBusy(false); } };
         openWps.Click += async (s, e) => await OpenHost("OpenWps");
+        openFiles.Click += async (s, e) => await OpenFiles();
         openWord.Click += async (s, e) => await OpenHost("OpenWord");
         openExcel.Click += async (s, e) => await OpenHost("OpenExcel");
         remove.LinkClicked += async (s, e) => await RemoveConfiguration();
@@ -129,7 +131,7 @@ internal sealed class HelperWindow : Form
                 string preference = TextValue(inspection, "hosts");
                 wps.Checked = preference != "Office" && !String.IsNullOrEmpty(TextValue(apps, "wps"));
                 office.Checked = preference != "Wps" && (!String.IsNullOrEmpty(TextValue(apps, "word")) || !String.IsNullOrEmpty(TextValue(apps, "excel")));
-                status.Text = wps.Checked || office.Checked ? "已找到办公软件，选择后点击“开始使用”。" : "没有找到 WPS 或 Microsoft Office，请先安装其中一种。";
+                status.Text = wps.Checked || office.Checked ? "已找到办公软件，选择后点击“开始使用”。也可以直接打开本机文件工具。" : "点击“本机文件工具”可离线处理文件。使用插件需先安装 WPS 或 Microsoft Office。";
                 ShowCertificate();
             } catch (Exception ex) { status.Text = Explain(ex.Message); }
             finally { SetBusy(false); }
@@ -157,6 +159,7 @@ internal sealed class HelperWindow : Form
         start.Enabled = !busy && !running; repair.Enabled = !busy; stop.Enabled = !busy && running; remove.Enabled = !busy;
         wps.Enabled = !busy && !running; office.Enabled = !busy && !running;
         openWps.Enabled = !busy && running && startedWps;
+        openFiles.Enabled = !busy;
         var apps = GetObject(inspection, "applications");
         openWord.Enabled = !busy && running && startedOffice && !String.IsNullOrEmpty(TextValue(apps, "word"));
         openExcel.Enabled = !busy && running && startedOffice && !String.IsNullOrEmpty(TextValue(apps, "excel"));
@@ -191,6 +194,26 @@ internal sealed class HelperWindow : Form
             ShowCertificate(); maintenance.Start();
         } catch (Exception ex) { StopServer().GetAwaiter().GetResult(); status.Text = Explain(ex.Message); }
         finally { SetBusy(false); }
+    }
+    private async Task OpenFiles() {
+        const string url = "http://127.0.0.1:18765/?host=files";
+        SetBusy(true);
+        string failure = null;
+        try {
+            if (!running) {
+                if (!File.Exists(Path.Combine(root, "site\\index.html"))) throw new Exception("PACKAGE_INCOMPLETE");
+                await StartServer("--files");
+                if (server == null || server.HasExited) throw new Exception("SERVER_STOPPED");
+                running = true;
+                startedWps = startedOffice = false;
+                status.Text = "本机文件工具已启动。要启用办公插件，请点击“停止助手”，选择办公软件后再开始使用。";
+            }
+            try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+            catch { status.Text = "请在浏览器打开 " + url; }
+        } catch (Exception ex) { failure = Explain(ex.Message); }
+        try {
+            if (failure != null) { await StopServer(); status.Text = failure; }
+        } finally { SetBusy(false); }
     }
     private async Task OpenHost(string action) { SetBusy(true); try { await Controller(action, "Both", false); } catch (Exception ex) { status.Text = Explain(ex.Message); } finally { SetBusy(false); } }
     private async Task RemoveConfiguration() {

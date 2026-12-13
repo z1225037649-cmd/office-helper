@@ -206,6 +206,7 @@ function FileOperation({
   const [mode, setMode] = useState<OcrMode>('auto');
   const [split, setSplit] = useState(false);
   const [repeatHeader, setRepeatHeader] = useState(false);
+  const [originalLayout, setOriginalLayout] = useState(false);
   const [rule, setRule] = useState('{日期}-{编号}-{原名}');
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
@@ -278,7 +279,7 @@ function FileOperation({
           ? ((await reader.read(file, /\.pdf$/iu.test(file.name) ? '1' : ''))[0]?.text ?? '')
           : '';
         files.push({ name: renamedFile(file, rule, index, text, used), blob: file });
-      } else files.push(await convertPdf(file, used, repeatHeader));
+      } else files.push(await convertPdf(file, used, repeatHeader, originalLayout));
       bytes += files.at(-1)!.blob.size;
       if (bytes > 150 * 1024 * 1024) throw new Error('结果超过 150 MB，请分批处理。');
       result.push(`${file.name} → ${files.at(-1)!.name}`);
@@ -333,10 +334,24 @@ function FileOperation({
     <>
       <fieldset disabled={busy || working}>
         {op === 'convert' && (
-          <p>
-            DOCX 正文、可见表格和文本会重新排版，可搜索和复制文字。Word 普通表格最多保留 8
-            列的行列结构，复杂表格按段落排列。图片单独成页。保留原版式、插图和图表请用原软件导出。
-          </p>
+          <>
+            <label className="tool-option">
+              <input
+                type="checkbox"
+                checked={originalLayout}
+                onChange={(event) => {
+                  reset();
+                  setOriginalLayout(event.target.checked);
+                }}
+              />
+              使用本机 Word / Excel 保留原版式
+            </label>
+            <p>
+              {originalLayout
+                ? '在本机用 Microsoft Office 导出 DOCX 和 XLSX，保留插图、图表和打印布局。Excel 按工作簿的打印区域导出。其他格式使用本地排版。'
+                : 'DOCX 正文、可见表格和文本会重新排版，可搜索和复制文字。Word 普通表格最多保留 8 列的行列结构，复杂表格按段落排列。图片单独成页。'}
+            </p>
+          </>
         )}
         {search && <p>搜索 DOCX、TXT、CSV、TSV、XLSX、PDF 和图片。最多 300 份，逐份在本机读取。</p>}
         <label>
@@ -408,7 +423,11 @@ function FileOperation({
             </ol>
           ))}
         {op === 'convert' &&
-          inputs.some(({ file }) => /\.(?:docx|xlsx|csv|tsv)$/iu.test(file.name)) && (
+          inputs.some(
+            ({ file }) =>
+              /\.(?:csv|tsv)$/iu.test(file.name) ||
+              (!originalLayout && /\.(?:docx|xlsx)$/iu.test(file.name)),
+          ) && (
             <label className="tool-option">
               <input
                 type="checkbox"

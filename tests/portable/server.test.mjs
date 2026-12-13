@@ -6,7 +6,68 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import JSZip from 'jszip';
 import { createStaticHandler, startServers } from '../../portable/server.mjs';
+
+test('local Office operations check the client, file and options and release the queue after failure', async (t) => {
+  const server = http.createServer(createStaticHandler('.'));
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+  t.after(() => {
+    server.closeAllConnections();
+    return new Promise((ok) => server.close(ok));
+  });
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const send = (action, body, headers = {}) =>
+    fetch(`${origin}/local-office/${action}`, {
+      method: 'POST',
+      headers: {
+        origin,
+        'x-office-helper': 'local-file',
+        'content-type': 'application/octet-stream',
+        ...headers,
+      },
+      body,
+    });
+  const archive = await new JSZip()
+    .file('notes.txt', 'not a document')
+    .generateAsync({ type: 'nodebuffer' });
+  assert.equal((await send('unknown', archive)).status, 404);
+  assert.equal((await fetch(`${origin}/local-office/contents`)).status, 405);
+  assert.equal((await send('contents', archive, { origin: 'http://localhost' })).status, 403);
+  assert.equal((await send('contents', archive, { 'x-office-helper': '' })).status, 403);
+  assert.equal((await send('word-pdf', 'text')).status, 400);
+  assert.equal((await send('pages', archive, { 'x-page-settings': '%' })).status, 400);
+  const page = { firstNumberedPage: 1, firstNumber: 1, header: '', footer: '' };
+  for (const invalid of [
+    { firstNumber: 0 },
+    { firstNumberedPage: 2.5 },
+    { header: 'a\nb' },
+    { footer: 'x'.repeat(201) },
+  ]) {
+    assert.equal(
+      (
+        await send('pages', archive, {
+          'x-page-settings': encodeURIComponent(JSON.stringify({ ...page, ...invalid })),
+        })
+      ).status,
+      400,
+    );
+  }
+  const download = { name: '报表.xlsx', digest: 'a'.repeat(64), size: 12 };
+  for (const invalid of [
+    { name: '../报表.xlsx' },
+    { name: '文档.lnk' },
+    { size: -1 },
+    { digest: 'bad' },
+  ]) {
+    assert.equal((await send('reveal', JSON.stringify({ ...download, ...invalid }))).status, 400);
+  }
+  assert.equal((await send('reveal', 'x'.repeat(4097))).status, 413);
+  const malformed = await send('excel-pdf', archive);
+  assert.equal(malformed.status, process.platform === 'win32' ? 422 : 503);
+  if (process.platform === 'win32') assert.match(await malformed.text(), /不支持的内容/u);
+  assert.equal((await send('contents', 'text')).status, 400);
+});
 
 test('portable server serves built assets only and rejects hostile requests', async () => {
   const root = await mkdtemp(join(tmpdir(), 'office-helper-server-'));
@@ -128,7 +189,7 @@ test(
     });
     await mkdir(join(root, 'app'));
     await mkdir(join(root, 'site'));
-    for (const file of ['server.mjs', 'site-policy.mjs'])
+    for (const file of ['server.mjs', 'site-policy.mjs', 'local-office.mjs', 'local-office.ps1'])
       await copyFile(new URL(`../../portable/${file}`, import.meta.url), join(root, 'app', file));
     await writeFile(join(root, 'site/index.html'), '<h1>Isolated helper</h1>');
     const probe = http.createServer();

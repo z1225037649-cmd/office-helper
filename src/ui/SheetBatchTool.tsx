@@ -878,6 +878,18 @@ export function SheetBatchTool({
           busy={busy || loading}
           plan={plan}
           sources={inputs.map((item) => item.source)}
+          layouts={inputs.map((input) => {
+            if (input.kind === 'csv')
+              return { fileId: input.id, sourceHeaders: input.source.headers };
+            const workbook = workbooks.find(({ id }) => id === input.workbookId);
+            const selection = workbook?.selections.find(({ inputId }) => inputId === input.id);
+            return {
+              fileId: input.workbookId!,
+              sourceHeaders: selection?.preview?.sourceHeaders ?? [],
+              usedRange: workbook?.worksheets.find(({ name }) => name === selection?.sheetName)
+                ?.usedRange,
+            };
+          })}
           workflow={workflow}
         />
       </Suspense>

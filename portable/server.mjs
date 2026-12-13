@@ -4,6 +4,7 @@ import { readFile, realpath, stat } from 'node:fs/promises';
 import { resolve, sep, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isPortableSitePath } from './site-policy.mjs';
+import { localOffice } from './local-office.mjs';
 
 const mime = {
   '.html': 'text/html; charset=utf-8',
@@ -29,6 +30,7 @@ export function createStaticHandler(root) {
       response.writeHead(403).end();
       return;
     }
+    if (request.url?.startsWith('/local-office/')) return localOffice(request, response);
     if (!['GET', 'HEAD'].includes(request.method)) {
       response.writeHead(405).end();
       return;
@@ -122,7 +124,14 @@ export async function startServers(config) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const config = JSON.parse(await readFile(process.argv[2], 'utf8'));
+    const config =
+      process.argv[2] === '--files'
+        ? {
+            siteDirectory: fileURLToPath(new URL('../site/', import.meta.url)),
+            httpPort: 18765,
+            office: false,
+          }
+        : JSON.parse(await readFile(process.argv[2], 'utf8'));
     const stop = await startServers(config);
     console.log(
       JSON.stringify({

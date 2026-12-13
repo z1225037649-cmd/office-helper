@@ -2,6 +2,8 @@
 # a child process, mocking only OS trust/issuance, registry and host boundaries.
 # All filesystem writes go to a unique TEMP tree. No OS registry/trust changes.
 $ErrorActionPreference='Stop'
+# npm may inherit PowerShell Core modules. Use the desktop version for Get-FileHash.
+Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Utility\Microsoft.PowerShell.Utility.psd1') -ErrorAction Stop
 $controllerSource=Join-Path $PSScriptRoot '..\..\portable\controller.ps1'
 $controllerText=[IO.File]::ReadAllText($controllerSource)
 $certificateText=[IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\portable\certificates.ps1'))
@@ -228,7 +230,7 @@ function Stop-Process { throw 'Opening a sample must not stop existing applicati
 function New-Scenario {
   $root=Join-Path $testRoot ([Guid]::NewGuid().ToString('N'))
   $package=Join-Path $root 'package one'
-  foreach($path in @('site\index.html','runtime\node.exe','app\server.mjs','app\site-policy.mjs','site\wps\writer\ribbon.xml','site\wps\sheet\ribbon.xml','samples\OfficeHelper-Sample.docx','samples\OfficeHelper-Sample.xlsx')){Write-TestFile (Join-Path $package $path) ('fixture:'+ $path)}
+  foreach($path in @('site\index.html','runtime\node.exe','app\server.mjs','app\site-policy.mjs','app\local-office.mjs','app\local-office.ps1','site\wps\writer\ribbon.xml','site\wps\sheet\ribbon.xml','samples\OfficeHelper-Sample.docx','samples\OfficeHelper-Sample.xlsx')){Write-TestFile (Join-Path $package $path) ('fixture:'+ $path)}
   Write-TestFile (Join-Path $package 'manifests\office.xml') '<OfficeApp><Id>f5202c69-1f59-4e09-b510-829a3748a31b</Id></OfficeApp>'
   Write-TestFile (Join-Path $root 'controller\controller.ps1') $controllerText
   Write-TestFile (Join-Path $root 'controller\certificates.ps1') ($certificateText+"`n"+$fakeCertificates)

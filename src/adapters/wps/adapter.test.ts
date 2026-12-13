@@ -1,9 +1,11 @@
+import JSZip from 'jszip';
 import { describe, expect, it, vi } from 'vitest';
 import { FeatureRegistry } from '../../core/registry';
 import { TaskRunner } from '../../core/runner';
 import { features } from '../../features';
 import { autofitColumns, emphasizeHeader, wrapCells } from '../../features/sheet-layout/feature';
 import { WpsAdapter } from './adapter';
+import { withWpsPrintPreview } from './print-preview';
 import type {
   WpsApplication,
   WpsDocument,
@@ -126,6 +128,90 @@ function setup() {
   const host = new WpsAdapter('text', () => app);
   return { host, app, document, original, other, rangeFor, selectionFor };
 }
+
+async function packageBytes(main = 'word/document.xml') {
+  const zip = new JSZip();
+  zip.file('[Content_Types].xml', '<Types/>');
+  zip.file(main, '<document/>');
+  return zip.generateAsync({ type: 'uint8array' });
+}
+
+describe('WPS 修改前的整份文件备份', () => {
+  it('先读取已保存的真实字节，再修改选区并可下载备份', async () => {
+    const { host, app, document, original } = setup();
+    const bytes = await packageBytes();
+    document.Saved = true;
+    app.FileSystem = {
+      Exists: () => true,
+      ReadFileAsArrayBuffer: (path) => {
+        expect(path).toBe('C:\\test\\通知.docx');
+        expect(original.writes).toEqual([]);
+        return bytes;
+      },
+    };
+    const runner = new TaskRunner(host, new FeatureRegistry(features));
+    expect(runner.canBackupFile).toBe(true);
+    await runner.execute((await runner.prepare('text.enlarge', { fontSize: 24 })).id, {
+      backupFile: true,
+    });
+    expect(original.writes).toEqual([24]);
+    expect(runner.getFileBackup().bytes).toEqual(bytes);
+    expect(runner.getFileBackup().name).toMatch(/^通知-操作前备份-.+\.docx$/u);
+  });
+  it.each(['损坏', '类型不符', '文档切换', '修改原件'])('%s时中止写入', async (reason) => {
+    const { host, app, document, original } = setup();
+    const bytes = await packageBytes(reason === '类型不符' ? 'xl/workbook.xml' : undefined);
+    document.Saved = true;
+    app.FileSystem = {
+      Exists: () => true,
+      ReadFileAsArrayBuffer: () => {
+        if (reason === '文档切换')
+          app.ActiveDocument = {
+            ...document,
+            Name: '另一篇.docx',
+            FullName: 'C:/test/另一篇.docx',
+          };
+        if (reason === '修改原件') document.Saved = false;
+        return reason === '损坏' ? bytes.slice(0, 12) : bytes;
+      },
+    };
+    const runner = new TaskRunner(host, new FeatureRegistry(features));
+    const preview = await runner.prepare('text.enlarge', { fontSize: 24 });
+    await expect(runner.execute(preview.id, { backupFile: true })).rejects.toThrow();
+    expect(original.writes).toEqual([]);
+    expect(runner.fileBackup).toBeUndefined();
+  });
+  it('无另存副本接口的未保存原稿须先保存', () => {
+    const { host, app, document } = setup();
+    document.Saved = false;
+    app.FileSystem = { Exists: () => true, ReadFileAsArrayBuffer: vi.fn() };
+    expect(host.canBackupFile).toBe(false);
+  });
+  it.each(['再次保存', '同路径重开', '正文改变', '复制失败'])(
+    '备份有修改的文稿时出现%s，中止写入',
+    async (reason) => {
+      const { host, app, document, original } = setup();
+      const bytes = await packageBytes();
+      let created = false;
+      document.Saved = false;
+      document.Content = { Text: '活动通知' };
+      document.SaveCopyAs = async () => {
+        created = true;
+        if (reason === '再次保存') document.Saved = true;
+        if (reason === '同路径重开') app.ActiveDocument = { ...document };
+        if (reason === '正文改变') document.Content = { Text: '活动通知\r新增段落' };
+        return reason !== '复制失败';
+      };
+      app.FileSystem = { Exists: () => created, ReadFileAsArrayBuffer: () => bytes };
+      const runner = new TaskRunner(host, new FeatureRegistry(features));
+      const preview = await runner.prepare('text.enlarge', { fontSize: 24 });
+      await expect(runner.execute(preview.id, { backupFile: true })).rejects.toThrow();
+      expect(created).toBe(true);
+      expect(original.writes).toEqual([]);
+      expect(runner.fileBackup).toBeUndefined();
+    },
+  );
+});
 
 describe('WPS 字号修改与恢复的安全边界', () => {
   it('保留不同选区的原始区域，较早的选区发生冲突时可核对后接着恢复', async () => {
@@ -711,15 +797,43 @@ describe('WPS 表格换行能力关闭', () => {
       if (address !== range.Address) throw new Error(`Unexpected range ${address}`);
       return range;
     };
-    const host = new WpsAdapter('sheet', () => ({
+    const app: WpsApplication = {
       ActiveWorkbook: book,
       ActiveSheet: sheet,
       Selection: range,
       ActiveWindow: { Hwnd: 9 },
-    }));
+    };
+    const host = new WpsAdapter('sheet', () => app);
     const registry = new FeatureRegistry([autofitColumns, emphasizeHeader, wrapCells]);
-    return { state, host, registry, runner: new TaskRunner(host, registry) };
+    return { state, host, app, book, registry, runner: new TaskRunner(host, registry) };
   }
+
+  it('带打印预览的表格入口先为未保存改动创建唯一副本并读取副本', async () => {
+    const { host, app, book, state, registry } = sheetFixture();
+    const bytes = await packageBytes('xl/workbook.xml');
+    let copy = '';
+    book.Saved = false;
+    book.SaveCopyAs = (path) => {
+      copy = path;
+    };
+    app.FileSystem = {
+      Exists: (path) => path === copy,
+      ReadFileAsArrayBuffer: (path) => {
+        expect(path).toBe(copy);
+        expect(state.writes).toEqual([]);
+        return bytes;
+      },
+    };
+    const runner = new TaskRunner(
+      withWpsPrintPreview(host, () => app),
+      registry,
+    );
+    expect(runner.canBackupFile).toBe(true);
+    await runner.execute((await runner.prepare('sheet.header')).id, { backupFile: true });
+    expect(copy).toMatch(/^C:\\work\\费用-操作前备份-.+\.xlsx$/u);
+    expect(runner.getFileBackup().bytes).toEqual(bytes);
+    expect(state.writes.length).toBeGreaterThan(0);
+  });
 
   it('不再声明换行能力，保留相邻表格能力并提供原生处理指引', () => {
     const { host, registry } = sheetFixture();
