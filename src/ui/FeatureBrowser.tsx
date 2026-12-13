@@ -9,6 +9,7 @@ import {
   ScanText,
   Search,
   Sigma,
+  Star,
   Columns3,
   WrapText,
   Printer,
@@ -22,6 +23,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { FeatureDefinition } from '../core/contracts';
+import { readPinnedFeatureIds, togglePinnedFeatureId } from '../services/pinned-features';
 
 const featureLabels: Record<string, { label: string; Icon: LucideIcon }> = {
   'text.enlarge': { label: '调整字号', Icon: Type },
@@ -75,6 +77,14 @@ export function FeatureBrowser({
   onOpenBatchTool: () => void;
 }) {
   const [search, setSearch] = useState('');
+  const [pinnedIds, setPinnedIds] = useState<readonly string[]>(() => {
+    try {
+      return readPinnedFeatureIds(localStorage);
+    } catch {
+      return [];
+    }
+  });
+  const [pinError, setPinError] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
   const headingId = useId();
   const entries = features.map((feature) => ({ feature, reason: unavailableReason(feature) }));
@@ -85,25 +95,50 @@ export function FeatureBrowser({
   const preferredIds = isSheet
     ? ['sheet.sum', 'sheet.average', 'selection.inspect']
     : ['text.enlarge', 'text.bold', 'paragraph.center', 'selection.inspect'];
-  const quickFeatures = [
+  const pinnedFeatures = pinnedIds.flatMap((id) => {
+    const entry = entries.find(({ feature }) => feature.id === id);
+    return entry ? [entry] : [];
+  });
+  const defaultQuickFeatures = [
     ...preferredIds.flatMap((id) => {
       const entry = entries.find(({ feature }) => feature.id === id);
       return entry ? [entry] : [];
     }),
-    ...entries.filter(({ feature }) => !preferredIds.includes(feature.id)),
+    ...entries.filter(
+      ({ feature }) => !preferredIds.includes(feature.id) && !pinnedIds.includes(feature.id),
+    ),
+  ].slice(0, 4);
+  const quickFeatures = [
+    ...pinnedFeatures,
+    ...defaultQuickFeatures.filter(({ feature }) => !pinnedIds.includes(feature.id)),
   ].slice(0, 4);
   const query = search.trim().toLocaleLowerCase();
   const batchLabels = ['批量合并与数据检查', 'csv', 'tsv', '批量'];
   const showBatchTool =
     isSheet && batchLabels.some((label) => label.includes(query) || query.includes(label));
-  const matchingFeatures = entries.filter(({ feature }) =>
-    [
-      feature.title,
-      featureLabels[feature.id]?.label ?? feature.title,
-      feature.description,
-      ...feature.phrases,
-    ].some((text) => text.toLocaleLowerCase().includes(query)),
-  );
+  const matchingFeatures = entries
+    .filter(({ feature }) =>
+      [
+        feature.title,
+        featureLabels[feature.id]?.label ?? feature.title,
+        feature.description,
+        ...feature.phrases,
+      ].some((text) => text.toLocaleLowerCase().includes(query)),
+    )
+    .sort(
+      (first, second) =>
+        Number(pinnedIds.includes(second.feature.id)) -
+        Number(pinnedIds.includes(first.feature.id)),
+    );
+
+  function togglePin(featureId: string) {
+    setPinError('');
+    try {
+      setPinnedIds(togglePinnedFeatureId(localStorage, featureId, pinnedIds));
+    } catch (error) {
+      setPinError(error instanceof Error ? error.message : '无法保存常用功能设置。');
+    }
+  }
 
   function renderFeature({ feature, reason }: (typeof entries)[number], catalog = false) {
     const { label, Icon } = featureLabels[feature.id] ?? {
@@ -112,27 +147,39 @@ export function FeatureBrowser({
     };
     const description = reason ?? feature.description;
 
+    const isPinned = pinnedIds.includes(feature.id);
     return (
-      <button
-        key={feature.id}
-        type="button"
-        className={catalog ? 'catalog-item' : 'quick-feature'}
-        disabled={busy || !!reason}
-        aria-label={label}
-        aria-description={description}
-        title={description}
-        onClick={() => onPrepare(feature.id)}
-      >
-        <Icon size={16} aria-hidden="true" />
-        {catalog ? (
-          <span className="catalog-item-copy">
+      <div key={feature.id} className={catalog ? 'catalog-feature-entry' : 'quick-feature-entry'}>
+        <button
+          type="button"
+          className={catalog ? 'catalog-item' : 'quick-feature'}
+          disabled={busy || !!reason}
+          aria-label={label}
+          aria-description={description}
+          title={description}
+          onClick={() => onPrepare(feature.id)}
+        >
+          <Icon size={16} aria-hidden="true" />
+          {catalog ? (
+            <span className="catalog-item-copy">
+              <span className="feature-label">{label}</span>
+              <span className="catalog-item-description">{description}</span>
+            </span>
+          ) : (
             <span className="feature-label">{label}</span>
-            <span className="catalog-item-description">{description}</span>
-          </span>
-        ) : (
-          <span className="feature-label">{label}</span>
-        )}
-      </button>
+          )}
+        </button>
+        <button
+          type="button"
+          className={'feature-pin-button' + (isPinned ? ' is-pinned' : '')}
+          aria-label={isPinned ? '从常用功能移除：' + label : '固定到常用功能：' + label}
+          aria-pressed={isPinned}
+          title={isPinned ? '从常用功能移除' : '固定到常用功能'}
+          onClick={() => togglePin(feature.id)}
+        >
+          <Star size={15} fill={isPinned ? 'currentColor' : 'none'} aria-hidden="true" />
+        </button>
+      </div>
     );
   }
 
@@ -144,6 +191,11 @@ export function FeatureBrowser({
           <span className="feature-count">{quickFeatures.length}</span>
         </div>
         <div className="quick-features">{quickFeatures.map((entry) => renderFeature(entry))}</div>
+        {pinError && (
+          <p className="catalog-empty" role="status">
+            {pinError}
+          </p>
+        )}
         {!features.length && <p className="feature-empty">当前没有可用功能。</p>}
       </section>
       <details className="feature-catalog">

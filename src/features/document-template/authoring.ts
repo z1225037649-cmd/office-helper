@@ -189,12 +189,14 @@ export function parseSavedDocxTemplates(input: unknown): SavedDocxTemplate[] {
 }
 
 export function readSavedDocxTemplates(storage: Pick<Storage, 'getItem'>): SavedDocxTemplate[] {
-  const serialized = storage.getItem(documentTemplateLibraryKey);
-  if (serialized === null) return [];
   try {
+    const serialized = storage.getItem(documentTemplateLibraryKey);
+    if (serialized === null) return [];
     return parseSavedDocxTemplates(JSON.parse(serialized));
   } catch {
-    throw new Error('无法读取本地模板库。内容无效或浏览器存储不可用，请导出后检查浏览器存储。');
+    throw new Error(
+      '无法读取本地模板库。内容无效或浏览器本地存储不可用，请检查此浏览器的本地存储设置后重试。',
+    );
   }
 }
 

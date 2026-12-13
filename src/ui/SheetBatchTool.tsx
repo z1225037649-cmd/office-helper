@@ -22,6 +22,15 @@ import {
   type SheetBatchRecordOptions,
 } from '../features/sheet-batch/records';
 import {
+  deleteSheetBatchPreset,
+  maximumSheetBatchPresetNameLength,
+  readSheetBatchPresets,
+  saveSheetBatchPreset,
+  type SheetBatchPreset,
+  type SheetBatchPresetMapping,
+  type SheetBatchPresetSettings,
+} from '../features/sheet-batch/presets';
+import {
   validateSheetBatchExportSize,
   validateSheetBatchXlsxOutputSize,
 } from '../features/sheet-batch/limits';
@@ -33,6 +42,7 @@ import type {
 import type { XlsxRangePreview, XlsxWorksheetInfo } from '../features/sheet-batch/xlsx';
 import { mapXlsxRangeColumns } from '../features/sheet-batch/xlsx-mapping';
 import { validateSources } from '../features/sheet-batch/validate';
+import { SheetReconcileTool } from './SheetReconcileTool';
 
 interface BatchInput {
   id: string;
@@ -155,6 +165,22 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
   });
   const [selectedCleaningRules, setSelectedCleaningRules] = useState<SheetCleaningRule[]>([]);
   const [confirmedCleaning, setConfirmedCleaning] = useState<SheetCleaningPreview>();
+  const [initialPresets] = useState(() => {
+    try {
+      return { presets: readSheetBatchPresets(localStorage), error: '' };
+    } catch (cause) {
+      return {
+        presets: [] as readonly SheetBatchPreset[],
+        error: cause instanceof Error ? cause.message : '无法读取本地方案。',
+      };
+    }
+  });
+  const [presets, setPresets] = useState<readonly SheetBatchPreset[]>(initialPresets.presets);
+  const [selectedPresetId, setSelectedPresetId] = useState('');
+  const [appliedPresetId, setAppliedPresetId] = useState<string>();
+  const [presetName, setPresetName] = useState('');
+  const [presetError, setPresetError] = useState(initialPresets.error);
+  const [presetNotice, setPresetNotice] = useState('');
 
   const plan = useMemo(
     () => (inputs.length ? createSheetBatchPlan(inputs.map(({ source }) => source)) : undefined),
@@ -246,7 +272,149 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
 
   function clearConfirmedResult() {
     setConfirmedCleaning(undefined);
+    setAppliedPresetId(undefined);
+    setPresetNotice('');
     setStatus('');
+  }
+
+  function presetMappings(): SheetBatchPresetMapping[] {
+    return workbooks.flatMap((workbook) =>
+      workbook.selections.flatMap((selection) => {
+        const preview = selection.preview;
+        if (!preview || !selection.mappedHeaders.length) return [];
+        return [
+          {
+            sourceFile: preview.provenance.sourceFile,
+            sheetName: preview.provenance.sheetName,
+            selectedRange: preview.provenance.selectedRange,
+            sourceHeaders: [...preview.sourceHeaders],
+            mappedHeaders: [...selection.mappedHeaders],
+          },
+        ];
+      }),
+    );
+  }
+
+  function saveCurrentPreset() {
+    setPresetError('');
+    setPresetNotice('');
+    try {
+      const settings: SheetBatchPresetSettings = {
+        mappings: presetMappings(),
+        recordOptions,
+        cleaningRules: selectedCleaningRules,
+      };
+      const id = crypto.randomUUID();
+      const next = saveSheetBatchPreset(localStorage, presetName, settings, id);
+      setPresets(next);
+      setSelectedPresetId(id);
+      setPresetName('');
+      setPresetNotice('已保存方案。方案只包含列映射和检查、清洗设置，不包含表格内容。');
+    } catch (cause) {
+      setPresetError(cause instanceof Error ? cause.message : '无法保存方案。');
+    }
+  }
+
+  function applySelectedPreset() {
+    const preset = presets.find(({ id }) => id === selectedPresetId);
+    if (!preset || !plan) return;
+    setPresetError('');
+    setPresetNotice('');
+
+    try {
+      let matchedMappings = 0;
+      let ambiguousMappings = 0;
+      let nextInputs = [...inputs];
+      const nextWorkbooks = workbooks.map((workbook) => ({
+        ...workbook,
+        selections: workbook.selections.map((selection) => {
+          const preview = selection.preview;
+          if (!preview) return selection;
+          const matches = preset.mappings.filter(
+            (mapping) =>
+              mapping.sourceFile === preview.provenance.sourceFile &&
+              mapping.sheetName === preview.provenance.sheetName &&
+              mapping.selectedRange === preview.provenance.selectedRange &&
+              mapping.sourceHeaders.length === preview.sourceHeaders.length &&
+              mapping.sourceHeaders.every(
+                (header, index) => header === preview.sourceHeaders[index],
+              ),
+          );
+          if (matches.length !== 1) {
+            if (matches.length > 1) ambiguousMappings += 1;
+            return selection;
+          }
+
+          const mappedHeaders = [...matches[0]!.mappedHeaders];
+          matchedMappings += 1;
+          if (selection.inputId) {
+            const currentInput = nextInputs.find(({ id }) => id === selection.inputId);
+            if (currentInput) {
+              const source = mapXlsxRangeColumns(
+                { ...preview, sourceLabel: currentInput.source.sourceLabel },
+                mappedHeaders,
+              );
+              nextInputs = nextInputs.map((input) =>
+                input.id === currentInput.id ? { ...input, source } : input,
+              );
+            }
+          }
+          return { ...selection, mappedHeaders };
+        }),
+      }));
+
+      checkBatchLimits(nextInputs);
+      const nextPlan = createSheetBatchPlan(nextInputs.map(({ source }) => source));
+      const availableColumns = new Set(nextPlan.columns);
+      const savedColumns = [
+        ...preset.recordOptions.keyColumns,
+        ...preset.recordOptions.requiredColumns,
+      ];
+      const missingColumns = [...new Set(savedColumns)].filter(
+        (column) => !availableColumns.has(column),
+      );
+      const appliedPreset: SheetBatchRecordOptions = {
+        ...preset.recordOptions,
+        keyColumns: preset.recordOptions.keyColumns.filter((column) =>
+          availableColumns.has(column),
+        ),
+        requiredColumns: preset.recordOptions.requiredColumns.filter((column) =>
+          availableColumns.has(column),
+        ),
+      };
+
+      setInputs(nextInputs);
+      setWorkbooks(nextWorkbooks);
+      setRecordOptions(appliedPreset);
+      setSelectedCleaningRules([...preset.cleaningRules]);
+      setConfirmedCleaning(undefined);
+      setAppliedPresetId(preset.id);
+      const notes = [
+        `已应用「${preset.name}」`,
+        `匹配到 ${matchedMappings} 个工作表范围映射`,
+        missingColumns.length ? `${missingColumns.length} 个已保存检查列不在当前批次，已跳过` : '',
+        ambiguousMappings ? `${ambiguousMappings} 个重复来源映射未应用` : '',
+      ].filter(Boolean);
+      setPresetNotice(`${notes.join('。')}。请检查映射与预览后继续。`);
+      setStatus('');
+    } catch (cause) {
+      setPresetError(cause instanceof Error ? cause.message : '无法应用方案。');
+    }
+  }
+
+  function deleteSelectedPreset() {
+    if (!selectedPresetId) return;
+    setPresetError('');
+    setPresetNotice('');
+    try {
+      const next = deleteSheetBatchPreset(localStorage, selectedPresetId);
+      setPresets(next);
+      setSelectedPresetId('');
+      if (appliedPresetId === selectedPresetId) setAppliedPresetId(undefined);
+      setPresetNotice('已删除所选方案。');
+    } catch (cause) {
+      setPresetError(cause instanceof Error ? cause.message : '无法删除方案。');
+    }
   }
 
   async function downloadXlsxOutput(
@@ -327,6 +495,10 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
       checkBatchLimits(next);
       setInputs(next);
       setWorkbooks((current) => [...current, ...addedWorkbooks]);
+      if (parsed.length || addedWorkbooks.length) {
+        setAppliedPresetId(undefined);
+        setPresetNotice('');
+      }
       if (incoming.some((file) => /\.xlsx$/iu.test(file.name))) {
         setStatus('工作簿已读取。请选择工作表和范围、检查列映射，再加入批次。');
       }
@@ -468,6 +640,8 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
       setError('');
       setStatus('所选工作表范围已加入批次。');
       setConfirmedCleaning(undefined);
+      setAppliedPresetId(undefined);
+      setPresetNotice('');
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : '无法加入所选工作表范围。';
       setWorkbooks((current) =>
@@ -506,6 +680,8 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
             },
       ),
     );
+    setAppliedPresetId(undefined);
+    setPresetNotice('');
   }
 
   function removeWorkbook(workbookId: string) {
@@ -555,6 +731,8 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
         : current.filter((candidate) => candidate !== rule),
     );
     setConfirmedCleaning(undefined);
+    setAppliedPresetId(undefined);
+    setPresetNotice('');
     setStatus('');
   }
 
@@ -565,11 +743,15 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
         ? current[key].filter((candidate) => candidate !== column)
         : [...current[key], column],
     }));
+    setAppliedPresetId(undefined);
+    setPresetNotice('');
   }
 
   function cancelCleaning() {
     setSelectedCleaningRules([]);
     setConfirmedCleaning(undefined);
+    setAppliedPresetId(undefined);
+    setPresetNotice('');
     setStatus('已取消清洗；没有生成清洗文件。');
   }
 
@@ -683,6 +865,79 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
           {status}
         </p>
       )}
+
+      <section className="sheet-batch-presets" aria-label="表格处理方案">
+        <h3>处理方案</h3>
+        <p>方案保存在此浏览器中，只包含列映射、检查选项和清洗规则。</p>
+        <div className="sheet-batch-preset-controls">
+          <label>
+            已保存方案
+            <select
+              value={selectedPresetId}
+              disabled={busy || loading}
+              onChange={(event) => setSelectedPresetId(event.currentTarget.value)}
+            >
+              <option value="">选择方案</option>
+              {presets.map((preset) => (
+                <option key={preset.id} value={preset.id}>
+                  {preset.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            方案名称
+            <input
+              type="text"
+              value={presetName}
+              maxLength={maximumSheetBatchPresetNameLength}
+              disabled={busy || loading}
+              onChange={(event) => setPresetName(event.currentTarget.value)}
+            />
+          </label>
+        </div>
+        <div className="preview-buttons">
+          <button
+            type="button"
+            className="secondary-button"
+            disabled={busy || loading || !selectedPresetId || !plan}
+            onClick={applySelectedPreset}
+          >
+            应用方案
+          </button>
+          <button
+            type="button"
+            className="secondary-button"
+            disabled={busy || loading || !plan}
+            onClick={saveCurrentPreset}
+          >
+            保存当前方案
+          </button>
+          <button
+            type="button"
+            className="secondary-button"
+            disabled={busy || loading || !selectedPresetId}
+            onClick={deleteSelectedPreset}
+          >
+            删除所选方案
+          </button>
+        </div>
+        {appliedPresetId && (
+          <p className="sheet-batch-preset-applied">
+            当前已应用：{presets.find(({ id }) => id === appliedPresetId)?.name ?? '已删除方案'}
+          </p>
+        )}
+        {presetError && (
+          <p className="sheet-batch-error" role="alert">
+            {presetError}
+          </p>
+        )}
+        {presetNotice && (
+          <p className="sheet-batch-status" role="status">
+            {presetNotice}
+          </p>
+        )}
+      </section>
 
       {!!workbooks.length && (
         <section className="sheet-batch-sources" aria-label="XLSX 工作簿范围选择">
@@ -833,6 +1088,14 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
         </ul>
       )}
 
+      {inputs.length >= 2 && (
+        <SheetReconcileTool
+          key={inputs.map(({ id }) => id).join(',')}
+          sources={inputs.map(({ source }) => source)}
+          busy={busy || loading}
+        />
+      )}
+
       {plan && analysis && exportTable && (
         <>
           <div className="sheet-batch-summary" role="status">
@@ -979,6 +1242,8 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
                   onChange={(event) => {
                     const checked = event.currentTarget.checked;
                     setRecordOptions((current) => ({ ...current, hasHeader: checked }));
+                    setAppliedPresetId(undefined);
+                    setPresetNotice('');
                   }}
                 />
                 合并结果的列名行作为表头（不参与检查）
@@ -991,6 +1256,8 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
                   onChange={(event) => {
                     const checked = event.currentTarget.checked;
                     setRecordOptions((current) => ({ ...current, trimWhitespace: checked }));
+                    setAppliedPresetId(undefined);
+                    setPresetNotice('');
                   }}
                 />
                 判重时忽略文本首尾空格
@@ -1003,6 +1270,8 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
                   onChange={(event) => {
                     const checked = event.currentTarget.checked;
                     setRecordOptions((current) => ({ ...current, ignoreCase: checked }));
+                    setAppliedPresetId(undefined);
+                    setPresetNotice('');
                   }}
                 />
                 判重时忽略英文大小写
@@ -1054,7 +1323,8 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
                   <p>尚未选择清洗规则。</p>
                 ) : (
                   <p>
-                    预览 {cleaningPreview.changes.length.toLocaleString()} 项变化；原始输入保持不变。
+                    预览 {cleaningPreview.changes.length.toLocaleString()}{' '}
+                    项变化；原始输入保持不变。
                   </p>
                 )}
                 {cleaningPreview.changes.length > 0 && (

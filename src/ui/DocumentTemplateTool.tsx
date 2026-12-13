@@ -361,13 +361,15 @@ export class DocumentTemplateToolSession {
       return false;
     const roles = { ...this.view.roles };
     for (const [index, location] of this.view.inspection.paragraphs.entries()) {
+      const key = documentTemplateLocationKey(location);
+      if (roles[key]) continue;
       const suggestion = suggestDocxTemplateRole(
         location.text,
         index,
         (role) => documentTemplateAllowedRoles(location, this.profile).includes(role),
         location.writable,
       );
-      roles[documentTemplateLocationKey(location)] = suggestion.role;
+      roles[key] = suggestion.role;
     }
     this.publish({
       roles,

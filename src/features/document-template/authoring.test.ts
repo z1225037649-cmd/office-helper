@@ -70,6 +70,20 @@ describe('本地个人DOCX模板', () => {
     expect(parseSavedDocxTemplates(JSON.parse(serialized))).toEqual([saved]);
   });
 
+  it('reports invalid or inaccessible browser storage without implying a template export flow', () => {
+    const expectedMessage =
+      '无法读取本地模板库。内容无效或浏览器本地存储不可用，请检查此浏览器的本地存储设置后重试。';
+    const invalidStorage = { getItem: () => '{' };
+    const inaccessibleStorage = {
+      getItem: () => {
+        throw new Error('storage denied');
+      },
+    };
+
+    expect(() => readSavedDocxTemplates(invalidStorage)).toThrow(expectedMessage);
+    expect(() => readSavedDocxTemplates(inaccessibleStorage)).toThrow(expectedMessage);
+  });
+
   it('rejects invalid or oversized saved template collections', () => {
     const saved = createSavedDocxTemplate(
       '单位格式',

@@ -210,6 +210,20 @@ describe('逐项明确绑定，不执行上传正文指令', () => {
     ]);
   });
 
+  it('结构建议只填未选段落并保留人工角色', async () => {
+    const { session, inspection } = fixture();
+    await session.load(file(sourceBytes));
+    expect(session.choose(inspection.paragraphs[0]!, 'body')).toBe(true);
+
+    expect(session.applyStructureSuggestions()).toBe(true);
+
+    expect(session.snapshot.roles).toEqual({
+      'paragraph:0': 'body',
+      'paragraph:1': 'preserve',
+    });
+    expect(session.snapshot.roles).not.toHaveProperty('section:0');
+  });
+
   it('缺项时不调用模块prepare，受保护项不能选写入角色，伪造原SHA也不能选择', async () => {
     const { session, api, inspection, chooseAll, plan } = fixture();
     await session.load(file(sourceBytes));
