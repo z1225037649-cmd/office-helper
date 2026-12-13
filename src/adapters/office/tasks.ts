@@ -12,6 +12,7 @@ import type {
 import { HelperError } from '../../core/errors';
 import { noticeText, validateExtendedPlan } from '../../core/extended-actions';
 import { assertSameSelection } from '../../core/selection';
+import { excelSelectionReadUnavailable } from '../../core/selection-read-failure';
 
 type Identity = Pick<SelectionSnapshot, 'documentId' | 'documentName'>;
 type SheetPlan = Extract<ExtendedActionPlan, { type: `sheet.${string}` }>;
@@ -19,6 +20,7 @@ interface Origin {
   snapshot: SelectionSnapshot;
   sheetId: string;
   address: string;
+  context: Excel.RequestContext;
   range?: Excel.Range;
   zoom?: Excel.PageLayoutZoomOptions;
 }
@@ -119,6 +121,7 @@ export class OfficeTasks {
         snapshot: structuredClone(captured),
         sheetId,
         address: snapshot.targetLabel,
+        context,
         range: tracked,
         zoom: details.zoom,
       });
@@ -180,6 +183,18 @@ export class OfficeTasks {
         stale('本次修改的属性已有后续编辑，未覆盖；请使用原生撤销或重新预览。');
       if (change.plan.type === 'sheet.print' && !equal(current.zoom, change.afterZoom)) stale();
       try {
+        // This read must settle before any restoration write is queued.
+        // Success is not proof of a global foreground-workbook identity.
+        const selected = context.workbook.getSelectedRange();
+        selected.load('address');
+        await context.sync();
+      } catch (error) {
+        if (excelSelectionReadUnavailable(error))
+          stale('当前选区无法核验，本次尚未恢复。请回到原文件后重试。');
+        throw error;
+      }
+      this.assertDocument(change.after);
+      try {
         await this.write(context, range, change.plan, change.before, change.beforeZoom);
         const restored = await this.state(context, range, change.origin, change.before);
         this.checkData(change.before, restored.snapshot);
@@ -218,6 +233,17 @@ export class OfficeTasks {
       const current = await this.state(context, range, origin, snapshot, false);
       this.checkData(snapshot, current.snapshot);
       this.assertDocument(snapshot);
+      try {
+        // This read must settle before either activation or selection is queued.
+        // Success is not proof of a global foreground-workbook identity.
+        const selected = context.workbook.getSelectedRange();
+        selected.load('address');
+        await context.sync();
+      } catch (error) {
+        if (excelSelectionReadUnavailable(error))
+          stale('当前选区无法核验，本次尚未定位。请回到原文件后重试。');
+        throw error;
+      }
       range.worksheet.activate();
       range.getCell(row, column).select();
       await context.sync();
@@ -276,7 +302,7 @@ export class OfficeTasks {
           .getRange(origin.address.slice(origin.address.lastIndexOf('!') + 1));
       return action(context, range);
     };
-    return origin.range ? Excel.run(origin.range, run) : Excel.run(run);
+    return origin.range ? Excel.run(origin.range, run) : Excel.run(origin.context, run);
   }
 
   private async state(
@@ -676,6 +702,7 @@ export class OfficeTasks {
     plan: Extract<ExtendedActionPlan, { type: 'document.saveCopy' | 'document.exportPdf' }>,
     expected: SelectionSnapshot,
   ): Promise<ChangeReceipt> {
+    this.assertDocument(expected);
     const pdf = plan.type === 'document.exportPdf';
     const scope = plan.type === 'document.exportPdf' ? (plan.scope ?? 'document') : 'document';
     const nativeScope =
@@ -739,8 +766,9 @@ export class OfficeTasks {
         )
           return guidance();
         const bytes = await getOfficeFile(pdf);
+        this.assertDocument(expected);
         await this.verify(expected, false);
-        this.active();
+        this.assertDocument(expected);
         const blob = new Blob([new Uint8Array(bytes)], {
           type: pdf ? 'application/pdf' : 'application/octet-stream',
         });
@@ -776,21 +804,32 @@ export class OfficeTasks {
       return guidance();
     }
     let stream: SaveStream | undefined;
-    let wrote = false;
+    let saveAttempted = false;
     try {
+      this.assertDocument(expected);
       const bytes = await getOfficeFile(pdf);
+      this.assertDocument(expected);
       await this.verify(expected, false);
-      this.active();
+      this.assertDocument(expected);
       if (!handle.name || handle.name.toLowerCase() !== plan.fileName.toLowerCase())
         return guidance();
       // A picker may return the source file. Reject known matching names conservatively.
       if (sourceNames.has(handle.name.toLowerCase())) return guidance();
+      // Creating a writer can already affect the chosen file. Later guards stop
+      // subsequent operations; they do not roll back native operations in flight.
+      saveAttempted = true;
       stream = await handle.createWritable();
-      wrote = true;
+      this.assertDocument(expected);
       await stream.write(bytes);
+      this.assertDocument(expected);
       await stream.close();
       stream = undefined;
-      const saved = new Uint8Array(await (await handle.getFile()).arrayBuffer());
+      this.assertDocument(expected);
+      const savedFile = await handle.getFile();
+      this.assertDocument(expected);
+      const savedBuffer = await savedFile.arrayBuffer();
+      this.assertDocument(expected);
+      const saved = new Uint8Array(savedBuffer);
       if (saved.length !== bytes.length || saved.some((byte, index) => byte !== bytes[index]))
         throw new Error('Saved bytes differ');
       const receipt = {
@@ -818,12 +857,14 @@ export class OfficeTasks {
         }
       }
       const fallback = guidance();
-      if (wrote) fallback.message = `目标位置可能已有部分文件，请先检查并处理。${fallback.message}`;
+      if (saveAttempted)
+        fallback.message = `目标位置可能已生成或更新文件，请先检查并处理。${fallback.message}`;
       return fallback;
     }
   }
 
   private retainExport(exported: ExportResult): NonNullable<ChangeReceipt['actions']> {
+    this.active();
     const id = `office-result:${crypto.randomUUID()}`;
     this.exportedResults.set(id, exported);
     // Retain at most four results and 128 MiB, including their optional native handles.

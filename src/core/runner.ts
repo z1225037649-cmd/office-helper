@@ -15,13 +15,22 @@ import { HelperError } from './errors';
 import { validateExtendedPlan } from './extended-actions';
 import { FeatureRegistry } from './registry';
 import { assertSameSelection, assertSelectionLimit } from './selection';
+import { isExcelSelectionReadUnavailable } from './selection-read-failure';
 import { validateTextPlan } from './text-format';
+import {
+  BID_BOUNDARY_FEATURE,
+  captureBidBoundaryToken,
+  readBidBoundarySelection,
+  recordBidBoundaryBusiness,
+  type BidBoundaryToken,
+} from '../dev/bid-boundary';
 
 interface PendingTask {
   view: PreparedTask;
   selection: SelectionSnapshot;
   plan: ActionPlan;
   featureId: string;
+  bidBoundaryToken?: BidBoundaryToken;
 }
 
 /** 界面、快捷按钮和未来的 AI 都经由同一个执行入口。 */
@@ -51,14 +60,30 @@ export class TaskRunner {
     expectedSelection?: SelectionSnapshot,
   ): Promise<PreparedTask> {
     return this.exclusive(async () => {
+      const bidBoundaryToken =
+        import.meta.env.DEV && featureId === BID_BOUNDARY_FEATURE
+          ? captureBidBoundaryToken(this.host, featureId)
+          : undefined;
       const feature = this.registry.get(featureId);
       const reason = this.registry.unavailableReason(feature, this.host.info);
       if (reason) throw new HelperError('UNAVAILABLE', reason);
-      const selection = await this.host.readSelection(feature.readOptions);
+      const selection = await readBidBoundarySelection(
+        this.host,
+        featureId,
+        'prepare',
+        feature.readOptions,
+      );
       if (expectedSelection) assertSameSelection(expectedSelection, selection);
       assertSelectionLimit(selection);
       if (!feature.kinds.includes(selection.kind))
         throw new HelperError('UNAVAILABLE', '当前文件类型已改变，请重新打开助手。');
+      if (bidBoundaryToken)
+        recordBidBoundaryBusiness(this.host, featureId, selection.documentName, {
+          sessionToken: bidBoundaryToken,
+          stage: 'prepare-input',
+          parameters,
+          readSnapshot: selection,
+        });
       const { summary, plan, confirmLabel, previewDetails } = feature.prepare(
         structuredClone(selection),
         parameters,
@@ -95,30 +120,92 @@ export class TaskRunner {
       this.pending.clear();
       this.report = undefined;
       this.resultActions.clear();
+      const pendingBefore = !!bidBoundaryToken && this.pending.has(view.id);
       this.pending.set(view.id, {
         view,
         featureId,
         selection: structuredClone(selection),
         plan: structuredClone(plan),
+        ...(bidBoundaryToken ? { bidBoundaryToken } : {}),
       });
+      if (bidBoundaryToken && plan.type === 'report')
+        recordBidBoundaryBusiness(this.host, featureId, selection.documentName, {
+          sessionToken: bidBoundaryToken,
+          stage: 'prepared',
+          parameters,
+          preparedTask: view,
+          plan,
+          taskId: view.id,
+          pendingBefore,
+          pendingAfter: this.pending.has(view.id),
+          readSnapshot: selection,
+          historyCount: this.entries.length,
+          canUndo: this.canUndo,
+        });
       return view;
     });
   }
 
-  cancel(id: string): void {
+  cancel(id: string, reason: 'cancel' | 'return-edit' | 'defer' = 'cancel'): void {
+    const task = import.meta.env.DEV ? this.pending.get(id) : undefined;
+    const pendingBefore = !!task?.bidBoundaryToken && this.pending.has(id);
     this.pending.delete(id);
+    if (task?.bidBoundaryToken)
+      recordBidBoundaryBusiness(this.host, task.featureId, task.selection.documentName, {
+        sessionToken: task.bidBoundaryToken,
+        stage: 'pending-cancelled',
+        taskId: id,
+        reason,
+        pendingBefore,
+        pendingAfter: this.pending.has(id),
+        historyCount: this.entries.length,
+        canUndo: this.canUndo,
+      });
   }
 
   async execute(id: string): Promise<TaskResult> {
     return this.exclusive(async () => {
       const task = this.pending.get(id);
       if (!task) throw new HelperError('EXPIRED_TASK', '这次预览已经结束，请重新选择功能。');
+      const pendingBefore = !!task.bidBoundaryToken && this.pending.has(id);
       this.pending.delete(id);
       const feature = this.registry.get(task.featureId);
       const reason = this.registry.unavailableReason(feature, this.host.info);
       if (reason) throw new HelperError('UNAVAILABLE', reason);
       this.validatePlan(task.plan, task.selection);
-      const current = await this.host.readSelection(feature.readOptions);
+      let current: SelectionSnapshot;
+      try {
+        // This is the execute preflight: apply has not been called and the
+        // pending preview was already consumed. Do not widen this catch to any
+        // operation that could have queued a native mutation.
+        current = await readBidBoundarySelection(
+          this.host,
+          task.featureId,
+          'execute-preflight',
+          feature.readOptions,
+        );
+      } catch (error) {
+        if (
+          this.host.info.id === 'office' &&
+          this.host.info.kind === 'sheet' &&
+          task.selection.kind === 'sheet' &&
+          isExcelSelectionReadUnavailable(error)
+        )
+          throw new HelperError(
+            'STALE_SELECTION',
+            '当前选区无法核验，本次尚未执行。请回到原文件，重新选择单一区域并重新预览。',
+          );
+        throw error;
+      }
+      if (task.bidBoundaryToken)
+        recordBidBoundaryBusiness(this.host, task.featureId, current.documentName, {
+          sessionToken: task.bidBoundaryToken,
+          stage: 'execute-preflight',
+          taskId: id,
+          pendingBefore,
+          pendingAfter: this.pending.has(id),
+          readSnapshot: current,
+        });
       try {
         assertSameSelection(task.selection, current);
       } catch (error) {
@@ -181,7 +268,27 @@ export class TaskRunner {
           },
           ...this.entries,
         ].slice(0, 20);
-      return { message, canUndo: this.canUndo, outcome, location, findings, actions };
+      const result: TaskResult = {
+        message,
+        canUndo: this.canUndo,
+        outcome,
+        location,
+        findings,
+        actions,
+      };
+      if (task.bidBoundaryToken)
+        recordBidBoundaryBusiness(this.host, task.featureId, current.documentName, {
+          sessionToken: task.bidBoundaryToken,
+          stage: 'executed',
+          taskId: id,
+          result,
+          historyCount: this.entries.length,
+          canUndo: result.canUndo,
+          pendingBefore: this.pending.has(id),
+          pendingAfter: this.pending.has(id),
+          readSnapshot: current,
+        });
+      return result;
     });
   }
 
@@ -241,6 +348,15 @@ export class TaskRunner {
   }
 
   private validatePlan(plan: ActionPlan, selection: SelectionSnapshot): void {
+    if (
+      plan.type === 'document.exportPdf' &&
+      plan.mode === 'printCopy' &&
+      (this.host.info.id !== 'wps' || this.host.info.kind !== 'sheet' || selection.kind !== 'sheet')
+    )
+      throw new HelperError(
+        'UNAVAILABLE',
+        '独立打印副本目前仅支持 WPS 表格；请改用普通 PDF 导出。',
+      );
     if (plan.type === 'report') {
       if (typeof plan.message !== 'string' || !plan.message.trim())
         throw new HelperError('INVALID_PLAN', '检查结果无效，请重新检查。');
@@ -249,7 +365,7 @@ export class TaskRunner {
         if (!Array.isArray(plan.findings) || plan.findings.length > 200)
           throw new HelperError('INVALID_PLAN', '检查结果过多，请缩小范围。');
         for (const finding of plan.findings) {
-          const textParagraphs = selection.documentParagraphs;
+          const textParagraphs = selection.documentTextParagraphs ?? selection.documentParagraphs;
           const sheetRows = selection.values;
           const textFinding = !!textParagraphs;
           if (

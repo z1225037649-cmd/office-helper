@@ -425,6 +425,7 @@ describe('扩展专项门禁和原生只读证据', () => {
     try {
       expect(createExtendedObserver(wrapped, c)).toEqual({
         read: expect.any(Function),
+        readPeer: expect.any(Function),
         notice: expect.any(Function),
       });
     } finally {

@@ -8,12 +8,19 @@ import type {
 } from './types';
 import { validateSources } from './validate';
 
-const WHITESPACE_SUGGESTION = 'Review surrounding whitespace; the original value is unchanged.';
-const BLANK_SUGGESTION = 'Review whether these blank representations should be consistent.';
-const DATE_SUGGESTION = 'Verify the intended date manually; the original value is unchanged.';
-const MIXED_SUGGESTION = 'Review the intended column format; no value conversion was applied.';
+const WHITESPACE_SUGGESTION = '请核对值前后的空白字符，原始值未更改。';
+const BLANK_SUGGESTION = '请核对这些空值的表示方式是否需要统一。';
+const DATE_SUGGESTION = '请人工核对预期日期，原始值未更改。';
+const MIXED_SUGGESTION = '请核对此列的预期格式，未进行值转换。';
 const maximumStoredFindings = 500;
 const maximumRelatedRows = 200;
+
+interface SourceColumnTypes {
+  readonly source: SheetBatchSource;
+  readonly columnIndex: number;
+  readonly types: ReadonlyMap<ObservedValueType, readonly number[]>;
+  readonly rowCount: number;
+}
 
 function sampledRows(groups: Iterable<readonly number[]>): {
   relatedRowIndexes: number[];
@@ -141,10 +148,78 @@ function sourceAddressFields(
   return addresses.length ? { relatedSourceAddresses: addresses } : {};
 }
 
+/** Add only type pairs not already described by a within-source finding. */
+function crossSourceTypeFinding(
+  columnName: string,
+  columns: readonly SourceColumnTypes[],
+): NormalizationFinding | undefined {
+  if (columns.length < 2) return undefined;
+  const observedTypes = [...new Set(columns.flatMap((column) => [...column.types.keys()]))];
+  const hasUnreportedPair = observedTypes.some((first, index) =>
+    observedTypes
+      .slice(index + 1)
+      .some((second) =>
+        columns.every((column) => !column.types.has(first) || !column.types.has(second)),
+      ),
+  );
+  if (!hasUnreportedPair) return undefined;
+
+  // Interleave types and sources before sampling rows. A large first source must
+  // not consume the whole preview and hide the other side of the mismatch.
+  const groupsByType = observedTypes.map((type) =>
+    columns.flatMap((column) => {
+      const rows = column.types.get(type);
+      return rows ? [{ column, rows }] : [];
+    }),
+  );
+  const groups: { column: SourceColumnTypes; rows: readonly number[] }[] = [];
+  for (let index = 0; index < columns.length; index += 1) {
+    for (const typeGroups of groupsByType) {
+      const group = typeGroups[index];
+      if (group) groups.push(group);
+    }
+  }
+  const relatedSourceCells: NonNullable<NormalizationFinding['relatedSourceCells']>[number][] = [];
+  for (let offset = 0; offset < maximumRelatedRows; offset += 1) {
+    let foundRow = false;
+    for (const { column, rows } of groups) {
+      const rowIndex = rows[offset];
+      if (rowIndex === undefined) continue;
+      foundRow = true;
+      const { source, columnIndex } = column;
+      const address = sourceAddress(source, columnIndex, rowIndex);
+      relatedSourceCells.push({
+        sourceLabel: source.sourceLabel,
+        rowIndex,
+        ...(address ? { sourceAddress: address } : {}),
+        ...(source.provenance ? { provenance: { ...source.provenance } } : {}),
+      });
+      if (relatedSourceCells.length === maximumRelatedRows) break;
+    }
+    if (!foundRow || relatedSourceCells.length === maximumRelatedRows) break;
+  }
+
+  return {
+    kind: 'mixed-value-types',
+    scope: 'cross-source',
+    sourceLabel: '合并结果（跨来源）',
+    columnName,
+    rowIndex: null,
+    observedTypes,
+    relatedRowIndexCount: columns.reduce((count, column) => count + column.rowCount, 0),
+    relatedSourceCells,
+    relatedSourceAddresses: relatedSourceCells.map((cell) => {
+      const file = cell.provenance?.sourceFile ?? cell.sourceLabel;
+      return `${file} · ${cell.sourceAddress ?? `逻辑记录 ${cell.rowIndex + 1}`}`;
+    }),
+    suggestion: `此输出列在不同来源之间存在类型混用。${MIXED_SUGGESTION}`,
+  };
+}
+
 /**
  * Inspect string whitespace, inconsistent blank representations, strict ISO date values,
- * and mixed or non-finite values. This function reports review findings only and never
- * returns replacement values or changes its inputs.
+ * and mixed or non-finite values. Exact mapped output headers also identify new
+ * cross-source type pairs. This function never replaces values or changes inputs.
  */
 export function analyzeSheetNormalization(
   sources: readonly SheetBatchSource[],
@@ -156,6 +231,7 @@ export function analyzeSheetNormalization(
     findingCount += 1;
     if (findings.length < maximumStoredFindings) findings.push(finding);
   };
+  const outputColumnTypes = new Map<string, SourceColumnTypes[]>();
 
   for (const source of sources) {
     for (let columnIndex = 0; columnIndex < source.headers.length; columnIndex += 1) {
@@ -209,7 +285,7 @@ export function analyzeSheetNormalization(
             columnName,
             rowIndex,
             ...sourceAddressFields(source, columnIndex, rowIndex),
-            suggestion: 'Review the numeric value; it is not finite and remains unchanged.',
+            suggestion: '请核对此数值：它不是有限数值，原始值未更改。',
           });
         }
         if (typeof value === 'string') {
@@ -288,7 +364,25 @@ export function analyzeSheetNormalization(
           suggestion: DATE_SUGGESTION,
         });
       }
+
+      if (valueTypes.size > 0) {
+        const columns = outputColumnTypes.get(columnName) ?? [];
+        columns.push({
+          source,
+          columnIndex,
+          types: new Map(
+            [...valueTypes].map(([type, rows]) => [type, rows.slice(0, maximumRelatedRows)]),
+          ),
+          rowCount: [...valueTypes.values()].reduce((count, rows) => count + rows.length, 0),
+        });
+        outputColumnTypes.set(columnName, columns);
+      }
     }
+  }
+
+  for (const [columnName, columns] of outputColumnTypes) {
+    const finding = crossSourceTypeFinding(columnName, columns);
+    if (finding) addFinding(finding);
   }
 
   return { findings, findingCount };

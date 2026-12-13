@@ -2,28 +2,43 @@ import { describe, expect, it } from 'vitest';
 import { MockAdapter } from '../../src/adapters/mock/adapter';
 import { FeatureRegistry } from '../../src/core/registry';
 import { TaskRunner } from '../../src/core/runner';
-import type { DocumentParagraphSnapshot, SelectionSnapshot } from '../../src/core/contracts';
+import type { DocumentTextParagraphSnapshot, SelectionSnapshot } from '../../src/core/contracts';
 import { features } from '../../src/features';
 import { analyzeBidChecklist } from '../../src/features/bid-checklist/analyze';
 import { bidRequirementId } from '../../src/features/bid-checklist/association';
 import { bidChecklist } from '../../src/features/bid-checklist/feature';
 
 describe('标书要求候选清单工作流', () => {
+  it('只读正文能力可运行BID，不要求或开放标题写入能力', async () => {
+    const host = new MockAdapter('text');
+    host.info.capabilities = host.info.capabilities.filter(
+      (capability) => capability !== 'text.documentStyles',
+    );
+    const registry = new FeatureRegistry(features);
+    expect(host.info.capabilities).toContain('text.documentRead');
+    expect(registry.unavailableReason(bidChecklist, host.info)).toBeUndefined();
+    expect(
+      registry.unavailableReason(registry.get('text.documentStyles'), host.info),
+    ).toBeDefined();
+    const before = await host.readSelection({ includeDocumentTextParagraphs: true });
+    const runner = new TaskRunner(host, registry);
+    const prepared = await runner.prepare('document.bidChecklist');
+    expect(prepared.changesDocument).toBe(false);
+    expect((await runner.execute(prepared.id)).canUndo).toBe(false);
+    expect(await host.readSelection({ includeDocumentTextParagraphs: true })).toEqual(before);
+  });
+
   it('注册为文字文档只读报告，保留来源段落、原文和偏移', async () => {
     const host = new MockAdapter('text');
-    const documentParagraphs: DocumentParagraphSnapshot[] = [
+    const documentTextParagraphs: DocumentTextParagraphSnapshot[] = [
       {
         index: 0,
         text: '投标人必须提供有效营业执照。',
-        style: 'Normal',
-        isListItem: false,
         inTable: false,
       },
       {
         index: 1,
         text: '响应方案应满足技术参数。',
-        style: 'Normal',
-        isListItem: false,
         inTable: false,
       },
     ];
@@ -33,15 +48,15 @@ describe('标书要求候选清单工作流', () => {
       kind: 'text',
       targetId: 'document-body',
       targetLabel: '全文（2 个段落）',
-      revision: JSON.stringify(documentParagraphs),
-      documentParagraphs,
+      revision: JSON.stringify(documentTextParagraphs),
+      documentTextParagraphs,
     };
     const readSelection = host.readSelection.bind(host);
     host.readSelection = async (options) =>
-      options?.includeDocumentParagraphs ? structuredClone(selection) : readSelection(options);
+      options?.includeDocumentTextParagraphs ? structuredClone(selection) : readSelection(options);
     const runner = new TaskRunner(host, new FeatureRegistry(features));
-    const before = await host.readSelection({ includeDocumentParagraphs: true });
-    const requirementEntries = documentParagraphs.flatMap((paragraph) =>
+    const before = await host.readSelection({ includeDocumentTextParagraphs: true });
+    const requirementEntries = documentTextParagraphs.flatMap((paragraph) =>
       analyzeBidChecklist(paragraph.text).map((candidate) => ({
         paragraphIndex: paragraph.index,
         candidate,
@@ -95,7 +110,7 @@ describe('标书要求候选清单工作流', () => {
         row: 1,
       }),
     ]);
-    expect(await host.readSelection({ includeDocumentParagraphs: true })).toEqual(before);
+    expect(await host.readSelection({ includeDocumentTextParagraphs: true })).toEqual(before);
   });
 
   it('目录和本地短句可以找到入口', async () => {

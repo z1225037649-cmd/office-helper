@@ -16,6 +16,7 @@ import {
   featureParameters,
   featuresFor,
   normalizeText,
+  peerFixtureConfig,
   same,
   type ExtendedConfig,
   type ExtendedFeature,
@@ -25,13 +26,14 @@ export type ExtendedStatus = 'passed' | 'unsupported' | 'manual-required' | 'man
 export type ExtendedReport = (stage: string, details: Record<string, unknown>) => Promise<void>;
 type Capture = { native: ExtendedNativeState; selection: SelectionSnapshot };
 type Preview = { feature: ExtendedFeature; task: PreparedTask; before: Capture };
+type Recovery = { check: string; feature: ExtendedFeature; before: Capture };
 const wrapRowScope = '核对可观察行高和隐藏状态；不验证隐藏行内部高度。';
 const errorCode = (error: unknown) => (error as { code?: string } | null)?.code;
 function expect(value: unknown, message: string): asserts value {
   if (!value) throw new Error(message);
 }
 
-/** Development-only coordinator; all feature writes use createRuntime(host).runner. */
+/** Development-only coordinator; all feature writes use the real runtime runner. */
 export class ExtendedCheckSession {
   private readonly runtime;
   private claimed = false;
@@ -44,6 +46,7 @@ export class ExtendedCheckSession {
   private preview?: Preview;
   private change?: Preview & { after: Capture };
   private records?: { before: Capture; result: TaskResult };
+  private recovery?: Recovery;
   private result?: TaskResult;
   readonly evidence: { check: string; status: ExtendedStatus }[] = [];
 
@@ -57,7 +60,35 @@ export class ExtendedCheckSession {
     assertExtendedConfig(config);
     expect(import.meta.env.DEV, '只允许开发诊断。');
     expect(host.info.id === config.host && host.info.kind === config.kind, '宿主矩阵不匹配。');
-    this.runtime = createRuntime(host);
+    const requireWritable = () =>
+      expect(!this.recovery, '负向验证与原稿恢复锁期间禁止写入、恢复或打开输出。');
+    this.runtime = createRuntime({
+      info: host.info,
+      readSelection: (options) => host.readSelection(options),
+      apply: (plan, expected) => {
+        requireWritable();
+        return host.apply(plan, expected);
+      },
+      undo: (receipt) => {
+        requireWritable();
+        return host.undo(receipt);
+      },
+      ...(host.locate
+        ? {
+            locate: (selection: SelectionSnapshot, row: number, column: number) =>
+              host.locate!(selection, row, column),
+          }
+        : {}),
+      ...(host.openResult
+        ? {
+            openResult: (id: string) => {
+              requireWritable();
+              return host.openResult!(id);
+            },
+          }
+        : {}),
+      dispose: () => host.dispose(),
+    });
   }
 
   get state() {
@@ -71,6 +102,12 @@ export class ExtendedCheckSession {
       after: this.change?.after,
       result: this.result,
       findings: this.records?.result.findings,
+      recovery: this.recovery
+        ? {
+            check: this.recovery.check,
+            next: '用原生 UI 返回原专用文件，撤回受控编辑并恢复原精确选区，再严格复核原快照。',
+          }
+        : undefined,
     };
   }
 
@@ -241,6 +278,72 @@ export class ExtendedCheckSession {
     await this.record(`${item.feature}.stale`, 'passed');
   }
 
+  async switchFileStale(): Promise<void> {
+    await this.sourceOperation(async () => {
+      const item = this.requirePreview();
+      expect(!this.change, '请先恢复本轮修改。');
+      const check = `${item.feature}.switch-dedicated-file-stale`;
+      if (this.config.host === 'office') {
+        this.recovery = { check, feature: item.feature, before: item.before };
+        this.runtime.runner.cancel(item.task.id);
+        this.preview = undefined;
+        await this.record(check, 'manual-required', {
+          runnerAttempted: false,
+          countsAsStalePass: false,
+          reason:
+            'Office 任务窗格仍绑定原文件，不能可靠观察另一原生窗口；未执行跨文件 runner 拒绝，人工说明不计 STALE_SELECTION 通过。',
+        });
+        return;
+      }
+      const current = await this.capturePeer(item.feature);
+      this.recovery = { check, feature: item.feature, before: item.before };
+      this.preview = undefined;
+      await this.rejectsStale(() => this.runtime.runner.execute(item.task.id));
+      expect(
+        same(current, await this.capturePeer(item.feature)),
+        '跨文件拒绝后另一专用文件或选区发生变化。',
+      );
+      await this.record(check, 'passed', {
+        runnerAttempted: true,
+        rejection: 'STALE_SELECTION',
+        peerMatrix: peerFixtureConfig(this.config).matrix,
+        peerIdentity: '由当前已鉴权配置派生的同 run、同类型唯一专用样本；完整内容和标记已核对。',
+        peerUnchanged: true,
+        originalSourceRetained: true,
+      });
+    });
+  }
+
+  private async capturePeer(feature: ExtendedFeature): Promise<Capture> {
+    expect(this.observer.readPeer, '此宿主没有有界的同轮专用文件只读观察接口。');
+    const peer = peerFixtureConfig(this.config);
+    const native = await this.observer.readPeer();
+    assertNativeFixture(native, peer);
+    const selection = await this.host.readSelection({
+      ...this.runtime.registry.get(feature).readOptions,
+      ...(this.config.kind === 'sheet' ? { includePrintSettings: true } : {}),
+    });
+    assertExtendedSelection(selection, peer);
+    expect(selection.documentId !== this.sourceId, '尚未切换到另一同轮专用文件。');
+    return { native, selection };
+  }
+
+  async verifyReturnedSource(): Promise<void> {
+    await this.sourceOperation(async () => {
+      const recovery = this.recovery;
+      expect(recovery, '没有待复核的原稿快照。');
+      expect(
+        same(recovery.before, await this.capture(recovery.feature)),
+        '返回原稿后的完整内容、格式、文件身份或原精确选区不等于原快照；不能解除锁定。',
+      );
+      this.recovery = undefined;
+      await this.record(`${recovery.check}.source-restored`, 'passed', {
+        originalSnapshotMatched: true,
+        originalSourceRetained: true,
+      });
+    }, true);
+  }
+
   async confirm(): Promise<void> {
     await this.sourceOperation(() => this.confirmSource());
   }
@@ -400,6 +503,54 @@ export class ExtendedCheckSession {
     await this.record(`sheet.checkRecords.locate.${id}`, 'passed', { address: expected.address });
   }
 
+  async recordsDataStale(id: string): Promise<void> {
+    await this.sourceOperation(async () => {
+      const records = this.records;
+      expect(
+        this.config.kind === 'sheet' &&
+          records &&
+          records.result.findings?.some((finding) => finding.id === id) &&
+          expectedFindings.some((finding) => finding.id === id),
+        '没有本轮原始查重漏填报告或未知结果。',
+      );
+      expect(!this.preview && !this.change, '请先取消预览或恢复本轮修改。');
+      expect(records.before.native.values?.[5]?.[3] === '', '原报告的 D6 不是预期空值。');
+      const expected = structuredClone(records.before.native);
+      expected.values![5]![3] = 'STALE';
+      const captureChanged = async (): Promise<Capture> => {
+        const native = await this.observer.read();
+        expect(
+          same(native, expected),
+          '只允许 ExtendedData!D6 从空串改为 STALE；文件、其余值、公式、格式和哨兵必须完全不变。',
+        );
+        const selection = await this.host.readSelection({
+          ...this.runtime.registry.get('sheet.checkRecords').readOptions,
+          includePrintSettings: true,
+        });
+        assertExtendedSelection(selection, this.config, false);
+        expect(selection.documentId === this.sourceId, '原生文件身份已改变。');
+        expect(
+          same(selection.printSettings, records.before.selection.printSettings),
+          '受控编辑时打印设置发生变化。',
+        );
+        return { native, selection };
+      };
+      const current = await captureChanged();
+      const check = 'sheet.checkRecords.records-data-stale';
+      this.recovery = { check, feature: 'sheet.checkRecords', before: records.before };
+      await this.rejectsStale(() => this.runtime.runner.locate(id));
+      expect(same(current, await captureChanged()), '过期报告拒绝后仍改变了数据、格式或选区。');
+      await this.record(check, 'passed', {
+        runnerAttempted: true,
+        rejection: 'STALE_SELECTION',
+        finding: id,
+        controlledEdit: 'ExtendedData!D6: empty string -> STALE',
+        editedSnapshotUnchanged: true,
+        originalSourceRetained: true,
+      });
+    });
+  }
+
   async openResult(id: string): Promise<void> {
     await this.sourceOperation(() => this.openResultSource(id));
   }
@@ -460,6 +611,9 @@ export class ExtendedCheckSession {
       evidenceCount: this.evidence.length,
       pending: this.state.pending ?? null,
       undo: this.state.undo ?? null,
+      recovery: this.state.recovery ?? null,
+      stalePolicy:
+        '只有真实 runner 精确拒绝 STALE_SELECTION 且前后快照一致才计自动通过。Office 跨文件 manual-required 的 runnerAttempted=false，人工说明不计 STALE_SELECTION 通过。',
       reason: '此入口不自动宣称五项四宿主总验收通过；需主线程按 CHECKLIST.md 复查所有必需项。',
     });
   }
@@ -468,14 +622,15 @@ export class ExtendedCheckSession {
     expect(this.claimed && !this.stopped, '尚未核验或已停止。');
   }
 
-  private requireSourcePhase(): void {
+  private requireSourcePhase(allowRecovery = false): void {
     this.requireSession();
     expect(this.phase === 'source', '已进入人工文件核验，不能返回原稿执行、恢复或定位。');
     expect(!this.enteringManualFiles, '正在结束原稿测试，不能开始其他原稿操作。');
+    expect(allowRecovery || !this.recovery, '负向验证后原稿锁定；必须先严格复核返回的原快照。');
   }
 
-  private async sourceOperation<T>(operation: () => Promise<T>): Promise<T> {
-    this.requireSourcePhase();
+  private async sourceOperation<T>(operation: () => Promise<T>, allowRecovery = false): Promise<T> {
+    this.requireSourcePhase(allowRecovery);
     this.sourceOperations++;
     try {
       return await operation();
@@ -497,6 +652,16 @@ export class ExtendedCheckSession {
       rejected = true;
     }
     expect(rejected, `原生任务未按 ${code} 安全拒绝。`);
+  }
+
+  private async rejectsStale(operation: () => Promise<unknown>): Promise<void> {
+    try {
+      await this.rejects(operation, 'STALE_SELECTION');
+    } catch (error) {
+      throw new Error('真实 runner 未精确拒绝 STALE_SELECTION；本负向项失败并停止。', {
+        cause: error,
+      });
+    }
   }
 }
 

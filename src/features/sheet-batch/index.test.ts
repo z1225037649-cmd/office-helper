@@ -1,9 +1,12 @@
+import * as XLSX from '@e965/xlsx';
 import { describe, expect, it } from 'vitest';
 import {
   analyzeSheetNormalization,
   createSheetBatchExportTable,
   createSheetBatchPlan,
+  mapXlsxRangeColumns,
   parseDelimitedText,
+  readXlsxRange,
 } from './index';
 import type { SheetBatchSource } from './index';
 
@@ -21,9 +24,20 @@ describe('standalone sheet batch preview', () => {
         values: ['first\ncontinued', '-2'],
         sourceLabel: 'source.csv',
         originalRowIndex: 0,
+        provenance: { sourceFile: 'source.csv' },
       },
-      { values: ['', undefined], sourceLabel: 'source.csv', originalRowIndex: 1 },
-      { values: ['last', ''], sourceLabel: 'source.csv', originalRowIndex: 2 },
+      {
+        values: ['', undefined],
+        sourceLabel: 'source.csv',
+        originalRowIndex: 1,
+        provenance: { sourceFile: 'source.csv' },
+      },
+      {
+        values: ['last', ''],
+        sourceLabel: 'source.csv',
+        originalRowIndex: 2,
+        provenance: { sourceFile: 'source.csv' },
+      },
     ]);
   });
 
@@ -302,5 +316,261 @@ describe('read-only normalization analysis', () => {
     expect(analysis.findingCount).toBe(601);
     expect(analysis.findings[0]?.relatedRowIndexes).toHaveLength(200);
     expect(analysis.findings[0]?.relatedRowIndexCount).toBe(600);
+  });
+});
+
+describe('cross-source output-column type review', () => {
+  function workbookSource(
+    file: string,
+    cells: Record<string, XLSX.CellObject>,
+    range = 'A1:A2',
+    mappedHeaders = ['金额'],
+    sheet = 'Data',
+  ): SheetBatchSource {
+    const workbook = XLSX.utils.book_new();
+    const addresses = Object.keys(cells).map((address) => XLSX.utils.decode_cell(address));
+    const usedRange = XLSX.utils.encode_range({
+      s: {
+        r: Math.min(...addresses.map((address) => address.r)),
+        c: Math.min(...addresses.map((address) => address.c)),
+      },
+      e: {
+        r: Math.max(...addresses.map((address) => address.r)),
+        c: Math.max(...addresses.map((address) => address.c)),
+      },
+    });
+    XLSX.utils.book_append_sheet(workbook, { ...cells, '!ref': usedRange }, sheet);
+    const bytes = XLSX.write(workbook, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+    return mapXlsxRangeColumns(readXlsxRange(bytes, file, sheet, range), mappedHeaders);
+  }
+
+  it('finds the number 12/text "12" mismatch after importing two real XLSX workbooks', () => {
+    const sources = [
+      workbookSource('amount-number.xlsx', { A1: { t: 's', v: '金额' }, A2: { t: 'n', v: 12 } }),
+      workbookSource('amount-text.xlsx', { A1: { t: 's', v: '金额' }, A2: { t: 's', v: '12' } }),
+    ];
+    const before = structuredClone(sources);
+    expect(sources.map((source) => analyzeSheetNormalization([source]).findingCount)).toEqual([
+      0, 0,
+    ]);
+
+    const analysis = analyzeSheetNormalization(sources);
+
+    expect(analysis.findingCount).toBe(1);
+    expect(analysis.findings).toEqual([
+      expect.objectContaining({
+        kind: 'mixed-value-types',
+        scope: 'cross-source',
+        sourceLabel: '合并结果（跨来源）',
+        columnName: '金额',
+        rowIndex: null,
+        observedTypes: ['number', 'text'],
+        relatedRowIndexCount: 2,
+        relatedSourceAddresses: ['amount-number.xlsx · Data!A2', 'amount-text.xlsx · Data!A2'],
+        relatedSourceCells: sources.map((source) => ({
+          sourceLabel: source.sourceLabel,
+          rowIndex: 0,
+          sourceAddress: 'Data!A2',
+          provenance: source.provenance,
+        })),
+      }),
+    ]);
+    expect(analysis.findings[0]).not.toHaveProperty('relatedRowIndexes');
+    expect(analysis.findings[0]).not.toHaveProperty('replacementValue');
+    expect(createSheetBatchPlan(sources).rows.map((row) => row.values)).toEqual([[12], ['12']]);
+    expect(sources).toEqual(before);
+  });
+
+  it('aligns explicit output mappings while preserving different source offsets and quoted addresses', () => {
+    const sources = [
+      workbookSource(
+        'number.xlsx',
+        {
+          B3: { t: 's', v: '金额' },
+          C3: { t: 's', v: '备注' },
+          B4: { t: 'n', v: 12 },
+          C4: { t: 's', v: 'first' },
+        },
+        'B3:C4',
+        ['Amount', 'Note'],
+        'Number Data',
+      ),
+      workbookSource(
+        'text.xlsx',
+        {
+          D5: { t: 's', v: '备注' },
+          E5: { t: 's', v: 'Price' },
+          D6: { t: 's', v: 'second' },
+          E6: { t: 's', v: '12' },
+        },
+        'D5:E6',
+        ['Note', 'Amount'],
+        "O'Brien Data",
+      ),
+    ];
+
+    const analysis = analyzeSheetNormalization(sources);
+
+    expect(createSheetBatchPlan(sources).columns).toEqual(['Amount', 'Note']);
+    expect(analysis.findingCount).toBe(1);
+    expect(analysis.findings[0]).toMatchObject({
+      columnName: 'Amount',
+      relatedSourceAddresses: ["number.xlsx · 'Number Data'!B4", "text.xlsx · 'O''Brien Data'!E6"],
+    });
+  });
+
+  it.each([
+    ['different names', 'Amount', 'Price'],
+    ['case-sensitive names', 'Amount', 'amount'],
+    ['distinct explicit mappings', 'Amount', 'Other amount'],
+  ])('does not compare %s', (_, first, second) => {
+    const sources = [
+      workbookSource('number.xlsx', { A1: { t: 's', v: 'Raw' }, A2: { t: 'n', v: 12 } }, 'A1:A2', [
+        first,
+      ]),
+      workbookSource('text.xlsx', { A1: { t: 's', v: 'Raw' }, A2: { t: 's', v: '12' } }, 'A1:A2', [
+        second,
+      ]),
+    ];
+    expect(analyzeSheetNormalization(sources)).toEqual({ findings: [], findingCount: 0 });
+  });
+
+  it('ignores cells outside the selected ranges, absent columns, and blank cells', () => {
+    const sources = [
+      workbookSource('first.xlsx', {
+        A1: { t: 's', v: '金额' },
+        A2: { t: 'n', v: 12 },
+        B1: { t: 's', v: 'Excluded' },
+        B2: { t: 's', v: '12' },
+      }),
+      workbookSource('second.xlsx', {
+        A1: { t: 's', v: '金额' },
+        A2: { t: 'n', v: 24 },
+        B1: { t: 's', v: 'Excluded' },
+        B2: { t: 'b', v: false },
+      }),
+      { sourceLabel: 'blanks', headers: ['金额'], rows: [[null], [null]] },
+      { sourceLabel: 'missing', headers: ['Note'], rows: [['12']] },
+    ];
+    expect(analyzeSheetNormalization(sources)).toEqual({ findings: [], findingCount: 0 });
+  });
+
+  it('keeps zero and false as real types and maps CSV logical records without fabricating addresses', () => {
+    const analysis = analyzeSheetNormalization([
+      {
+        sourceLabel: 'numbers',
+        headers: ['Value'],
+        rows: [[0]],
+        provenance: { sourceFile: 'a.csv' },
+      },
+      {
+        sourceLabel: 'flags',
+        headers: ['Value'],
+        rows: [[false]],
+        provenance: { sourceFile: 'b.tsv' },
+      },
+      { sourceLabel: 'empty', headers: ['Value'], rows: [[''], [undefined]] },
+    ]);
+    expect(analysis.findingCount).toBe(2); // One existing empty-representation finding plus one type mismatch.
+    expect(analysis.findings[1]).toMatchObject({
+      scope: 'cross-source',
+      observedTypes: ['number', 'boolean'],
+      relatedRowIndexCount: 2,
+      relatedSourceAddresses: ['a.csv · 逻辑记录 1', 'b.tsv · 逻辑记录 1'],
+    });
+    expect(
+      analysis.findings[1]?.relatedSourceCells?.every((cell) => cell.sourceAddress === undefined),
+    ).toBe(true);
+  });
+
+  it('accepts homogeneous values across sources and preserves actual Date types', () => {
+    const date = new Date('2024-02-29T00:00:00.000Z');
+    expect(
+      analyzeSheetNormalization([
+        { sourceLabel: 'one', headers: ['Value'], rows: [[date]] },
+        { sourceLabel: 'two', headers: ['Value'], rows: [[new Date(date)]] },
+      ]),
+    ).toEqual({ findings: [], findingCount: 0 });
+    expect(
+      analyzeSheetNormalization([
+        { sourceLabel: 'one', headers: ['Value'], rows: [[date]] },
+        { sourceLabel: 'two', headers: ['Value'], rows: [['2024-02-29']] },
+      ]).findings,
+    ).toEqual([
+      expect.objectContaining({ observedTypes: ['date', 'text'], scope: 'cross-source' }),
+    ]);
+  });
+
+  it('preserves existing within-source findings without duplicating an already reported type pair', () => {
+    const first = { sourceLabel: 'one', headers: ['Amount'], rows: [[12], ['12']] };
+    const original = analyzeSheetNormalization([first]);
+    expect(
+      analyzeSheetNormalization([first, { sourceLabel: 'two', headers: ['Amount'], rows: [[24]] }]),
+    ).toEqual(original);
+  });
+
+  it('adds a batch warning when another source introduces a previously unreported type pair', () => {
+    const analysis = analyzeSheetNormalization([
+      { sourceLabel: 'one', headers: ['Amount'], rows: [[12], ['12']] },
+      { sourceLabel: 'two', headers: ['Amount'], rows: [[false]] },
+    ]);
+    expect(analysis.findingCount).toBe(2);
+    expect(analysis.findings[0]).not.toHaveProperty('scope');
+    expect(analysis.findings[1]).toMatchObject({
+      scope: 'cross-source',
+      observedTypes: ['number', 'text', 'boolean'],
+    });
+  });
+
+  it('does not duplicate type pairs already covered by different within-source findings', () => {
+    const analysis = analyzeSheetNormalization([
+      { sourceLabel: 'one', headers: ['Amount'], rows: [[12], ['12']] },
+      { sourceLabel: 'two', headers: ['Amount'], rows: [[false], ['12']] },
+      { sourceLabel: 'three', headers: ['Amount'], rows: [[12], [false]] },
+    ]);
+    expect(analysis.findingCount).toBe(3);
+    expect(analysis.findings.every((finding) => finding.scope === undefined)).toBe(true);
+  });
+
+  it('bounds source-cell samples while retaining complete counts and examples of both types', () => {
+    const analysis = analyzeSheetNormalization([
+      { sourceLabel: 'one', headers: ['Amount'], rows: Array.from({ length: 201 }, () => [12]) },
+      { sourceLabel: 'two', headers: ['Amount'], rows: Array.from({ length: 201 }, () => ['12']) },
+    ]);
+    expect(analysis.findingCount).toBe(1);
+    expect(analysis.findings[0]?.relatedRowIndexCount).toBe(402);
+    expect(analysis.findings[0]?.relatedSourceCells).toHaveLength(200);
+    expect(analysis.findings[0]?.relatedSourceAddresses).toHaveLength(200);
+    expect(
+      analysis.findings[0]?.relatedSourceCells?.slice(0, 2).map((cell) => cell.sourceLabel),
+    ).toEqual(['one', 'two']);
+  });
+
+  it('retains the full count when cross-source findings exceed the stored preview budget', () => {
+    const analysis = analyzeSheetNormalization([
+      {
+        sourceLabel: 'one',
+        headers: ['Amount'],
+        rows: Array.from({ length: 500 }, () => [' 12 ']),
+      },
+      { sourceLabel: 'two', headers: ['Amount'], rows: [[12]] },
+    ]);
+    expect(analysis.findingCount).toBe(501);
+    expect(analysis.findings).toHaveLength(500);
+  });
+
+  it('continues to reject duplicate headers and ambiguous original sources before any review', () => {
+    expect(() =>
+      analyzeSheetNormalization([{ sourceLabel: 'one', headers: ['Amount', 'Amount'], rows: [] }]),
+    ).toThrow('duplicate header');
+    const source = {
+      sourceLabel: 'one',
+      headers: ['Amount'],
+      rows: [[12]],
+      provenance: { sourceFile: 'same.xlsx', sheetName: 'Data', selectedRange: 'A1:A2' },
+    };
+    expect(() =>
+      analyzeSheetNormalization([source, { ...source, sourceLabel: 'two', rows: [['12']] }]),
+    ).toThrow('无法区分导出来源');
   });
 });

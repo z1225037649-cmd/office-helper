@@ -34,14 +34,7 @@ async function fixture(t) {
 async function writeZip({ directory, source, archive }) {
   return run(
     join(process.env.WINDIR, 'System32/WindowsPowerShell/v1.0/powershell.exe'),
-    [
-      '-NoProfile',
-      '-NonInteractive',
-      '-ExecutionPolicy',
-      'Bypass',
-      '-EncodedCommand',
-      encodedScript,
-    ],
+    ['-NoProfile', '-NonInteractive', '-EncodedCommand', encodedScript],
     {
       env: {
         ...process.env,

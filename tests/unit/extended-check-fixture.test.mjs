@@ -33,6 +33,38 @@ async function setup() {
   return root;
 }
 
+// Simulate native XLSX serialization without connecting to a host or using real run files.
+async function sharedStringCopy(source, config) {
+  const zip = await JSZip.loadAsync(source);
+  const part = 'xl/worksheets/sheet2.xml';
+  let sheet = await zip.file(part).async('string');
+  for (const [index, address] of ['A1', 'B1', 'C1'].entries())
+    sheet = sheet.replace(
+      new RegExp(`<c r="${address}"[^>]*>.*?</c>`, 'u'),
+      `<c r="${address}" t="s"><v>${index}</v></c>`,
+    );
+  zip.file(part, sheet);
+  zip.file(
+    'xl/sharedStrings.xml',
+    `<?xml version="1.0"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="4" uniqueCount="4"><si><t>OFFICE_HELPER_EXTENDED_SECOND_SHEET</t></si><si><t>${config.run}</t></si><si><t>${config.matrix}</t></si><si><t>wrong</t></si></sst>`,
+  );
+  zip.file(
+    'xl/_rels/workbook.xml.rels',
+    (await zip.file('xl/_rels/workbook.xml.rels').async('string')).replace(
+      '</Relationships>',
+      '<Relationship Id="rIdSharedStrings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>',
+    ),
+  );
+  zip.file(
+    '[Content_Types].xml',
+    (await zip.file('[Content_Types].xml').async('string')).replace(
+      '</Types>',
+      '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>',
+    ),
+  );
+  return zip;
+}
+
 // VM doubles only: these tests neither start a server nor connect to a real host.
 function bootstrapHarness(script, app, api) {
   const delayed = [];
@@ -164,6 +196,11 @@ describe('扩展专项隔离样本准备（文件测试，不代表宿主通过�
       'ScopeSentinel',
       '正常 UI',
       '不点击覆盖',
+      '恢复冲突测试期间始终保持原精确目标选区',
+      '表格保持 ExtendedData!B3:F10',
+      '对整个 B3:F10 再次关闭自动换行',
+      '按页面显示的“确认后快照”手动还原冲突属性',
+      '不要改用单格选区继续',
     ])
       expect(list).toContain(text);
     const sourceExports = list.indexOf('\n6. 原稿阶段');
@@ -180,7 +217,10 @@ describe('扩展专项隔离样本准备（文件测试，不代表宿主通过�
     expect(list.slice(sourceNotice, terminal)).toContain('不关闭再打开、不用 Ctrl+O 重开原稿');
     for (const text of [
       '不可返回',
-      '无待处理预览、无待恢复修改且无正在执行的操作',
+      '无待处理预览',
+      '无待恢复修改',
+      '无负向验证恢复锁',
+      '无正在执行的操作',
       '再次严格核对原稿身份、内容和选区',
       '不再读取宿主',
       '不能用此阶段挽救旧轮次、重新绑定 sourceId',
@@ -227,6 +267,162 @@ describe('扩展专项隔离样本准备（文件测试，不代表宿主通过�
     wrong.file('word/document.xml', '<w:document>wrong</w:document>');
     await writeFile(path, await wrong.generateAsync({ type: 'nodebuffer' }));
     await expect(verifyOutput(config, 'document.saveCopy')).rejects.toThrow('标记');
+    await writeFile(config.fixturePath, 'modified');
+    await expect(verifyOutput(config, 'document.saveCopy')).rejects.toThrow('原始样本');
+  });
+
+  it.each(['office-sheet', 'wps-sheet'])(
+    '%s 副本接受 inlineStr 和共享字符串标记，仍只返回 manual-required',
+    async (matrix) => {
+      const result = await prepareExtendedCheck(await setup());
+      const config = result.configs.find((item) => item.matrix === matrix);
+      const path = join(config.resultDirectory, outputName('document.saveCopy', config));
+      const source = await readFile(config.fixturePath);
+      await writeFile(path, source);
+      expect(await verifyOutput(config, 'document.saveCopy')).toMatchObject({
+        status: 'manual-required',
+        path,
+      });
+      const zip = await sharedStringCopy(source, config);
+      const bytes = await zip.generateAsync({ type: 'nodebuffer' });
+      await writeFile(path, bytes);
+      expect(await verifyOutput(config, 'document.saveCopy')).toMatchObject({
+        status: 'manual-required',
+        path,
+        bytes: bytes.length,
+      });
+      expect(await readFile(path)).toEqual(bytes);
+      expect(await readFile(config.fixturePath)).toEqual(source);
+    },
+  );
+
+  it.each([
+    'wrong-run',
+    'wrong-matrix',
+    'wrong-sentinel',
+    'missing-cell',
+    'invalid-shared-index',
+    'formula-marker',
+    'empty-formula',
+    'self-closing-formula',
+    'unresolved-shared-formula',
+    'prefixed-empty-formula',
+    'foreign-namespace-empty-formula',
+    'remapped-empty-formula',
+    'duplicate-cell',
+    'duplicate-cell-other-row',
+    'duplicate-cell-other-namespace',
+    'missing-sheet',
+    'external-sheet-relationship',
+    'duplicate-sheet-relationship',
+    'missing-sheet-relationship',
+    'escaping-sheet-target',
+    'missing-part',
+  ])('XLSX 副本拒绝 %s，正确字符串留在其他部件也不能替代标记单元格', async (scenario) => {
+    const result = await prepareExtendedCheck(await setup());
+    const config = result.configs.find((item) => item.matrix === 'wps-sheet');
+    const source = await readFile(config.fixturePath);
+    const path = join(config.resultDirectory, outputName('document.saveCopy', config));
+    const zip = await sharedStringCopy(source, config);
+    const part = 'xl/worksheets/sheet2.xml';
+    let sheet = await zip.file(part).async('string');
+    if (scenario === 'wrong-run') sheet = sheet.replace('<v>1</v>', '<v>3</v>');
+    if (scenario === 'wrong-matrix') sheet = sheet.replace('<v>2</v>', '<v>3</v>');
+    if (scenario === 'wrong-sentinel') sheet = sheet.replace('<v>0</v>', '<v>3</v>');
+    if (scenario === 'missing-cell') sheet = sheet.replace(/<c r="B1"[^>]*>.*?<\/c>/u, '');
+    if (scenario === 'invalid-shared-index') sheet = sheet.replace('<v>1</v>', '<v>99</v>');
+    if (scenario === 'formula-marker') sheet = sheet.replace('<v>1</v>', '<f>"marker"</f><v>1</v>');
+    if (scenario === 'empty-formula') sheet = sheet.replace('<v>1</v>', '<f></f><v>1</v>');
+    if (scenario === 'self-closing-formula') sheet = sheet.replace('<v>1</v>', '<f/><v>1</v>');
+    if (scenario === 'unresolved-shared-formula')
+      sheet = sheet.replace('<v>1</v>', '<f t="shared" si="999"/><v>1</v>');
+    if (scenario === 'prefixed-empty-formula')
+      sheet = sheet.replace(
+        '<v>1</v>',
+        '<s:f xmlns:s="http://schemas.openxmlformats.org/spreadsheetml/2006/main"/><v>1</v>',
+      );
+    if (scenario === 'foreign-namespace-empty-formula')
+      sheet = sheet.replace('<v>1</v>', '<q:f xmlns:q="urn:other"/><v>1</v>');
+    if (scenario === 'duplicate-cell')
+      sheet = sheet.replace('</row>', '<c r="B1" t="s"><v>1</v></c></row>');
+    if (scenario === 'duplicate-cell-other-row')
+      sheet = sheet.replace(
+        '</sheetData>',
+        '<row r="2"><c r="B1" t="s"><f/><v>1</v></c></row></sheetData>',
+      );
+    if (scenario === 'duplicate-cell-other-namespace')
+      sheet = sheet.replace(
+        '</row>',
+        '<q:c xmlns:q="urn:other" r="B1" t="s"><q:f/><q:v>1</q:v></q:c></row>',
+      );
+    zip.file(part, sheet);
+    if (scenario === 'missing-sheet') {
+      zip.file(
+        'xl/workbook.xml',
+        (await zip.file('xl/workbook.xml').async('string')).replace('ScopeSentinel', 'WrongSheet'),
+      );
+    }
+    if (scenario === 'missing-part') zip.remove(part);
+    const relsPath = 'xl/_rels/workbook.xml.rels';
+    let rels = await zip.file(relsPath).async('string');
+    if (scenario === 'remapped-empty-formula') {
+      zip.file('xl/worksheets/sentinel.xml', sheet.replace('<v>1</v>', '<f/><v>1</v>'));
+      rels = rels.replace('Target="worksheets/sheet2.xml"', 'Target="worksheets/sentinel.xml"');
+    }
+    if (scenario === 'external-sheet-relationship')
+      rels = rels.replace(
+        'Target="worksheets/sheet2.xml"',
+        'Target="https://example.invalid/sentinel.xml" TargetMode="External"',
+      );
+    if (scenario === 'duplicate-sheet-relationship')
+      rels = rels.replace('</Relationships>', '<Relationship Id="rId2"/></Relationships>');
+    if (scenario === 'missing-sheet-relationship') rels = rels.replace('Id="rId2"', 'Id="missing"');
+    if (scenario === 'escaping-sheet-target')
+      rels = rels.replace('Target="worksheets/sheet2.xml"', 'Target="../../outside.xml"');
+    zip.file(relsPath, rels);
+    const bytes = await zip.generateAsync({ type: 'nodebuffer' });
+    await writeFile(path, bytes);
+    await expect(verifyOutput(config, 'document.saveCopy')).rejects.toThrow();
+    expect(await readFile(path)).toEqual(bytes);
+    expect(await readFile(config.fixturePath)).toEqual(source);
+  });
+
+  it('跟随真实 worksheet 关系，保留其他单元格公式而不误拒标记', async () => {
+    const result = await prepareExtendedCheck(await setup());
+    const config = result.configs.find((item) => item.matrix === 'wps-sheet');
+    const source = await readFile(config.fixturePath);
+    const path = join(config.resultDirectory, outputName('document.saveCopy', config));
+    const zip = await sharedStringCopy(source, config);
+    const part = 'xl/worksheets/sheet2.xml';
+    const sheet = await zip.file(part).async('string');
+    zip.file(
+      'xl/worksheets/sentinel.xml',
+      sheet.replace('</row>', '<c r="D1"><f>1+1</f><v>2</v></c></row>'),
+    );
+    zip.file(part, sheet.replace('<v>1</v>', '<v>3</v>'));
+    const rels = 'xl/_rels/workbook.xml.rels';
+    zip.file(
+      rels,
+      (await zip.file(rels).async('string')).replace(
+        'Target="worksheets/sheet2.xml"',
+        'Target="worksheets/sentinel.xml"',
+      ),
+    );
+    const bytes = await zip.generateAsync({ type: 'nodebuffer' });
+    await writeFile(path, bytes);
+    expect(await verifyOutput(config, 'document.saveCopy')).toMatchObject({
+      status: 'manual-required',
+    });
+    expect(await readFile(path)).toEqual(bytes);
+    expect(await readFile(config.fixturePath)).toEqual(source);
+  });
+
+  it('共享字符串副本仍拒绝原稿磁盘改变', async () => {
+    const result = await prepareExtendedCheck(await setup());
+    const config = result.configs.find((item) => item.matrix === 'wps-sheet');
+    const path = join(config.resultDirectory, outputName('document.saveCopy', config));
+    const zip = await sharedStringCopy(await readFile(config.fixturePath), config);
+    await writeFile(path, await zip.generateAsync({ type: 'nodebuffer' }));
     await writeFile(config.fixturePath, 'modified');
     await expect(verifyOutput(config, 'document.saveCopy')).rejects.toThrow('原始样本');
   });
@@ -279,7 +475,7 @@ describe('扩展专项隔离样本准备（文件测试，不代表宿主通过�
     expect(await readFile(join(result.directory, 'WPS-ENTRY.md'), 'utf8')).toContain('blocked');
   });
 
-  it('仅接管已注册 writer/sheet main.js，各自返回本轮专属配置，HTML/ribbon 和其它入口透传', async () => {
+  it('接管已注册 writer/sheet 的 HTML 与 main.js，HTML 原样返回且其它入口透传', async () => {
     const result = await prepareExtendedCheck(await setup());
     const middleware = createWpsExtendedEntryMiddleware(result.configs);
     for (const [entry, kind] of [
@@ -308,9 +504,24 @@ describe('扩展专项隔离样本准备（文件测试，不代表宿主通过�
       expect(harness.window.OnOpenHelper()).toBe(true);
       expect(app.CreateTaskPane).toHaveBeenCalledExactlyOnceWith(config.url);
     }
+    for (const [entry, sourcePath] of [
+      ['writer', 'public/wps/writer/index.html'],
+      ['sheet', 'public/wps/sheet/index.html'],
+    ]) {
+      const expected = await readFile(sourcePath, 'utf8');
+      for (const url of [`/wps/${entry}/`, `/wps/${entry}/index.html?cache=1`]) {
+        const response = middlewareResponse();
+        const next = vi.fn();
+        middleware({ method: 'GET', url }, response, next);
+        expect(next).not.toHaveBeenCalled();
+        expect(response.setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
+        expect(response.setHeader).toHaveBeenCalledWith('Content-Type', 'text/html; charset=utf-8');
+        expect(response.end).toHaveBeenCalledExactlyOnceWith(expected);
+        expect(response.end.mock.calls[0][0]).not.toContain('/@vite/client');
+        expect(response.end.mock.calls[0][0]).not.toContain('/@react-refresh');
+      }
+    }
     for (const url of [
-      '/wps/writer/',
-      '/wps/sheet/index.html',
       '/wps/writer/ribbon.xml',
       '/wps/sheet/ribbon.xml',
       '/wps/writer/manifest.xml',
@@ -336,6 +547,10 @@ describe('扩展专项隔离样本准备（文件测试，不代表宿主通过�
     const next = vi.fn();
     middleware({ method: 'HEAD', url: '/wps/writer/main.js' }, head, next);
     expect(head.end).toHaveBeenCalledExactlyOnceWith(undefined);
+    const htmlHead = middlewareResponse();
+    middleware({ method: 'HEAD', url: '/wps/sheet/index.html' }, htmlHead, next);
+    expect(htmlHead.end).toHaveBeenCalledExactlyOnceWith(undefined);
+    expect(htmlHead.setHeader).toHaveBeenCalledWith('Content-Type', 'text/html; charset=utf-8');
     const post = middlewareResponse();
     middleware({ method: 'POST', url: '/wps/sheet/main.js' }, post, next);
     expect(post.statusCode).toBe(405);

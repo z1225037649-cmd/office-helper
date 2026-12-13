@@ -200,11 +200,17 @@ internal sealed class HelperWindow : Form
         catch (Exception ex) { status.Text = Explain(ex.Message); }
         finally { SetBusy(false); }
     }
+    internal static ProcessStartInfo CreateControllerStartInfo(string packageRoot, string action, string hosts, bool allow) {
+        var info = new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell\\v1.0\\powershell.exe"));
+        info.Arguments = "-NoProfile -NonInteractive -File \"" + Path.Combine(packageRoot, "app\\controller.ps1") + "\" -Action " + action + " -Hosts " + hosts + (allow ? " -AllowTrust" : "");
+        info.UseShellExecute = false; info.CreateNoWindow = true; info.RedirectStandardOutput = true; info.RedirectStandardError = true; info.StandardOutputEncoding = Encoding.UTF8; info.StandardErrorEncoding = Encoding.UTF8; info.WorkingDirectory = packageRoot;
+        // The controller uses built-in Windows PowerShell modules, even when launched from PowerShell 7.
+        info.EnvironmentVariables["PSModulePath"] = Path.Combine(Path.GetDirectoryName(info.FileName), "Modules");
+        return info;
+    }
     private Task<Dictionary<string, object>> Controller(string action, string hosts, bool allow) {
         return Task.Run(() => {
-            var info = new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell\\v1.0\\powershell.exe"));
-            info.Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + Path.Combine(root, "app\\controller.ps1") + "\" -Action " + action + " -Hosts " + hosts + (allow ? " -AllowTrust" : "");
-            info.UseShellExecute = false; info.CreateNoWindow = true; info.RedirectStandardOutput = true; info.RedirectStandardError = true; info.StandardOutputEncoding = Encoding.UTF8; info.StandardErrorEncoding = Encoding.UTF8; info.WorkingDirectory = root;
+            var info = CreateControllerStartInfo(root, action, hosts, allow);
             using (var process = Process.Start(info)) {
                 var output = process.StandardOutput.ReadToEndAsync(); var errors = process.StandardError.ReadToEndAsync();
                 process.WaitForExit(); Task.WaitAll(output, errors);

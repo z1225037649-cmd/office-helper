@@ -4,9 +4,10 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { nativeReportPlugin } from './scripts/native-report-plugin';
+import { wpsDevEntryPlugin } from './scripts/wps-dev-entry-plugin';
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), nativeReportPlugin()],
+  plugins: [wpsDevEntryPlugin(), react(), nativeReportPlugin()],
   server: {
     watch: { ignored: ['**/output/**', '**/.local/**'] },
     port: mode === 'office' ? 3443 : 5173,

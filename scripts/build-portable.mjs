@@ -247,8 +247,6 @@ await run(
   [
     '-NoProfile',
     '-NonInteractive',
-    '-ExecutionPolicy',
-    'Bypass',
     '-EncodedCommand',
     Buffer.from(portableZipScript, 'utf16le').toString('base64'),
   ],

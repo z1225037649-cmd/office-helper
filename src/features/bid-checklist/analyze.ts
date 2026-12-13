@@ -35,7 +35,14 @@ const listPrefix =
   /^(?:(?:第[一二三四五六七八九十百千万零〇\d]+[章节条项部分篇款]|[（(][一二三四五六七八九十百千万零〇a-z\d]+[）)]|[一二三四五六七八九十百千万零〇]+[、．.]|\d+(?:\.\d+)*(?:[.)、．](?=\s|$)|(?=\s))|[a-z][.)]|[-*•‣])\s*)*/iu;
 
 const nonRequirementLanguage =
-  /^(?=[^.!?。！？；;]*(?:\bnot\s+(?:required|mandatory|necessary|obligatory|needed)\b|\b(?:isn't|aren't|wasn't|weren't)\s+(?:required|mandatory|necessary|needed)\b|\bneed(?:s)?\s+not\b|\b(?:do|does|did)\s+not\s+need\s+to\b|\bno\s+need\s+to\b|\bno\s+(?:[a-z-]+\s+){1,5}(?:(?:is|are|was|were)\s+)?required\b|无需|无须|不必|不需要|不须|不需|不要求|未要求|没有必要))/iu;
+  /(?:\bnot\s+(?:required|mandatory|necessary|obligatory|needed)\b|\b(?:isn't|aren't|wasn't|weren't)\s+(?:required|mandatory|necessary|needed)\b|\bneed(?:s)?\s+not\b|\b(?:do|does|did)\s+not\s+need\s+to\b|\bno\s+need\s+to\b|\bno\s+(?:[a-z-]+\s+){1,5}(?:(?:is|are|was|were)\s+)?required\b|无需|无须|不必|不需要|不须|不需|不要求|未要求|没有必要)/iu;
+
+const reportingRequestLanguage: readonly RegExp[] = [
+  /^(?:(?:(?:the|each|every|all)\s+)?(?:bidders?|tenderers?|suppliers?|contractors?|applicants?)\s+)?(?:must|shall|should|(?:(?:will be|is|are) )?required to|(?:have|has|need|needs|is|are) to)\s+(?:state|explain|confirm|demonstrate|certify|prove)(?:\s+(?:that|why)\b.*|\s*)$/iu,
+  /^(?:(?:please|the bidder|bidders|the tenderer|tenderers|the supplier|suppliers)\s+)?(?:state|confirm|demonstrate|certify)(?:\s+(?:that|why)\b.*|\s*)$/iu,
+  /^(?:(?:投标人|供应商|承包人|申请人)\s*)?(?:必须|须(?:要)?|应(?:当)?|需(?:要)?)\s*(?:说明|解释|确认|证明)(?:为何|为什么)?\s*$/u,
+  /^(?:请)?(?:说明|确认|证明)(?:为何|为什么)?\s*$/u,
+];
 
 const clauseBoundary =
   /[。！？；;，!?]|\.(?!\d)|,(?=\s*(?:must|shall|should)\b)|\b(?:but|however|yet)\b|\band(?=\s+(?:must|shall|should)\b)|但是|不过|但/iu;
@@ -67,9 +74,15 @@ function isRequirementCandidate(line: string): boolean {
   // Keep the complete line and its original offsets whenever any clause is a candidate.
   return content.split(clauseBoundary).some((clause) => {
     const text = clause.trim();
+    const exemption = nonRequirementLanguage.exec(text);
+    // Recognize only affirmative main-clause requests whose object contains the exemption.
+    // A reporting action inside a relative clause, or a waived reporting duty, is insufficient.
+    const reportsExemption =
+      exemption !== null &&
+      reportingRequestLanguage.some((language) => language.test(text.slice(0, exemption.index)));
     return (
       !!text &&
-      !nonRequirementLanguage.test(text) &&
+      (exemption === null || reportsExemption) &&
       (requirementLanguage.test(text) ||
         deadlineLanguage.test(text) ||
         imperativeLanguage.test(text))

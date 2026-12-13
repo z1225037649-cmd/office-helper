@@ -349,7 +349,7 @@ function headingSupportDiagnostic(left: string | undefined, right: string | unde
       ? name
       : 'Other';
   const names = new Set(
-    'Relationships Relationship settings zoom rsids rsid rsidRoot compat compatSetting proofState defaultTabStop characterSpacingControl updateFields attachedTemplate themeFontLang clrSchemeMapping decimalSymbol listSeparator doNotAutoHyphenate doNotUseHTMLParagraphAutoSpacing footnotes footnote endnotes endnote p pPr r rPr separator continuationSeparator fonts font webSettings optimizeForBrowser allowPNG numbering num abstractNum lvl start numFmt lvlText lvlJc ind tabs tab theme themeElements clrScheme fontScheme fmtScheme taskpanes taskpane webextensionref webextension reference alternateReferences properties property bindings Id Type Target val percent id type name uri value version store storeType dockstate visibility width row ascii hAnsi eastAsia bidi w h pos format majorHAnsi majorEastAsia majorBidi minorHAnsi minorEastAsia minorBidi'.split(
+    'Relationships Relationship settings zoom view rsids rsid rsidRoot compat compatSetting proofState defaultTabStop characterSpacingControl updateFields attachedTemplate themeFontLang clrSchemeMapping decimalSymbol listSeparator doNotAutoHyphenate doNotUseHTMLParagraphAutoSpacing bordersDoNotSurroundHeader bordersDoNotSurroundFooter hdrShapeDefaults footnotePr endnotePr mathPr doNotIncludeSubdocsInStats shapeDefaults docId footnotes footnote endnotes endnote p pPr r rPr separator continuationSeparator fonts font webSettings optimizeForBrowser allowPNG numbering num abstractNum lvl start numFmt lvlText lvlJc ind tabs tab theme themeElements clrScheme fontScheme fmtScheme taskpanes taskpane webextensionref webextension reference alternateReferences properties property bindings Id Type Target val percent id type name uri value version store storeType dockstate visibility width row ascii hAnsi eastAsia bidi w h pos format majorHAnsi majorEastAsia majorBidi minorHAnsi minorEastAsia minorBidi'.split(
       ' ',
     ),
   );
@@ -375,7 +375,64 @@ function headingSupportDiagnostic(left: string | undefined, right: string | unde
     value[3].length <= 100_000
       ? (value as Canonical)
       : null;
-  const firstNode = (a: unknown, b: unknown, depth = 0): unknown => {
+  const wordNamespace = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const settingsChildren = (before: Canonical, after: Canonical): unknown => {
+    // Bound both work and output. The windows describe one exact contiguous edit
+    // only when one side is empty; mixed windows must not imply a minimal diff.
+    if (Math.max(before[3].length, after[3].length) > 128) return { kind: 'limit' };
+    const expected = before[3].map(node);
+    const actual = after[3].map(node);
+    if (expected.some((child) => !child) || actual.some((child) => !child))
+      return { kind: 'unreadable' };
+    let startIndex = 0;
+    while (
+      startIndex < Math.min(expected.length, actual.length) &&
+      equal(expected[startIndex], actual[startIndex])
+    )
+      startIndex += 1;
+    let unchangedSuffixCount = 0;
+    while (
+      unchangedSuffixCount < Math.min(expected.length, actual.length) - startIndex &&
+      equal(
+        expected[expected.length - unchangedSuffixCount - 1],
+        actual[actual.length - unchangedSuffixCount - 1],
+      )
+    )
+      unchangedSuffixCount += 1;
+    const expectedWindowCount = expected.length - startIndex - unchangedSuffixCount;
+    const actualWindowCount = actual.length - startIndex - unchangedSuffixCount;
+    const qname = (child: Canonical | null) => ({
+      namespace:
+        child![0] === wordNamespace
+          ? 'word'
+          : child![0] === 'http://schemas.openxmlformats.org/officeDocument/2006/math'
+            ? 'math'
+            : child![0] === 'http://schemas.microsoft.com/office/word/2010/wordml'
+              ? 'word2010'
+              : 'Other',
+      element: safeName(child![1]),
+    });
+    return {
+      kind:
+        expectedWindowCount === 0
+          ? 'insertion'
+          : actualWindowCount === 0
+            ? 'deletion'
+            : 'replacement-or-multiple',
+      startIndex,
+      unchangedSuffixCount,
+      expectedWindowCount,
+      actualWindowCount,
+      expectedWindow: expected
+        .slice(startIndex, startIndex + Math.min(expectedWindowCount, 4))
+        .map(qname),
+      actualWindow: actual
+        .slice(startIndex, startIndex + Math.min(actualWindowCount, 4))
+        .map(qname),
+      truncated: expectedWindowCount > 4 || actualWindowCount > 4,
+    };
+  };
+  const firstNode = (a: unknown, b: unknown, depth = 0, settingsPart = false): unknown => {
     const before = node(a);
     const after = node(b);
     if (!before || !after || depth > 80) return { kind: 'unreadable' };
@@ -408,7 +465,14 @@ function headingSupportDiagnostic(left: string | undefined, right: string | unde
         attributeValueEqual: a && b ? equal(a[2], b[2]) : null,
       };
     }
-    if (before[3].length !== after[3].length) return { ...summary, kind: 'child-count' };
+    if (before[3].length !== after[3].length)
+      return {
+        ...summary,
+        kind: 'child-count',
+        ...(settingsPart && depth === 0 && before[0] === wordNamespace && before[1] === 'settings'
+          ? { settingsChildren: settingsChildren(before, after) }
+          : {}),
+      };
     for (let index = 0; index < before[3].length; index++) {
       const a = before[3][index];
       const b = after[3][index];
@@ -449,7 +513,9 @@ function headingSupportDiagnostic(left: string | undefined, right: string | unde
         expectedPresent: before.has(name),
         actualPresent: after.has(name),
         firstNode:
-          before.has(name) && after.has(name) ? firstNode(before.get(name), after.get(name)) : null,
+          before.has(name) && after.has(name)
+            ? firstNode(before.get(name), after.get(name), 0, name === '/word/settings.xml')
+            : null,
       };
     }
     return { kind: 'equal', expectedPartCount: before.size, actualPartCount: after.size };

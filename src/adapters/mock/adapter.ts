@@ -41,6 +41,7 @@ export class MockAdapter implements HostAdapter {
           ? ([
               'text.resize',
               'text.bold',
+              'text.documentRead',
               'text.documentStyles',
               'paragraph.center',
               'paragraph.spacing',
@@ -129,6 +130,19 @@ export class MockAdapter implements HostAdapter {
   }
 
   async readSelection(options?: SelectionReadOptions): Promise<SelectionSnapshot> {
+    if (options?.includeDocumentTextParagraphs && this.snapshot.kind === 'text') {
+      const snapshot = await this.readSelection({ includeDocumentParagraphs: true });
+      const documentTextParagraphs = snapshot.documentParagraphs!.map(
+        ({ index, text, inTable }) => ({ index, text, inTable }),
+      );
+      if (options.includeDocumentParagraphs) return { ...snapshot, documentTextParagraphs };
+      const {
+        documentParagraphs: _paragraphs,
+        documentStyleWriteEligibility: _eligibility,
+        ...base
+      } = snapshot;
+      return { ...base, documentTextParagraphs };
+    }
     if (options?.includeDocumentParagraphs && this.snapshot.kind === 'text') {
       const documentParagraphs = structuredClone(this.documentParagraphs);
       return {
@@ -139,6 +153,15 @@ export class MockAdapter implements HostAdapter {
         targetLabel: `全文（${documentParagraphs.length} 个段落）`,
         revision: JSON.stringify(documentParagraphs),
         documentParagraphs,
+        documentStyleWriteEligibility: documentParagraphs
+          .filter(
+            (paragraph) =>
+              paragraph.text.trim() &&
+              !paragraph.isListItem &&
+              !paragraph.inTable &&
+              ['Normal', 'Heading1', 'Heading2', 'Heading3'].includes(paragraph.style),
+          )
+          .map(({ index }) => ({ index, styles: ['Heading1', 'Heading2', 'Heading3'] })),
       };
     }
     const snapshot = structuredClone(this.snapshot);

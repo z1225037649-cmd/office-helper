@@ -37,6 +37,18 @@ const settings = (value: string): CanonicalNode => [
 ];
 const proof = (node: CanonicalNode, part = '/word/settings.xml') =>
   JSON.stringify(['PRIVATE_BODY', 'PRIVATE_STYLE', 'PRIVATE_DEFAULT', [[part, node]]]);
+const settingsRoot = (children: CanonicalNode[]): CanonicalNode => [
+  wordNamespace,
+  'settings',
+  [],
+  children,
+];
+const settingsChild = (
+  name: string,
+  childNamespace = wordNamespace,
+  attributes: CanonicalNode[2] = [],
+  children: unknown[] = [],
+): CanonicalNode => [childNamespace, name, attributes, children];
 
 function snapshot(fingerprint = proof(settings('PRIVATE_VALUE_BEFORE'))): SelectionSnapshot {
   const paragraphs = [
@@ -125,7 +137,7 @@ const repositoryManifestId = readFileSync(
 const paneRelationshipType =
   'http://schemas.microsoft.com/office/2011/relationships/webextensiontaskpanes';
 
-function sidecarFixture(complex = false) {
+function sidecarFixture(complex = false, zoomPercent = '100') {
   const paragraph = complex
     ? paragraphXml(
         '',
@@ -137,7 +149,7 @@ function sidecarFixture(complex = false) {
     ...incidentalWordParts,
     extraParts:
       incidentalWordParts.extraParts +
-      part('/word/settings.xml', '<w:settings><w:zoom w:percent="100"/></w:settings>'),
+      part('/word/settings.xml', `<w:settings><w:zoom w:percent="${zoomPercent}"/></w:settings>`),
   });
   const document = parseXml(present);
   for (const item of Array.from(document.getElementsByTagNameNS(PKG, 'part'))) {
@@ -198,6 +210,152 @@ function fixtureDiagnostic(expected: SelectionSnapshot, actual: SelectionSnapsho
   expect(result.status).toBeUndefined();
   return result;
 }
+
+describe('settings.xml直接子节点数量差异摘要', () => {
+  it.each([
+    ['start', 0],
+    ['middle', 1],
+    ['end', 2],
+  ] as const)('在%s位置插入时只摘要固定QName及位置', (_position, index) => {
+    const before = [settingsChild('view'), settingsChild('zoom')];
+    const after = [...before];
+    after.splice(index, 0, settingsChild('compat'));
+    const result = fixtureDiagnostic(
+      snapshot(proof(settingsRoot(before))),
+      snapshot(proof(settingsRoot(after))),
+    );
+
+    expect(result.firstProof.support.firstNode.settingsChildren).toEqual({
+      kind: 'insertion',
+      startIndex: index,
+      unchangedSuffixCount: before.length - index,
+      expectedWindowCount: 0,
+      actualWindowCount: 1,
+      expectedWindow: [],
+      actualWindow: [{ namespace: 'word', element: 'compat' }],
+      truncated: false,
+    });
+  });
+
+  it.each([
+    ['start', 0],
+    ['middle', 1],
+    ['end', 2],
+  ] as const)('在%s位置删除时只摘要固定QName及位置', (_position, index) => {
+    const before = [settingsChild('view'), settingsChild('compat'), settingsChild('zoom')];
+    const after = [...before];
+    after.splice(index, 1);
+    const result = fixtureDiagnostic(
+      snapshot(proof(settingsRoot(before))),
+      snapshot(proof(settingsRoot(after))),
+    );
+
+    expect(result.firstProof.support.firstNode.settingsChildren).toEqual({
+      kind: 'deletion',
+      startIndex: index,
+      unchangedSuffixCount: before.length - index - 1,
+      expectedWindowCount: 1,
+      actualWindowCount: 0,
+      expectedWindow: [{ namespace: 'word', element: before[index]![1] }],
+      actualWindow: [],
+      truncated: false,
+    });
+  });
+
+  it('混合窗口保守归类为replacement-or-multiple', () => {
+    const before = [
+      settingsChild('view'),
+      settingsChild('zoom'),
+      settingsChild('rsids'),
+      settingsChild('compat'),
+    ];
+    const after = [
+      settingsChild('view'),
+      settingsChild('compat'),
+      settingsChild('rsids'),
+      settingsChild('docId'),
+      settingsChild('compat'),
+    ];
+    const result = fixtureDiagnostic(
+      snapshot(proof(settingsRoot(before))),
+      snapshot(proof(settingsRoot(after))),
+    );
+
+    expect(result.firstProof.support.firstNode.settingsChildren).toMatchObject({
+      kind: 'replacement-or-multiple',
+      startIndex: 1,
+      unchangedSuffixCount: 1,
+      expectedWindowCount: 2,
+      actualWindowCount: 3,
+      expectedWindow: [
+        { namespace: 'word', element: 'zoom' },
+        { namespace: 'word', element: 'rsids' },
+      ],
+      actualWindow: [
+        { namespace: 'word', element: 'compat' },
+        { namespace: 'word', element: 'rsids' },
+        { namespace: 'word', element: 'docId' },
+      ],
+    });
+  });
+
+  it('截断QName窗口并将未知namespace和元素收敛到固定类别', () => {
+    const before = [settingsChild('view')];
+    const actual = [
+      ...before,
+      settingsChild('zoom', 'PRIVATE_NAMESPACE'),
+      settingsChild('PRIVATE_ELEMENT', 'PRIVATE_NAMESPACE'),
+      ...Array.from({ length: 5 }, () => settingsChild('compat')),
+    ];
+    const result = fixtureDiagnostic(
+      snapshot(proof(settingsRoot(before))),
+      snapshot(proof(settingsRoot(actual))),
+    );
+    const summary = result.firstProof.support.firstNode.settingsChildren;
+
+    expect(summary).toMatchObject({
+      kind: 'insertion',
+      actualWindowCount: 7,
+      actualWindow: [
+        { namespace: 'Other', element: 'zoom' },
+        { namespace: 'Other', element: 'Other' },
+        { namespace: 'word', element: 'compat' },
+        { namespace: 'word', element: 'compat' },
+      ],
+      truncated: true,
+    });
+  });
+
+  it('不输出新增子节点中的属性、文本或值', () => {
+    const before = [settingsChild('view')];
+    const actual = [
+      ...before,
+      settingsChild(
+        'compat',
+        wordNamespace,
+        [['PRIVATE_NAMESPACE', 'PRIVATE_ATTRIBUTE', 'PRIVATE_VALUE token=SECRET']],
+        ['PRIVATE_TEXT token=SECRET'],
+      ),
+    ];
+    const result = fixtureDiagnostic(
+      snapshot(proof(settingsRoot(before))),
+      snapshot(proof(settingsRoot(actual))),
+    );
+
+    expect(result.firstProof.support.firstNode.settingsChildren.actualWindow).toEqual([
+      { namespace: 'word', element: 'compat' },
+    ]);
+  });
+
+  it('超过直接子节点上限时使用固定limit类别', () => {
+    const result = fixtureDiagnostic(
+      snapshot(proof(settingsRoot([]))),
+      snapshot(proof(settingsRoot(Array.from({ length: 129 }, () => settingsChild('compat'))))),
+    );
+
+    expect(result.firstProof.support.firstNode.settingsChildren).toEqual({ kind: 'limit' });
+  });
+});
 
 describe('全文标题安全首差摘要', () => {
   it.each(['runner-pre-execute', 'adapter-before-apply', 'before-undo-assert'] as const)(
@@ -1059,7 +1217,7 @@ describe('全文标题所有proof与固定附件链诊断', () => {
   it.each(['xml', 'context'] as const)(
     '%s先出现附件差异后，后续设置、正文和样式差异仍全部统计',
     (source) => {
-      const fixture = sidecarFixture(source === 'context');
+      const fixture = sidecarFixture(source === 'context', '95');
       const settingChange = mutateFingerprint(fixture.absent, source, (parts) => {
         const setting = parts.find(([name]) => name === '/word/settings.xml')![1];
         (setting[3][0] as CanonicalNode)[2][0]![2] = 'PRIVATE_PERCENT';

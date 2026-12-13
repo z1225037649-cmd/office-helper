@@ -29,6 +29,18 @@ import { FeatureBrowser } from './FeatureBrowser';
 import { FeatureForms, type FeatureFormContext } from './FeatureForms';
 import { MockAdapter } from '../adapters/mock/adapter';
 import { SheetBatchTool } from './SheetBatchTool';
+import { WordBodyDiagnostic } from './WordBodyDiagnostic';
+import { WordTemplateDiagnostic } from './WordTemplateDiagnostic';
+import { ExcelContextDiagnostic } from './ExcelContextDiagnostic';
+import { ExcelRunnerAcceptance } from './ExcelRunnerAcceptance';
+import { DocumentTemplateTool } from './DocumentTemplateTool';
+import { BidBoundaryAcceptance } from './BidBoundaryAcceptance';
+import {
+  BID_BOUNDARY_FEATURE,
+  captureBidBoundaryToken,
+  readBidBoundarySelection,
+  recordBidBoundaryBusiness,
+} from '../dev/bid-boundary';
 
 export function App({
   runtime,
@@ -111,8 +123,16 @@ export function App({
 
   async function openForm(id: string) {
     const feature = registry.get(id);
-    const current = await host.readSelection(feature.readOptions);
-    setFormContext({ feature, selection: current });
+    const bidBoundaryToken =
+      import.meta.env.DEV && id === BID_BOUNDARY_FEATURE
+        ? captureBidBoundaryToken(host, id)
+        : undefined;
+    const current = await readBidBoundarySelection(host, id, 'form-entry', feature.readOptions);
+    setFormContext({
+      feature,
+      selection: current,
+      ...(bidBoundaryToken ? { bidBoundaryToken } : {}),
+    });
     await refreshSelection();
   }
 
@@ -171,14 +191,27 @@ export function App({
     if (!formReview) return;
     const draft = formReview;
     void perform(async () => {
-      const current = await host.readSelection(draft.context.feature.readOptions);
+      const bidBoundaryToken =
+        import.meta.env.DEV && draft.context.feature.id === BID_BOUNDARY_FEATURE
+          ? captureBidBoundaryToken(host, draft.context.feature.id)
+          : undefined;
+      const current = await readBidBoundarySelection(
+        host,
+        draft.context.feature.id,
+        'form-entry',
+        draft.context.feature.readOptions,
+      );
       const changed = selectionKey(current) !== selectionKey(draft.context.selection);
       const parameters = structuredClone(draft.parameters);
       if (changed && parameters.duplicates) {
         parameters.duplicates.keyColumns = [];
         parameters.duplicates.requiredColumns = [];
       }
-      const context = { feature: draft.context.feature, selection: current };
+      const context = {
+        feature: draft.context.feature,
+        selection: current,
+        ...(bidBoundaryToken ? { bidBoundaryToken } : {}),
+      };
       setFormReview({ context, parameters });
       setFormContext(context);
       await refreshSelection();
@@ -223,6 +256,15 @@ export function App({
     if (!formContext) return;
     const context = formContext;
     void perform(async () => {
+      if (context.bidBoundaryToken)
+        recordBidBoundaryBusiness(host, context.feature.id, context.selection.documentName, {
+          sessionToken: context.bidBoundaryToken,
+          stage: 'form-submit',
+          parameters,
+          readSnapshot: context.selection,
+          historyCount: runner.history.length,
+          canUndo: runner.canUndo,
+        });
       const next = await runner.prepare(context.feature.id, parameters, context.selection);
       setFormReview({ context, parameters: structuredClone(parameters) });
       setFormContext(undefined);
@@ -293,6 +335,48 @@ export function App({
               <span className="context-label">{isDemo ? '示例' : '已连接'}</span>
             </div>
             {!isDemo && host.info.notice && <p className="host-notice">{host.info.notice}</p>}
+            {import.meta.env.DEV &&
+              host.info.kind === 'text' &&
+              (host.info.id === 'office' || host.info.id === 'wps') && (
+                <BidBoundaryAcceptance
+                  host={host}
+                  documentName={selection?.documentName}
+                  busy={busy}
+                  onBusyChange={setBusy}
+                />
+              )}
+            {import.meta.env.DEV && host.info.id === 'office' && host.info.kind === 'text' && (
+              <WordBodyDiagnostic host={host} busy={busy} onBusyChange={setBusy} />
+            )}
+            {import.meta.env.DEV && host.info.id === 'office' && host.info.kind === 'text' && (
+              <WordTemplateDiagnostic host={host} busy={busy} onBusyChange={setBusy} />
+            )}
+            {import.meta.env.DEV && host.info.id === 'office' && host.info.kind === 'sheet' && (
+              <ExcelContextDiagnostic host={host} busy={busy} onBusyChange={setBusy} />
+            )}
+            {host.info.id === 'office' && host.info.kind === 'sheet' && (
+              <ExcelRunnerAcceptance
+                host={host}
+                runner={runner}
+                preview={preview}
+                findings={result?.findings}
+                busy={busy}
+                onBusyChange={setBusy}
+                onConsumePreview={() => setPreview(undefined)}
+                onExecuted={(outcome) => {
+                  setFormReview(undefined);
+                  setResult(outcome);
+                }}
+                onLocated={() => setHint('延时调用已定位，请核对原生位置。')}
+                onUndone={() => {
+                  setPreview(undefined);
+                  setFormContext(undefined);
+                  setFormReview(undefined);
+                  setResult({ message: '已经恢复到上一次修改之前。', canUndo: false });
+                }}
+                onFailure={(reason) => setError(userMessage(reason))}
+              />
+            )}
             <form
               className="request-form"
               onSubmit={(event) => {
@@ -335,9 +419,27 @@ export function App({
                 <FeatureForms
                   key={`${formContext.feature.id}-${formContext.selection.revision}`}
                   context={formContext}
+                  hostId={host.info.id}
                   initialParameters={formReview?.parameters}
                   busy={busy}
                   onSubmit={submitForm}
+                  onBidDiagnostic={
+                    import.meta.env.DEV && formContext.bidBoundaryToken
+                      ? (event) =>
+                          recordBidBoundaryBusiness(
+                            host,
+                            formContext.feature.id,
+                            formContext.selection.documentName,
+                            {
+                              ...event,
+                              sessionToken: formContext.bidBoundaryToken,
+                              readSnapshot: formContext.selection,
+                              historyCount: runner.history.length,
+                              canUndo: runner.canUndo,
+                            },
+                          )
+                      : undefined
+                  }
                   onCancel={() => {
                     setFormContext(undefined);
                     setFormReview(undefined);
@@ -375,7 +477,7 @@ export function App({
                     className="secondary-button"
                     disabled={busy}
                     onClick={() => {
-                      runner.cancel(preview.id);
+                      runner.cancel(preview.id, 'defer');
                       setPreview(undefined);
                     }}
                   >
@@ -386,7 +488,22 @@ export function App({
                       className="secondary-button"
                       disabled={busy}
                       onClick={() => {
-                        runner.cancel(preview.id);
+                        runner.cancel(preview.id, 'return-edit');
+                        if (formReview.context.bidBoundaryToken)
+                          recordBidBoundaryBusiness(
+                            host,
+                            formReview.context.feature.id,
+                            formReview.context.selection.documentName,
+                            {
+                              stage: 'return-edit',
+                              sessionToken: formReview.context.bidBoundaryToken,
+                              taskId: preview.id,
+                              parameters: formReview.parameters,
+                              readSnapshot: formReview.context.selection,
+                              historyCount: runner.history.length,
+                              canUndo: runner.canUndo,
+                            },
+                          );
                         setPreview(undefined);
                         setFormContext(formReview.context);
                       }}
@@ -460,6 +577,7 @@ export function App({
                 <button
                   className="icon-button"
                   aria-label="收起结果"
+                  disabled={busy}
                   onClick={() => setResult(undefined)}
                 >
                   <X size={16} />
@@ -501,6 +619,7 @@ export function App({
             {batchToolOpen && (
               <SheetBatchTool busy={busy} onClose={() => setBatchToolOpen(false)} />
             )}
+            <DocumentTemplateTool busy={busy} onBusyChange={setBusy} />
             <button
               className="undo-button"
               disabled={busy || !runner.canUndo}

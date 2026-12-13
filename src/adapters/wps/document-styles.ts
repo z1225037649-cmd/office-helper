@@ -121,17 +121,28 @@ function text(value: NativeObject): string {
   return result;
 }
 
+function readNativeStyle(value: unknown): string | number {
+  if (
+    (typeof value === 'string' && !!value.trim()) ||
+    (typeof value === 'number' && Number.isSafeInteger(value))
+  )
+    return value;
+  if (object(value)) {
+    // Native Writer can return a Style object. Read only the observed localized name;
+    // keep it verbatim so source/Duplicate comparisons still detect any change.
+    const nameLocal = value.NameLocal;
+    if (typeof nameLocal === 'string' && !!nameLocal.trim() && nameLocal.length <= 256)
+      return nameLocal;
+  }
+  unavailable('当前 WPS 无法读取段落的原有样式。');
+}
+
 function readRange(value: unknown, document: WpsDocument, mainStory: number) {
   if (!object(value)) unavailable('当前 WPS 无法读取完整段落范围。');
   assertDocument(value.Document, document);
   const position = bounds(value);
   if (value.StoryType !== mainStory) unavailable('当前 WPS 无法确认段落属于正文范围。');
-  const nativeStyle = value.Style;
-  if (!(
-    (typeof nativeStyle === 'string' && !!nativeStyle.trim()) ||
-    (typeof nativeStyle === 'number' && Number.isSafeInteger(nativeStyle))
-  ))
-    unavailable('当前 WPS 无法读取段落的原有样式。');
+  const nativeStyle = readNativeStyle(value.Style);
   const tables = value.Tables;
   const list = value.ListFormat;
   const tableCount = object(tables) ? tables.Count : undefined;
@@ -147,7 +158,7 @@ function readRange(value: unknown, document: WpsDocument, mainStory: number) {
     range: value as unknown as WpsRange,
     ...position,
     text: text(value),
-    nativeStyle: nativeStyle as string | number,
+    nativeStyle,
     tableCount: tableCount as number,
     listType: listType as number,
   };

@@ -44,6 +44,23 @@ export const normalizeDocumentStyles: FeatureDefinition = {
       };
     }
 
+    const eligibility = selection.documentStyleWriteEligibility;
+    if (
+      !Array.isArray(eligibility) ||
+      analysis.assignments.some(({ paragraphIndex, style }) => {
+        const matches = eligibility.filter((entry) => entry?.index === paragraphIndex);
+        return (
+          matches.length !== 1 ||
+          !Array.isArray(matches[0]?.styles) ||
+          !matches[0].styles.includes(style)
+        );
+      })
+    )
+      throw new HelperError(
+        'UNAVAILABLE',
+        '部分目标标题无法验证可安全写入或缺少内置标题定义，本组尚未写入。请使用宿主的原生样式功能。',
+      );
+
     const plan: TextActionPlan = {
       type: 'text.documentStyles',
       assignments: analysis.assignments.map(({ paragraphIndex, style }) => ({

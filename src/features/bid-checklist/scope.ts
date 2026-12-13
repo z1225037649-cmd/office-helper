@@ -1,10 +1,10 @@
-import type { DocumentParagraphSnapshot } from '../../core/contracts';
+import type { DocumentTextParagraphSnapshot } from '../../core/contracts';
 import { analyzeBidChecklist } from './analyze';
 import type { BidRequirementEntry } from './association';
 
 export const bidChecklistDisplayLimit = 200;
 
-export function analyzeBidParagraphs(paragraphs: readonly DocumentParagraphSnapshot[]) {
+export function analyzeBidParagraphs(paragraphs: readonly DocumentTextParagraphSnapshot[]) {
   const entries: BidRequirementEntry[] = [];
   let tableParagraphCount = 0;
   for (const paragraph of paragraphs) {

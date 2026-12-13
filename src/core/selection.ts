@@ -18,6 +18,8 @@ export function selectionKey(selection: SelectionSnapshot): string {
     selection.bold,
     selection.paragraphs,
     selection.documentParagraphs,
+    selection.documentTextParagraphs,
+    selection.documentStyleWriteEligibility,
     selection.values,
     selection.cellTypes,
     selection.rowScope,
@@ -37,17 +39,21 @@ export function assertSelectionLimit(selection: SelectionSnapshot): void {
   const paragraphTextLength = selection.paragraphs?.reduce((n, p) => n + p.text.length, 0) ?? 0;
   const documentTextLength =
     selection.documentParagraphs?.reduce((n, paragraph) => n + paragraph.text.length, 0) ?? 0;
+  const readOnlyDocumentTextLength =
+    selection.documentTextParagraphs?.reduce((n, paragraph) => n + paragraph.text.length, 0) ?? 0;
   if (
     cellCount > MAX_SELECTION_CELLS ||
     (selection.text?.length ?? 0) > MAX_SELECTION_TEXT ||
     (selection.paragraphs?.length ?? 0) > MAX_SELECTION_PARAGRAPHS ||
     paragraphTextLength > MAX_SELECTION_TEXT ||
     (selection.documentParagraphs?.length ?? 0) > MAX_DOCUMENT_PARAGRAPHS ||
-    documentTextLength > MAX_DOCUMENT_TEXT
+    documentTextLength > MAX_DOCUMENT_TEXT ||
+    (selection.documentTextParagraphs?.length ?? 0) > MAX_DOCUMENT_PARAGRAPHS ||
+    readOnlyDocumentTextLength > MAX_DOCUMENT_TEXT
   ) {
     throw new HelperError(
       'SELECTION_TOO_LARGE',
-      selection.documentParagraphs
+      selection.documentParagraphs || selection.documentTextParagraphs
         ? '全文内容较多，本次最多检查 1,500 个段落或 120,000 个字符。'
         : '选中的内容有点多，请缩小范围后再试。',
     );

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Word 完整包只读采集</title>
+    <style>
+      :root {
+        font:
+          16px/1.6 system-ui,
+          sans-serif;
+        color: #233c31;
+        background: #f7f9f7;
+      }
+      body {
+        max-width: 56rem;
+        padding: 1rem;
+        margin: auto;
+      }
+      h1 {
+        font-size: 1.4rem;
+      }
+      button {
+        font: inherit;
+        padding: 0.65rem 0.85rem;
+        margin: 0.3rem 0.25rem 0.3rem 0;
+        border: 1px solid #236653;
+        border-radius: 0.4rem;
+        color: #fff;
+        background: #236653;
+        cursor: pointer;
+      }
+      button:disabled {
+        color: #5f6b65;
+        border-color: #b6c3ba;
+        background: #e4eae5;
+        cursor: default;
+      }
+      button:focus-visible {
+        outline: 3px solid #b07800;
+        outline-offset: 3px;
+      }
+      pre,
+      code {
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+        font-size: 0.8rem;
+      }
+      #probe-status {
+        padding: 0.75rem;
+        background: #eaf0eb;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Word 完整包只读采集</h1>
+      <p>
+        此独立页面用于开发验收。打开后仅连接 Word；点击采集时读取当前文档的 Compressed
+        完整包，一页仅采集一次。
+      </p>
+      <p>
+        这是 Word 序列化返回的观察结果，不能单凭它证明原文件或全部内存格式保持。ZIP
+        含完整文档内容，点击下载后保存到本机。
+      </p>
+      <p id="probe-status" role="status" aria-live="polite">正在连接 Word，尚未读取文档。</p>
+      <button id="capture-package" type="button" disabled>采集完整包（只读，一次）</button>
+      <button id="download-package" type="button" disabled>下载原始 ZIP</button>
+      <button id="download-report" type="button" disabled>下载调用记录</button>
+      <details>
+        <summary>构建标识与调用记录</summary>
+        <p>构建 ID：<code id="probe-build-id"></code></p>
+        <pre id="probe-summary">尚无采集记录。</pre>
+      </details>
+    </main>
+    <script type="module" src="./probe.js" integrity="sha384-8j3urXJxUmJhuzUw1/JInmt5KscEmEGg4b7AgeraktDPlbfY8jJbc8QS8Uay6dgY" crossorigin="anonymous"></script>
+  </body>
+</html>

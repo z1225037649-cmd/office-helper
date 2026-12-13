@@ -426,6 +426,44 @@ describe('Office 表格原生任务：布局与按属性恢复', () => {
     );
   });
 
+  it.each([true, false])(
+    '相同 URL、工作表和数据的另一个工作簿不会接收修改、恢复或定位（track=%s）',
+    async (supportsTrack) => {
+      const source = excel();
+      if (!supportsTrack) Reflect.deleteProperty(source.original, 'track');
+      const expected = await source.host.readSelection({ includeSheetLayout: true });
+      const other = excel();
+
+      expect(other.document.url).toBe(source.document.url);
+      expect(other.state.sheetId).toBe(source.state.sheetId);
+      expect(other.state.address).toBe(source.state.address);
+      expect(other.state.values).toEqual(source.state.values);
+
+      const run = vi.fn(async (...args: unknown[]) => {
+        const origin = args.length === 2 ? args[0] : undefined;
+        const context =
+          origin === source.context || origin === source.original ? source.context : other.context;
+        return (args.at(-1) as (context: typeof source.context) => Promise<unknown>)(context);
+      });
+      vi.stubGlobal('Excel', { run });
+
+      const receipt = await source.host.apply({ type: 'sheet.wrap' }, expected);
+      expect(receipt).toMatchObject({ outcome: 'completed', canUndo: true });
+      expect(source.state.wrap.flat().every(Boolean)).toBe(true);
+      expect(other.state.writes).toEqual([]);
+
+      await source.host.undo(receipt);
+      expect(source.state.wrap).toEqual(expected.sheetLayout!.wrapText);
+      expect(other.state.writes).toEqual([]);
+
+      await source.host.locate(expected, 2, 1);
+      expect(source.state.located).toEqual([5, 2]);
+      expect(other.state.located).toBeUndefined();
+      expect(other.state.writes).toEqual([]);
+      source.host.dispose();
+    },
+  );
+
   it.each(['sheet.autofit', 'sheet.wrap', 'sheet.header'] as const)(
     '%s 仅写目标属性，首行以原选区为准；换选区后可恢复混合原值',
     async (type) => {
@@ -685,8 +723,80 @@ describe('Office 检查报告定位绑定原始范围', () => {
     await host.locate(structuredClone(snapshot), 2, 1);
     expect(state.located).toEqual([5, 2]);
     expect(sheet.activate).toHaveBeenCalledOnce();
-    expect(selected).not.toHaveBeenCalled();
+    expect(selected).toHaveBeenCalledOnce();
     expect(state.writes).toEqual([]);
+  });
+
+  it('定位首写前选区读取精确InvalidSelection时中性拒绝，不activate/select，原范围恢复后可重试同一报告', async () => {
+    const { host, state, context, selected, original, sheet } = excel();
+    const runner = new TaskRunner(host, new FeatureRegistry(features));
+    const preview = await runner.prepare('sheet.checkRecords', {
+      duplicates: {
+        keyColumns: [0, 1],
+        requiredColumns: [2],
+        trimWhitespace: true,
+        ignoreCase: false,
+        hasHeader: true,
+      },
+    });
+    const report = await runner.execute(preview.id);
+    const finding = report.findings![0]!;
+    const history = runner.history;
+    const before = structuredClone(state.values);
+    selected.mockImplementationOnce(() => {
+      context.sync.mockRejectedValueOnce({ code: 'InvalidSelection' });
+      return original;
+    });
+
+    await expect(runner.locate(finding.id)).rejects.toMatchObject({
+      code: 'STALE_SELECTION',
+      message: '当前选区无法核验，本次尚未定位。请回到原文件后重试。',
+    });
+    expect(sheet.activate).not.toHaveBeenCalled();
+    expect(state.located).toBeUndefined();
+    expect(state.writes).toEqual([]);
+    expect(state.values).toEqual(before);
+    expect(runner.history).toEqual(history);
+
+    await runner.locate(finding.id);
+    expect(sheet.activate).toHaveBeenCalledOnce();
+    expect(state.located).toEqual([3 + finding.row, 1 + finding.column]);
+    expect(state.values).toEqual(before);
+    expect(runner.history).toEqual(history);
+  });
+
+  it.each([
+    { code: 'InactiveWorkbook' },
+    { code: 'InvalidSelectionSuffix' },
+    { message: 'InvalidSelection' },
+    Object.create({ code: 'InvalidSelection' }),
+  ])('定位未知原生错误原样传播，首写前不激活或选择 %#', async (failure) => {
+    const { host, state, context, selected, original, sheet } = excel();
+    const snapshot = await host.readSelection();
+    selected.mockImplementationOnce(() => {
+      context.sync.mockRejectedValueOnce(failure);
+      return original;
+    });
+    await expect(host.locate(snapshot, 1, 0)).rejects.toBe(failure);
+    expect(sheet.activate).not.toHaveBeenCalled();
+    expect(state.located).toBeUndefined();
+    expect(state.writes).toEqual([]);
+  });
+
+  it('原范围state读取和select后sync的InvalidSelection都不伪装成首写前拒绝', async () => {
+    const { host, state, context, sheet } = excel();
+    const snapshot = await host.readSelection();
+    const failure = { code: 'InvalidSelection' };
+    context.sync.mockRejectedValueOnce(failure);
+    await expect(host.locate(snapshot, 1, 0)).rejects.toBe(failure);
+    expect(sheet.activate).not.toHaveBeenCalled();
+    expect(state.located).toBeUndefined();
+    sheet.activate.mockImplementationOnce(() => {
+      context.sync.mockRejectedValueOnce(failure);
+    });
+    await expect(host.locate(snapshot, 1, 0)).rejects.toBe(failure);
+    expect(sheet.activate).toHaveBeenCalledOnce();
+    expect(state.located).toEqual([4, 1]);
   });
 
   it.each(['data', 'types', 'document', 'sheet', 'address', 'forged'] as const)(
@@ -924,6 +1034,93 @@ describe('Office 文件导出：saved/download/guidance 明确区分', () => {
     expect(document.getFileAsync).not.toHaveBeenCalled();
     expect(stream.write).not.toHaveBeenCalled();
   });
+
+  describe.each(['dispose', 'changed-document'] as const)(
+    '异步保存边界失效（%s）',
+    (invalidation) => {
+      it.each(['picker', 'createWritable', 'write', 'close', 'getFile', 'readback'] as const)(
+        '%s 等待期间失效后不继续保存或保留结果，已提交的文件操作不冒充回滚',
+        async (boundary) => {
+          const { host, doc: document } = word();
+          const { file, stream, handle, picker, bytes } = exportDouble(document);
+          const retainedResults = (
+            host as unknown as { tasks: { exportedResults: ReadonlyMap<string, unknown> } }
+          ).tasks.exportedResults;
+          let resume!: () => void;
+          let entered!: () => void;
+          const gate = new Promise<void>((resolve) => {
+            resume = resolve;
+          });
+          const waiting = new Promise<void>((resolve) => {
+            entered = resolve;
+          });
+          const pause = async <T>(value: T): Promise<T> => {
+            entered();
+            await gate;
+            return value;
+          };
+          const readback = vi.fn(async () => Uint8Array.from(bytes).buffer);
+          handle.getFile.mockResolvedValue({ arrayBuffer: readback });
+          if (boundary === 'picker') picker.mockImplementation(() => pause(handle));
+          if (boundary === 'createWritable')
+            handle.createWritable.mockImplementation(() => pause(stream));
+          if (boundary === 'write') {
+            const write = stream.write.getMockImplementation()!;
+            stream.write.mockImplementation(async (data) => {
+              // The write was already submitted before invalidation. Only the
+              // subsequent close/retention can be prevented at this boundary.
+              await write(data);
+              await pause(undefined);
+            });
+          }
+          if (boundary === 'close') stream.close.mockImplementation(() => pause(undefined));
+          if (boundary === 'getFile')
+            handle.getFile.mockImplementation(() => pause({ arrayBuffer: readback }));
+          if (boundary === 'readback')
+            readback.mockImplementation(() => pause(Uint8Array.from(bytes).buffer));
+
+          const pending = host.apply(
+            { type: 'document.exportPdf', fileName: '导出.pdf' },
+            await host.readSelection(),
+          );
+          await waiting;
+          if (invalidation === 'dispose') host.dispose();
+          else document.url = 'file:///other.docx';
+          resume();
+          const receipt = await pending;
+
+          expect(receipt.outcome).toBe('guidance');
+          expect(receipt.actions).toBeUndefined();
+          expect(receipt.location).toBeUndefined();
+          expect(retainedResults.size).toBe(0);
+          if (boundary === 'picker') {
+            expect(document.getFileAsync).not.toHaveBeenCalled();
+            expect(file.closeAsync).not.toHaveBeenCalled();
+            expect(handle.createWritable).not.toHaveBeenCalled();
+          } else {
+            expect(file.closeAsync).toHaveBeenCalledOnce();
+            expect(handle.createWritable).toHaveBeenCalledOnce();
+            expect(receipt.message).toContain('目标位置可能已生成或更新文件');
+          }
+          if (boundary === 'picker' || boundary === 'createWritable')
+            expect(stream.write).not.toHaveBeenCalled();
+          else expect(stream.write).toHaveBeenCalledOnce();
+          if (['picker', 'createWritable', 'write'].includes(boundary))
+            expect(stream.close).not.toHaveBeenCalled();
+          else expect(stream.close).toHaveBeenCalledOnce();
+          if (boundary === 'getFile' || boundary === 'readback')
+            expect(handle.getFile).toHaveBeenCalledOnce();
+          else expect(handle.getFile).not.toHaveBeenCalled();
+          if (boundary === 'readback') expect(readback).toHaveBeenCalledOnce();
+          else expect(readback).not.toHaveBeenCalled();
+          if (boundary === 'createWritable' || boundary === 'write')
+            expect(stream.abort).toHaveBeenCalledOnce();
+          else expect(stream.abort).not.toHaveBeenCalled();
+          host.dispose();
+        },
+      );
+    },
+  );
 
   it.each(['folder', 'source', 'wrong-extension'] as const)(
     '%s 无法安全满足时回到原生步骤',
@@ -1372,6 +1569,220 @@ describe('Office 真实功能经 runner 执行', () => {
       expect(picker).toHaveBeenCalledOnce();
       expect(stream.write).toHaveBeenCalledOnce();
       setup.host.dispose();
+    },
+  );
+});
+
+describe('Office undo 首写前选区核验边界', () => {
+  async function wrappedRunner() {
+    const setup = excel();
+    const before = structuredClone({
+      values: setup.state.values,
+      wrap: setup.state.wrap,
+      widths: setup.state.widths,
+      bold: setup.state.bold,
+    });
+    const runner = new TaskRunner(setup.host, new FeatureRegistry(features));
+    const preview = await runner.prepare('sheet.wrap');
+    expect(setup.state.writes).toEqual([]);
+    expect(await runner.execute(preview.id)).toMatchObject({
+      outcome: 'completed',
+      canUndo: true,
+    });
+    expect(runner.history).toHaveLength(1);
+    setup.state.writes = [];
+    setup.selected.mockClear();
+    return { ...setup, runner, before, history: runner.history };
+  }
+
+  it.each(['selection-call', 'selection-sync'] as const)(
+    '%s 精确InvalidSelection时零写入、历史及真实receipt保留，回原范围可用同一receipt恢复',
+    async (boundary) => {
+      const { host, state, context, selected, original, sheet, runner, before, history } =
+        await wrappedRunner();
+      const undo = vi.spyOn(host, 'undo');
+      const wrapped = structuredClone(state.wrap);
+      state.selected = 'elsewhere';
+      state.widths[0] = before.widths[0] = 333;
+      state.bold[2]![2] = before.bold[2]![2] = true;
+      selected.mockImplementationOnce(() => {
+        if (boundary === 'selection-call') throw { code: 'InvalidSelection' };
+        context.sync.mockRejectedValueOnce({ code: 'InvalidSelection' });
+        return original;
+      });
+
+      await expect(runner.undo()).rejects.toMatchObject({
+        code: 'STALE_SELECTION',
+        message: '当前选区无法核验，本次尚未恢复。请回到原文件后重试。',
+      });
+      expect(selected).toHaveBeenCalledOnce();
+      expect(sheet.activate).not.toHaveBeenCalled();
+      expect(state.located).toBeUndefined();
+      expect(state.writes).toEqual([]);
+      expect(state.wrap).toEqual(wrapped);
+      expect(state.values).toEqual(before.values);
+      expect(state.widths).toEqual(before.widths);
+      expect(state.bold).toEqual(before.bold);
+      expect(runner.history).toEqual(history);
+      expect(runner.canUndo).toBe(true);
+      const receipt = undo.mock.calls[0]![0];
+      expect(receipt).toMatchObject({ canUndo: true, token: expect.any(String) });
+      expect(receipt.token).not.toBe('');
+
+      state.selected = 'original';
+      await runner.undo();
+      expect(undo.mock.calls[1]![0]).toBe(receipt);
+      expect(state.wrap).toEqual(before.wrap);
+      expect(state.values).toEqual(before.values);
+      expect(state.widths).toEqual(before.widths);
+      expect(state.bold).toEqual(before.bold);
+      expect(runner.history.map((entry) => entry.status)).toEqual(['restored', 'completed']);
+      expect(runner.canUndo).toBe(false);
+      expect(sheet.activate).not.toHaveBeenCalled();
+      expect(state.located).toBeUndefined();
+      host.dispose();
+    },
+  );
+
+  it.each(['inactive', 'suffix', 'message', 'inherited', 'getter', 'cause'] as const)(
+    '%s 形式的未知选区错误原样传播，不写入、不消费receipt或读取code getter',
+    async (kind) => {
+      const { host, state, context, selected, original, sheet, runner, history } =
+        await wrappedRunner();
+      const codeGetter = vi.fn(() => 'InvalidSelection');
+      const failures = {
+        inactive: { code: 'InactiveWorkbook' },
+        suffix: { code: 'InvalidSelectionSuffix' },
+        message: { message: 'InvalidSelection' },
+        inherited: Object.create({ code: 'InvalidSelection' }) as object,
+        getter: Object.defineProperty({}, 'code', { get: codeGetter }),
+        cause: { cause: { code: 'InvalidSelection' } },
+      };
+      const failure = failures[kind];
+      const wrapped = structuredClone(state.wrap);
+      selected.mockImplementationOnce(() => {
+        context.sync.mockRejectedValueOnce(failure);
+        return original;
+      });
+
+      await expect(runner.undo()).rejects.toBe(failure);
+      expect(codeGetter).not.toHaveBeenCalled();
+      expect(state.writes).toEqual([]);
+      expect(state.wrap).toEqual(wrapped);
+      expect(sheet.activate).not.toHaveBeenCalled();
+      expect(state.located).toBeUndefined();
+      expect(runner.history).toEqual(history);
+      expect(runner.canUndo).toBe(true);
+      host.dispose();
+    },
+  );
+
+  it('选区只读sync未settle前不排队任何恢复写入，settle后才恢复原范围', async () => {
+    const { host, state, context, selected, original, runner, before, history } =
+      await wrappedRunner();
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let entered = () => {};
+    const selectionRead = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    selected.mockImplementationOnce(() => {
+      entered();
+      context.sync.mockImplementationOnce(() => gate);
+      return original;
+    });
+    let settled = false;
+    const undo = runner.undo();
+    const observed = undo.then(
+      () => {
+        settled = true;
+      },
+      () => {
+        settled = true;
+      },
+    );
+    try {
+      expect(
+        await Promise.race([
+          selectionRead.then(() => 'selection-read'),
+          observed.then(() => 'undo-settled'),
+        ]),
+      ).toBe('selection-read');
+      expect(selected).toHaveBeenCalledOnce();
+      expect(settled).toBe(false);
+      expect(state.writes).toEqual([]);
+      expect(runner.history).toEqual(history);
+      expect(runner.canUndo).toBe(true);
+    } finally {
+      release();
+      await observed;
+    }
+    await expect(undo).resolves.toBeUndefined();
+    expect(state.wrap).toEqual(before.wrap);
+    expect(runner.history.map((entry) => entry.status)).toEqual(['restored', 'completed']);
+    expect(runner.canUndo).toBe(false);
+    host.dispose();
+  });
+
+  it('选区只读核验期间绑定文档身份改变时，仍在首写前拒绝并保留receipt', async () => {
+    const { host, state, context, document, selected, original, runner, before, history } =
+      await wrappedRunner();
+    const originalUrl = document.url;
+    selected.mockImplementationOnce(() => {
+      context.sync.mockImplementationOnce(async () => {
+        document.url = 'file:///核验期间改变.xlsx';
+      });
+      return original;
+    });
+
+    await expect(runner.undo()).rejects.toMatchObject({ code: 'STALE_SELECTION' });
+    expect(state.writes).toEqual([]);
+    expect(runner.history).toEqual(history);
+    expect(runner.canUndo).toBe(true);
+    document.url = originalUrl;
+    await runner.undo();
+    expect(state.wrap).toEqual(before.wrap);
+    expect(runner.canUndo).toBe(false);
+    host.dispose();
+  });
+
+  it('原范围state读取的InvalidSelection不冒充选区首写前拒绝，同一receipt可重试', async () => {
+    const { host, state, context, selected, runner, before, history } = await wrappedRunner();
+    const failure = { code: 'InvalidSelection' };
+    context.sync.mockRejectedValueOnce(failure);
+
+    await expect(runner.undo()).rejects.toBe(failure);
+    expect(selected).not.toHaveBeenCalled();
+    expect(state.writes).toEqual([]);
+    expect(runner.history).toEqual(history);
+    expect(runner.canUndo).toBe(true);
+    await runner.undo();
+    expect(state.wrap).toEqual(before.wrap);
+    expect(runner.canUndo).toBe(false);
+    host.dispose();
+  });
+
+  it.each(['write-sync', 'read-back-sync'] as const)(
+    '%s 的InvalidSelection保持部分恢复错误，不伪装首写前安全拒绝且废弃receipt',
+    async (boundary) => {
+      const { host, state, context, runner, history } = await wrappedRunner();
+      let syncsAfterWrite = 0;
+      context.sync.mockImplementation(async () => {
+        if (state.writes.length && ++syncsAfterWrite === (boundary === 'write-sync' ? 1 : 2))
+          throw { code: 'InvalidSelection' };
+      });
+
+      await expect(runner.undo()).rejects.toMatchObject({
+        code: 'INVALID_PLAN',
+        message: '恢复可能只完成了一部分，请检查原范围并使用 Excel 的原生撤销。',
+      });
+      expect(state.writes.length).toBeGreaterThan(0);
+      expect(runner.history).toEqual(history);
+      expect(runner.canUndo).toBe(false);
+      await expect(runner.undo()).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+      host.dispose();
     },
   );
 });

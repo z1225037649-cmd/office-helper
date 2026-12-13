@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import type {
   BidAssociationStatus,
@@ -8,17 +8,25 @@ import type {
   ExportScope,
   FeatureDefinition,
   FeatureParameters,
+  HostId,
   NoticeFields,
+  PdfExportMode,
   SelectionSnapshot,
 } from '../core/contracts';
 import { bidRequirementId, initializeBidAssociations } from '../features/bid-checklist/association';
 import { analyzeBidParagraphs, bidChecklistDisplayLimit } from '../features/bid-checklist/scope';
 import { evidenceTextExcerpt, readBidEvidenceFile } from '../features/bid-checklist/materials';
+import type { BidBoundaryBusinessPayload, BidBoundaryToken } from '../dev/bid-boundary';
 
 export interface FeatureFormContext {
   feature: FeatureDefinition;
   selection: SelectionSnapshot;
+  bidBoundaryToken?: BidBoundaryToken;
 }
+
+export type BidFormDiagnostic = Pick<BidBoundaryBusinessPayload, 'parameters' | 'checkpoint'> & {
+  stage: 'form-state' | 'form-cancel';
+};
 
 const bidCategoryLabels = {
   qualification: '资格与资质',
@@ -33,14 +41,18 @@ export function FeatureForms({
   context,
   busy,
   initialParameters,
+  hostId,
   onSubmit,
   onCancel,
+  onBidDiagnostic,
 }: {
   context: FeatureFormContext;
   busy: boolean;
   initialParameters?: FeatureParameters;
+  hostId?: HostId;
   onSubmit: (parameters: FeatureParameters) => void;
   onCancel: () => void;
+  onBidDiagnostic?: (event: BidFormDiagnostic) => void;
 }) {
   const { feature, selection } = context;
   const [duplicates, setDuplicates] = useState<DuplicateOptions>(
@@ -68,8 +80,13 @@ export function FeatureForms({
   const [exportScope, setExportScope] = useState<ExportScope>(
     initialParameters?.exportScope ?? 'document',
   );
+  const printCopyAvailable =
+    hostId === 'wps' && selection.kind === 'sheet' && /\.xlsx$/iu.test(selection.documentName);
+  const [pdfExportMode, setPdfExportMode] = useState<PdfExportMode>(
+    printCopyAvailable ? (initialParameters?.pdfExportMode ?? 'direct') : 'direct',
+  );
   const { entries: allBidEntries, scopeDescription: bidScopeDescription } = analyzeBidParagraphs(
-    feature.form === 'bid-associations' ? (selection.documentParagraphs ?? []) : [],
+    feature.form === 'bid-associations' ? (selection.documentTextParagraphs ?? []) : [],
   );
   const bidEntries = allBidEntries.slice(0, bidChecklistDisplayLimit);
   const [bidMaterials, setBidMaterials] = useState<BidEvidenceMaterial[]>(
@@ -80,6 +97,22 @@ export function FeatureForms({
   );
   const [bidMaterialError, setBidMaterialError] = useState('');
   const [bidMaterialLoading, setBidMaterialLoading] = useState(false);
+  const [bidImportCommit, setBidImportCommit] = useState(0);
+  const bidDiagnosticRef = useRef(onBidDiagnostic);
+  bidDiagnosticRef.current = onBidDiagnostic;
+  useEffect(() => {
+    if (!import.meta.env.DEV || feature.form !== 'bid-associations') return;
+    try {
+      bidDiagnosticRef.current?.({
+        stage: 'form-state',
+        checkpoint: bidImportCommit === 0 ? 'mounted' : 'materials-imported',
+        parameters: structuredClone({ bidMaterials, bidAssociations }),
+      });
+    } catch {
+      // Optional diagnostics cannot change form behavior.
+    }
+    // Capture the committed state at these checkpoints, rather than on every edit.
+  }, [bidImportCommit]);
   const columnCount = Math.max(0, ...(selection.values ?? []).map((row) => row.length));
   const noticeLabels: { key: keyof NoticeFields; label: string; max: number }[] = [
     { key: 'title', label: '通知标题', max: 120 },
@@ -131,6 +164,7 @@ export function FeatureForms({
         parsed.push({ id: crypto.randomUUID(), ...content });
       }
       setBidMaterials((current) => [...current, ...parsed]);
+      if (import.meta.env.DEV) setBidImportCommit((current) => current + 1);
     } catch (error) {
       setBidMaterialError(error instanceof Error ? error.message : '材料读取失败，请检查文件。');
     } finally {
@@ -155,7 +189,12 @@ export function FeatureForms({
                 : {
                     fileName,
                     ...(folder.trim() ? { folder: folder.trim() } : {}),
-                    ...(feature.id === 'document.exportPdf' ? { exportScope } : {}),
+                    ...(feature.id === 'document.exportPdf'
+                      ? {
+                          exportScope: pdfExportMode === 'printCopy' ? 'document' : exportScope,
+                          ...(pdfExportMode === 'printCopy' ? { pdfExportMode } : {}),
+                        }
+                      : {}),
                   },
         );
       }}
@@ -441,20 +480,44 @@ export function FeatureForms({
       {feature.form === 'save' && (
         <>
           {feature.id === 'document.exportPdf' ? (
-            <label className="form-field">
-              导出范围
-              <select
-                disabled={busy}
-                value={exportScope}
-                onChange={(event) => setExportScope(event.target.value as ExportScope)}
-              >
-                <option value="document">
-                  {selection.kind === 'sheet' ? '整个工作簿，含全部工作表' : '整篇文档'}
-                </option>
-                <option value="selection">仅当前选区</option>
-                {selection.kind === 'sheet' && <option value="activeSheet">仅当前工作表</option>}
-              </select>
-            </label>
+            <>
+              {printCopyAvailable && (
+                <label className="form-field">
+                  PDF 导出方式
+                  <select
+                    disabled={busy}
+                    value={pdfExportMode}
+                    onChange={(event) => setPdfExportMode(event.target.value as PdfExportMode)}
+                  >
+                    <option value="direct">普通导出（当前排版）</option>
+                    <option value="printCopy">独立打印副本（仅在副本中换行与适配行高）</option>
+                  </select>
+                </label>
+              )}
+              {pdfExportMode === 'printCopy' ? (
+                <p className="form-note">
+                  整个工作簿：要求全部工作表为可见、未保护的普通表。会在 PDF 同目录保留唯一 .xlsx
+                  中间副本；排版改动仅用于本次 PDF，关闭副本时不另存。请在下一步核对后确认。
+                </p>
+              ) : (
+                <label className="form-field">
+                  导出范围
+                  <select
+                    disabled={busy}
+                    value={exportScope}
+                    onChange={(event) => setExportScope(event.target.value as ExportScope)}
+                  >
+                    <option value="document">
+                      {selection.kind === 'sheet' ? '整个工作簿，含全部工作表' : '整篇文档'}
+                    </option>
+                    <option value="selection">仅当前选区</option>
+                    {selection.kind === 'sheet' && (
+                      <option value="activeSheet">仅当前工作表</option>
+                    )}
+                  </select>
+                </label>
+              )}
+            </>
           ) : (
             <p>
               副本范围：{selection.kind === 'sheet' ? '整个工作簿，含全部工作表' : '整篇文档'}。
@@ -500,7 +563,24 @@ export function FeatureForms({
         >
           预览下一步
         </button>
-        <button className="secondary-button" type="button" disabled={busy} onClick={onCancel}>
+        <button
+          className="secondary-button"
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            if (import.meta.env.DEV && feature.form === 'bid-associations') {
+              try {
+                bidDiagnosticRef.current?.({
+                  stage: 'form-cancel',
+                  parameters: structuredClone({ bidMaterials, bidAssociations }),
+                });
+              } catch {
+                // Cancelling remains available even if observation fails.
+              }
+            }
+            onCancel();
+          }}
+        >
           取消
         </button>
       </div>

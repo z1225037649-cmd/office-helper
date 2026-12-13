@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
 import { MAX_DOCUMENT_PARAGRAPHS, MAX_DOCUMENT_TEXT } from '../../core/selection';
+import { FeatureRegistry } from '../../core/registry';
+import { TaskRunner } from '../../core/runner';
+import { bidChecklist } from '../../features/bid-checklist/feature';
+import { normalizeDocumentStyles } from '../../features/document-styles/feature';
+import { FeatureBrowser } from '../../ui/FeatureBrowser';
 import type { WpsApplication, WpsDocument, WpsRange } from './bridge';
 import { WpsAdapter } from './adapter';
 import {
@@ -11,7 +18,7 @@ import {
 
 interface Part {
   text: string;
-  style: string | number;
+  style: NonNullable<WpsRange['Style']>;
   tableCount: number;
   listType: number;
   storyType: number;
@@ -26,7 +33,7 @@ function setup(
     Name: '文档.docx',
     FullName: 'C:\\docs\\文档.docx',
   };
-  const styleWrites: { part: Part; style: string | number | undefined }[] = [];
+  const styleWrites: { part: Part; style: WpsRange['Style'] }[] = [];
   const offsets = () => {
     let start = 0;
     return parts.map((part) => {
@@ -120,6 +127,111 @@ function setup(
 }
 
 describe('WPS 全文样式读取边界', () => {
+  it('构造和功能目录渲染不读取全文，BID可重试而样式写入入口保持禁用', () => {
+    const fixture = setup();
+    const getApplication = vi.fn(() => fixture.app);
+    const host = new WpsAdapter('text', getApplication);
+    const definitions = [bidChecklist, normalizeDocumentStyles];
+    const registry = new FeatureRegistry(definitions);
+    const markup = renderToStaticMarkup(
+      createElement(FeatureBrowser, {
+        features: definitions,
+        busy: false,
+        unavailableReason: (feature) => registry.unavailableReason(feature, host.info),
+        onPrepare: () => undefined,
+        onOpenBatchTool: () => undefined,
+      }),
+    );
+
+    expect(getApplication).not.toHaveBeenCalled();
+    expect(host.info.capabilities).toContain('text.documentRead');
+    expect(host.info.capabilities).not.toContain('text.documentStyles');
+    const bidButton = markup.match(/<button[^>]*aria-label="检查标书要求"[^>]*>/u)?.[0];
+    const styleButton = markup.match(/<button[^>]*aria-label="统一全文标题"[^>]*>/u)?.[0];
+    expect(bidButton).toBeDefined();
+    expect(bidButton).not.toContain('disabled');
+    expect(styleButton).toContain('disabled');
+  });
+
+  it.each(['document', 'body', 'enums'] as const)(
+    '构造时暂缺%s不会永久禁用BID，同一adapter在接口恢复后重新读取',
+    async (missing) => {
+      const fixture = setup([
+        { text: '投标人必须提供营业执照。\r', style: -1, tableCount: 0, listType: 0, storyType: 1 },
+      ]);
+      const enums = fixture.app.Enum;
+      if (missing === 'document') fixture.app.ActiveDocument = undefined;
+      if (missing === 'body') fixture.document.Content = undefined;
+      if (missing === 'enums') fixture.app.Enum = undefined;
+      const host = new WpsAdapter('text', () => fixture.app);
+      const registry = new FeatureRegistry([bidChecklist]);
+      const runner = new TaskRunner(host, registry);
+
+      expect(registry.unavailableReason(bidChecklist, host.info)).toBeUndefined();
+      await expect(runner.prepare('document.bidChecklist')).rejects.toMatchObject({
+        code: missing === 'document' ? 'EMPTY_SELECTION' : 'UNAVAILABLE',
+      });
+      expect(runner.history).toEqual([]);
+
+      fixture.app.ActiveDocument = fixture.document;
+      fixture.document.Content = fixture.content;
+      fixture.app.Enum = enums;
+      const prepared = await runner.prepare('document.bidChecklist');
+      expect(prepared.changesDocument).toBe(false);
+      const result = await runner.execute(prepared.id);
+      expect(result.findings).toHaveLength(1);
+      expect(result.canUndo).toBe(false);
+      expect(fixture.styleWrites).toEqual([]);
+    },
+  );
+
+  it.each(['paragraphs', 'text'] as const)(
+    '构造时%s超限仍保留入口，准确拒绝后缩小正文即可重试',
+    async (limit) => {
+      const fixture = setup(
+        limit === 'paragraphs'
+          ? Array.from({ length: MAX_DOCUMENT_PARAGRAPHS + 1 }, () => ({
+              text: '\r',
+              style: -1,
+              tableCount: 0,
+              listType: 0,
+              storyType: 1,
+            }))
+          : [
+              {
+                text: '长'.repeat(MAX_DOCUMENT_TEXT + 1),
+                style: -1,
+                tableCount: 0,
+                listType: 0,
+                storyType: 1,
+              },
+            ],
+      );
+      const host = new WpsAdapter('text', () => fixture.app);
+      const registry = new FeatureRegistry([bidChecklist]);
+      const runner = new TaskRunner(host, registry);
+
+      expect(registry.unavailableReason(bidChecklist, host.info)).toBeUndefined();
+      await expect(runner.prepare('document.bidChecklist')).rejects.toMatchObject({
+        code: 'SELECTION_TOO_LARGE',
+        message:
+          limit === 'paragraphs'
+            ? '全文段落超出本次安全检查上限。'
+            : '全文字符数超出本次安全检查上限。',
+      });
+      fixture.parts.splice(0, fixture.parts.length, {
+        text: '投标人必须提供营业执照。\r',
+        style: -1,
+        tableCount: 0,
+        listType: 0,
+        storyType: 1,
+      });
+      const prepared = await runner.prepare('document.bidChecklist');
+      expect((await runner.execute(prepared.id)).findings).toHaveLength(1);
+      expect(fixture.styleWrites).toEqual([]);
+    },
+  );
+
   it('使用实际运行时内置样式和列表/正文枚举，并按明确样式名归一化', () => {
     const fixture = setup([
       { text: '正文\r', style: 'Normal', tableCount: 0, listType: 0, storyType: 1 },
@@ -144,6 +256,165 @@ describe('WPS 全文样式读取边界', () => {
       [true, true],
     ]);
     expect(nativeWpsStyle(fixture.app, 'Heading2')).toBe(-3);
+  });
+
+  it('将不同原生 Style 对象的明确 NameLocal 读成稳定字符串，不比较代理对象身份', () => {
+    const nativeStyle = { NameLocal: '正文' };
+    const fixture = setup([
+      { text: '正文\r', style: nativeStyle, tableCount: 0, listType: 0, storyType: 1 },
+    ]);
+    fixture.parts[0]!.duplicate = (range) => {
+      const duplicate = Object.create(range) as WpsRange;
+      Object.defineProperty(duplicate, 'Style', { value: { NameLocal: '正文' } });
+      return duplicate;
+    };
+    const state = readWpsDocumentStyles(fixture.app, fixture.document);
+    expect(state.paragraphs[0]?.style).toBe('Normal');
+    expect(state.targets[0]?.nativeStyle).toBe('正文');
+    expect(supportsWpsDocumentStyles(fixture.app)).toBe(true);
+    expect(fixture.styleWrites).toStrictEqual([]);
+    nativeStyle.NameLocal = '标题 1';
+    expect(state.targets[0]?.nativeStyle).toBe('正文');
+    expect(state.paragraphs[0]?.style).toBe('Normal');
+  });
+
+  it.each([
+    ['缺失', {}],
+    ['数字', { NameLocal: 0 }],
+    ['空串', { NameLocal: '' }],
+    ['空白', { NameLocal: ' \t\r\n' }],
+    ['对象', { NameLocal: { text: '正文' } }],
+    ['超长', { NameLocal: 'x'.repeat(257) }],
+  ] as const)('拒绝 NameLocal %s 的 Style 对象，不将其当作可用样式', (_label, style) => {
+    const fixture = setup([{ text: '正文\r', style, tableCount: 0, listType: 0, storyType: 1 }]);
+    expect(() => readWpsDocumentStyles(fixture.app, fixture.document)).toThrow(/原有样式/u);
+    expect(supportsWpsDocumentStyles(fixture.app)).toBe(false);
+    expect(fixture.styleWrites).toStrictEqual([]);
+  });
+
+  it('NameLocal getter 抛错时失败关闭', () => {
+    const fixture = setup([
+      {
+        text: '正文\r',
+        style: {
+          get NameLocal(): string {
+            throw new Error('native property unavailable');
+          },
+        },
+        tableCount: 0,
+        listType: 0,
+        storyType: 1,
+      },
+    ]);
+    expect(() => readWpsDocumentStyles(fixture.app, fixture.document)).toThrow(/无法安全读取/u);
+    expect(supportsWpsDocumentStyles(fixture.app)).toBe(false);
+    expect(fixture.styleWrites).toStrictEqual([]);
+  });
+
+  it('仅读取 NameLocal，不读取 Name/ID 或调用字符串强制转换', () => {
+    let unexpectedReads = 0;
+    const style = {
+      NameLocal: '正文',
+      get Name(): never {
+        unexpectedReads += 1;
+        throw new Error('must not read Name');
+      },
+      get ID(): never {
+        unexpectedReads += 1;
+        throw new Error('must not read ID');
+      },
+      toString() {
+        unexpectedReads += 1;
+        return '正文';
+      },
+      [Symbol.toPrimitive]() {
+        unexpectedReads += 1;
+        return '正文';
+      },
+    };
+    const fixture = setup([{ text: '正文\r', style, tableCount: 0, listType: 0, storyType: 1 }]);
+    expect(readWpsDocumentStyles(fixture.app, fixture.document).paragraphs[0]?.style).toBe(
+      'Normal',
+    );
+    expect(unexpectedReads).toBe(0);
+    const missingNameLocal = {
+      NameLocal: undefined,
+      toString: style.toString,
+      [Symbol.toPrimitive]: style[Symbol.toPrimitive],
+    };
+    fixture.parts[0]!.style = missingNameLocal;
+    expect(() => readWpsDocumentStyles(fixture.app, fixture.document)).toThrow(/原有样式/u);
+    expect(unexpectedReads).toBe(0);
+  });
+
+  it('NameLocal 采用有界名称，原始字符串仍保留原有读取行为', () => {
+    for (const style of [{ NameLocal: 'x'.repeat(256) }, 'x'.repeat(257)]) {
+      const fixture = setup([{ text: '正文\r', style, tableCount: 0, listType: 0, storyType: 1 }]);
+      const state = readWpsDocumentStyles(fixture.app, fixture.document);
+      expect(state.paragraphs[0]?.style).toBe('Other');
+      expect(state.targets[0]?.nativeStyle).toBe(
+        typeof style === 'string' ? style : style.NameLocal,
+      );
+    }
+  });
+
+  it.each(['标题 1', ' 正文 '])('源/副本 NameLocal 变为 %s 时仍严格拒绝', (nameLocal) => {
+    const fixture = setup([
+      { text: '正文\r', style: { NameLocal: '正文' }, tableCount: 0, listType: 0, storyType: 1 },
+    ]);
+    fixture.parts[0]!.duplicate = (range) => {
+      const duplicate = Object.create(range) as WpsRange;
+      Object.defineProperty(duplicate, 'Style', { value: { NameLocal: nameLocal } });
+      return duplicate;
+    };
+    expect(() => readWpsDocumentStyles(fixture.app, fixture.document)).toThrow(/范围已改变/u);
+    expect(fixture.styleWrites).toStrictEqual([]);
+  });
+
+  it('同一 Style 代理的 NameLocal 在两次读取间改变时仍拒绝', () => {
+    let reads = 0;
+    const fixture = setup([
+      {
+        text: '正文\r',
+        style: {
+          get NameLocal() {
+            reads += 1;
+            return reads === 1 ? '正文' : '标题 1';
+          },
+        },
+        tableCount: 0,
+        listType: 0,
+        storyType: 1,
+      },
+    ]);
+    expect(() => readWpsDocumentStyles(fixture.app, fixture.document)).toThrow(/范围已改变/u);
+    expect(fixture.styleWrites).toStrictEqual([]);
+  });
+
+  it('NameLocal 对象可用于 BID 只读工作流，但不能绕过全文样式写入保护', async () => {
+    const style = { NameLocal: '正文' };
+    const fixture = setup([
+      { text: '投标人必须提供营业执照。\r', style, tableCount: 0, listType: 0, storyType: 1 },
+    ]);
+    const host = new WpsAdapter('text', () => fixture.app);
+    const registry = new FeatureRegistry([bidChecklist]);
+    expect(registry.unavailableReason(bidChecklist, host.info)).toBeUndefined();
+    const before = await host.readSelection({ includeDocumentParagraphs: true });
+    const runner = new TaskRunner(host, registry);
+    const prepared = await runner.prepare('document.bidChecklist');
+    expect(prepared.changesDocument).toBe(false);
+    const result = await runner.execute(prepared.id);
+    expect(result.findings).toHaveLength(1);
+    expect(result.canUndo).toBe(false);
+    await expect(
+      host.apply(
+        { type: 'text.documentStyles', assignments: [{ paragraphIndex: 0, style: 'Heading1' }] },
+        before,
+      ),
+    ).rejects.toMatchObject({ code: 'UNAVAILABLE', message: expect.stringContaining('已阻止') });
+    expect(fixture.parts[0]!.style).toBe(style);
+    expect(fixture.styleWrites).toStrictEqual([]);
+    expect(await host.readSelection({ includeDocumentParagraphs: true })).toStrictEqual(before);
   });
 
   it('supports 允许分组枚举，但拒绝冲突、重复、缺失和非整数运行时值', () => {
@@ -323,7 +594,8 @@ describe('WPS 全文样式读取边界', () => {
       { text: '一、说明\r', style: '正文', tableCount: 0, listType: 0, storyType: 1 },
     ]);
     const host = new WpsAdapter('text', () => fixture.app);
-    expect(host.info.capabilities).toContain('text.documentStyles');
+    expect(host.info.capabilities).toContain('text.documentRead');
+    expect(host.info.capabilities).not.toContain('text.documentStyles');
     const before = await host.readSelection({ includeDocumentParagraphs: true });
     expect(before.documentParagraphs).toHaveLength(2);
     await expect(
@@ -353,6 +625,8 @@ describe('WPS 全文样式读取边界', () => {
       { text: '一、说明\r', style: 'Other', tableCount: 0, listType: 0, storyType: 1 },
     ]);
     const host = new WpsAdapter('text', () => fixture.app);
+    // A retained legacy capability must still pass the existing whole-group guard.
+    host.info.capabilities = [...host.info.capabilities, 'text.documentStyles'];
     const before = await host.readSelection({ includeDocumentParagraphs: true });
     await expect(
       host.apply(

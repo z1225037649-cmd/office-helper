@@ -1,11 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OfficeAdapter } from './adapter';
-import type { BuiltInParagraphStyle, ChangeReceipt } from '../../core/contracts';
+import type { BuiltInParagraphStyle, ChangeReceipt, SelectionSnapshot } from '../../core/contracts';
 import { FeatureRegistry } from '../../core/registry';
 import { TaskRunner } from '../../core/runner';
 import { bidChecklist } from '../../features/bid-checklist/feature';
 import { normalizeDocumentStyles } from '../../features/document-styles/feature';
 import { assertSameSelection, selectionKey } from '../../core/selection';
+import {
+  BID_BOUNDARY_FEATURE,
+  getBidBoundaryView,
+  readBidBoundarySelection,
+  startBidBoundary,
+} from '../../dev/bid-boundary';
 import {
   headingPackage,
   installXmlDom,
@@ -20,7 +26,10 @@ import {
   part,
 } from './heading-ooxml.test-support';
 
-function setup({ preamble = '' }: { preamble?: string } = {}) {
+function setup({
+  preamble = '',
+  withTable = false,
+}: { preamble?: string; withTable?: boolean } = {}) {
   installXmlDom();
   const source = [
     {
@@ -48,10 +57,10 @@ function setup({ preamble = '' }: { preamble?: string } = {}) {
       tableNestingLevel: 0,
     },
     {
-      text: '第四章 表格内标题',
+      text: withTable ? '第四章 表格内标题' : '第四章 另一列表内标题',
       style: 'Normal' as BuiltInParagraphStyle,
-      isListItem: false,
-      tableNestingLevel: 1,
+      isListItem: !withTable,
+      tableNestingLevel: withTable ? 1 : 0,
     },
     {
       text: '第五章 列表内标题',
@@ -148,8 +157,21 @@ function setup({ preamble = '' }: { preamble?: string } = {}) {
     load: vi.fn(),
   }));
   const collection = { items: paragraphs, load: vi.fn() };
+  const extraTables: object[] = [];
+  const tables = {
+    get items() {
+      return source.some(({ tableNestingLevel }) => tableNestingLevel > 0)
+        ? [{}, ...extraTables]
+        : extraTables;
+    },
+    load: vi.fn(),
+  };
   const wordContext = {
-    document: { body: { paragraphs: collection }, load: vi.fn(), changeTrackingMode: 'Off' },
+    document: {
+      body: { paragraphs: collection, tables },
+      load: vi.fn(),
+      changeTrackingMode: 'Off',
+    },
     sync: vi.fn(async () => undefined),
   };
   const run = vi.fn(async (...args: unknown[]) => {
@@ -167,7 +189,19 @@ function setup({ preamble = '' }: { preamble?: string } = {}) {
     InsertLocation: { replace: 'Replace' },
   });
   const host = new OfficeAdapter('text', true);
-  return { host, source, run, insertions, styleSetter, hooks, wordContext, packageFor };
+  return {
+    host,
+    source,
+    run,
+    insertions,
+    styleSetter,
+    hooks,
+    wordContext,
+    packageFor,
+    tables,
+    extraTables,
+    paragraphs,
+  };
 }
 
 async function undoFailure(host: OfficeAdapter, receipt: ChangeReceipt): Promise<Error> {
@@ -186,6 +220,297 @@ afterEach(() => {
 });
 
 describe('Office 全文标题样式', () => {
+  it('DEV采集不把缺失的原生数值嵌套级补成0或记为完整；原业务返回保持不变', async () => {
+    vi.stubEnv('DEV', true);
+    const { host, paragraphs } = setup();
+    Object.defineProperty(paragraphs[0], 'tableNestingLevel', { get: () => undefined });
+    const baseline = await host.readSelection({ includeDocumentTextParagraphs: true });
+    startBidBoundary(host, 'office-invalid-level', 'bid.docx', 'bid.docx');
+    expect(
+      await readBidBoundarySelection(host, BID_BOUNDARY_FEATURE, 'prepare', {
+        includeDocumentTextParagraphs: true,
+      }),
+    ).toEqual(baseline);
+    expect(getBidBoundaryView(host).eventCount).toBe(0);
+    expect(getBidBoundaryView(host).status).toContain('原生边界未完整提供');
+  });
+
+  it('DEV BID采集绑定真实表单/prepare/preflight，原生text与数值嵌套级只读一次', async () => {
+    vi.stubEnv('DEV', true);
+    const { host, source, paragraphs, insertions, styleSetter } = setup({ withTable: true });
+    source[0]!.text = '';
+    source[1]!.text = '必须提交证明😀\r\u0007';
+    source[4]!.tableNestingLevel = 2;
+    const reads = paragraphs.map((paragraph) => ({
+      text: vi.spyOn(paragraph, 'text', 'get'),
+      level: vi.spyOn(paragraph, 'tableNestingLevel', 'get'),
+    }));
+    const read = vi.spyOn(host, 'readSelection');
+    startBidBoundary(host, 'office-r1', 'bid.docx', 'bid.docx');
+    const form = await readBidBoundarySelection(host, BID_BOUNDARY_FEATURE, 'form-entry', {
+      includeDocumentTextParagraphs: true,
+    });
+    const runner = new TaskRunner(host, new FeatureRegistry([bidChecklist]));
+    const preview = await runner.prepare(BID_BOUNDARY_FEATURE, undefined, form);
+    await runner.execute(preview.id);
+    expect(read).toHaveBeenCalledTimes(3);
+    const events = JSON.parse(getBidBoundaryView(host).json).events;
+    expect(events.map(({ stage }: { stage: string }) => stage)).toEqual([
+      'form-entry',
+      'prepare',
+      'execute-preflight',
+    ]);
+    expect(events[0].snapshot).toEqual(form);
+    for (const event of events) {
+      expect(event.native).toMatchObject({
+        host: 'office',
+        paragraphCount: 6,
+        documentUrl: 'https://example.test/bid.docx',
+      });
+      expect(event.native.paragraphs).toEqual(
+        source.map(({ text, tableNestingLevel }, order) => ({ order, text, tableNestingLevel })),
+      );
+    }
+    for (const { text, level } of reads) {
+      expect(text).toHaveBeenCalledTimes(3);
+      expect(level).toHaveBeenCalledTimes(3);
+    }
+    expect(insertions).toEqual([]);
+    expect(styleSetter).not.toHaveBeenCalled();
+    for (const paragraph of paragraphs) expect(paragraph.getRange).not.toHaveBeenCalled();
+  });
+
+  it('BID预览、取消与报告只读取文字和表格范围，不触发标题格式或OOXML读取', async () => {
+    const { host, source, paragraphs, tables, wordContext, insertions, styleSetter } = setup({
+      withTable: true,
+    });
+    source[4]!.text = '投标人须提供营业执照。';
+    const formattingRead = vi.fn(() => {
+      throw new Error('BID_MUST_NOT_READ_FORMATTING');
+    });
+    for (const paragraph of paragraphs) {
+      Object.defineProperty(paragraph, 'styleBuiltIn', { get: formattingRead });
+      Object.defineProperty(paragraph, 'isListItem', { get: formattingRead });
+      paragraph.getRange.mockImplementation(formattingRead);
+    }
+    tables.load.mockImplementation(formattingRead);
+    wordContext.document.load.mockImplementation(formattingRead);
+    const before = structuredClone(source);
+    const runner = new TaskRunner(host, new FeatureRegistry([bidChecklist]));
+
+    const cancelled = await runner.prepare('document.bidChecklist');
+    runner.cancel(cancelled.id);
+    await expect(runner.execute(cancelled.id)).rejects.toMatchObject({ code: 'EXPIRED_TASK' });
+    const prepared = await runner.prepare('document.bidChecklist');
+    const result = await runner.execute(prepared.id);
+
+    expect(result.findings).toHaveLength(1);
+    expect(source).toEqual(before);
+    expect(formattingRead).not.toHaveBeenCalled();
+    expect(insertions).toEqual([]);
+    expect(styleSetter).not.toHaveBeenCalled();
+    for (const paragraph of paragraphs)
+      expect(paragraph.load.mock.calls).toEqual([
+        [['text', 'tableNestingLevel']],
+        [['text', 'tableNestingLevel']],
+        [['text', 'tableNestingLevel']],
+      ]);
+  });
+
+  it.each(['text', 'table-scope', 'order'] as const)(
+    'BID文字快照在%s变化后仍拒绝旧预览，且不读取OOXML',
+    async (change) => {
+      const { host, source, paragraphs, insertions, styleSetter } = setup();
+      source[3]!.text = '投标人须提供营业执照。';
+      const runner = new TaskRunner(host, new FeatureRegistry([bidChecklist]));
+      const prepared = await runner.prepare('document.bidChecklist');
+      if (change === 'text') source[3]!.text = '投标人须提供新的营业执照。';
+      else if (change === 'table-scope') source[3]!.tableNestingLevel = 1;
+      else [paragraphs[0], paragraphs[1]] = [paragraphs[1]!, paragraphs[0]!];
+
+      await expect(runner.execute(prepared.id)).rejects.toMatchObject({ code: 'STALE_SELECTION' });
+
+      expect(runner.history).toEqual([]);
+      expect(runner.canUndo).toBe(false);
+      expect(insertions).toEqual([]);
+      expect(styleSetter).not.toHaveBeenCalled();
+      for (const paragraph of paragraphs) expect(paragraph.getRange).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['characters', 'paragraphs'] as const)(
+    'BID独立文字读取保留%s上限，超限不读取OOXML',
+    async (limit) => {
+      const { host, source, paragraphs } = setup();
+      if (limit === 'characters') source[0]!.text = '字'.repeat(120001);
+      else while (paragraphs.length <= 1500) paragraphs.push(paragraphs[0]!);
+
+      await expect(
+        host.readSelection({ includeDocumentTextParagraphs: true }),
+      ).rejects.toMatchObject({ code: 'SELECTION_TOO_LARGE' });
+
+      for (const paragraph of paragraphs) expect(paragraph.getRange).not.toHaveBeenCalled();
+    },
+  );
+
+  it('同时请求正文和样式时保留完整标题证明，单独文字读取不授予样式资格', async () => {
+    const { host, paragraphs } = setup();
+    const styleSnapshot = await host.readSelection({ includeDocumentParagraphs: true });
+    const combined = await host.readSelection({
+      includeDocumentParagraphs: true,
+      includeDocumentTextParagraphs: true,
+    });
+    expect(combined).toEqual({
+      ...styleSnapshot,
+      documentTextParagraphs: styleSnapshot.documentParagraphs!.map(({ index, text, inTable }) => ({
+        index,
+        text,
+        inTable,
+      })),
+    });
+    for (const paragraph of paragraphs) paragraph.getRange.mockClear();
+
+    const textOnly = await host.readSelection({ includeDocumentTextParagraphs: true });
+
+    expect(textOnly.documentTextParagraphs).toEqual(combined.documentTextParagraphs);
+    expect(textOnly).not.toHaveProperty('documentParagraphs');
+    expect(textOnly).not.toHaveProperty('documentStyleWriteEligibility');
+    expect(textOnly).not.toHaveProperty('documentStyleReadDiagnostics');
+    for (const paragraph of paragraphs) expect(paragraph.getRange).not.toHaveBeenCalled();
+  });
+
+  it('含表格的BID只读正文不依赖标题写入声明，也不读取表格结构或调用格式setter', async () => {
+    const { host, source, insertions, styleSetter, tables } = setup({ withTable: true });
+    source[4]!.text = '投标人须提供营业执照。';
+    tables.load.mockImplementation(() => {
+      throw new Error('PRIVATE_TABLE_READ_FAILURE');
+    });
+    host.info.capabilities = host.info.capabilities.filter(
+      (capability) => capability !== 'text.documentStyles',
+    );
+    const registry = new FeatureRegistry([bidChecklist, normalizeDocumentStyles]);
+    const runner = new TaskRunner(host, registry);
+    const prepared = await runner.prepare('document.bidChecklist');
+    expect(prepared.changesDocument).toBe(false);
+    expect((await runner.execute(prepared.id)).findings).toHaveLength(1);
+    await expect(runner.prepare('text.documentStyles')).rejects.toMatchObject({
+      code: 'UNAVAILABLE',
+    });
+    expect(insertions).toEqual([]);
+    expect(styleSetter).not.toHaveBeenCalled();
+    expect(tables.load).not.toHaveBeenCalled();
+  });
+
+  it.each(['paragraph', 'empty'] as const)(
+    '原生%s表格即使不提供行例外XML，全文标题应用仍整组零写入拒绝',
+    async (kind) => {
+      const { host, source, insertions, styleSetter, tables, extraTables } = setup({
+        withTable: kind === 'paragraph',
+      });
+      if (kind === 'empty') extraTables.push({});
+      const before = await host.readSelection({ includeDocumentParagraphs: true });
+      const original = structuredClone(source);
+
+      await expect(
+        host.apply(
+          { type: 'text.documentStyles', assignments: [{ paragraphIndex: 0, style: 'Heading1' }] },
+          before,
+        ),
+      ).rejects.toMatchObject({
+        code: 'UNAVAILABLE',
+        message: expect.stringContaining('包含表格'),
+      });
+
+      expect(source).toEqual(original);
+      expect(tables.load).toHaveBeenCalledWith('items');
+      expect(insertions).toEqual([]);
+      expect(styleSetter).not.toHaveBeenCalled();
+    },
+  );
+
+  it('已有表格文档的旧恢复凭据即使快照仍匹配，也在首次恢复写入前拒绝', async () => {
+    const { host, source, insertions, styleSetter } = setup();
+    const before = await host.readSelection({ includeDocumentParagraphs: true });
+    const receipt = await host.apply(
+      { type: 'text.documentStyles', assignments: [{ paragraphIndex: 0, style: 'Heading1' }] },
+      before,
+    );
+    source[4]!.isListItem = false;
+    source[4]!.tableNestingLevel = 1;
+    const current = await host.readSelection({ includeDocumentParagraphs: true });
+    // Model a receipt produced by the earlier adapter which allowed table
+    // documents: its saved post-apply snapshot still matches the current host.
+    (host as unknown as { change: { after: SelectionSnapshot } }).change.after = current;
+    const original = structuredClone(source);
+    const writes = insertions.length;
+
+    await expect(host.undo(receipt)).rejects.toMatchObject({
+      code: 'UNAVAILABLE',
+      message: expect.stringContaining('包含表格'),
+    });
+
+    expect(source).toEqual(original);
+    expect(source[0]!.style).toBe('Heading1');
+    expect(insertions).toHaveLength(writes);
+    expect(styleSetter).not.toHaveBeenCalled();
+  });
+
+  it.each(['load', 'sync', 'missing', 'items'] as const)(
+    '表格%s状态无法可靠读取时应用零写入拒绝，BID只读仍可用',
+    async (failure) => {
+      const { host, source, insertions, styleSetter, tables, wordContext } = setup();
+      source[3]!.text = '投标人须提供营业执照。';
+      const before = await host.readSelection({ includeDocumentParagraphs: true });
+      if (failure === 'load')
+        tables.load.mockImplementation(() => {
+          throw new Error('PRIVATE_TABLE_READ_FAILURE');
+        });
+      else if (failure === 'sync')
+        tables.load.mockImplementation(() => {
+          wordContext.sync.mockRejectedValueOnce(new Error('PRIVATE_TABLE_READ_FAILURE'));
+        });
+      else if (failure === 'missing') Reflect.deleteProperty(wordContext.document.body, 'tables');
+      else Object.defineProperty(tables, 'items', { get: () => undefined });
+
+      await expect(
+        host.apply(
+          { type: 'text.documentStyles', assignments: [{ paragraphIndex: 0, style: 'Heading1' }] },
+          before,
+        ),
+      ).rejects.toMatchObject({
+        code: 'UNAVAILABLE',
+        message: expect.stringContaining('无法可靠读取全文表格状态'),
+      });
+      const runner = new TaskRunner(host, new FeatureRegistry([bidChecklist]));
+      const prepared = await runner.prepare('document.bidChecklist');
+      expect((await runner.execute(prepared.id)).findings).toHaveLength(1);
+      expect(source[0]!.style).toBe('Normal');
+      expect(insertions).toEqual([]);
+      expect(styleSetter).not.toHaveBeenCalled();
+    },
+  );
+
+  it('恢复前表格读取失败时零写入且不消耗凭据，读取恢复后可正常撤回', async () => {
+    const { host, source, insertions, styleSetter, tables } = setup();
+    const before = await host.readSelection({ includeDocumentParagraphs: true });
+    const receipt = await host.apply(
+      { type: 'text.documentStyles', assignments: [{ paragraphIndex: 0, style: 'Heading1' }] },
+      before,
+    );
+    const writes = insertions.length;
+    tables.load.mockImplementationOnce(() => {
+      throw new Error('PRIVATE_TABLE_READ_FAILURE');
+    });
+
+    await expect(host.undo(receipt)).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+    expect(insertions).toHaveLength(writes);
+    expect(source[0]!.style).toBe('Heading1');
+    await host.undo(receipt);
+    expect(await host.readSelection({ includeDocumentParagraphs: true })).toEqual(before);
+    expect(insertions).toHaveLength(writes + 1);
+    expect(styleSetter).not.toHaveBeenCalled();
+  });
+
   it('DEV 拒绝原因使用同次读取，仅含 index 与固定枚举且不改变 revision 或比较', async () => {
     const { host, source, hooks, insertions, wordContext } = setup();
     source[0]!.suffix = boundary.replace('77777777', '88888888') + section;
@@ -208,25 +533,60 @@ describe('Office 全文标题样式', () => {
       development.documentStyleReadDiagnostics,
     );
     expect(development.revision).toBe(production.revision);
+    expect(production.documentStyleWriteEligibility).toEqual(
+      [1, 2, 3].map((index) => ({ index, styles: ['Heading1', 'Heading2', 'Heading3'] })),
+    );
+    expect(development.documentStyleWriteEligibility).toEqual(
+      production.documentStyleWriteEligibility,
+    );
+    expect(structuredClone(development).documentStyleWriteEligibility).toEqual(
+      development.documentStyleWriteEligibility,
+    );
     expect(selectionKey(development)).toBe(selectionKey(production));
     expect(() => assertSameSelection(production, development)).not.toThrow();
     expect(insertions).toEqual([]);
   });
 
-  it.each(['expected', 'actual'] as const)(
-    'DEV %s 分类迁移带上原读取的精确原因，runner 仍拒绝且零写入',
-    async (side) => {
-      vi.stubEnv('DEV', true);
+  it.each([true, false])(
+    'DEV=%s 候选已是 context 时 prepare 整组拒绝，不因随后变为可写而提供确认',
+    async (dev) => {
+      vi.stubEnv('DEV', dev);
+      const { host, source, hooks, insertions, styleSetter } = setup();
+      source[2]!.suffix =
+        boundary.replace('w:rsidRDefault="00C55FD4"', 'w:rsidRDefault="12345678"') + section;
+      const reads: number[] = [];
+      hooks.onRead = (index) => reads.push(index);
+      const apply = vi.spyOn(host, 'apply');
+      const runner = new TaskRunner(host, new FeatureRegistry([normalizeDocumentStyles]));
+
+      await expect(runner.prepare('text.documentStyles')).rejects.toMatchObject({
+        code: 'UNAVAILABLE',
+      });
+      source[2]!.suffix = boundary + section;
+
+      expect(reads).toEqual([0, 1, 2, 3]);
+      expect(apply).not.toHaveBeenCalled();
+      expect(insertions).toEqual([]);
+      expect(styleSetter).not.toHaveBeenCalled();
+      expect(source.every(({ style }) => style === 'Normal')).toBe(true);
+      expect(runner.history).toEqual([]);
+      expect(runner.canUndo).toBe(false);
+    },
+  );
+
+  it.each([true, false])(
+    'DEV=%s 有效 preview 后迁入 context，runner 仍以 stale 拒绝且零写入',
+    async (dev) => {
+      vi.stubEnv('DEV', dev);
       const { host, source, hooks, insertions, styleSetter } = setup();
       const invalid =
         boundary.replace('w:rsidRDefault="00C55FD4"', 'w:rsidRDefault="12345678"') + section;
-      source[0]!.suffix = side === 'expected' ? invalid : boundary + section;
       const reads: number[] = [];
       hooks.onRead = (index) => reads.push(index);
       const runner = new TaskRunner(host, new FeatureRegistry([normalizeDocumentStyles]));
       const prepared = await runner.prepare('text.documentStyles');
       expect(reads).toEqual([0, 1, 2, 3]);
-      source[0]!.suffix = side === 'actual' ? invalid : boundary + section;
+      source[0]!.suffix = invalid;
       reads.length = 0;
 
       let failure: unknown;
@@ -237,25 +597,51 @@ describe('Office 全文标题样式', () => {
       }
       expect(failure).toMatchObject({ code: 'STALE_SELECTION' });
       const message = (failure as Error).message;
-      const diagnostic = JSON.parse(message.split(' [DEV heading-selection ')[1]!.slice(0, -1));
-      expect(diagnostic).toMatchObject({
-        phase: 'runner-pre-execute',
-        firstProof: {
-          source: 'xml',
-          index: 0,
-          contextSummary: {
-            side,
-            expectedRejectionReason: side === 'expected' ? 'body-boundary-session-ids' : null,
-            actualRejectionReason: side === 'actual' ? 'body-boundary-session-ids' : null,
+      if (dev) {
+        const diagnostic = JSON.parse(message.split(' [DEV heading-selection ')[1]!.slice(0, -1));
+        expect(diagnostic).toMatchObject({
+          phase: 'runner-pre-execute',
+          firstProof: {
+            source: 'xml',
+            index: 0,
+            contextSummary: {
+              side: 'actual',
+              expectedRejectionReason: null,
+              actualRejectionReason: 'body-boundary-session-ids',
+            },
           },
-        },
-      });
+        });
+      } else expect(message).toBe('文件内容或选中范围变了，请重新预览后再操作。');
       expect(message).not.toMatch(/第一章|00C55FD4|12345678|rsidRDefault|<w:/u);
       expect(reads).toEqual([0, 1, 2, 3]);
       expect(insertions).toEqual([]);
       expect(styleSetter).not.toHaveBeenCalled();
     },
   );
+
+  it.each([true, false])('DEV=%s 同次 XML 缺少目标样式定义时 prepare 整组零写入', async (dev) => {
+    vi.stubEnv('DEV', dev);
+    const { host, source, insertions, styleSetter } = setup();
+    source[2]!.styles = defaultStyles.replace(
+      'w:styleId="标题二ID"',
+      'w:styleId="标题二ID" w:customStyle="1"',
+    );
+    const snapshot = await host.readSelection({ includeDocumentParagraphs: true });
+    expect(
+      snapshot.documentStyleWriteEligibility?.find(({ index }) => index === 2)?.styles,
+    ).toEqual(['Heading1', 'Heading3']);
+    const apply = vi.spyOn(host, 'apply');
+    const runner = new TaskRunner(host, new FeatureRegistry([normalizeDocumentStyles]));
+
+    await expect(runner.prepare('text.documentStyles')).rejects.toMatchObject({
+      code: 'UNAVAILABLE',
+    });
+    expect(apply).not.toHaveBeenCalled();
+    expect(insertions).toEqual([]);
+    expect(styleSetter).not.toHaveBeenCalled();
+    expect(source.every(({ style }) => style === 'Normal')).toBe(true);
+    expect(runner.history).toEqual([]);
+  });
 
   it('仅按确认计划给安全候选套用内置标题，并能冲突安全恢复', async () => {
     const { host, source, run } = setup();
@@ -280,7 +666,10 @@ describe('Office 全文标题样式', () => {
       'Normal',
       'Normal',
     ]);
+    const after = await host.readSelection({ includeDocumentParagraphs: true });
+    expect(after.documentStyleWriteEligibility).toEqual(before.documentStyleWriteEligibility);
     await host.undo(receipt);
+    expect(await host.readSelection({ includeDocumentParagraphs: true })).toEqual(before);
     expect(source.every(({ style }) => style === 'Normal')).toBe(true);
     expect(run).toHaveBeenCalled();
   });
@@ -567,10 +956,18 @@ describe('Office 全文标题样式', () => {
     source[3]!.runs =
       '<w:r><w:t>投标人须提供营业执照。</w:t><w:fldChar w:fldCharType="begin"/></w:r><w:bookmarkStart w:id="1" w:name="anchor"/><w:commentRangeStart w:id="2"/>';
     const snapshot = await host.readSelection({ includeDocumentParagraphs: true });
-    expect(snapshot.documentParagraphs?.[3]?.text).toBe('投标人须提供营业执照。');
-    const result = await bidChecklist.prepare(snapshot);
+    const textSnapshot = await host.readSelection({ includeDocumentTextParagraphs: true });
+    expect(textSnapshot.documentTextParagraphs?.[3]?.text).toBe('投标人须提供营业执照。');
+    expect(textSnapshot.documentParagraphs).toBeUndefined();
+    expect(textSnapshot.documentStyleWriteEligibility).toBeUndefined();
+    expect(textSnapshot.documentStyleReadDiagnostics).toBeUndefined();
+    const result = await bidChecklist.prepare(textSnapshot);
     expect(result.plan.type).toBe('report');
     expect(result.summary).toContain('1 条');
+    expect(snapshot.documentStyleWriteEligibility?.some(({ index }) => index === 3)).toBe(false);
+    const preview = normalizeDocumentStyles.prepare(snapshot);
+    expect(preview.plan.type).toBe('text.documentStyles');
+    expect(preview.confirmLabel).toBe('确认统一标题样式');
     const complex = source[3]!.runs;
     const receipt = await host.apply(
       { type: 'text.documentStyles', assignments: [{ paragraphIndex: 0, style: 'Heading1' }] },
@@ -705,6 +1102,97 @@ describe('Office 全文标题样式', () => {
     expect(reads).toBeGreaterThan(20);
     expect(styleSetter).not.toHaveBeenCalled();
   });
+
+  it.each(['writable', 'context'] as const)(
+    '原生确认或恢复前插入默认 100% zoom 时 %s 首次确认与恢复成功，原设置载荷保留',
+    async (kind) => {
+      for (const phase of ['confirm', 'undo'] as const) {
+        const { host, source, insertions, packageFor, styleSetter } = setup();
+        if (kind === 'context')
+          source[3]!.runs = '<w:r><w:t>正文内容。</w:t><w:fldChar w:fldCharType="begin"/></w:r>';
+        const settings = (zoom: string) => ({
+          extraParts: part(
+            '/word/settings.xml',
+            `<w:settings><w:view w:val="web"/>${zoom}<w:proofState w:spelling="clean"/></w:settings>`,
+          ),
+        });
+        for (const item of source) item.packageOptions = settings('');
+        const before = await host.readSelection({ includeDocumentParagraphs: true });
+        const runner = new TaskRunner(host, new FeatureRegistry([normalizeDocumentStyles]));
+        const preview = await runner.prepare('text.documentStyles');
+        expect(insertions).toHaveLength(0);
+        if (phase === 'confirm')
+          for (const item of source) item.packageOptions = settings('<w:zoom w:percent="100"/>');
+        const result = await runner.execute(preview.id);
+        expect(result.canUndo).toBe(true);
+        expect(source.slice(0, 3).map(({ style }) => style)).toEqual([
+          'Heading1',
+          'Heading1',
+          'Heading2',
+        ]);
+        expect(insertions).toHaveLength(3);
+        expect(insertions.every(({ xml }) => xml.includes('<w:zoom w:percent="100"/>'))).toBe(
+          phase === 'confirm',
+        );
+        if (phase === 'undo')
+          for (const item of source) item.packageOptions = settings('<w:zoom w:percent="100"/>');
+        const savedContext = packageFor(3);
+        await runner.undo();
+        expect(source.every(({ style }) => style === 'Normal')).toBe(true);
+        expect(await host.readSelection({ includeDocumentParagraphs: true })).toEqual(before);
+        expect(packageFor(3)).toBe(savedContext);
+        expect(insertions).toHaveLength(6);
+        expect(insertions.every(({ index }) => index < 3)).toBe(true);
+        for (const { xml } of insertions.slice(3))
+          expect(serializeXml(parseXml(xml).getElementsByTagNameNS(W, 'settings').item(0)!)).toBe(
+            serializeXml(parseXml(savedContext).getElementsByTagNameNS(W, 'settings').item(0)!),
+          );
+        expect(styleSetter).not.toHaveBeenCalled();
+      }
+    },
+  );
+
+  it.each(['writable', 'context'] as const)(
+    '默认 zoom 归一仍拒绝 %s 的实际设置和异常 zoom 漂移，确认与恢复前零新增写入',
+    async (kind) => {
+      const zoom = '<w:zoom w:percent="100"/>';
+      const settings = `<w:settings><w:view w:val="web"/>${zoom}<w:proofState w:spelling="clean"/></w:settings>`;
+      for (const changed of [
+        settings.replace('w:val="web"', 'w:val="print"'),
+        settings.replace('w:percent="100"', 'w:percent="90"'),
+        settings.replace(zoom, '<w:zoom w:percent="100" w:val="none"/>'),
+        settings.replace(zoom, '<w:zoom percent="100"/>'),
+        settings.replace(zoom, zoom + zoom),
+        settings.replace(zoom, `<w:compat>${zoom}</w:compat>`),
+        settings.replace('w:spelling="clean"', 'w:spelling="dirty"'),
+      ]) {
+        const { host, source, insertions, packageFor } = setup();
+        if (kind === 'context')
+          source[3]!.runs = '<w:r><w:t>正文内容。</w:t><w:fldChar w:fldCharType="begin"/></w:r>';
+        const original = {
+          extraParts: part('/word/settings.xml', settings.replace(zoom, '')),
+        };
+        const drift = { extraParts: part('/word/settings.xml', changed) };
+        source[3]!.packageOptions = original;
+        const before = await host.readSelection({ includeDocumentParagraphs: true });
+        const plan = {
+          type: 'text.documentStyles' as const,
+          assignments: [{ paragraphIndex: 0, style: 'Heading1' as const }],
+        };
+        source[3]!.packageOptions = drift;
+        await expect(host.apply(plan, before)).rejects.toMatchObject({ code: 'STALE_SELECTION' });
+        expect(insertions).toHaveLength(0);
+        source[3]!.packageOptions = original;
+        const receipt = await host.apply(plan, before);
+        source[3]!.packageOptions = drift;
+        const savedContext = packageFor(3);
+        await expect(host.undo(receipt)).rejects.toMatchObject({ code: 'STALE_SELECTION' });
+        expect(insertions).toHaveLength(1);
+        expect(source[0]!.style).toBe('Heading1');
+        expect(packageFor(3)).toBe(savedContext);
+      }
+    },
+  );
 
   it.each(['writable', 'context'] as const)(
     '合法 rsid 数量增长不会掩盖 %s 的畸形集合、根值或真实设置变化，应用及恢复前零新增写入',
@@ -1304,7 +1792,7 @@ describe('Office 全文标题样式', () => {
     expect(insertions).toHaveLength(1);
   });
 
-  it('DEV 最终差异只输出身份和正文等字段是否一致，不泄露路径正文或 token', async () => {
+  it('DEV 写入后出现表格时停止读回核验，不泄露身份正文路径或 token', async () => {
     vi.stubEnv('DEV', true);
     const { host, source, hooks } = setup();
     const before = await host.readSelection({ includeDocumentParagraphs: true });
@@ -1322,15 +1810,8 @@ describe('Office 全文标题样式', () => {
       )
       .catch((error: Error) => error);
     expect(failure).toMatchObject({ code: 'INVALID_PLAN' });
-    const diagnostic = JSON.parse(failure.message.split(' [DEV heading-final ')[1]!.slice(0, -1));
-    expect(diagnostic).toMatchObject({
-      firstField: 'documentId',
-      firstParagraphIndex: null,
-      documentIdEqual: false,
-      textEqual: false,
-      listEqual: false,
-      tableEqual: false,
-    });
+    expect(failure.message).toContain('phase=readback');
+    expect(failure.message).not.toContain(' [DEV heading-final ');
     expect(failure.message).not.toMatch(
       /PRIVATE|private|document\.docx|SECRET|token=secret|标题一ID/u,
     );
@@ -1555,7 +2036,7 @@ describe('Office 全文标题样式', () => {
     vi.stubEnv('DEV', true);
     const { host, source, insertions } = setup();
     source[3]!.packageOptions = {
-      extraParts: part('/word/settings.xml', '<w:settings><w:zoom w:percent="100"/></w:settings>'),
+      extraParts: part('/word/settings.xml', '<w:settings><w:zoom w:percent="90"/></w:settings>'),
     };
     const before = await host.readSelection({ includeDocumentParagraphs: true });
     const receipt = await host.apply(
@@ -1594,7 +2075,7 @@ describe('Office 全文标题样式', () => {
         },
       },
     });
-    expect(failure.message).not.toMatch(/100|83|<w:|w:percent/u);
+    expect(failure.message).not.toMatch(/90|83|<w:|w:percent/u);
     expect(failure.message.length).toBeLessThan(2000);
     expect(insertions).toHaveLength(1);
   });

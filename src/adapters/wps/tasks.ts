@@ -12,8 +12,10 @@ import { HelperError } from '../../core/errors';
 import { noticeText, validateExtendedPlan } from '../../core/extended-actions';
 import { assertSameSelection, MAX_SELECTION_CELLS } from '../../core/selection';
 import { readWpsSheetDetails } from './sheet-details';
+import { exportPdfPrintCopy } from './pdf-print-copy';
 import type {
   WpsApplication,
+  WpsDocument,
   WpsFileSystem,
   WpsPageSetup,
   WpsSelection,
@@ -183,28 +185,187 @@ function assertPdfTextBody(
     );
 }
 
-/** ReadFile variants are accepted only when their byte representation is unambiguous. */
+/** Native file reads are accepted only when their byte representation is unambiguous. */
 const MAX_FILE_BYTES = 128 * 1024 * 1024;
 
-function fileBytes(fs: WpsFileSystem, path: string): string {
-  const raw =
-    typeof fs.readAsBinaryString === 'function' ? fs.readAsBinaryString(path) : fs.ReadFile?.(path);
-  if (typeof raw === 'string') {
-    if (raw.length > MAX_FILE_BYTES)
-      throw unavailable(
-        '文件超过 128 MiB，助手不继续读取、比较或报告保存成功。请使用 WPS 原生功能核验。',
-      );
-    if (raw.length > 0 && !/[^\u0000-\u00ff]/u.test(raw)) return raw;
+// Official spelling and binary contract; capability is still optional in desktop add-ins.
+// https://open.wps.cn/documents/app-integration-dev/wps365/client/wpsoffice/jsapi/macro-editor-api/FileSystem/member/ReadFileAsArrayBuffer
+// Keep this local until the active add-in host's method/version support is established.
+type WpsBinaryFileSystem = WpsFileSystem & {
+  ReadFileAsArrayBuffer?(absolutePath: string): unknown;
+};
+type FileReader = 'readAsBinaryString' | 'ReadFileAsArrayBuffer' | 'ReadFile';
+
+/** Inspect descriptors only: unused native readers may be accessor-backed. */
+function fileReaderAvailability(fs: WpsFileSystem, name: FileReader): string {
+  try {
+    let owner: object | null = fs;
+    for (let depth = 0; owner && depth < 4; depth++) {
+      const descriptor = Object.getOwnPropertyDescriptor(owner, name);
+      if (descriptor) return 'value' in descriptor ? typeof descriptor.value : 'accessor-unread';
+      owner = Object.getPrototypeOf(owner) as object | null;
+    }
+    return owner ? 'unknown-in-bounds' : 'missing';
+  } catch {
+    return 'inspection-unavailable';
   }
-  const bytes =
-    raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : undefined;
-  if (!bytes?.length) throw unavailable('文件内容无法按字节读回核验。');
-  if (bytes.length > MAX_FILE_BYTES)
-    throw unavailable('文件超过 128 MiB，助手不继续转换或比较。请使用 WPS 原生功能核验。');
+}
+
+function fileBytesUnavailable(
+  message: string,
+  fs: WpsFileSystem,
+  binaryReaderType: string,
+  selectedReader: FileReader,
+  raw: unknown,
+): HelperError {
+  if (!import.meta.env.DEV) return unavailable(message);
+  const shape: Record<string, unknown> = {
+    version: 2,
+    readers: {
+      readAsBinaryString: binaryReaderType,
+      ReadFileAsArrayBuffer: fileReaderAvailability(fs, 'ReadFileAsArrayBuffer'),
+      ReadFile: fileReaderAvailability(fs, 'ReadFile'),
+    },
+    selectedReader,
+    returnedType: typeof raw,
+    arrayBufferIsView: ArrayBuffer.isView(raw),
+  };
+  const recordLength = (key: string, value: unknown) => {
+    if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) shape[key] = value;
+  };
+  // Intrinsic brand-checking getters cannot invoke shadowed properties on raw.
+  // Never inspect unknown length/byteLength, then, constructor, keys or contents.
+  try {
+    if (typeof raw === 'string') recordLength('stringLength', raw.length);
+    else if (ArrayBuffer.isView(raw)) {
+      const prototype = Object.getPrototypeOf(Uint8Array.prototype) as object;
+      try {
+        recordLength(
+          'typedArrayLength',
+          Object.getOwnPropertyDescriptor(prototype, 'length')?.get?.call(raw),
+        );
+        recordLength(
+          'typedArrayByteLength',
+          Object.getOwnPropertyDescriptor(prototype, 'byteLength')?.get?.call(raw),
+        );
+      } catch {
+        recordLength(
+          'dataViewByteLength',
+          Object.getOwnPropertyDescriptor(DataView.prototype, 'byteLength')?.get?.call(raw),
+        );
+      }
+    } else if (Array.isArray(raw)) {
+      const descriptor = Object.getOwnPropertyDescriptor(raw, 'length');
+      if (descriptor && 'value' in descriptor) recordLength('arrayLength', descriptor.value);
+    } else {
+      recordLength(
+        'arrayBufferByteLength',
+        Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength')?.get?.call(raw),
+      );
+    }
+  } catch {
+    // Unknown/native objects remain unknown; diagnostics must not replace the rejection.
+  }
+  return unavailable(`${message}[WPS fileBytes DEV ${JSON.stringify(shape)}]`);
+}
+
+type NativeFileBytes = { value: string } | { oversized: true } | undefined;
+
+/** Use intrinsic brands/lengths: never trust a native wrapper's shadowed properties. */
+function nativeFileBytes(raw: unknown, allowBinaryString: boolean): NativeFileBytes {
+  if (typeof raw === 'string') {
+    if (raw.length > MAX_FILE_BYTES) return { oversized: true };
+    return allowBinaryString && raw.length > 0 && !/[^\u0000-\u00ff]/u.test(raw)
+      ? { value: raw }
+      : undefined;
+  }
+
+  let buffer: ArrayBuffer;
+  let length: number;
+  let offset = 0;
+  try {
+    const bufferLength = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength')!.get!;
+    if (ArrayBuffer.isView(raw)) {
+      const prototype = Object.getPrototypeOf(Uint8Array.prototype) as object;
+      // Accept only unsigned eight-bit views, including their exact nonzero-offset slice.
+      // SharedArrayBuffer views, DataView and wider/signed/clamped arrays are unsupported.
+      const name = Object.getOwnPropertyDescriptor(prototype, Symbol.toStringTag)!.get!.call(raw);
+      if (name !== 'Uint8Array') return;
+      buffer = Object.getOwnPropertyDescriptor(prototype, 'buffer')!.get!.call(raw) as ArrayBuffer;
+      const size = bufferLength.call(buffer) as number;
+      offset = Object.getOwnPropertyDescriptor(prototype, 'byteOffset')!.get!.call(raw) as number;
+      length = Object.getOwnPropertyDescriptor(prototype, 'byteLength')!.get!.call(raw) as number;
+      if (
+        !Number.isSafeInteger(offset) ||
+        offset < 0 ||
+        !Number.isSafeInteger(size) ||
+        offset > size ||
+        length > size - offset
+      )
+        return;
+    } else {
+      length = bufferLength.call(raw) as number;
+      buffer = raw as ArrayBuffer;
+    }
+    if (!Number.isSafeInteger(length) || length <= 0) return;
+    if (length > MAX_FILE_BYTES) return { oversized: true };
+  } catch {
+    // Proxies, detached/unknown native wrappers and SharedArrayBuffer fail the brand check.
+    return;
+  }
+
+  let bytes: Uint8Array;
+  try {
+    // A fresh intrinsic view avoids user-defined length, iterator or subarray hooks on raw.
+    bytes = new Uint8Array(buffer, offset, length);
+  } catch {
+    return;
+  }
   let result = '';
   for (let i = 0; i < bytes.length; i += 8192)
     result += String.fromCharCode(...bytes.subarray(i, i + 8192));
-  return result;
+  return { value: result };
+}
+
+function fileBytes(fs: WpsFileSystem, path: string): string {
+  const binaryReader = fs.readAsBinaryString;
+  const binaryReaderType = typeof binaryReader;
+  let selectedReader: FileReader = 'readAsBinaryString';
+  let raw: unknown;
+  const failure = (message: string) =>
+    fileBytesUnavailable(message, fs, binaryReaderType, selectedReader, raw);
+  const checked = (allowBinaryString: boolean) => {
+    const bytes = nativeFileBytes(raw, allowBinaryString);
+    if (bytes && 'oversized' in bytes)
+      throw failure('文件超过 128 MiB，助手不继续读取、转换或比较。请使用 WPS 原生功能核验。');
+    return bytes?.value;
+  };
+
+  if (typeof binaryReader === 'function') {
+    raw = binaryReader.call(fs, path);
+    const value = checked(true);
+    if (value !== undefined) return value;
+    // Only an unsupported return can try the documented raw-byte reader, once.
+    // Exceptions and oversized reads stop immediately; never retry the save/export.
+    const arrayBufferReader = (fs as WpsBinaryFileSystem).ReadFileAsArrayBuffer;
+    if (typeof arrayBufferReader !== 'function') throw failure('文件内容无法按字节读回核验。');
+    selectedReader = 'ReadFileAsArrayBuffer';
+    raw = arrayBufferReader.call(fs, path);
+  } else {
+    const arrayBufferReader = (fs as WpsBinaryFileSystem).ReadFileAsArrayBuffer;
+    if (typeof arrayBufferReader === 'function') {
+      selectedReader = 'ReadFileAsArrayBuffer';
+      raw = arrayBufferReader.call(fs, path);
+    } else {
+      selectedReader = 'ReadFile';
+      raw = fs.ReadFile?.(path);
+    }
+  }
+  // ReadFile's text contract cannot establish raw bytes, even for Latin-1-looking text.
+  // In particular, never mask high code units, infer an encoding or accept a short prefix.
+  const value = checked(false);
+  if (value === undefined) throw failure('文件内容无法按字节读回核验。');
+  return value;
 }
 
 function nativeBoolean(value: unknown): boolean {
@@ -608,6 +769,15 @@ function assertEditable(layout: SheetLayoutSnapshot): void {
     throw unavailable('合并单元格、受保护工作表或只读工作簿不能由助手修改。');
 }
 
+function requireRowHeightPreservation(type: ExtendedActionPlan['type']): void {
+  // WrapText may resize rows. Numeric RowHeight and UseStandardHeight cannot
+  // establish or restore the original automatic/manual row-height mode.
+  if (type === 'sheet.wrap')
+    throw unavailable(
+      '当前 WPS 的行高模式无法可靠保留与恢复，助手未执行本次自动换行或恢复。请使用 WPS 原生自动换行或撤销，并核对行高。',
+    );
+}
+
 function layoutProperty(
   type: ExtendedActionPlan['type'],
 ): 'columnWidths' | 'wrapText' | 'headerBold' {
@@ -685,6 +855,25 @@ export class WpsTasks {
     assertSameSelection(expected, await this.host.readSelection(readOptions(expected)));
     const app = this.host.application();
     if (this.host.documentId(app) !== expected.documentId) throw stale();
+    if (plan.type === 'document.exportPdf' && plan.mode === 'printCopy') {
+      if (this.host.kind !== 'sheet' || expected.kind !== 'sheet')
+        return this.guidance('独立打印副本仅支持 WPS 表格；未创建副本或 PDF。');
+      return exportPdfPrintCopy(
+        {
+          application: () => this.host.application(),
+          verifySelection: async () => {
+            assertSameSelection(expected, await this.host.readSelection(readOptions(expected)));
+            if (this.host.documentId(this.host.application()) !== expected.documentId)
+              throw stale();
+          },
+          absolutePath,
+          exists,
+          directoryExists,
+          fileBytes,
+        },
+        plan,
+      );
+    }
     if (plan.type === 'document.saveCopy' || plan.type === 'document.exportPdf')
       return this.save(app, plan, expected);
     if (plan.type === 'document.notice') return this.notice(app, plan);
@@ -749,6 +938,7 @@ export class WpsTasks {
       throw unavailable('选区包含非有限数值，不能安全修改格式。');
     const before = readWpsSheetLayout(app, range);
     assertEditable(before);
+    requireRowHeightPreservation(plan.type);
     const beforeRows = plan.type === 'sheet.wrap' ? readWrapRows(range) : undefined;
     if (plan.type === 'sheet.autofit' && typeof range.Columns?.AutoFit !== 'function')
       throw unavailable('当前版本没有可用的列宽自适应接口。');
@@ -1034,6 +1224,9 @@ export class WpsTasks {
       )
     )
       throw stale();
+    // Retained wrap receipts also lack a trustworthy row-height mode snapshot.
+    // Refuse before restoring any property and keep the receipt available.
+    requireRowHeightPreservation(change.type);
     let desiredPrint: PrintState | undefined;
     let printRestoreKeys: (typeof printKeys)[number][] = [];
     const projected = this.layoutRestoration(change, current);
@@ -1164,10 +1357,19 @@ export class WpsTasks {
       !source ||
       !fs ||
       typeof fs.Exists !== 'function' ||
-      (typeof fs.readAsBinaryString !== 'function' && typeof fs.ReadFile !== 'function')
+      (typeof fs.readAsBinaryString !== 'function' &&
+        typeof (fs as WpsBinaryFileSystem).ReadFileAsArrayBuffer !== 'function' &&
+        typeof fs.ReadFile !== 'function')
     )
       return this.guidance(hint);
     const sourceId = identity(source);
+    // Public fields and shared method references cannot prove a fresh native alias.
+    // Stable-reference mode only: the exact authorized source and connection must
+    // remain current; no identity/owner/lifetime provider is inferred here.
+    const sourceConnected = () =>
+      this.host.application() === app &&
+      app.FileSystem === fs &&
+      (this.host.kind === 'sheet' ? app.ActiveWorkbook : app.ActiveDocument) === source;
     const extension = /\.[^.]+$/u.exec(source.Name)?.[0]?.toLowerCase();
     if (
       !pdf &&
@@ -1203,6 +1405,7 @@ export class WpsTasks {
       return this.guidance(`目标必须是明确的 Windows 绝对路径，助手未保存。${hint}`);
     let attempted = false;
     try {
+      if (!sourceConnected()) throw stale();
       if (!target) {
         const kind =
           app.Enum?.msoFileDialogSaveAs ?? app.Enum?.MsoFileDialogType?.msoFileDialogSaveAs;
@@ -1302,28 +1505,55 @@ export class WpsTasks {
           assertPdfTextBody(currentApp, currentApp.Selection, expected, sourceId);
         }
       }
-      attempted = true;
+      let createFile: () => unknown;
       // Official desktop signature: ignore every print area; omit page bounds and
       // disable opening. Whole-book scope is authorized only by the Sheets checks.
       // https://open.wps.cn/documents/app-integration-dev/wps365/client/wpsoffice/jsapi/et/Workbook/member/ExportAsFixedFormat
-      if (sheetExporter)
-        await sheetExporter.ExportAsFixedFormat!(
-          pdfEnum!,
-          target,
-          undefined,
-          undefined,
-          true,
-          undefined,
-          undefined,
-          false,
-        );
+      if (sheetExporter) {
+        const receiver = sheetExporter;
+        const method = receiver.ExportAsFixedFormat;
+        if (typeof method !== 'function') throw unavailable();
+        createFile = () =>
+          Reflect.apply(method, receiver, [
+            pdfEnum!,
+            target,
+            undefined,
+            undefined,
+            true,
+            undefined,
+            undefined,
+            false,
+          ]);
+      }
       // ExportCurrentPage=false is essential: true would include unselected text.
       // Official WPS desktop Selection.ExportAsFixedFormat signature.
-      else if (writerSelection)
-        await writerSelection.ExportAsFixedFormat!(target, pdfEnum!, false, undefined, false);
-      else if (pdf) await app.ActiveDocument!.ExportAsFixedFormat!(target, pdfEnum!, false);
-      else if (this.host.kind === 'sheet') await app.ActiveWorkbook!.SaveCopyAs!(target);
-      else await fs.copyFileSync!(sourcePath!, target);
+      else if (writerSelection) {
+        const receiver = writerSelection;
+        const method = receiver.ExportAsFixedFormat;
+        if (typeof method !== 'function') throw unavailable();
+        createFile = () =>
+          Reflect.apply(method, receiver, [target, pdfEnum!, false, undefined, false]);
+      } else if (pdf) {
+        const receiver = source as WpsDocument;
+        const method = receiver.ExportAsFixedFormat;
+        if (typeof method !== 'function') throw unavailable();
+        createFile = () => Reflect.apply(method, receiver, [target, pdfEnum!, false]);
+      } else if (this.host.kind === 'sheet') {
+        const receiver = source as WpsWorkbook;
+        const method = receiver.SaveCopyAs;
+        if (typeof method !== 'function') throw unavailable();
+        createFile = () => Reflect.apply(method, receiver, [target]);
+      } else {
+        const receiver = fs;
+        const method = receiver.copyFileSync;
+        if (typeof method !== 'function') throw unavailable();
+        createFile = () => Reflect.apply(method, receiver, [sourcePath!, target]);
+      }
+      // Resolve the actual method/receiver first, then check immediately before
+      // invocation. Never validate one source and re-read another active receiver.
+      if (!sourceConnected()) throw stale();
+      attempted = true;
+      await createFile();
       if (!exists(fs, target))
         return this.guidance(
           `已请求${label}，但目标文件尚不能确认存在；请核对实际文件，不要视为完成。`,
@@ -1345,6 +1575,7 @@ export class WpsTasks {
           `已请求${label}，但文件内容核验未通过。可能留下未完成文件，请在 WPS 检查；助手不报告保存成功。`,
         );
       if (
+        !sourceConnected() ||
         identity(source) !== sourceId ||
         this.host.documentId(this.host.application()) !== expected.documentId ||
         (sheetScope && !same(pdfSheetScope(this.host.application(), pdfWorkbook!), sheetScope)) ||
@@ -1377,6 +1608,10 @@ export class WpsTasks {
           );
         }
       }
+      if (!sourceConnected())
+        return this.guidance(
+          '输出文件已出现，但原稿或文件系统连接发生变化，请核对原稿和目标文件；助手不报告完成。',
+        );
       // Retain at most one verified output's bytes, rather than accumulating large file buffers.
       this.results.clear();
       if (typeof app.OAAssist?.ShellExecute === 'function') {

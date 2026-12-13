@@ -1,9 +1,12 @@
 // Development preparation only: no registration, certificate installation or host launch.
 import { mkdir, readFile, writeFile, lstat, realpath } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
-import { dirname, resolve, join } from 'node:path';
+import { dirname, resolve, join, posix } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import JSZip from 'jszip';
+import * as XLSX from '@e965/xlsx';
+import { DOMParser } from '@xmldom/xmldom';
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const marker = 'OFFICE_HELPER_EXTENDED_TEST_V1';
@@ -171,15 +174,24 @@ export function createWpsExtendedEntryMiddleware(configs) {
     );
     if (matches.length !== 1) throw new Error('WPS 注册入口缺少唯一的专项矩阵。');
     const config = matches[0];
-    entries.set(
-      `/wps/${entry}/main.js`,
-      wpsBootstrap(config, config.url, { registeredEntry: true }),
-    );
+    entries.set(`/wps/${entry}/main.js`, {
+      content: wpsBootstrap(config, config.url, { registeredEntry: true }),
+      contentType: 'application/javascript; charset=utf-8',
+    });
+    // WPS loads the registered entry as an HTML document. Return the source
+    // file verbatim so Vite does not inject its dev client or refresh runtime.
+    const html = readFileSync(join(projectRoot, 'public/wps', entry, 'index.html'), 'utf8');
+    for (const path of [`/wps/${entry}/`, `/wps/${entry}/index.html`]) {
+      entries.set(path, {
+        content: html,
+        contentType: 'text/html; charset=utf-8',
+      });
+    }
   }
   return (request, response, next) => {
     const path = new URL(request.url ?? '/', 'http://127.0.0.1').pathname;
-    const script = entries.get(path);
-    if (!script) {
+    const entry = entries.get(path);
+    if (!entry) {
       next();
       return;
     }
@@ -191,8 +203,8 @@ export function createWpsExtendedEntryMiddleware(configs) {
       response.end();
       return;
     }
-    response.setHeader('Content-Type', 'application/javascript; charset=utf-8');
-    response.end(request.method === 'HEAD' ? undefined : script);
+    response.setHeader('Content-Type', entry.contentType);
+    response.end(request.method === 'HEAD' ? undefined : entry.content);
   };
 }
 
@@ -292,13 +304,71 @@ export async function prepareExtendedCheck(root = projectRoot, suppliedToken) {
 }
 
 function checklist(configs, directory) {
-  return `# 扩展能力真实宿主验收准备（尚未实机执行）\n\n本轮：${configs[0].run}\n\n启动：\n\n\`node scripts/prepare-extended-check.mjs --serve "${directory}" --host office\`\n\n或 --host wps。仅复用现有 Vite 配置和 nativeReportPlugin；Office 只读取已存在的开发证书，缺失即失败，不安装。不要同时启动占用同端口的服务器。\n\n报告复用 output/native/results.jsonl；按 suite=extended、run、matrix 筛选。token 只在本轮 run.json 的本机 URL 内，勿分享。报告中的 claim 使用 extended:run:matrix；多任务窗格抢占即拒绝。启动锁持久保留；服务停止或重启必须生成新一轮，不删除锁、不重放旧目录。\n\n## 四个独立单元\n\n${configs.map((c) => `- ${c.matrix}: ${c.fixturePath}\n  - 结果唯一目录：${c.resultDirectory}\n  - URL 见 run.json；Office 使用本轮 ${c.matrix}.xml 通过正常开发加载流程人工加载。\n`).join('')}\nWPS 由已获授权的正常开发任务窗格入口人工打开 URL；本工具不写注册表、不生成或替换既有 WPS 启动脚本。若宿主不提供打开开发任务窗格的入口，记 unsupported，不能用浏览器替代。\n\n## 每个单元的操作\n\n1. 只打开该单元的专用文件；Word 全选四段正文，表格选择 ExtendedData!B3:F10。核验文件名、磁盘路径、RUN、MATRIX、全部正文／精确矩阵、F8=SUM(F4:F5)、第2表哨兵。隐藏的第9行不可删除或漏查。\n2. 每项先预览后取消；另测新预览替换旧预览（EXPIRED_TASK），以及预览后用原生 UI 移动选区，再点验证过期（STALE_SELECTION）。预览/取消必须保持正文、值、公式、顺序、格式和打印设置不变。切换文件测试只使用本轮另一个专用样本，人工记录，绝不在个人文件上尝试。\n3. 表格排版三项逐一确认并读回，再恢复并逐项比对原值。用原生 UI 修改本项属性后，验证恢复冲突；不得覆盖后续编辑。按页面显示的“确认后快照”手动还原冲突属性，再恢复到原始快照；恢复前不得开始下一项。\n4. 打印设置确认后核对选区区域、横向、宽1页/高自动；打开 Ctrl+P，用正常 UI 核对实际页数、漏列、可读性，取消返回；绝不提交打印。再恢复到原打印区域 B3:D6、纵向、85% 等实测原值。也测恢复冲突。缺接口显示 unsupported。\n5. 查重漏填预期 duplicate-2=C5、missing-3-2=D6、duplicate-6=C9（隐藏行）、missing-7-1=C10。逐一点击定位，确认原始行列；不删、排、写值。移动选区后仍定位原范围；改数据后定位应拒绝（人工记录，之后恢复专用样本）。\n6. 原稿阶段只完成副本/PDF 的自动预览、取消和各一次确认。只能用页面给出的唯一文件名和本单元新结果目录；每种自动导出每轮只允许尝试一次，失败可能留残件，不得重试或覆盖。Office 传入明确目录将走原生指引，自动接口计 unsupported；需要人工保存对话框时先取消返回，手工保存成功必须等第8步转入人工文件核验之后。guidance/download/cancelled 不能写成 passed；此时不手动另存或重新打开输出。\n7. 通知先核对完整预览、取消和返回修改，再确认新建。核对原件未改、新窗口独立且未保存、五项字段完全一致；不发送、不保存原件。Office 无法从原任务窗格读取新窗口时计 manual-required；WPS 可读回时核验新文档身份和完整正文。保留新窗口供复查，通过已有窗口/标签返回原专用文件，不关闭再打开、不用 Ctrl+O 重开原稿。完成全部原稿自动测试、预览取消、定位、冲突与恢复后，才可执行第8步。\n8. 全选原稿四段正文或 ExtendedData!B3:F10，确认本轮已 claim、未停止、无待处理预览、无待恢复修改且无正在执行的操作，点击“结束原稿测试，进入人工文件核验（不可返回）”。入口会再次严格核对原稿身份、内容和选区后记录一次转换事件并释放宿主适配器。转换不可逆；之后所有执行、预览、取消、恢复、冲突、定位和打开结果入口均拒绝调用，只允许只读 verify-copy/verify-pdf、记录人工证据及输出汇总，不再读取宿主。失败或已停止的旧轮次不能进入或继续，不能用此阶段挽救旧轮次、重新绑定 sourceId 或把 unsupported 提升为 passed。严格核验或转换报告失败即停止，不能返回原稿操作。\n9. 仅在第8步成功后，才通过正常 UI 手工另存副本/导出 PDF、打开输出并核对；已由自动接口生成的文件只做核对，不覆盖。仍仅使用原预览给出的精确唯一名称和本单元结果目录，原稿磁盘内容必须保持不变。在原生对话框测取消、已有路径时取消覆盖、选择其它目录时取消；已有路径测试只取消，不点击覆盖，不得写出专用目录。若此前失败留下同名残件，不重试、不覆盖，停止并记录证据。通过服务“只读核对结果文件”验证精确路径、文件头、包结构和原样本磁盘哈希，再人工重新打开核对实际位置及整篇／所有工作表（含 ScopeSentinel）和 PDF 分页。文件核对始终计 manual-required；正常 UI 手工完成单独记 manual，不改变原有 unsupported/failed 状态；总报告始终 acceptance=incomplete。\n\n## 证据规则\n\n页面只向同源 token 报告端点 POST；运行前必须成功 claim。failed 后停止，不自动修复或关闭宿主。指导、下载、取消输出和缺少接口均不算原生功能通过。清单人工项附实际软件版本、证据路径、原生对话框结果；人工项只能记 manual，不覆盖自动项状态。四单元均完成自动与人工证据前，不得宣称五项实机总验收通过。此目录不纳入生产包。\n`;
+  return `# 扩展能力真实宿主验收准备（尚未实机执行）\n\n本轮：${configs[0].run}\n\n启动：\n\n\`node scripts/prepare-extended-check.mjs --serve "${directory}" --host office\`\n\n或 --host wps。仅复用现有 Vite 配置和 nativeReportPlugin；Office 只读取已存在的开发证书，缺失即失败，不安装。不要同时启动占用同端口的服务器。\n\n报告复用 output/native/results.jsonl；按 suite=extended、run、matrix 筛选。token 只在本轮 run.json 的本机 URL 内，勿分享。报告中的 claim 使用 extended:run:matrix；多任务窗格抢占即拒绝。启动锁持久保留；服务停止或重启必须生成新一轮，不删除锁、不重放旧目录。\n\n## 四个独立单元\n\n${configs.map((c) => `- ${c.matrix}: ${c.fixturePath}\n  - 结果唯一目录：${c.resultDirectory}\n  - URL 见 run.json；Office 使用本轮 ${c.matrix}.xml 通过正常开发加载流程人工加载。\n`).join('')}\nWPS 由已获授权的正常开发任务窗格入口人工打开 URL；本工具不写注册表、不生成或替换既有 WPS 启动脚本。若宿主不提供打开开发任务窗格的入口，记 unsupported，不能用浏览器替代。\n\n## 每个单元的操作\n\n1. 只打开该单元的专用文件；Word 全选四段正文，表格选择 ExtendedData!B3:F10。核验文件名、磁盘路径、RUN、MATRIX、全部正文／精确矩阵、F8=SUM(F4:F5)、第2表哨兵。隐藏的第9行不可删除或漏查。\n2. 每项先预览后取消；另测新预览替换旧预览（EXPIRED_TASK），以及预览后用原生 UI 移动选区，再点验证过期（STALE_SELECTION）。预览/取消必须保持正文、值、公式、顺序、格式和打印设置不变。跨文件负向测试先保留本轮预览，再仅切换到同 run、同类型、另一 host 的唯一专用样本（wps-text 对 office-text，wps-sheet 对 office-sheet；路径见上方四单元），并全选四段正文或 ExtendedData!B3:F10。WPS 使用当前同源 token 已鉴权配置派生该唯一路径，完整核对文件身份、RUN/MATRIX、正文／矩阵后才调用原 runner，只有精确 STALE_SELECTION 且前后快照不变可计 passed。Office 原任务窗格仍绑定原文件，无法可靠观察另一窗口：记录 manual-required、runnerAttempted=false，绝不计 STALE_SELECTION 通过。尝试后锁定所有普通源操作和输出核验；通过原生 UI 返回原文件，恢复原精确选区，再点“严格复核原快照”才可解除。不得重绑 sourceId、使用其它轮次或个人文件。\n3. 表格排版三项逐一确认并读回，再恢复并逐项比对原值。恢复冲突测试期间始终保持原精确目标选区：文字全选四段正文，表格保持 ExtendedData!B3:F10；不要改成单格或切换工作表。用原生 UI 修改本项属性制造冲突时，操作当前完整选区并避免改变选区；例如换行项对整个 B3:F10 再次关闭自动换行。返回诊断窗格后先确认选区仍精确，再点恢复；应报告冲突且不得覆盖后续编辑。按页面显示的“确认后快照”手动还原冲突属性，并再次确认选区未变，然后恢复到原始快照并逐项比对原值；恢复前不得开始下一项。若原生控件无法在保持精确选区时修改该属性，停止该冲突子项并记录未执行，不要改用单格选区继续。\n4. 打印设置确认后核对选区区域、横向、宽1页/高自动；打开 Ctrl+P，用正常 UI 核对实际页数、漏列、可读性，取消返回；绝不提交打印。再恢复到原打印区域 B3:D6、纵向、85% 等实测原值。也测恢复冲突。缺接口显示 unsupported。\n5. 查重漏填预期 duplicate-2=C5、missing-3-2=D6、duplicate-6=C9（隐藏行）、missing-7-1=C10。逐一点击定位，确认原始行列；不删、排、写值。移动选区后仍定位原范围；改数据定位负向测试只允许将原稿 ExtendedData!D6 从空串改为精确文本 STALE，其余值、公式、格式、行高、隐藏状态、哨兵和打印设置必须不变；点击专用“已仅将 D6 空串改为 STALE”按钮，入口使用保留的原报告调用真实 runner.locate。只有精确 STALE_SELECTION 且拒绝后数据及当前选区完全不变才计 passed。随后只用原生 UI 将 D6 还原为空串，全选原 ExtendedData!B3:F10，点“严格复核原快照”；完整原 snapshot 不一致不得解除锁定，也不得执行、恢复、定位、输出核验或进入人工文件阶段。普通定位仍严格要求原矩阵，不会放宽为任意改动。\n6. 原稿阶段只完成副本/PDF 的自动预览、取消和各一次确认。只能用页面给出的唯一文件名和本单元新结果目录；每种自动导出每轮只允许尝试一次，失败可能留残件，不得重试或覆盖。Office 传入明确目录将走原生指引，自动接口计 unsupported；需要人工保存对话框时先取消返回，手工保存成功必须等第8步转入人工文件核验之后。guidance/download/cancelled 不能写成 passed；此时不手动另存或重新打开输出。\n7. 通知先核对完整预览、取消和返回修改，再确认新建。核对原件未改、新窗口独立且未保存、五项字段完全一致；不发送、不保存原件。Office 无法从原任务窗格读取新窗口时计 manual-required；WPS 可读回时核验新文档身份和完整正文。保留新窗口供复查，通过已有窗口/标签返回原专用文件，不关闭再打开、不用 Ctrl+O 重开原稿。完成全部原稿自动测试、预览取消、定位、冲突与恢复后，才可执行第8步。\n8. 全选原稿四段正文或 ExtendedData!B3:F10，确认本轮已 claim、未停止、无待处理预览、无待恢复修改、无负向验证恢复锁且无正在执行的操作，点击“结束原稿测试，进入人工文件核验（不可返回）”。入口会再次严格核对原稿身份、内容和选区后记录一次转换事件并释放宿主适配器。转换不可逆；之后所有执行、预览、取消、恢复、冲突、定位和打开结果入口均拒绝调用，只允许只读 verify-copy/verify-pdf、记录人工证据及输出汇总，不再读取宿主。失败或已停止的旧轮次不能进入或继续，不能用此阶段挽救旧轮次、重新绑定 sourceId 或把 unsupported 提升为 passed。严格核验或转换报告失败即停止，不能返回原稿操作。\n9. 仅在第8步成功后，才通过正常 UI 手工另存副本/导出 PDF、打开输出并核对；已由自动接口生成的文件只做核对，不覆盖。仍仅使用原预览给出的精确唯一名称和本单元结果目录，原稿磁盘内容必须保持不变。在原生对话框测取消、已有路径时取消覆盖、选择其它目录时取消；已有路径测试只取消，不点击覆盖，不得写出专用目录。若此前失败留下同名残件，不重试、不覆盖，停止并记录证据。通过服务“只读核对结果文件”验证精确路径、文件头、包结构和原样本磁盘哈希，再人工重新打开核对实际位置及整篇／所有工作表（含 ScopeSentinel）和 PDF 分页。文件核对始终计 manual-required；正常 UI 手工完成单独记 manual，不改变原有 unsupported/failed 状态；总报告始终 acceptance=incomplete。\n\n## 证据规则\n\n页面只向同源 token 报告端点 POST；运行前必须成功 claim。failed 后停止，不自动修复或关闭宿主。指导、下载、取消输出和缺少接口均不算原生功能通过。清单人工项附实际软件版本、证据路径、原生对话框结果；人工项只能记 manual，不覆盖自动项状态；特别是 Office 跨文件 manual-required 且 runnerAttempted=false，不计 STALE_SELECTION 自动通过。汇总会保留此限制和未解除的恢复锁。四单元均完成自动与人工证据前，不得宣称五项实机总验收通过。此目录不纳入生产包。\n`;
 }
 
 async function plainFile(path) {
   const stat = await lstat(path);
   if (!stat.isFile() || stat.isSymbolicLink()) throw new Error('拒绝链接或非普通文件。');
   return readFile(path);
+}
+
+async function assertPlainSentinelCells(zip) {
+  const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+  const relNs = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const packageNs = 'http://schemas.openxmlformats.org/package/2006/relationships';
+  const reject = () => {
+    throw new Error('副本运行或矩阵标记不匹配。');
+  };
+  const children = (node, namespace, name) =>
+    Array.from(node?.childNodes ?? []).filter(
+      (item) => item.nodeType === 1 && item.namespaceURI === namespace && item.localName === name,
+    );
+  const one = (items) => (items.length === 1 ? items[0] : reject());
+  const readXml = async (part, namespace, name) => {
+    const file = zip.file(part);
+    if (!file) return reject();
+    const errors = [];
+    const report = (message) => errors.push(message);
+    const document = new DOMParser({
+      errorHandler: { warning: report, error: report, fatalError: report },
+    }).parseFromString(await file.async('string'), 'application/xml');
+    if (errors.length || document.doctype) return reject();
+    return one(children(document, namespace, name));
+  };
+  const workbook = await readXml('xl/workbook.xml', ns, 'workbook');
+  const sheets = one(children(workbook, ns, 'sheets'));
+  const sentinel = one(
+    children(sheets, ns, 'sheet').filter((sheet) => sheet.getAttribute('name') === 'ScopeSentinel'),
+  );
+  const id = sentinel.getAttributeNS(relNs, 'id');
+  if (!id) return reject();
+  const relationships = await readXml('xl/_rels/workbook.xml.rels', packageNs, 'Relationships');
+  const relationship = one(
+    children(relationships, packageNs, 'Relationship').filter(
+      (item) => item.getAttribute('Id') === id,
+    ),
+  );
+  const target = relationship.getAttribute('Target');
+  if (
+    relationship.getAttribute('Type') !== `${relNs}/worksheet` ||
+    !['', 'Internal'].includes(relationship.getAttribute('TargetMode')) ||
+    !target ||
+    /[?#:]/u.test(target)
+  )
+    return reject();
+  const part = target.startsWith('/') ? posix.normalize(target.slice(1)) : posix.join('xl', target);
+  if (!part.startsWith('xl/worksheets/') || !part.endsWith('.xml')) return reject();
+  const sheet = await readXml(part, ns, 'worksheet');
+  const data = one(children(sheet, ns, 'sheetData'));
+  const row = one(children(data, ns, 'row').filter((item) => item.getAttribute('r') === '1'));
+  const cells = Array.from(data.getElementsByTagNameNS('*', 'c'));
+  for (const address of ['A1', 'B1', 'C1']) {
+    const cell = one(cells.filter((item) => item.getAttribute('r') === address));
+    if (cell.namespaceURI !== ns || cell.parentNode !== row) return reject();
+    // SheetJS intentionally omits .f for empty or unresolved shared formula nodes.
+    if (cell.getElementsByTagNameNS('*', 'f').length) return reject();
+  }
 }
 
 export async function verifyOutput(config, feature) {
@@ -333,9 +403,29 @@ export async function verifyOutput(config, feature) {
     for (const part of parts) {
       if (!zip.file(part) || !original.file(part)) throw new Error('副本缺少必要 OOXML 部件。');
     }
-    const data = await zip.file(parts.at(-1)).async('string');
-    if (!data.includes(config.run) || !data.includes(config.matrix))
-      throw new Error('副本运行或矩阵标记不匹配。');
+    if (extension === 'xlsx') {
+      await assertPlainSentinelCells(zip);
+      // Native saves may use shared strings; compare the sentinel cells, not XML substrings.
+      const workbook = XLSX.read(bytes, { type: 'buffer', cellFormula: true });
+      const sentinel = workbook.Sheets.ScopeSentinel;
+      const expected = ['OFFICE_HELPER_EXTENDED_SECOND_SHEET', config.run, config.matrix];
+      if (
+        !['A1', 'B1', 'C1'].every((address, index) => {
+          const cell = sentinel?.[address];
+          return (
+            cell?.t === 's' &&
+            cell.f === undefined &&
+            cell.F === undefined &&
+            cell.v === expected[index]
+          );
+        })
+      )
+        throw new Error('副本运行或矩阵标记不匹配。');
+    } else {
+      const data = await zip.file(parts.at(-1)).async('string');
+      if (!data.includes(config.run) || !data.includes(config.matrix))
+        throw new Error('副本运行或矩阵标记不匹配。');
+    }
   }
   return {
     fileName,

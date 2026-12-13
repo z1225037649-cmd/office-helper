@@ -177,10 +177,7 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
       : undefined;
   }, [plan, recordOptions]);
   const cleaningPreview = useMemo(
-    () =>
-      plan && selectedCleaningRules.length
-        ? previewSheetCleaning(plan, selectedCleaningRules)
-        : undefined,
+    () => (plan ? previewSheetCleaning(plan, selectedCleaningRules) : undefined),
     [plan, selectedCleaningRules],
   );
   const cleaningCsv = useMemo(
@@ -312,7 +309,10 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
         }
 
         const label = uniqueLabel(file.name, labels);
-        const source = parseDelimitedFile(await file.arrayBuffer(), label);
+        const source = {
+          ...parseDelimitedFile(await file.arrayBuffer(), file.name),
+          sourceLabel: label,
+        };
         const input: BatchInput = {
           id: crypto.randomUUID(),
           source,
@@ -1050,9 +1050,13 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
             ))}
             {cleaningPreview && (
               <>
-                <p>
-                  预览 {cleaningPreview.changes.length.toLocaleString()} 项变化；原始输入保持不变。
-                </p>
+                {selectedCleaningRules.length === 0 ? (
+                  <p>尚未选择清洗规则。</p>
+                ) : (
+                  <p>
+                    预览 {cleaningPreview.changes.length.toLocaleString()} 项变化；原始输入保持不变。
+                  </p>
+                )}
                 {cleaningPreview.changes.length > 0 && (
                   <ul>
                     {cleaningPreview.changes.slice(0, 30).map((change, index) => (

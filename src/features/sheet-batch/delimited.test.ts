@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
+  previewSheetCleaning,
+  serializeSheetCleaningChangeLog,
+  serializeSheetCleaningCsv,
+} from './cleaning';
+import { createSheetBatchPlan } from './consolidate';
+import {
   detectDelimiter,
   formulaLikeTextCells,
   parseDelimitedFile,
   parseDelimitedText,
   serializeSheetBatchCsv,
 } from './delimited';
+import { createSheetBatchExportTable } from './provenance';
+import { analyzeSheetBatchRecords } from './records';
 
 describe('CSV / TSV 批量导入与导出', () => {
   it('自动识别逗号和制表符，保留字符串、空字段与行顺序', () => {
@@ -16,9 +24,13 @@ describe('CSV / TSV 批量导入与导出', () => {
         ['张三', '123'],
         ['李四', ''],
       ],
+      provenance: { sourceFile: '名单.csv' },
     });
     expect(detectDelimiter('名字\t备注\n张三\t已确认', '来源.txt')).toBe('\t');
-    expect(parseDelimitedText('Name\tMemo\nAda\tpaid', '支出.tsv').rows).toEqual([['Ada', 'paid']]);
+    expect(parseDelimitedText('Name\tMemo\nAda\tpaid', '支出.tsv')).toMatchObject({
+      rows: [['Ada', 'paid']],
+      provenance: { sourceFile: '支出.tsv' },
+    });
   });
 
   it('读取转义引号、字段分隔符和带换行的引用字段', () => {
@@ -31,7 +43,132 @@ describe('CSV / TSV 批量导入与导出', () => {
         ['Ada', 'paid, pending'],
         ['Lin', 'said "yes"\nnext'],
       ],
+      provenance: { sourceFile: 'x.csv' },
     });
+  });
+
+  it.each([
+    { fileName: '原始,名单.csv', alias: '原始,名单 (2).csv', delimiter: ',' },
+    { fileName: '入库 表格.tsv', alias: '入库 表格 (2).tsv', delimiter: '\t' },
+  ])(
+    '拒绝 $fileName 的同名来源并保留原批次，移除后允许重新加入',
+    ({ fileName, alias, delimiter }) => {
+      const original = parseDelimitedFile(
+        new TextEncoder().encode(`Name${delimiter}Note\n Ada ${delimiter} first `).buffer,
+        fileName,
+      );
+      const sources = [original, parseDelimitedText('Name,Note\nBob,ok', 'remaining.csv')];
+      const plan = createSheetBatchPlan(sources);
+      const preview = previewSheetCleaning(plan, ['trim-text-whitespace']);
+      const before = structuredClone({ sources, plan, preview });
+      const exported = createSheetBatchExportTable(plan);
+      const replacement = {
+        ...parseDelimitedFile(
+          new TextEncoder().encode(`Name${delimiter}Note\nCara${delimiter}new`).buffer,
+          fileName,
+        ),
+        sourceLabel: alias,
+      };
+
+      expect(original.provenance).toEqual({ sourceFile: fileName });
+      expect(preview.changes).toHaveLength(2);
+      expect(() => createSheetBatchPlan([...sources, replacement])).toThrow(
+        '实际文件名、工作表和范围相同',
+      );
+      expect({ sources, plan, preview }).toEqual(before);
+      expect(createSheetBatchPlan(sources)).toEqual(before.plan);
+      expect(createSheetBatchExportTable(plan)).toEqual(exported);
+      expect(previewSheetCleaning(plan, ['trim-text-whitespace'])).toEqual(before.preview);
+
+      const remaining = sources.filter((source) => source !== original);
+      expect(createSheetBatchExportTable(createSheetBatchPlan(remaining)).rows).toEqual([
+        ['Bob', 'ok', 'remaining.csv', '', '', 1],
+      ]);
+      const readdedPlan = createSheetBatchPlan([...remaining, replacement]);
+      expect(readdedPlan.sources.map(({ sourceLabel }) => sourceLabel)).toEqual([
+        'remaining.csv',
+        alias,
+      ]);
+      expect(createSheetBatchExportTable(readdedPlan).rows).toEqual([
+        ['Bob', 'ok', 'remaining.csv', '', '', 1],
+        ['Cara', 'new', fileName, '', '', 1],
+      ]);
+      expect(sources).toEqual(before.sources);
+    },
+  );
+
+  it('合并、清洗、变更日志和判重报告保留真实文件名及带换行字段的逻辑记录号', () => {
+    const csvFile = '原始,名单.csv';
+    const tsvFile = '入库 表格.tsv';
+    const sources = [
+      {
+        ...parseDelimitedText(
+          'Name,Note\r\n Ada ," first\ncontinued "\r\n,\r\nAda, last ',
+          csvFile,
+        ),
+        sourceLabel: '原始,名单 (2).csv',
+      },
+      {
+        ...parseDelimitedFile(
+          new TextEncoder().encode('\uFEFFName\tNote\r\nAda\t pending \r\nBob\t ok ').buffer,
+          tsvFile,
+        ),
+        sourceLabel: '入库 表格 (2).tsv',
+      },
+    ];
+    const before = structuredClone(sources);
+    const plan = createSheetBatchPlan(sources);
+    const exported = createSheetBatchExportTable(plan);
+
+    expect(exported.columns).toEqual([
+      'Name',
+      'Note',
+      '来源文件',
+      '来源工作表',
+      '来源范围',
+      '原始记录号',
+    ]);
+    expect(exported.rows).toEqual([
+      [' Ada ', ' first\ncontinued ', csvFile, '', '', 1],
+      ['', '', csvFile, '', '', 2],
+      ['Ada', ' last ', csvFile, '', '', 3],
+      ['Ada', ' pending ', tsvFile, '', '', 1],
+      ['Bob', ' ok ', tsvFile, '', '', 2],
+    ]);
+
+    const preview = previewSheetCleaning(plan, ['trim-text-whitespace']);
+    expect(
+      parseDelimitedText(serializeSheetCleaningCsv(plan, preview), 'cleaned.csv').rows,
+    ).toEqual([
+      ['Ada', 'first\ncontinued', csvFile, '', '', '1'],
+      ['', '', csvFile, '', '', '2'],
+      ['Ada', 'last', csvFile, '', '', '3'],
+      ['Ada', 'pending', tsvFile, '', '', '1'],
+      ['Bob', 'ok', tsvFile, '', '', '2'],
+    ]);
+    expect(
+      parseDelimitedText(serializeSheetCleaningChangeLog(preview), 'changes.csv').rows,
+    ).toEqual([
+      [csvFile, '', '', '1', 'Name', ' Ada ', 'Ada', '去除文本首尾空格'],
+      [csvFile, '', '', '1', 'Note', ' first\ncontinued ', 'first\ncontinued', '去除文本首尾空格'],
+      [csvFile, '', '', '3', 'Note', ' last ', 'last', '去除文本首尾空格'],
+      [tsvFile, '', '', '1', 'Note', ' pending ', 'pending', '去除文本首尾空格'],
+      [tsvFile, '', '', '2', 'Note', ' ok ', 'ok', '去除文本首尾空格'],
+    ]);
+
+    const report = analyzeSheetBatchRecords(plan, {
+      keyColumns: [0],
+      requiredColumns: [],
+      trimWhitespace: true,
+      ignoreCase: false,
+      hasHeader: true,
+    });
+    expect(report.findings.map(({ sourceLocation }) => sourceLocation)).toEqual([
+      `${csvFile} · 原始逻辑记录 3 · 批次来源「原始,名单 (2).csv」`,
+      `${tsvFile} · 原始逻辑记录 1 · 批次来源「入库 表格 (2).tsv」`,
+    ]);
+    expect(sources).toEqual(before);
+    expect(createSheetBatchExportTable(plan)).toEqual(exported);
   });
 
   it('兼容 UTF-8 BOM、UTF-16 和无 BOM 的 GB18030 文本', () => {

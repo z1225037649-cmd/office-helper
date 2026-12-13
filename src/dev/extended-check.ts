@@ -5,6 +5,7 @@ import { runExtendedCoreCycle } from './extended-check-batch';
 import {
   assertExtendedConfig,
   featuresFor,
+  peerFixtureConfig,
   type ExtendedConfig,
   type ExtendedFeature,
 } from './extended-check-spec';
@@ -47,7 +48,10 @@ async function start() {
   root.append(info);
   let session: ExtendedCheckSession | undefined;
   const sourcePhase = () =>
-    !!session?.state.claimed && !session.state.stopped && session.state.phase === 'source';
+    !!session?.state.claimed &&
+    !session.state.stopped &&
+    session.state.phase === 'source' &&
+    !session.state.recovery;
   const report = async (stage: string, details: Record<string, unknown>) => {
     const response = await fetch('/__native-report', {
       method: 'POST',
@@ -165,6 +169,36 @@ async function start() {
     true,
     pending,
   );
+  const staleInstructions = document.createElement('p');
+  staleInstructions.textContent = `跨文件负向测试只允许切换到 ${peerFixtureConfig(config).fixturePath}，并全选该文件四段正文或 ExtendedData!B3:F10。WPS 会核对完整同轮样本后调用原 runner；Office 原任务窗格无法观察另一窗口，记录 manual-required、runnerAttempted=false，不计 STALE_SELECTION 通过。表格改数据测试先生成本轮查重漏填报告，再仅将原稿 ExtendedData!D6 空串改为 STALE。每次负向验证后都必须返回原文件，撤回受控编辑并全选原范围，再点严格复核原快照。`;
+  root.append(staleInstructions);
+  button(
+    '3d. 已切同轮唯一专用文件：验证跨文件拒绝（Office 仅人工必需）',
+    () => session!.switchFileStale(),
+    true,
+    pending,
+  );
+  if (config.kind === 'sheet')
+    button(
+      '3e. 已仅将 D6 空串改为 STALE：验证原报告定位拒绝',
+      () => session!.recordsDataStale('missing-3-2'),
+      true,
+      () =>
+        sourcePhase() &&
+        !pending() &&
+        !undo() &&
+        !!session?.state.findings?.some((finding) => finding.id === 'missing-3-2'),
+    );
+  button(
+    '3f. 已返回原文件并撤回受控编辑：严格复核原快照、解除锁定',
+    () => session!.verifyReturnedSource(),
+    true,
+    () =>
+      !!session?.state.claimed &&
+      !session.state.stopped &&
+      session.state.phase === 'source' &&
+      !!session.state.recovery,
+  );
   button(
     '4. 确认执行当前预览（真实 runner；导出每轮仅一次）',
     () => session!.confirm(),
@@ -215,10 +249,21 @@ async function start() {
     false,
     () => sourcePhase() && !pending() && !undo(),
   );
-  button('只读核对专用目录中的副本（手工保存前先进入人工文件核验）', () =>
-    session!.verifyOutput(false),
+  const outputAllowed = () =>
+    sourcePhase() ||
+    (!!session?.state.claimed && session.state.phase === 'manual-files' && !session.state.stopped);
+  button(
+    '只读核对专用目录中的副本（手工保存前先进入人工文件核验）',
+    () => session!.verifyOutput(false),
+    true,
+    outputAllowed,
   );
-  button('只读核对专用目录中的 PDF（仍须人工核对全范围）', () => session!.verifyOutput(true));
+  button(
+    '只读核对专用目录中的 PDF（仍须人工核对全范围）',
+    () => session!.verifyOutput(true),
+    true,
+    outputAllowed,
+  );
   const manual = document.createElement('select');
   for (const id of [
     'native-dialog-cancel',

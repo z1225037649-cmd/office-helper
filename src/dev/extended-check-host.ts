@@ -8,6 +8,7 @@ import {
   assertSourcePath,
   extendedMarker,
   normalizeText,
+  peerFixtureConfig,
   same,
   type ExtendedConfig,
 } from './extended-check-spec';
@@ -30,6 +31,7 @@ export interface ExtendedNativeState {
 }
 export interface ExtendedObserver {
   read(): Promise<ExtendedNativeState>;
+  readPeer?(): Promise<ExtendedNativeState>;
   notice(): Promise<{ source: ExtendedNativeState; text: string; independent: boolean }>;
 }
 
@@ -240,20 +242,24 @@ export function createExtendedObserver(
   }
   const app = getWpsApplication(config.kind);
   const source = app.ActiveDocument;
-  const readText = (doc: WpsDocument | undefined): ExtendedNativeState => {
+  const peer = peerFixtureConfig(config);
+  const readText = (
+    doc: WpsDocument | undefined,
+    expected: ExtendedConfig = config,
+  ): ExtendedNativeState => {
     if (!doc || typeof doc.Content?.Text !== 'string' || !doc.FullName)
       return unsupported('无法读取专用正文和原生绝对路径。');
-    assertSourcePath(doc.FullName, config);
+    assertSourcePath(doc.FullName, expected);
     return { path: doc.FullName, text: normalizeText(doc.Content.Text) };
   };
-  const read = async (): Promise<ExtendedNativeState> => {
+  const readFor = async (expected: ExtendedConfig): Promise<ExtendedNativeState> => {
     const active = getWpsApplication(config.kind);
-    if (config.kind === 'text') return readText(active.ActiveDocument);
+    if (config.kind === 'text') return readText(active.ActiveDocument, expected);
     const book = active.ActiveWorkbook;
     const sheets = book?.Sheets;
     if (!book?.FullName || !sheets || sheets.Count !== 2 || typeof sheets.Item !== 'function')
       return unsupported('WPS 缺少完整原生工作表目录或路径。');
-    assertSourcePath(book.FullName, config);
+    assertSourcePath(book.FullName, expected);
     const catalogue = [sheets.Item(1).Name, sheets.Item(2).Name];
     if (!same(catalogue, ['ExtendedData', 'ScopeSentinel']))
       throw new Error('原生工作表目录不匹配。');
@@ -307,7 +313,12 @@ export function createExtendedObserver(
     };
   };
   return {
-    read,
+    read: () => readFor(config),
+    readPeer: async () => {
+      const state = await readFor(peer);
+      assertNativeFixture(state, peer);
+      return state;
+    },
     notice: async () => {
       const current = getWpsApplication('text').ActiveDocument;
       if (

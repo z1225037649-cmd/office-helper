@@ -182,7 +182,12 @@ export function parseDelimitedText(
   const { headers, rows } = parseRows(normalized, delimiter, limits, sourceLabel);
   if (!headers?.length) throw new TypeError(`文件“${sourceLabel}”缺少表头。`);
 
-  const source: SheetBatchSource = { sourceLabel, headers, rows };
+  const source: SheetBatchSource = {
+    sourceLabel,
+    headers,
+    rows,
+    provenance: { sourceFile: sourceLabel },
+  };
   validateSources([source]);
   return source;
 }

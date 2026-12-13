@@ -18,12 +18,10 @@ describe('bid association source review', () => {
       targetId: 'document-body',
       targetLabel: '全文',
       revision: 'source-review',
-      documentParagraphs: [
+      documentTextParagraphs: [
         {
           index: 6,
           text: requirement,
-          style: 'Normal',
-          isListItem: false,
           inTable: true,
         },
       ],
@@ -57,12 +55,10 @@ describe('bid association source review', () => {
       targetId: 'document-body',
       targetLabel: '全文',
       revision: 'after-edit',
-      documentParagraphs: [
+      documentTextParagraphs: [
         {
           index: 0,
           text: '必须支持在线运行。',
-          style: 'Normal',
-          isListItem: false,
           inTable: false,
         },
       ],
