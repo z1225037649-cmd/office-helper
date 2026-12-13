@@ -1,0 +1,241 @@
+.sheet-reconcile {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 13px;
+  border: 1px solid var(--border, #dce4df);
+  border-radius: 11px;
+  background: #f8fbf9;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.sheet-reconcile h3,
+.sheet-reconcile h4,
+.sheet-reconcile p {
+  margin: 0;
+}
+
+.sheet-reconcile-heading h3 {
+  font-size: 15px;
+}
+
+.sheet-reconcile-heading p,
+.sheet-reconcile-help {
+  color: #5d6b62;
+  font-size: 12px;
+}
+
+.sheet-reconcile-sides,
+.sheet-reconcile-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: end;
+  gap: 7px;
+}
+
+.sheet-reconcile label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sheet-reconcile select {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 7px 8px;
+  border: 1px solid #cfd9d1;
+  border-radius: 7px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+
+.sheet-reconcile-section {
+  min-width: 0;
+  margin: 0;
+  padding: 9px;
+  border: 1px solid #e0e6dd;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.sheet-reconcile-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  margin-bottom: 7px;
+}
+
+.sheet-reconcile-section-heading h4,
+.sheet-reconcile-result h4 {
+  font-size: 13px;
+}
+
+.sheet-reconcile-pair {
+  grid-template-columns: minmax(0, 1fr) 36px;
+  margin-top: 7px;
+}
+
+.sheet-reconcile-pair label:first-child {
+  grid-column: 1;
+}
+
+.sheet-reconcile-pair label:nth-child(2) {
+  grid-column: 1;
+}
+
+.sheet-reconcile-pair > button {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+.sheet-reconcile-icon-button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid #dfe6df;
+  border-radius: 7px;
+  background: white;
+  color: #42624c;
+}
+
+.sheet-reconcile-help {
+  margin-top: 6px;
+}
+
+.sheet-reconcile-supplements {
+  display: grid;
+  gap: 6px;
+}
+
+.sheet-reconcile-supplements legend {
+  padding: 0 4px;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.sheet-reconcile-supplements label,
+.sheet-reconcile-rules label {
+  display: flex;
+  align-items: start;
+  gap: 7px;
+  min-height: 30px;
+}
+
+.sheet-reconcile-supplements input,
+.sheet-reconcile-rules input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--green, #22654f);
+}
+
+.sheet-reconcile-rules {
+  display: grid;
+  gap: 5px;
+}
+
+.sheet-reconcile-generate {
+  min-height: 42px;
+}
+
+.sheet-reconcile-result {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin-top: 2px;
+  padding-top: 11px;
+  border-top: 1px solid #dfe6df;
+}
+
+.sheet-reconcile-result > p,
+.sheet-reconcile-error,
+.sheet-reconcile-status {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
+.sheet-reconcile-result > p {
+  color: #485b50;
+}
+
+.sheet-reconcile-table-wrap {
+  max-width: 100%;
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid #e0e6dd;
+  border-radius: 7px;
+  background: white;
+}
+
+.sheet-reconcile-table-wrap table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.sheet-reconcile-table-wrap th,
+.sheet-reconcile-table-wrap td {
+  min-width: 105px;
+  max-width: 185px;
+  padding: 5px 7px;
+  border-bottom: 1px solid #edf0ec;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.sheet-reconcile-table-wrap th {
+  position: sticky;
+  top: 0;
+  background: #eff4ef;
+}
+
+.sheet-reconcile-error {
+  color: #8e2e24;
+}
+
+.sheet-reconcile-status {
+  color: #316a4b;
+}
+
+.large-text .sheet-reconcile {
+  font-size: 16px;
+}
+
+.large-text .sheet-reconcile table {
+  font-size: 14px;
+}
+
+.large-text .sheet-reconcile button,
+.large-text .sheet-reconcile select,
+.large-text .sheet-reconcile-supplements label,
+.large-text .sheet-reconcile-rules label {
+  min-height: 44px;
+}
+
+@media (min-width: 460px) {
+  .sheet-reconcile-sides,
+  .sheet-reconcile-pair {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .sheet-reconcile-pair label:first-child,
+  .sheet-reconcile-pair label:nth-child(2) {
+    grid-column: auto;
+  }
+
+  .sheet-reconcile-pair > button {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    justify-self: end;
+  }
+}
