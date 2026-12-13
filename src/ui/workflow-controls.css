@@ -1,0 +1,37 @@
+.workflow-controls {
+  margin: 6px 0;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.workflow-controls > summary {
+  color: var(--green);
+  cursor: pointer;
+  padding: 12px 0;
+  min-height: 44px;
+}
+.workflow-controls p {
+  margin: 6px 0 10px;
+  white-space: pre-wrap;
+}
+.workflow-controls .form-field {
+  grid-template-columns: minmax(0, 1fr);
+}
+.workflow-controls button,
+.workflow-controls input {
+  min-height: 44px;
+}
+.workflow-entry {
+  border-top: 1px solid #dce4df;
+  padding: 10px 0;
+  margin-top: 10px;
+}
+.workflow-entry > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.large-text .workflow-controls {
+  font-size: 16px;
+}
