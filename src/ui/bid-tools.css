@@ -1,0 +1,73 @@
+.bid-tools.feature-form {
+  min-width: 0;
+  padding: 0 12px;
+  overflow-wrap: anywhere;
+}
+.bid-tools summary {
+  cursor: pointer;
+  padding: 10px 0;
+  min-height: 44px;
+}
+.bid-tools > summary {
+  color: var(--green);
+  font-weight: 650;
+}
+.bid-tools .bid-workspace {
+  padding: 0;
+  border: 0;
+}
+.bid-tools .form-field,
+.bid-tools .form-field > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.bid-tools .form-field {
+  grid-template-columns: minmax(0, 1fr);
+}
+.bid-tools .form-field textarea {
+  min-height: 78px;
+}
+.bid-tools button,
+.bid-tools select,
+.bid-tools .check-option,
+.bid-tools input:not([type='checkbox']) {
+  min-height: 44px;
+}
+.bid-tools :disabled {
+  cursor: default;
+}
+.bid-tools button:disabled {
+  opacity: 0.65;
+}
+.bid-tools .bid-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0;
+}
+.bid-tools .bid-actions button {
+  flex: 1 1 auto;
+}
+.bid-tools .bid-review-item,
+.bid-tools .bid-source {
+  border-top: 1px solid #dce4df;
+  padding: 6px 0;
+}
+.bid-tools .bid-review-item summary span {
+  display: block;
+  color: #44564a;
+}
+.bid-tools pre {
+  max-height: 200px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: white;
+  margin: 5px 0;
+  padding: 8px;
+  font: inherit;
+}
+.bid-tools [role='alert'] {
+  color: #92382c;
+}
