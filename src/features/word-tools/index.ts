@@ -1,11 +1,12 @@
 import JSZip from 'jszip';
+import { paginateWord, refreshWordFields } from '../../services/native-office';
 import { docxTemplateLimits } from '../document-template/docx';
 import { auditReport, compareParagraphs, structureReport } from './analysis';
 import { compose, mergeDocuments, splitDocument, type WritingOptions } from './assemble';
 import { updateContents } from './contents';
 import { formatDocument, layoutObjects, replaceText, type LayoutOptions } from './edit';
 import { openDocument, paragraphText, safeName, saveDocument, type WordFile } from './package';
-import { setPageNumbers, type PageOptions } from './pages';
+import { setPageNumbers, validatePages, type PageOptions } from './pages';
 
 export { templates } from './assemble';
 export type { WordFile } from './package';
@@ -26,7 +27,8 @@ export const tools = {
 };
 
 export type WordAction =
-  | { kind: 'structure' | 'audit' | 'contents' | 'compare' | 'format' | 'text' | 'merge' }
+  | { kind: 'structure' | 'audit' | 'compare' | 'format' | 'text' | 'merge' }
+  | { kind: 'contents'; mode?: 'static' | 'dynamic' | 'word' }
   | ({ kind: 'pages' } & PageOptions)
   | { kind: 'replace'; find: string; replacement: string }
   | ({ kind: 'compose' } & WritingOptions)
@@ -160,13 +162,21 @@ export async function previewWordAction(
       lines.push(...formatted.lines);
       outputs.push({ name: `${base}.统一格式.docx`, bytes: formatted.bytes });
     } else if (action.kind === 'contents') {
-      const result = await updateContents(doc);
+      const dynamic = action.mode === 'dynamic' || action.mode === 'word';
+      const result = await updateContents(doc, dynamic);
       lines.push(...result.lines);
-      outputs.push(
-        result.changed
-          ? { name: `${base}.目录.docx`, bytes: await saveDocument(doc) }
-          : textFile(`${base}.目录核对`, lines),
-      );
+      if (!result.changed) outputs.push(textFile(`${base}.目录核对`, lines));
+      else {
+        const name = `${base}.目录.docx`;
+        let bytes = await saveDocument(doc);
+        if (action.mode === 'word') {
+          bytes = await refreshWordFields(bytes);
+          await openDocument({ name, bytes });
+          lines.push('已在本机 Word 中重新分页并更新目录。');
+        } else if (dynamic)
+          lines.push('打开副本后请更新整个目录以显示实际页码。便携版可选择由本机 Word 直接刷新。');
+        outputs.push({ name, bytes });
+      }
     } else if (action.kind === 'replace') {
       const result = replaceText(doc, action.find, action.replacement);
       lines.push(...result.lines);
@@ -178,8 +188,25 @@ export async function previewWordAction(
       lines.push(...layoutObjects(doc, action));
       outputs.push({ name: `${base}.图表.docx`, bytes: await saveDocument(doc) });
     } else if (action.kind === 'pages') {
-      lines.push(...(await setPageNumbers(doc, action)));
-      outputs.push({ name: `${base}.页码.docx`, bytes: await saveDocument(doc) });
+      const name = `${base}.页码.docx`;
+      if (action.useWord) {
+        validatePages(doc, action);
+        const { firstNumberedPage, firstNumber, header, footer } = action;
+        const bytes = await paginateWord(file.bytes, {
+          firstNumberedPage,
+          firstNumber,
+          header,
+          footer,
+        });
+        await openDocument({ name, bytes });
+        lines.push(
+          `本机 Word 已按实际分页从第 ${firstNumberedPage} 页起连续编号，起始编号 ${firstNumber}。`,
+        );
+        outputs.push({ name, bytes });
+      } else {
+        lines.push(...(await setPageNumbers(doc, action)));
+        outputs.push({ name, bytes: await saveDocument(doc) });
+      }
     }
   }
   return prepareOutput(lines, outputs);

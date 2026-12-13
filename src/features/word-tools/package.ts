@@ -159,7 +159,7 @@ export function paragraphStyle(doc: WordDocument, props?: Element) {
     id = style.basedOn;
   }
   if (!outline && heading) outline = String(Number(heading) - 1);
-  return { name, outline, numbered: Boolean(numId) && Number(numId) !== 0 };
+  return { name, outline, numId, numbered: Boolean(numId) && Number(numId) !== 0 };
 }
 
 export async function openDocument(source: WordFile): Promise<WordDocument> {
@@ -220,16 +220,22 @@ export async function saveDocument(doc: WordDocument): Promise<Uint8Array> {
   return packWord(doc.zip);
 }
 
-export function singleSection(doc: WordDocument): Element {
+export function documentSections(doc: WordDocument) {
   const sections = all(doc.body, 'sectPr');
-  if (!sections.length) return doc.body.appendChild(word(doc.xml, 'sectPr'));
-  if (
-    sections.length !== 1 ||
-    sections[0] !== elements(doc.body).at(-1) ||
-    !doc.inspection.sections[0]?.writable
-  )
-    throw new Error('该操作需要单节普通文档，请先核对分节和修订。');
-  return sections[0]!;
+  const tail = elements(doc.body).at(-1);
+  for (const section of sections) {
+    const props = section.parentNode as Element;
+    const p = props.parentNode as Element;
+    const ordinary = props.localName === 'pPr' && p.localName === 'p' && p.parentNode === doc.body;
+    if (
+      (!ordinary && section !== tail) ||
+      child(section, 'sectPrChange') ||
+      child(props, 'pPrChange')
+    )
+      throw new Error('文档含嵌套分节或未接受的分节修订，请核对分节后重试。');
+  }
+  if (tail?.localName !== 'sectPr') sections.push(doc.body.appendChild(word(doc.xml, 'sectPr')));
+  return sections;
 }
 
 export function safeName(value: string): string {
