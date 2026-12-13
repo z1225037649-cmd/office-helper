@@ -38,6 +38,7 @@ import {
   type SafeHeadingStyle,
 } from './heading-ooxml';
 import { OfficeTasks, officeTaskCapabilities } from './tasks';
+import { UndoStack } from '../shared/undo-stack';
 import { createBodyOoxmlDiagnosticCapture } from './body-ooxml-diagnostic';
 import { captureExcelContextDiagnostic } from './excel-context-diagnostic';
 import { bidBoundaryObserver } from '../../dev/bid-boundary';
@@ -266,7 +267,10 @@ export class OfficeAdapter implements HostAdapter {
   readonly info: HostInfo;
   private readonly sessionId = crypto.randomUUID();
   private selection?: WordTarget;
-  private change?: WordChangeState;
+  private readonly changes = new UndoStack<WordChangeState>((change) => this.releaseChange(change));
+  private get change() {
+    return this.changes.current;
+  }
   private disposed = false;
   private readonly tasks: OfficeTasks;
   private templateDiagnostic?: WordTemplateDiagnosticSession;
@@ -295,7 +299,7 @@ export class OfficeAdapter implements HostAdapter {
       notice:
         kind === 'text'
           ? canWrite
-            ? '先在文档中选中文字。段落功能会处理所在的完整段落，每次最多20段；可恢复本次会话的最后一次格式修改。'
+            ? '先在文档中选中文字。段落功能会处理所在的完整段落，每次最多20段。可恢复本次会话最近5次格式修改。'
             : '当前 Office 版本支持读取；文字格式修改需要 WordApi 1.3。'
           : '选中要计算的单元格，合计或平均值会显示在助手里。',
     };
@@ -449,12 +453,7 @@ export class OfficeAdapter implements HostAdapter {
         id: target.id,
         range: target.range.getRange(Word.RangeLocation.whole).track(),
       };
-      const previous = this.change;
-      this.change = undefined;
-      if (previous) this.releaseChange(previous);
-      let written = false;
       try {
-        written = true;
         this.writeFormat(target.range, state.paragraphs, plan);
         await context.sync();
         const after = await this.snapshot(context, undoTarget);
@@ -476,19 +475,36 @@ export class OfficeAdapter implements HostAdapter {
         }
         assertSameSelection({ ...projected, revision: after.revision }, after);
         const token = crypto.randomUUID();
-        this.change = { token, target: undoTarget, before: expected, plan, after };
+        this.changes.push({
+          token,
+          target: undoTarget,
+          before: state.snapshot,
+          plan: structuredClone(plan),
+          after,
+        });
         return { token, message: textPlanMessage(plan), canUndo: true };
-      } catch (error) {
+      } catch {
+        this.changes.clear();
         undoTarget.range.untrack();
         await context.sync().catch(() => undefined);
-        if (written)
-          throw new HelperError(
-            'INVALID_PLAN',
-            '格式可能已修改，但未能完成结果检查，请查看文档并使用 Word 的撤销。',
-          );
-        throw error;
+        throw new HelperError(
+          'INVALID_PLAN',
+          '格式可能已修改，但未能完成结果检查，请查看文档并使用 Word 的撤销。',
+        );
       }
     });
+  }
+
+  retainUndo(tokens: readonly string[]) {
+    return this.info.kind === 'sheet' ? this.tasks.retainUndo(tokens) : this.changes.retain(tokens);
+  }
+
+  get canBackupFile() {
+    return this.tasks.canBackupFile;
+  }
+
+  captureFileBackup(expected: SelectionSnapshot) {
+    return this.tasks.captureFileBackup(expected);
   }
 
   async undo(receipt: ChangeReceipt): Promise<void> {
@@ -526,8 +542,6 @@ export class OfficeAdapter implements HostAdapter {
           replaceHeadingStyleForWrite(state.xml, origin);
           return { paragraphIndex, state, replacement };
         });
-        // No reusable receipt survives an uncertain/partial native write.
-        this.change = undefined;
         try {
           for (const target of prepared)
             await this.writeHeadingOoxml(
@@ -539,26 +553,36 @@ export class OfficeAdapter implements HostAdapter {
           const restored = await this.documentStyleState(context);
           assertSameSelection(change.before, restored.snapshot);
         } catch {
+          this.changes.clear();
           throw new HelperError(
             'INVALID_PLAN',
             '标题恢复可能已部分执行，读回核对未通过。请检查全文，并使用 Word 原生撤销。',
           );
         }
       });
-      this.change = undefined;
+      this.changes.pop();
       return;
     }
     await Word.run(change.target.range, async (context) => {
       const state = await this.readTextState(context, change.target);
       assertSameSelection(change.after, state.snapshot);
-      this.writeFormat(change.target.range, state.paragraphs, change.plan, change.before);
-      await context.sync();
-      const restored = await this.snapshot(context, change.target);
-      assertSameSelection({ ...change.before, revision: restored.revision }, restored);
-      change.target.range.untrack();
-      await context.sync();
+      try {
+        this.writeFormat(change.target.range, state.paragraphs, change.plan, change.before);
+        await context.sync();
+        const restored = await this.snapshot(context, change.target);
+        assertSameSelection({ ...change.before, revision: restored.revision }, restored);
+        change.target.range.untrack();
+        await context.sync();
+      } catch (error) {
+        this.changes.clear();
+        if (error instanceof HelperError && error.code === 'STALE_SELECTION') throw error;
+        throw new HelperError(
+          'INVALID_PLAN',
+          '格式恢复可能已部分执行，请检查原范围并使用 Word 原生撤销。',
+        );
+      }
     });
-    this.change = undefined;
+    this.changes.pop(true);
   }
 
   dispose(): void {
@@ -566,9 +590,8 @@ export class OfficeAdapter implements HostAdapter {
     this.templateDiagnostic?.dispose();
     this.tasks.dispose();
     if (this.selection) this.release(this.selection.range);
-    if (this.change) this.releaseChange(this.change);
+    this.changes.clear();
     this.selection = undefined;
-    this.change = undefined;
   }
 
   async locate(snapshot: SelectionSnapshot, row: number, column: number): Promise<void> {
@@ -929,9 +952,6 @@ export class OfficeAdapter implements HostAdapter {
         replaceHeadingStyleForWrite(state.xml, planned.origin);
         return { paragraphIndex, state, replacement };
       });
-      const previous = this.change;
-      this.change = undefined;
-      if (previous) this.releaseChange(previous);
       let progress: HeadingWriteProgress = {
         phase: 'write-pre-read',
         paragraphIndex: null,
@@ -989,23 +1009,24 @@ export class OfficeAdapter implements HostAdapter {
             throw new HelperError('INVALID_PLAN', '标题应用后的分页、直接格式或结构保留核验失败。');
         }
         const token = crypto.randomUUID();
-        this.change = {
+        this.changes.push({
           token,
           before,
           after,
-          plan,
+          plan: structuredClone(plan),
           origins: prepared.map(({ paragraphIndex, state }) => ({
             paragraphIndex,
             origin: state.origin,
             fingerprint: state.fingerprint,
           })),
-        };
+        });
         return {
           token,
           message: textPlanMessage(plan),
           canUndo: true,
         };
       } catch (error) {
+        this.changes.clear();
         throw new HelperError(
           'INVALID_PLAN',
           '标题样式可能已部分修改，读回核对未通过。请检查全文，并使用 Word 原生撤销。' +

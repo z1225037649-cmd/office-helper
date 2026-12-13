@@ -11,6 +11,7 @@ import type {
 import { HelperError } from '../../core/errors';
 import { noticeText, validateExtendedPlan } from '../../core/extended-actions';
 import { assertSameSelection, MAX_SELECTION_CELLS } from '../../core/selection';
+import { UndoStack } from '../shared/undo-stack';
 import { readWpsSheetDetails } from './sheet-details';
 import { exportPdfPrintCopy } from './pdf-print-copy';
 import type {
@@ -831,12 +832,22 @@ interface TaskHost {
 }
 
 export class WpsTasks {
-  private change?: SheetChange;
+  private readonly changes = new UndoStack<SheetChange>();
+  private get change(): SheetChange | undefined {
+    return this.changes.current;
+  }
+  private set change(value: SheetChange | undefined) {
+    if (value) this.changes.push(value);
+    else this.changes.clear();
+  }
   private readonly results = new Map<string, { path: string; file?: string }>();
   constructor(private readonly host: TaskHost) {}
 
   clear(): void {
-    this.change = undefined;
+    this.changes.clear();
+  }
+  retainUndo(tokens: readonly string[]) {
+    return this.changes.retain(tokens);
   }
   dispose(): void {
     this.clear();
@@ -954,7 +965,6 @@ export class WpsTasks {
           FitToPagesTall: 0,
         }
       : undefined;
-    this.clear();
     this.host.invalidateText();
     let after: SheetLayoutSnapshot;
     let afterPrint: PrintState | undefined;
@@ -1016,6 +1026,7 @@ export class WpsTasks {
           throw stale();
       }
     } catch (error) {
+      this.clear();
       const failure = new HelperError(
         'INVALID_PLAN',
         'WPS 可能已部分修改，但读回核对未通过。请检查原范围并使用 WPS 原生撤销；助手没有可用的恢复凭证。',
@@ -1286,7 +1297,7 @@ export class WpsTasks {
         '恢复可能只完成了一部分，请查看原范围并使用 WPS 原生撤销。',
       );
     }
-    this.clear();
+    this.changes.pop();
   }
 
   private async save(

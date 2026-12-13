@@ -122,6 +122,7 @@ export function withWpsPrintPreview(
   const decorated: HostAdapter = {
     info: host.info,
     readSelection: (options) => host.readSelection(options),
+    ...(host.retainUndo && { retainUndo: (tokens: readonly string[]) => host.retainUndo!(tokens) }),
     async apply(plan, expected) {
       active();
       retained = undefined;

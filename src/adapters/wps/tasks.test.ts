@@ -844,6 +844,24 @@ describe('WPS 页面设置与原生打印预览指引', () => {
     expect(await f.printPreview()).toStrictEqual(before);
   });
 
+  it('带原生预览入口的宿主可依次恢复打印设置、表头和列宽', async () => {
+    const f = sheetFixture();
+    const { runner } = createRuntime(withWpsPrintPreview(f.host, () => f.app));
+    const before = await f.printPreview();
+    const first = await runner.prepare('sheet.autofit');
+    await runner.execute(first.id);
+    await runner.execute((await runner.prepare('sheet.header')).id);
+    await runner.execute((await runner.prepare('sheet.print')).id);
+    expect(runner.undoHistory.map(({ featureId }) => featureId)).toEqual([
+      'sheet.print',
+      'sheet.header',
+      'sheet.autofit',
+    ]);
+    await runner.undo(first.id);
+    expect(await f.printPreview()).toEqual(before);
+    expect(runner.canUndo).toBe(false);
+  });
+
   it('真实注册feature只请求打印设置，runner仍能预览、设置并恢复', async () => {
     const f = sheetFixture();
     const { runner } = createRuntime(f.host);

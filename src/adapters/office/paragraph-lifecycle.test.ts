@@ -175,6 +175,23 @@ function setup() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Word 受跟踪选区的段落集合生命周期', () => {
+  it('限制五个待恢复范围，淘汰、恢复和关闭时逐一释放原生句柄', async () => {
+    const { host, state, trackedRanges, runner } = setup();
+    for (const fontSize of [20, 22, 24, 26, 28, 30]) {
+      await runner.execute((await runner.prepare('text.enlarge', { fontSize })).id);
+    }
+    expect(trackedRanges.size).toBe(6);
+    expect(runner.undoHistory).toHaveLength(5);
+    await runner.undo(runner.undoHistory[4]!.id);
+    expect(state.size).toBe(20);
+    expect(trackedRanges.size).toBe(1);
+    await runner.execute((await runner.prepare('paragraph.center')).id);
+    await runner.execute((await runner.prepare('text.bold')).id);
+    expect(trackedRanges.size).toBe(3);
+    host.dispose();
+    expect(trackedRanges.size).toBe(0);
+  });
+
   it.each([1, 2])('Word 末尾边界占位不扩大 %i 个部分选中段落的写入和撤销范围', async (count) => {
     const { host, state, trackedRanges, runner } = setup();
     const boundary =
@@ -461,6 +478,7 @@ describe('Word 小数格式写后的原生数值往返', () => {
     await runner.execute((await runner.prepare(id, parameters)).id);
     state.numericRoundTrip = (value) => nativeNumber(value) + 0.0001;
     await expect(runner.undo()).rejects.toMatchObject({ code: 'STALE_SELECTION' });
+    expect(runner.canUndo).toBe(false);
     host.dispose();
   });
 

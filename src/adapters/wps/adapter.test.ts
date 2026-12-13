@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FeatureRegistry } from '../../core/registry';
 import { TaskRunner } from '../../core/runner';
+import { features } from '../../features';
 import { autofitColumns, emphasizeHeader, wrapCells } from '../../features/sheet-layout/feature';
 import { WpsAdapter } from './adapter';
 import type {
@@ -127,6 +128,27 @@ function setup() {
 }
 
 describe('WPS 字号修改与恢复的安全边界', () => {
+  it('保留不同选区的原始区域，较早的选区发生冲突时可核对后接着恢复', async () => {
+    const { host, app, original, other, selectionFor } = setup();
+    const runner = new TaskRunner(host, new FeatureRegistry(features));
+    const first = await runner.prepare('text.enlarge', { fontSize: 24 });
+    await runner.execute(first.id);
+    app.Selection = selectionFor(other);
+    await runner.execute((await runner.prepare('text.bold')).id);
+    original.size = 26;
+    await expect(runner.undo(first.id)).rejects.toMatchObject({
+      code: 'STALE_SELECTION',
+      message: expect.stringContaining('已恢复 1 / 2 步'),
+    });
+    expect(other.boldWrites).toEqual([-1, 0]);
+    expect(original.writes).toEqual([24]);
+    expect(runner.undoHistory.map(({ id }) => id)).toEqual([first.id]);
+    original.size = 24;
+    await runner.undo(first.id);
+    expect(original.size).toBe(18);
+    expect(other.size).toBe(12);
+  });
+
   it('移动选区并重新读取后，仍只恢复原始区域', async () => {
     const { host, app, original, other, selectionFor } = setup();
     const before = await host.readSelection();

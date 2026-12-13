@@ -390,13 +390,159 @@ function browserDownload() {
   return { anchor, document, create, revoke };
 }
 
+async function backupBytes(main: 'word/document.xml' | 'xl/workbook.xml') {
+  const archive = new JSZip();
+  archive.file('[Content_Types].xml', '<Types/>');
+  archive.file(main, '<root/>');
+  return archive.generateAsync({ type: 'uint8array' });
+}
+
+function enableCompressedFile() {
+  const requirements = Office.context.requirements;
+  const supported = requirements.isSetSupported.bind(requirements);
+  vi.spyOn(requirements, 'isSetSupported').mockImplementation((name, version) =>
+    name === 'CompressedFile' ? String(version) === '1.1' : supported(name, version),
+  );
+}
+
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
+describe('Office 操作前整份文件备份', () => {
+  it('Word 显式勾选后备份原包并核对选区，每次下载返回独立副本', async () => {
+    const { host, range, doc } = word(true, false, true);
+    const runner = new TaskRunner(host, new FeatureRegistry(features));
+    expect(runner.canBackupFile).toBe(false);
+    enableCompressedFile();
+    expect(runner.canBackupFile).toBe(true);
+    expect(runner.fileBackup).toBeUndefined();
+    expect(() => runner.getFileBackup()).toThrow('本次会话还没有可下载的文件备份');
+    const bytes = await backupBytes('word/document.xml');
+    const { file, picker } = exportDouble(doc, Array.from(bytes));
+    await runner.execute((await runner.prepare('text.enlarge', { fontSize: 18 })).id);
+    expect(doc.getFileAsync).not.toHaveBeenCalled();
+    const apply = vi.spyOn(host, 'apply');
+    const task = await runner.prepare('text.bold');
+    await runner.execute(task.id, { backupFile: true });
+    expect(range.font.bold).toBe(true);
+    expect(doc.getFileAsync).toHaveBeenCalledWith(
+      'compressed',
+      { sliceSize: 65536 },
+      expect.any(Function),
+    );
+    expect(file.closeAsync).toHaveBeenCalledOnce();
+    expect(file.closeAsync.mock.invocationCallOrder[0]).toBeLessThan(
+      apply.mock.invocationCallOrder[0]!,
+    );
+    expect(picker).not.toHaveBeenCalled();
+    expect(runner.fileBackup).toEqual({
+      name: expect.stringMatching(/^原件-操作前备份-.+\.docx$/u),
+      size: bytes.length,
+      time: expect.any(Number),
+    });
+    const download = runner.getFileBackup();
+    expect(download.name).toEqual(runner.fileBackup!.name);
+    download.bytes.fill(0);
+    expect(runner.getFileBackup().bytes).toEqual(bytes);
+    await runner.undo();
+    expect(runner.getFileBackup().bytes).toEqual(bytes);
+  });
+
+  it.each(['xlsx', 'xlsm'])('Excel %s 写入后读回失败时仍可下载写入前的备份', async (extension) => {
+    const { host, document, state } = excel();
+    document.url = `https://example.com/报名%3A表.${extension}?version=1`;
+    enableCompressedFile();
+    const runner = new TaskRunner(host, new FeatureRegistry(features));
+    const bytes = await backupBytes('xl/workbook.xml');
+    const { file } = exportDouble(document, Array.from(bytes));
+    const task = await runner.prepare('sheet.header');
+    state.failAfterWrite = true;
+    await expect(runner.execute(task.id, { backupFile: true })).rejects.toMatchObject({
+      code: 'INVALID_PLAN',
+    });
+    expect(state.writes).toContain('bold');
+    expect(file.closeAsync).toHaveBeenCalledOnce();
+    expect(runner.fileBackup!.name).toContain('报名_表-操作前备份-');
+    expect(runner.fileBackup!.name.endsWith(`.${extension}`)).toBe(true);
+    expect(runner.getFileBackup().bytes).toEqual(bytes);
+    expect(runner.canUndo).toBe(false);
+  });
+
+  it.each(['', 'file:///未保存文档', 'file:///原件.docm', 'file:///原件.doc', 'file:///原件.xlsx'])(
+    'Word 无法确认当前 DOCX 时禁用整包备份 %s',
+    (url) => {
+      const { host, doc } = word(true, false, true);
+      enableCompressedFile();
+      doc.url = url;
+      expect(host.canBackupFile).toBe(false);
+    },
+  );
+
+  it.each(['损坏的包', '错误的文档类型', '内容变化', '文件切换'])(
+    '%s 时拒绝写入，保留上一份完整备份和恢复点',
+    async (failure) => {
+      const { host, range, doc } = word(true, false, true);
+      enableCompressedFile();
+      const runner = new TaskRunner(host, new FeatureRegistry(features));
+      const initial = await backupBytes('word/document.xml');
+      exportDouble(doc, Array.from(initial));
+      const first = await runner.prepare('text.enlarge', { fontSize: 18 });
+      await runner.execute(first.id, { backupFile: true });
+      const backup = runner.fileBackup;
+      const bytes =
+        failure === '损坏的包'
+          ? [80, 75, 3, 4, 5, 6]
+          : Array.from(
+              await backupBytes(
+                failure === '错误的文档类型' ? 'xl/workbook.xml' : 'word/document.xml',
+              ),
+            );
+      const { file } = exportDouble(doc, bytes);
+      file.closeAsync.mockImplementationOnce((callback) => {
+        if (failure === '内容变化') range.text = '编辑后的文字';
+        if (failure === '文件切换') doc.url = 'file:///另一份文件.docx';
+        callback?.({ status: 'succeeded' });
+      });
+      const apply = vi.spyOn(host, 'apply');
+      const task = await runner.prepare('text.bold');
+      await expect(runner.execute(task.id, { backupFile: true })).rejects.toMatchObject({
+        code: ['内容变化', '文件切换'].includes(failure) ? 'STALE_SELECTION' : 'UNAVAILABLE',
+      });
+      expect(apply).not.toHaveBeenCalled();
+      expect(file.closeAsync).toHaveBeenCalledOnce();
+      expect(runner.fileBackup).toEqual(backup);
+      expect(runner.getFileBackup().bytes).toEqual(initial);
+      expect(runner.undoHistory.map(({ id }) => id)).toEqual([first.id]);
+    },
+  );
+});
+
 describe('Office 表格原生任务：布局与按属性恢复', () => {
+  it('外部列宽编辑使恢复在原步骤停止，已恢复的表头和换行保持原始混合值', async () => {
+    const { host, state } = excel();
+    const runner = new TaskRunner(host, new FeatureRegistry(features));
+    const before = structuredClone({ widths: state.widths, wrap: state.wrap, bold: state.bold });
+    const first = await runner.prepare('sheet.autofit');
+    await runner.execute(first.id);
+    await runner.execute((await runner.prepare('sheet.header')).id);
+    await runner.execute((await runner.prepare('sheet.wrap')).id);
+    const width = state.widths[0]!;
+    state.widths[0] = 99;
+    await expect(runner.undo(first.id)).rejects.toMatchObject({
+      code: 'STALE_SELECTION',
+      message: expect.stringContaining('已恢复 2 / 3 步'),
+    });
+    expect(state.widths[0]).toBe(99);
+    expect(state.bold).toEqual(before.bold);
+    expect(state.wrap).toEqual(before.wrap);
+    state.widths[0] = width;
+    await runner.undo(first.id);
+    expect(state.widths).toEqual(before.widths);
+  });
+
   it('仅按 opt-in 读取布局，保留原生磅数及每格混合值', async () => {
     const { host, state, original } = excel();
     expect(await host.readSelection()).not.toHaveProperty('sheetLayout');
