@@ -22,9 +22,19 @@ import {
   type ToolResult,
 } from '../features/sheet-tools/tables';
 import type { InspectionBook } from '../features/sheet-tools/workbooks';
+import {
+  initialWorkflowSettings,
+  parseSheetWorkflow,
+  previewWorkflow,
+  restoreWorkflow,
+  serializeWorkflow,
+  workflowStorageKey,
+  type WorkflowSettings,
+} from '../features/sheet-tools/workflow';
 import './sheet-tools.css';
 
 const tasks = {
+  workflow: '合并、查重漏填、清洗并汇总导出',
   match: '跨表匹配补列',
   summary: '分类汇总',
   split: '按字段拆成多张工作表',
@@ -43,6 +53,7 @@ interface SheetToolsProps {
   busy: boolean;
   plan?: SheetBatchPlan;
   sources?: readonly SheetBatchSource[];
+  workflow?: string;
 }
 
 const identities = new WeakMap<object, number>();
@@ -270,7 +281,81 @@ function Output({ output }: { output: ToolResult }) {
   );
 }
 
-function TaskForm({ task, busy, plan, sources = [] }: SheetToolsProps & { task: Task }) {
+function WorkflowFields({
+  plan,
+  request,
+  settings,
+  change,
+}: {
+  plan: SheetBatchPlan;
+  request: string;
+  settings: WorkflowSettings;
+  change: (next: WorkflowSettings) => void;
+}) {
+  const amount =
+    settings.rule === 'amount' && Boolean(settings.measure) && settings.clean === settings.measure;
+  function select(name: 'key' | 'required' | 'clean' | 'group' | 'measure', label: string) {
+    return (
+      <label>
+        {label}
+        <select
+          value={settings[name]}
+          required={name !== 'measure'}
+          onChange={(event) => change({ ...settings, [name]: event.currentTarget.value })}
+        >
+          <option value="">{name === 'measure' ? '只统计记录数' : '选择字段'}</option>
+          {plan.columns.map((column) => (
+            <option key={column} value={column}>
+              {column}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+  return (
+    <>
+      {request && <p>原指令「{request}」</p>}
+      <p>
+        合并范围共 {plan.sources.length} 个，{plan.rows.length}{' '}
+        行。先用原值和类型查重、检查必填项，再按清洗结果汇总。重复行会标记并参与统计。
+      </p>
+      {select('key', '判重字段')}
+      {select('required', '必填字段')}
+      {select('clean', '清洗字段')}
+      <RuleSelector
+        label="清洗规则"
+        choices={cleaningLabels}
+        value={settings.rule}
+        change={(rule) => change({ ...settings, rule })}
+      />
+      {select('group', '按哪个字段分组？')}
+      {select('measure', '统计哪个字段？')}
+      {settings.measure && (
+        <label className="sheet-tools-check">
+          <input
+            type="checkbox"
+            checked={amount || settings.includeText}
+            disabled={amount}
+            onChange={(e) => change({ ...settings, includeText: e.currentTarget.checked })}
+          />
+          {amount ? '计入清洗成功的金额文本' : '计入十进制数字文本'}
+        </label>
+      )}
+    </>
+  );
+}
+
+function TaskForm({
+  task,
+  busy,
+  plan,
+  sources = [],
+  workflow = '',
+}: SheetToolsProps & { task: Task }) {
+  const [settings, setSettings] = useState(() =>
+    initialWorkflowSettings(workflow, plan?.columns ?? []),
+  );
   const [cleaning, setCleaning] = useState<CleaningRule>('date');
   const [checking, setChecking] = useState<CheckRule>('id');
   const [operation, setOperation] = useState<FieldOperation>('sequence');
@@ -353,6 +438,8 @@ function TaskForm({ task, busy, plan, sources = [] }: SheetToolsProps & { task: 
       );
     if (!plan) throw new TypeError('请先添加数据范围。');
     switch (task) {
+      case 'workflow':
+        return setOutput(previewWorkflow(plan, settings));
       case 'split':
         return setOutput(splitSheets(plan, field));
       case 'clean':
@@ -407,6 +494,34 @@ function TaskForm({ task, busy, plan, sources = [] }: SheetToolsProps & { task: 
         }}
       >
         <fieldset className="sheet-tools-fields" disabled={busy || pending}>
+          {task === 'workflow' && plan && (
+            <>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() =>
+                  void run(async () => {
+                    const restored = restoreWorkflow(
+                      plan,
+                      sources,
+                      localStorage.getItem(workflowStorageKey),
+                    );
+                    clear();
+                    setSettings(restored);
+                    setStatus('已载入本机保存的参数，请核对字段后重新预览。');
+                  })
+                }
+              >
+                复用上次保存的流程参数
+              </button>
+              <WorkflowFields
+                plan={plan}
+                request={workflow}
+                settings={settings}
+                change={setSettings}
+              />
+            </>
+          )}
           {task === 'match' && <MatchInputs sources={sources} />}
           {task === 'formula' && (
             <>
@@ -590,6 +705,26 @@ function TaskForm({ task, busy, plan, sources = [] }: SheetToolsProps & { task: 
       {output && (
         <>
           <Output key={identity(output)} output={output} />
+          {task === 'workflow' && plan && (
+            <>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={busy || pending}
+                onClick={() =>
+                  void run(async () => {
+                    localStorage.setItem(
+                      workflowStorageKey,
+                      serializeWorkflow(plan, sources, settings),
+                    );
+                    setStatus('已在本机保存本次流程的表头、范围和处理参数。下次可复用。');
+                  })
+                }
+              >
+                保存这套流程参数到本机
+              </button>
+            </>
+          )}
           <button
             type="button"
             className="secondary-button"
@@ -597,7 +732,7 @@ function TaskForm({ task, busy, plan, sources = [] }: SheetToolsProps & { task: 
             onClick={() => void run(downloadResult)}
           >
             <Download size={16} />
-            下载完整 XLSX 结果
+            {task === 'workflow' ? '确认流程并下载完整 XLSX 结果' : '下载完整 XLSX 结果'}
           </button>
         </>
       )}
@@ -615,20 +750,32 @@ function TaskForm({ task, busy, plan, sources = [] }: SheetToolsProps & { task: 
   );
 }
 
-export function SheetTools({ busy, plan, sources = [] }: SheetToolsProps) {
+function ToolsPanel({ busy, plan, sources = [], workflow }: SheetToolsProps) {
   const [selected, setSelected] = useState<Task>();
-  const task = selected ?? (plan ? 'summary' : 'formula');
+  const task = selected ?? (workflow ? 'workflow' : plan ? 'summary' : 'formula');
   const independent = task === 'formula' || task === 'visible' || task === 'audit';
   const inputKey = independent
     ? task
     : `${task}-${plan ? identity(plan) : ''}-${sources.map(identity).join(',')}`;
   return (
-    <details className="sheet-tools">
+    <details className="sheet-tools" open={Boolean(workflow)}>
       <summary>更多表格工具 · 汇总、清洗、公式与图表</summary>
       <div className="sheet-tools-body">
         <RuleSelector label="要做什么？" choices={tasks} value={task} change={setSelected} />
-        <TaskForm key={inputKey} task={task} plan={plan} sources={sources} busy={busy} />
+        <TaskForm
+          key={inputKey}
+          task={task}
+          plan={plan}
+          sources={sources}
+          busy={busy}
+          workflow={workflow}
+        />
       </div>
     </details>
   );
+}
+
+export function SheetTools(props: SheetToolsProps) {
+  const request = props.workflow && parseSheetWorkflow(props.workflow) ? props.workflow : undefined;
+  return <ToolsPanel key={request} {...props} workflow={request} />;
 }
