@@ -6,6 +6,7 @@ import { createRuntime, type AppRuntime } from './app/runtime';
 import type { DocumentKind, HostAdapter } from './core/contracts';
 import { userMessage } from './core/errors';
 import { App } from './ui/App';
+import { EnvironmentCheck } from './ui/AssistantSupport';
 import { AcceptanceSnapshotLink } from './dev/AcceptanceSnapshotLink';
 import './ui/styles.css';
 
@@ -43,6 +44,7 @@ function Root() {
         <Leaf size={38} />
         <h1>暂时没有连接上</h1>
         <p>{error}</p>
+        <EnvironmentCheck />
         <button className="primary-button" onClick={() => setAttempt(attempt + 1)}>
           <RefreshCw size={18} />
           重新连接

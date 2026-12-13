@@ -1,13 +1,38 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { nativeReportPlugin } from './scripts/native-report-plugin';
 import { wpsDevEntryPlugin } from './scripts/wps-dev-entry-plugin';
+import { localReadersPlugin } from './scripts/local-readers-plugin';
+
+// Word diagnostic probes under public/ belong to the development server only.
+function releaseAssets(): Plugin {
+  return {
+    name: 'office-helper-release-assets',
+    apply: 'build',
+    generateBundle() {
+      for (const entry of readdirSync('public', { recursive: true, withFileTypes: true })) {
+        if (!entry.isFile()) continue;
+        const path = join(entry.parentPath, entry.name);
+        const fileName = relative('public', path).replaceAll('\\', '/');
+        if (fileName === 'favicon.svg' || /^(?:wps|assets)\//u.test(fileName)) {
+          this.emitFile({ type: 'asset', fileName, source: readFileSync(path) });
+        }
+      }
+    },
+  };
+}
 
 export default defineConfig(({ mode }) => ({
-  plugins: [wpsDevEntryPlugin(), react(), nativeReportPlugin()],
+  plugins: [
+    wpsDevEntryPlugin(),
+    releaseAssets(),
+    localReadersPlugin(),
+    react(),
+    nativeReportPlugin(),
+  ],
   server: {
     watch: { ignored: ['**/output/**', '**/.local/**'] },
     port: mode === 'office' ? 3443 : 5173,
@@ -22,5 +47,5 @@ export default defineConfig(({ mode }) => ({
       : {}),
   },
   preview: { port: 4173, strictPort: true },
-  build: { target: 'es2022' },
+  build: { target: 'es2022', copyPublicDir: false },
 }));

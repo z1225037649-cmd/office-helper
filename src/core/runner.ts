@@ -119,6 +119,10 @@ export class TaskRunner {
     return { name: this.backup.name, bytes: new Uint8Array(this.backup.bytes) };
   }
 
+  clearFileBackup() {
+    this.backup = undefined;
+  }
+
   private clearRecovery() {
     this.recovery = [];
     this.host.retainUndo?.([]);

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { downloadFile } from '../services/local-files';
 import { Download, Plus, Trash2 } from 'lucide-react';
 import {
   createSheetReconcilePlan,
@@ -88,16 +89,12 @@ function statusSummary(plan: SheetReconcilePlan): string {
 }
 
 function appendDownload(fileName: string, bytes: ArrayBuffer): void {
-  const url = URL.createObjectURL(
+  downloadFile(
+    fileName,
     new Blob([bytes], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     }),
   );
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = fileName;
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /** Compare two explicitly selected batch ranges and create a safe, separate XLSX result. */

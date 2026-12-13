@@ -62,7 +62,14 @@ const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 export async function inspectPortableSite(root) {
   const files = [];
-  const allowedDirectories = new Set(['', 'assets', 'wps', 'wps/writer', 'wps/sheet']);
+  const allowedDirectories = new Set([
+    '',
+    'assets',
+    'assets/readers',
+    'wps',
+    'wps/writer',
+    'wps/sheet',
+  ]);
   async function visit(relative) {
     const path = join(root, relative);
     const info = await lstat(path);

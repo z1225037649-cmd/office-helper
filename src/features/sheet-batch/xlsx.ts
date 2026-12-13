@@ -571,6 +571,7 @@ function serializeScalarWorkbook(
 export function serializeSheetBatchXlsx(
   columns: readonly string[],
   rows: readonly (readonly SheetCellValue[])[],
+  sheetName = '合并结果',
 ): ArrayBuffer {
   validateSheetBatchXlsxOutputSize(rows.length, columns.length);
 
@@ -612,7 +613,7 @@ export function serializeSheetBatchXlsx(
   const layout = outputTextLayout(matrix, widths);
   worksheet['!cols'] = widths;
   if (layout.rowHeights.length > 0) worksheet['!rows'] = layout.rowHeights;
-  XLSX.utils.book_append_sheet(workbook, worksheet, '合并结果');
+  XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
   return serializeScalarWorkbook(workbook, layout.wrappedCells);
 }
 

@@ -18,6 +18,13 @@ export class HelperError extends Error {
   }
 }
 
+/** A valid formatting request whose target is already in the requested state. */
+export class UnchangedFormatError extends HelperError {
+  constructor(message: string) {
+    super('INVALID_PLAN', message);
+  }
+}
+
 export function userMessage(error: unknown): string {
   if (error instanceof HelperError) return error.message;
   return '这一步没有完成。请检查文件是否打开，再试一次。';

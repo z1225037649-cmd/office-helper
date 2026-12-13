@@ -155,6 +155,29 @@ describe('清洗、检查和整理字段', () => {
     expect(rows[2]?.[1]).toBe('未填写');
   });
 
+  it('金额范围按分精确比较，包含两端，拒绝上下限倒置', () => {
+    const plan = columnPlan([
+      '-0.01',
+      0,
+      '9007199254740993.21',
+      '9007199254740993.22',
+      '1.234',
+      null,
+    ]);
+    const rows = checkField(plan, '原文', 'range', '-０.０１', '9007199254740993.21').sheets[0]!
+      .rows;
+    expect(rows.map((row) => row[0])).toEqual([
+      '通过',
+      '通过',
+      '通过',
+      '待核对',
+      '待核对',
+      '待核对',
+    ]);
+    expect(() => checkField(plan, '原文', 'range', '5', '4')).toThrow('下限不能大于上限');
+    expect(() => checkField(plan, '原文', 'range', '0', '')).toThrow('金额上下限');
+  });
+
   it('向下填充保留 0、false 并在不同来源间重置，可独立填固定值或编序号', () => {
     const plan = createSheetBatchPlan([
       { sourceLabel: '甲', headers: ['原文'], rows: [[0], [null], [false], ['  ']] },

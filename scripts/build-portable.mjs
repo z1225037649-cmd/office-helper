@@ -86,6 +86,26 @@ for (const dependency of [
     );
   }
 }
+const readerLicenses = [];
+for (const source of [
+  '@e965/xlsx/LICENSE',
+  'jszip/LICENSE.markdown',
+  'pdf-lib/LICENSE.md',
+  'pdfjs-dist/LICENSE',
+  'pdfjs-dist/cmaps/LICENSE',
+  'pdfjs-dist/standard_fonts/LICENSE_FOXIT',
+  'pdfjs-dist/standard_fonts/LICENSE_LIBERATION',
+  'pdfjs-dist/wasm/LICENSE_JBIG2',
+  'pdfjs-dist/wasm/LICENSE_OPENJPEG',
+  'pdfjs-dist/wasm/LICENSE_QCMS',
+  'pdfjs-dist/wasm/LICENSE_PDFJS_JBIG2',
+  'pdfjs-dist/wasm/LICENSE_PDFJS_OPENJPEG',
+  'pdfjs-dist/wasm/LICENSE_PDFJS_QCMS',
+  'tesseract.js/LICENSE.md',
+  'tesseract.js-core/LICENSE',
+]) {
+  readerLicenses.push(`\n${source}\n${await readFile(join('node_modules', source), 'utf8')}\n`);
+}
 // Office requires manifest versions >= 1.0, even for a 0.x product release.
 const manifestPath = join(destination, 'manifests/office.xml');
 await writeFile(manifestPath, portableManifest);
@@ -188,7 +208,8 @@ await writeFile(
   join(destination, 'licenses/THIRD-PARTY.txt'),
   'Runtime: Node.js ' +
     process.version +
-    '\nUI bundles: React, React DOM, scheduler, lucide-react.\nSample document templates: Microsoft Office-Addin-Scripts (MIT).\nSee accompanying license files. The portable server and launcher do not require npm.\n',
+    '\nUI bundles: React, React DOM, scheduler, lucide-react.\nFile tools: SheetJS, JSZip, pdf-lib, PDF.js, Tesseract.js, Tesseract.js Core, Chinese (Simplified) and English Tesseract language data (Apache-2.0).\nSample document templates: Microsoft Office-Addin-Scripts (MIT).\nSee accompanying license files. The portable server and launcher do not require npm.\n' +
+    readerLicenses.join('\n'),
 );
 const powershell = join(process.env.WINDIR, 'System32/WindowsPowerShell/v1.0/powershell.exe');
 // Windows PowerShell 5.1's CreateFromDirectory can emit backslash ZIP names.

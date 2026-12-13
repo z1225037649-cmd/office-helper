@@ -1,0 +1,176 @@
+.support-panel {
+  margin: 10px 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0 12px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  background: var(--surface);
+  text-align: left;
+}
+.support-panel[open] {
+  padding-bottom: 12px;
+}
+.support-panel summary,
+.support-link,
+.guide-step {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  font-weight: 600;
+  color: var(--green);
+  cursor: pointer;
+}
+.support-panel summary::after {
+  content: '＋';
+  margin-left: auto;
+}
+.support-panel details[open] > summary::after,
+.support-panel[open] > summary::after {
+  content: '−';
+}
+.support-panel p,
+.voice-control p {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.support-panel button,
+.support-panel a,
+.support-panel input,
+.support-panel select {
+  min-height: 44px;
+}
+.support-panel ul {
+  padding-left: 20px;
+}
+.tool-stack,
+.tool-stack fieldset,
+.tool-stack label {
+  display: grid;
+  gap: 9px;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+.tool-stack fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.tool-stack legend {
+  padding: 10px 0;
+  font-weight: 650;
+}
+.tool-stack :is(input:not([type='checkbox']), select, textarea) {
+  min-width: 0;
+  width: 100%;
+  border: 1px solid #bbcfc2;
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  color: inherit;
+  padding: 8px;
+}
+.tool-stack textarea {
+  font-family: Consolas, 'Microsoft YaHei', monospace;
+  tab-size: 5;
+  resize: vertical;
+}
+.tool-stack .tool-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}
+.tool-stack input[type='checkbox'] {
+  accent-color: var(--green);
+  width: 20px;
+}
+.tool-list {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+  max-height: 320px;
+  overflow: auto;
+}
+.tool-list li {
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+  white-space: pre-wrap;
+}
+.tool-list .preview-buttons {
+  margin-top: 6px;
+}
+.recent-content {
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.recent-content table {
+  border-collapse: collapse;
+}
+.recent-content td {
+  border: 1px solid var(--border);
+  min-width: 6em;
+  padding: 5px 8px;
+  vertical-align: top;
+}
+.guide-step {
+  cursor: default;
+  margin-bottom: 8px;
+}
+.beginner .preview-buttons button {
+  min-height: 48px;
+  flex: 1 1 105px;
+  font-size: 16px;
+}
+.beginner p,
+.beginner strong {
+  font-size: 16px;
+}
+.support-link {
+  font-size: 14px;
+  background: transparent;
+  padding: 0;
+}
+.voice-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.voice-control .support-link {
+  flex-shrink: 0;
+}
+.support-panel .active-step {
+  font-weight: 700;
+  color: var(--green);
+}
+.support-panel .completed-step {
+  color: var(--muted);
+}
+.sheet-tool-entry {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 12px;
+}
+.backup-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.backup-option input {
+  accent-color: var(--green);
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+}
+.large-text .support-panel,
+.large-text .support-panel p {
+  font-size: 17px;
+}

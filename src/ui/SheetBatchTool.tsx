@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useMemo, useRef, useState } from 'react';
 import { Download, FileSpreadsheet, Trash2, X } from 'lucide-react';
 import { analyzeSheetNormalization } from '../features/sheet-batch/analyze';
 import {
@@ -43,6 +43,7 @@ import type { XlsxRangePreview, XlsxWorksheetInfo } from '../features/sheet-batc
 import { mapXlsxRangeColumns } from '../features/sheet-batch/xlsx-mapping';
 import { validateSources } from '../features/sheet-batch/validate';
 import { SheetReconcileTool } from './SheetReconcileTool';
+import { backupFiles, downloadFile } from '../services/local-files';
 
 interface BatchInput {
   id: string;
@@ -72,7 +73,7 @@ interface XlsxWorkbookDraft {
   selections: XlsxSelectionDraft[];
 }
 
-const maximumFiles = 10;
+const maximumFiles = 20;
 const maximumFileBytes = 10 * 1024 * 1024;
 const maximumTotalBytes = 50 * 1024 * 1024;
 
@@ -137,19 +138,24 @@ function triggerDownload(fileName: string, content: string | ArrayBuffer): void 
   const type = fileName.toLowerCase().endsWith('.xlsx')
     ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     : 'text/csv;charset=utf-8';
-  const url = URL.createObjectURL(new Blob([content], { type }));
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = fileName;
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadFile(fileName, new Blob([content], { type }));
 }
 
 function recordNumber(source: SheetBatchSource, rowIndex: number): number {
   return source.provenance?.firstDataRow ? source.provenance.firstDataRow + rowIndex : rowIndex + 1;
 }
 
-export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () => void }) {
+const SheetTools = lazy(async () => ({ default: (await import('./SheetTools')).SheetTools }));
+
+export function SheetBatchTool({
+  busy,
+  onClose,
+  workflow,
+}: {
+  busy: boolean;
+  onClose: () => void;
+  workflow?: string;
+}) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [inputs, setInputs] = useState<BatchInput[]>([]);
   const [workbooks, setWorkbooks] = useState<XlsxWorkbookDraft[]>([]);
@@ -449,6 +455,7 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
       if (totalBytes + incoming.reduce((sum, file) => sum + file.size, 0) > maximumTotalBytes)
         throw new TypeError('所有文件合计不能超过 50 MB。');
 
+      backupFiles(incoming);
       const parsed: BatchInput[] = [];
       const addedWorkbooks: XlsxWorkbookDraft[] = [];
       let labels = [...inputs];
@@ -806,7 +813,7 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
       </div>
 
       <p className="sheet-batch-note">
-        支持 CSV、TSV 与 XLSX；最多 10 个文件、每个 10 MB、合计 50 MB。XLSX
+        支持 CSV、TSV 与 XLSX，最多 {maximumFiles} 个文件、每个 10 MB、合计 50 MB。XLSX
         输出保留数字、布尔、日期及文本类型；公式只保留表达式文本，不会计算。CSV
         不保存单元格类型；合并结果、清洗结果和变更记录若需保留前导零、日期类型或单元格内换行，建议下载
         XLSX。Excel 旧版文本导入向导可能将 CSV 字段内换行拆成多行并造成错列。CSV
@@ -866,6 +873,14 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
         </p>
       )}
 
+      <Suspense fallback={<p>正在加载表格工具…</p>}>
+        <SheetTools
+          busy={busy || loading}
+          plan={plan}
+          sources={inputs.map((item) => item.source)}
+          workflow={workflow}
+        />
+      </Suspense>
       <section className="sheet-batch-presets" aria-label="表格处理方案">
         <h3>处理方案</h3>
         <p>方案保存在此浏览器中，只包含列映射、检查选项和清洗规则。</p>

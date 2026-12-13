@@ -53,6 +53,31 @@ describe('分步解析和现有单步解析的衔接', () => {
       ],
     });
   });
+  it('指定标题和正文时要求逐步选中各自的范围，并识别中文字号', async () => {
+    expect(
+      await resolveWorkflow(
+        '帮我把这份文件整理一下，标题加粗，正文用小四，行距调成1.5倍，最后保存成PDF。',
+        text,
+        intent,
+      ),
+    ).toMatchObject({
+      type: 'workflow',
+      steps: [
+        { selectionRole: '标题', featureId: 'text.bold' },
+        { selectionRole: '正文', featureId: 'text.enlarge', parameters: { fontSize: 12 } },
+        {
+          selectionRole: '正文',
+          featureId: 'paragraph.spacing',
+          parameters: { lineSpacingMultiple: 1.5 },
+        },
+        { featureId: 'document.exportPdf' },
+      ],
+    });
+    expect(await resolveWorkflow('选中的文字改为五号', text, intent)).toMatchObject({
+      type: 'match',
+      parameters: { fontSize: 10.5 },
+    });
+  });
   it.each([
     '把字放大一点',
     '把字放大到30.5磅',

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { evidenceTextExcerpt, readBidEvidenceFile } from '../features/bid-checklist/materials';
+import { downloadFile } from '../services/local-files';
 import { bidExport, exportNames, type ExportKind } from '../features/bid-tools/exports';
 import { inspectBid } from '../features/bid-tools/inspect';
 import { readLibrary, saveLibrary } from '../features/bid-tools/library';
@@ -16,18 +17,6 @@ import {
   type SourceLine,
 } from '../features/bid-tools/model';
 import './bid-tools.css';
-
-function downloadFile(fileName: string, blob: Blob) {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = fileName;
-  try {
-    anchor.click();
-  } finally {
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-}
 
 function today() {
   const now = new Date();
@@ -449,7 +438,28 @@ export function BidTools({ busy }: { busy: boolean }) {
         throw new TypeError('本次核对最多添加 10 份证明材料。');
       const loaded: BidSource[] = [];
       for (const file of files) {
-        loaded.push(await readBidEvidenceFile(file));
+        if (/\.(?:docx|txt)$/iu.test(file.name)) loaded.push(await readBidEvidenceFile(file));
+        else {
+          const isPdf = /\.pdf$/iu.test(file.name);
+          if (
+            isPdf
+              ? !(await file.slice(0, 1024).text()).includes('%PDF-')
+              : !/\.(?:png|jpe?g|webp|bmp)$/iu.test(file.name)
+          ) {
+            throw new TypeError(
+              `“${file.name}”格式不正确。支持 DOCX、TXT、PDF 和常见图片，请检查文件是否损坏。`,
+            );
+          }
+          const { readLocalFile } = await import('../features/file-tools/reader');
+          const pages = await readLocalFile(file, '', 'auto', (value) => {
+            if (read === revision.current) setActivity(value);
+          });
+          if (!pages.some((page) => page.text.trim()))
+            throw new Error(`“${file.name}”没有可识别的正文。`);
+          const text = pages.map((page) => `【${page.label}】\n${page.text}`).join('\n');
+          if (text.length > 200_000) throw new Error('材料超过 20 万字符，请按章节拆分后导入。');
+          loaded.push({ fileName: file.name, text });
+        }
         if (read !== revision.current) return;
       }
       if (kind === 'materials') setMaterials([...materials, ...loaded]);
@@ -468,7 +478,7 @@ export function BidTools({ busy }: { busy: boolean }) {
         导入{sourceLabels[kind]}
         <input
           type="file"
-          accept=".docx,.txt"
+          accept=".docx,.txt,.pdf,.png,.jpg,.jpeg,.webp,.bmp"
           multiple={kind === 'materials'}
           onChange={(event) => {
             const files = Array.from(event.target.files ?? []);
@@ -490,7 +500,7 @@ export function BidTools({ busy }: { busy: boolean }) {
       if (!rows.length) throw new TypeError(`本次没有可导出到“${exportNames[kind]}”的项目。`);
       const { serializeSheetBatchXlsx } = await import('../features/sheet-batch/xlsx');
       if (id !== revision.current) return;
-      const bytes = serializeSheetBatchXlsx(columns, rows);
+      const bytes = serializeSheetBatchXlsx(columns, rows, exportNames[kind]);
       downloadFile(
         fileName,
         new Blob([bytes], {
@@ -508,7 +518,7 @@ export function BidTools({ busy }: { busy: boolean }) {
     <details className="bid-tools feature-form">
       <summary>标书核对与响应表</summary>
       <p className="form-note">
-        导入 DOCX、TXT 或粘贴正文。按关键词和字段标签逐行查找候选，须人工核实。DOCX
+        导入 DOCX、TXT、PDF、扫描图片或粘贴正文。请核对识别文字和每条匹配依据。DOCX
         行号以提取的正文和表格段落为准，页眉、页脚、文本框及图片请另行核对。
       </p>
       <fieldset className="bid-workspace" disabled={busy || !!activity}>

@@ -11,6 +11,12 @@ export function isPortableSitePath(path) {
   if (typeof path !== 'string' || path.split('/').some((part) => !part || part.startsWith('.')))
     return false;
   if (entries.has(path)) return true;
+  if (
+    /^assets\/readers\/(?:ocr-worker\.js|ocr-core\.js|pdf-worker\.js|(?:chi_sim|eng)\.traineddata\.gz|(?:jbig2|openjpeg|qcms_bg)\.wasm|[A-Za-z0-9_-]+\.(?:bcmap|pfb|ttf))$/.test(
+      path,
+    )
+  )
+    return true;
   return (
     /^assets\/[A-Za-z0-9][A-Za-z0-9_.-]*\.(?:js|css|svg|png|woff2)$/.test(path) &&
     !/(?:^|[._/-])(?:native-check|diagnostics?|debug|tests?|tokens?|private|secrets?|certificates?)(?:[._-]|$)/i.test(

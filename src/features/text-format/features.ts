@@ -1,5 +1,5 @@
 import type { FeatureDefinition, SelectionSnapshot, TextActionPlan } from '../../core/contracts';
-import { HelperError } from '../../core/errors';
+import { HelperError, UnchangedFormatError } from '../../core/errors';
 import { projectTextPlan, requireParagraphs, validateTextSelection } from '../../core/text-format';
 
 const alignmentNames: Record<string, string> = {
@@ -14,7 +14,7 @@ function prepareParagraph(selection: SelectionSnapshot, plan: TextActionPlan) {
   const before = requireParagraphs(selection);
   const after = projectTextPlan(selection, plan).paragraphs!;
   if (JSON.stringify(before) === JSON.stringify(after))
-    throw new HelperError('INVALID_PLAN', '这些段落已经是要求的格式，这次不需要修改。');
+    throw new UnchangedFormatError('这些段落已经是要求的格式，这次不需要修改。');
   const changes = before.map((p, index) => {
     const next = after[index]!;
     const snippet = p.text.replace(/[\r\n]/g, '').slice(0, 24);
@@ -44,7 +44,7 @@ export const boldText: FeatureDefinition = {
     const plan: TextActionPlan = { type: 'text.bold', bold: parameters?.bold ?? true };
     validateTextSelection(plan, selection);
     if (selection.bold === plan.bold)
-      throw new HelperError('INVALID_PLAN', '选中文字已经是要求的粗细，这次不需要修改。');
+      throw new UnchangedFormatError('选中文字已经是要求的粗细，这次不需要修改。');
     return {
       summary: `只处理选中的文字：${selection.bold ? '加粗' : '常规'} → ${plan.bold ? '加粗' : '常规'}。文字内容保持不变，分页可能改变。`,
       plan,

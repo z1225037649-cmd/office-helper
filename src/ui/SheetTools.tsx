@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { backupFiles, downloadFile } from '../services/local-files';
 import { Copy, Download } from 'lucide-react';
 import type { SheetBatchPlan, SheetBatchSource } from '../features/sheet-batch/types';
 import { drawGroupChart, type GroupChart } from '../features/sheet-tools/chart';
@@ -14,6 +15,7 @@ import {
   type FieldOperation,
 } from '../features/sheet-tools/fields';
 import { generateFormula } from '../features/sheet-tools/formulas';
+import { compareRosters } from '../features/sheet-tools/roster';
 import { chartPoints, summarize, type ChartKind } from '../features/sheet-tools/statistics';
 import {
   display,
@@ -24,7 +26,7 @@ import {
 import type { InspectionBook } from '../features/sheet-tools/workbooks';
 import {
   initialWorkflowSettings,
-  parseSheetWorkflow,
+  sheetWorkflowKind,
   previewWorkflow,
   restoreWorkflow,
   serializeWorkflow,
@@ -35,6 +37,7 @@ import './sheet-tools.css';
 
 const tasks = {
   workflow: '合并、查重漏填、清洗并汇总导出',
+  roster: '合并名单、查重、比对上期并统计部门人数',
   match: '跨表匹配补列',
   summary: '分类汇总',
   split: '按字段拆成多张工作表',
@@ -64,12 +67,7 @@ function identity(item: object) {
 }
 
 function download(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.download = name;
-  link.href = url;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadFile(name, blob);
 }
 
 function Field({
@@ -185,6 +183,62 @@ function MatchInputs({ sources }: { sources: readonly SheetBatchSource[] }) {
         ))}
       </fieldset>
       <p>按原值和类型逐行匹配，空白或重复的关键字段留待核对。</p>
+    </>
+  );
+}
+
+function RosterInputs({
+  sources,
+  request,
+}: {
+  sources: readonly SheetBatchSource[];
+  request: string;
+}) {
+  const [previous, setPrevious] = useState('');
+  const last = sources.find((item) => item.sourceLabel === previous);
+  const current = sources.filter((item) => item !== last);
+  const shared = current[0]!.headers.filter((name) =>
+    current.every((item) => item.headers.includes(name)),
+  );
+  return (
+    <>
+      {request && <p>原指令「{request}」</p>}
+      <label>
+        上期名单
+        <select
+          name="previous"
+          value={previous}
+          required
+          onChange={(e) => setPrevious(e.currentTarget.value)}
+        >
+          <option value="">选择上期名单</option>
+          {sources.map((source) => (
+            <option key={source.sourceLabel} value={source.sourceLabel}>
+              {source.sourceLabel}
+            </option>
+          ))}
+        </select>
+      </label>
+      {last && (
+        <div key={previous} className="sheet-tools-fields">
+          <p>
+            其余 {current.length}{' '}
+            个来源合并为本期名单。请用工号或其他唯一标识核对两期人员，文字和数字按原类型区分。
+          </p>
+          {shared.length < 2 ? (
+            <p role="alert">本期来源需有共同的人员标识和部门列，请核对列映射。</p>
+          ) : (
+            <>
+              <Field label="本期人员标识" name="currentKey" columns={shared} />
+              <Field label="上期人员标识" name="previousKey" columns={last.headers} />
+              <Field label="本期部门" name="department" columns={shared} />
+              <p>
+                空白和重复标识列入待核对，暂缓判断增减。同部门重复人员计一次，部门缺失或冲突的人员暂缓计入人数。
+              </p>
+            </>
+          )}
+        </div>
+      )}
     </>
   );
 }
@@ -438,6 +492,15 @@ function TaskForm({
       );
     if (!plan) throw new TypeError('请先添加数据范围。');
     switch (task) {
+      case 'roster':
+        return setOutput(
+          compareRosters(plan, {
+            previous: text('previous'),
+            currentKey: text('currentKey'),
+            previousKey: text('previousKey'),
+            department: text('department'),
+          }),
+        );
       case 'workflow':
         return setOutput(previewWorkflow(plan, settings));
       case 'split':
@@ -445,7 +508,7 @@ function TaskForm({
       case 'clean':
         return setOutput(cleanField(plan, field, cleaning, argument));
       case 'check':
-        return setOutput(checkField(plan, field, checking, argument));
+        return setOutput(checkField(plan, field, checking, argument, text('maximum')));
       case 'edit':
         return setOutput(editFields(plan, operation, field, text('second'), argument));
       case 'summary':
@@ -480,6 +543,8 @@ function TaskForm({
   const stats = task === 'summary' || task === 'chart' || task === 'stats';
   const custom = ['contains', 'starts', 'equals', 'length'].includes(checking);
   if (task === 'match' && sources.length < 2) return <p>请先在上方添加主表和补充表两个来源。</p>;
+  if (task === 'roster' && sources.length < 2)
+    return <p>请在上方添加本期各部门的名单，以及一份用于比对的上期名单。</p>;
   if (task !== 'match' && task !== 'formula' && !inspection && !plan)
     return <p>请先在上方添加 CSV、TSV 文件或 XLSX 工作表范围。</p>;
   const columns = plan?.columns ?? [];
@@ -523,6 +588,7 @@ function TaskForm({
             </>
           )}
           {task === 'match' && <MatchInputs sources={sources} />}
+          {task === 'roster' && <RosterInputs sources={sources} request={workflow} />}
           {task === 'formula' && (
             <>
               <label>
@@ -544,6 +610,7 @@ function TaskForm({
                   accept=".xlsx"
                   onChange={(e) => {
                     const file = e.currentTarget.files?.[0];
+                    if (file) backupFiles([file]);
                     e.currentTarget.value = '';
                     void run(() => load(file));
                   }}
@@ -640,6 +707,18 @@ function TaskForm({
               <input key={checking} name="argument" required />
             </label>
           )}
+          {task === 'check' && checking === 'range' && (
+            <>
+              <label>
+                金额下限（元）
+                <input name="argument" inputMode="decimal" required />
+              </label>
+              <label>
+                金额上限（元）
+                <input name="maximum" inputMode="decimal" required />
+              </label>
+            </>
+          )}
           {task === 'check' && checking === 'id' && (
             <p>本地检查位数、出生日期、顺序码和校验码，身份真实性需另行核对。</p>
           )}
@@ -732,7 +811,9 @@ function TaskForm({
             onClick={() => void run(downloadResult)}
           >
             <Download size={16} />
-            {task === 'workflow' ? '确认流程并下载完整 XLSX 结果' : '下载完整 XLSX 结果'}
+            {task === 'workflow' || task === 'roster'
+              ? '确认流程并下载完整 XLSX 结果'
+              : '下载完整 XLSX 结果'}
           </button>
         </>
       )}
@@ -752,7 +833,7 @@ function TaskForm({
 
 function ToolsPanel({ busy, plan, sources = [], workflow }: SheetToolsProps) {
   const [selected, setSelected] = useState<Task>();
-  const task = selected ?? (workflow ? 'workflow' : plan ? 'summary' : 'formula');
+  const task = selected ?? sheetWorkflowKind(workflow ?? '') ?? (plan ? 'summary' : 'formula');
   const independent = task === 'formula' || task === 'visible' || task === 'audit';
   const inputKey = independent
     ? task
@@ -776,6 +857,6 @@ function ToolsPanel({ busy, plan, sources = [], workflow }: SheetToolsProps) {
 }
 
 export function SheetTools(props: SheetToolsProps) {
-  const request = props.workflow && parseSheetWorkflow(props.workflow) ? props.workflow : undefined;
+  const request = props.workflow && sheetWorkflowKind(props.workflow) ? props.workflow : undefined;
   return <ToolsPanel key={request} {...props} workflow={request} />;
 }

@@ -4,7 +4,7 @@ import type {
   SelectionSnapshot,
   SheetLayoutSnapshot,
 } from '../../core/contracts';
-import { HelperError } from '../../core/errors';
+import { HelperError, UnchangedFormatError } from '../../core/errors';
 import { validateExtendedPlan } from '../../core/extended-actions';
 
 function requireLayout(selection: SelectionSnapshot): SheetLayoutSnapshot {
@@ -99,7 +99,7 @@ export const wrapCells: FeatureDefinition = {
     const states = layout.wrapText.flat();
     const wrapped = states.filter(Boolean).length;
     if (wrapped === states.length)
-      throw new HelperError('INVALID_PLAN', '选中单元格已经全部启用自动换行，这次无需修改。');
+      throw new UnchangedFormatError('选中单元格已经全部启用自动换行，这次无需修改。');
     return {
       summary: `只处理「${selection.targetLabel}」中的 ${states.length} 个单元格。原值：${wrapped} 格已启用、${states.length - wrapped} 格未启用自动换行。目标：全部启用自动换行。单元格内容不变，显示高度和打印分页可能改变，请在原生表格中核对。`,
       plan: layoutPlan('sheet.wrap'),
@@ -119,7 +119,7 @@ export const emphasizeHeader: FeatureDefinition = {
   prepare(selection) {
     const layout = requireLayout(selection);
     if (layout.headerBold.every(Boolean))
-      throw new HelperError('INVALID_PLAN', '选区第一行已经全部加粗，这次无需修改。');
+      throw new UnchangedFormatError('选区第一行已经全部加粗，这次无需修改。');
     const original = layout.headerBold
       .map((bold, index) => `选区第 ${index + 1} 列${bold ? '已加粗' : '未加粗'}`)
       .join('；');

@@ -114,7 +114,25 @@ export function FeatureBrowser({
     ...defaultQuickFeatures.filter(({ feature }) => !pinnedIds.includes(feature.id)),
   ].slice(0, maximumQuickFeatures);
   const query = search.trim().toLocaleLowerCase();
-  const batchLabels = ['批量合并与数据检查', 'csv', 'tsv', '批量'];
+  const batchLabels = [
+    '批量合并与数据检查',
+    'csv',
+    'tsv',
+    'xlsx',
+    '批量',
+    '对账',
+    '名单',
+    '部门人数',
+    '匹配',
+    '汇总',
+    '拆分',
+    '清洗',
+    '公式',
+    '图表',
+    '统计',
+    '填充',
+    '漏填',
+  ];
   const showBatchTool =
     isSheet && batchLabels.some((label) => label.includes(query) || query.includes(label));
   const matchingFeatures = entries
@@ -275,7 +293,7 @@ export function FeatureBrowser({
                   <span className="catalog-item-copy">
                     <span className="feature-label">批量合并与数据检查</span>
                     <span className="catalog-item-description">
-                      导入多个 CSV／TSV，按列名合并、查看异常候选并下载结果
+                      导入 CSV、TSV 或 XLSX，合并、对账、清洗、汇总和拆分
                     </span>
                   </span>
                 </button>

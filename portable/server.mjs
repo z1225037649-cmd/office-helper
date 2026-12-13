@@ -13,6 +13,11 @@ const mime = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.pfb': 'application/octet-stream',
+  '.bcmap': 'application/octet-stream',
+  '.wasm': 'application/wasm',
+  '.gz': 'application/gzip',
 };
 
 export function createStaticHandler(root) {
@@ -60,10 +65,10 @@ export function createStaticHandler(root) {
       if (!actualFilename.startsWith(actualBase + sep)) throw new Error('Outside site');
       const info = await stat(filename);
       if (!info.isFile()) throw new Error('Not a file');
-      const body = await readFile(filename);
+      const body = request.method === 'HEAD' ? undefined : await readFile(filename);
       response.setHeader('Content-Type', mime[extname(filename)]);
-      response.setHeader('Content-Length', body.length);
-      response.end(request.method === 'HEAD' ? undefined : body);
+      response.setHeader('Content-Length', body?.length ?? info.size);
+      response.end(body);
     } catch {
       response.writeHead(404).end();
     }

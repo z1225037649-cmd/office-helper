@@ -86,6 +86,7 @@ function parseRows(
   delimiter: Delimiter,
   limits: DelimitedParseLimits,
   sourceLabel: string,
+  enforceHeaderWidth = true,
 ): { headers: string[] | undefined; rows: string[][] } {
   let headers: string[] | undefined;
   const rows: string[][] = [];
@@ -96,7 +97,7 @@ function parseRows(
   let parsedCellCount = 0;
 
   const pushCell = () => {
-    if (headers !== undefined && row.length >= headers.length) {
+    if (enforceHeaderWidth && headers !== undefined && row.length >= headers.length) {
       throw new TypeError(`文件“${sourceLabel}”第 ${rows.length + 2} 条记录比表头多出单元格。`);
     }
     if (row.length >= limits.maximumColumns) {
@@ -164,6 +165,21 @@ function parseRows(
     pushRow();
   }
   return { headers, rows };
+}
+
+/** Text extraction also accepts lists without a unique header or fixed record width. */
+export function readDelimitedRows(bytes: ArrayBuffer, sourceLabel: string): string[][] {
+  const limits = defaultParseLimits;
+  if (bytes.byteLength > limits.maximumBytes) throw new TypeError('CSV 或 TSV 文件最多 10 MB。');
+  const text = decodeText(bytes).replace(/^\uFEFF/u, '');
+  const { headers, rows } = parseRows(
+    text,
+    detectDelimiter(text, sourceLabel),
+    limits,
+    sourceLabel,
+    false,
+  );
+  return headers ? [headers, ...rows] : [];
 }
 
 export function parseDelimitedText(

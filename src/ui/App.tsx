@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Check,
@@ -21,19 +21,28 @@ import type {
   PreparedTask,
   SelectionSnapshot,
   TaskResult,
+  UndoEntry,
 } from '../core/contracts';
-import { userMessage } from '../core/errors';
+import { HelperError, UnchangedFormatError, userMessage } from '../core/errors';
 import { selectionKey } from '../core/selection';
 import { DemoDocument } from './DemoDocument';
 import { FeatureBrowser } from './FeatureBrowser';
 import { FeatureForms, type FeatureFormContext } from './FeatureForms';
 import { MockAdapter } from '../adapters/mock/adapter';
-import { SheetBatchTool } from './SheetBatchTool';
 import { WordBodyDiagnostic } from './WordBodyDiagnostic';
 import { WordTemplateDiagnostic } from './WordTemplateDiagnostic';
 import { ExcelContextDiagnostic } from './ExcelContextDiagnostic';
 import { ExcelRunnerAcceptance } from './ExcelRunnerAcceptance';
-import { DocumentTemplateTool } from './DocumentTemplateTool';
+import {
+  BeginnerGuide,
+  EnvironmentCheck,
+  RecentFiles,
+  UndoHistory,
+  VoiceInput,
+} from './AssistantSupport';
+import { WorkflowControls } from './WorkflowControls';
+import { resolveWorkflow, type WorkflowStep } from '../services/workflows';
+import { sheetWorkflowKind } from '../features/sheet-tools/workflow';
 import { BidBoundaryAcceptance } from './BidBoundaryAcceptance';
 import {
   BID_BOUNDARY_FEATURE,
@@ -41,6 +50,26 @@ import {
   readBidBoundarySelection,
   recordBidBoundaryBusiness,
 } from '../dev/bid-boundary';
+
+const WordTools = lazy(async () => ({ default: (await import('./WordTools')).WordTools }));
+const BidTools = lazy(async () => ({ default: (await import('./BidTools')).BidTools }));
+const FileTools = lazy(async () => ({ default: (await import('./FileTools')).FileTools }));
+const SheetBatchTool = lazy(async () => ({
+  default: (await import('./SheetBatchTool')).SheetBatchTool,
+}));
+const DocumentTemplateTool = lazy(async () => ({
+  default: (await import('./DocumentTemplateTool')).DocumentTemplateTool,
+}));
+
+interface ActiveWorkflow {
+  steps: WorkflowStep[];
+  index: number;
+  documentId: string;
+  previousRole?: WorkflowStep['selectionRole'];
+  previousTarget?: string;
+  matchingFormat?: string;
+  skipped: number[];
+}
 
 export function App({
   runtime,
@@ -63,6 +92,15 @@ export function App({
   const [busy, setBusy] = useState(false);
   const [large, setLarge] = useState(false);
   const [batchToolOpen, setBatchToolOpen] = useState(false);
+  const [loadFiles, setLoadFiles] = useState(false);
+  const batchRef = useRef<HTMLDivElement>(null);
+  const [batchRequest, setBatchRequest] = useState('');
+  const [workflow, setWorkflow] = useState<ActiveWorkflow>();
+  const currentStep = workflow?.steps[workflow.index];
+  const workflowRef = useRef<HTMLElement>(null);
+  const [nativeFiles, setNativeFiles] = useState<TaskResult[]>([]);
+  const [skipBackupId, setSkipBackupId] = useState<string>();
+  const offerBackup = !!preview && runner.changesSource(preview.id) && runner.canBackupFile;
   const [hint, setHint] = useState('');
   const previewRef = useRef<HTMLHeadingElement>(null);
   const previewCardRef = useRef<HTMLElement>(null);
@@ -104,14 +142,16 @@ export function App({
           ? formRef.current
           : hint
             ? hintRef.current
-            : result
-              ? resultRef.current
-              : null;
+            : currentStep && !result
+              ? workflowRef.current
+              : result
+                ? resultRef.current
+                : null;
     if (preview && !error) previewRef.current?.focus({ preventScroll: true });
     if (formContext && !preview && !error)
       formRef.current?.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true });
     feedback?.scrollIntoView({ block: 'nearest' });
-  }, [busy, error, formContext, hint, preview, result]);
+  }, [busy, error, formContext, hint, preview, result, currentStep]);
 
   async function refreshSelection() {
     setSelection(
@@ -121,18 +161,49 @@ export function App({
     );
   }
 
-  async function openForm(id: string) {
+  useEffect(() => {
+    if (batchToolOpen) batchRef.current?.scrollIntoView({ block: 'start' });
+  }, [batchToolOpen, batchRequest]);
+
+  async function openForm(id: string, step?: WorkflowStep, documentId?: string) {
     const feature = registry.get(id);
     const bidBoundaryToken =
       import.meta.env.DEV && id === BID_BOUNDARY_FEATURE
         ? captureBidBoundaryToken(host, id)
         : undefined;
     const current = await readBidBoundarySelection(host, id, 'form-entry', feature.readOptions);
-    setFormContext({
+    if (documentId && current.documentId !== documentId)
+      throw new HelperError('STALE_SELECTION', '文件已切换，请在原文件继续流程，或重新输入指令。');
+    const context = {
       feature,
       selection: current,
       ...(bidBoundaryToken ? { bidBoundaryToken } : {}),
-    });
+    };
+    setFormContext(context);
+    let parameters = step?.parameters;
+    if (step?.requiredHeader === '电话') {
+      const columns =
+        current.values?.[0]?.flatMap((value, index) =>
+          /^(?:联系电话|手机号码?|手机号|电话号(?:码)?|电话|手机|联系方式|联系手机|联系电话号码)$/u.test(
+            String(value).trim(),
+          )
+            ? [index]
+            : [],
+        ) ?? [];
+      if (columns.length === 1) {
+        parameters = {
+          duplicates: {
+            keyColumns: [],
+            requiredColumns: columns,
+            trimWhitespace: true,
+            ignoreCase: false,
+            hasHeader: true,
+          },
+        };
+        setHint('已按首行表头选好电话必填列，请核对后预览。');
+      } else setHint('请选中带表头的范围，核对哪一列需要填写电话，并勾选为必填列。');
+    }
+    if (parameters) setFormReview({ context, parameters });
     await refreshSelection();
   }
 
@@ -151,7 +222,7 @@ export function App({
 
   function prepare(id: string) {
     return perform(async () => {
-      setBatchToolOpen(false);
+      setWorkflow(undefined);
       if (preview) runner.cancel(preview.id);
       setPreview(undefined);
       setResult(undefined);
@@ -175,14 +246,39 @@ export function App({
     });
   }
 
+  function advanceWorkflow() {
+    if (!workflow) return;
+    const { index, steps, matchingFormat, skipped } = workflow;
+    if (index + 1 === steps.length) {
+      setWorkflow(undefined);
+      if (matchingFormat) setHint('最后一步的格式已符合要求，流程已结束。');
+      return;
+    }
+    setWorkflow({
+      ...workflow,
+      index: index + 1,
+      skipped: matchingFormat ? [...skipped, index] : skipped,
+      matchingFormat: undefined,
+      ...(currentStep?.selectionRole && selection
+        ? { previousRole: currentStep.selectionRole, previousTarget: textTarget(selection) }
+        : {}),
+    });
+  }
+
   function confirm() {
     if (!preview) return;
     const id = preview.id;
     setPreview(undefined);
     void perform(async () => {
-      const outcome = await runner.execute(id);
+      const outcome = await runner.execute(id, { backupFile: offerBackup && id !== skipBackupId });
       setFormReview(undefined);
       setResult(outcome);
+      if (outcome.actions?.length)
+        setNativeFiles((previous) =>
+          [outcome, ...previous].slice(0, host.info.id === 'wps' ? 1 : 3),
+        );
+      if (outcome.outcome === 'guidance' || outcome.outcome === 'cancelled') setWorkflow(undefined);
+      else advanceWorkflow();
       await refreshSelection();
     });
   }
@@ -224,26 +320,111 @@ export function App({
     });
   }
 
+  function textTarget(value: SelectionSnapshot) {
+    return JSON.stringify([value.targetId, value.text]);
+  }
+
+  async function previewStep(step: WorkflowStep, documentId?: string) {
+    setResult(undefined);
+    setFormReview(undefined);
+    setWorkflow((active) =>
+      active?.matchingFormat ? { ...active, matchingFormat: undefined } : active,
+    );
+    const feature = registry.get(step.featureId);
+    if (feature.form) return openForm(feature.id, step, documentId);
+    if (isDemo && step.selectionRole === '正文')
+      throw new HelperError(
+        'UNAVAILABLE',
+        '示例文档只选中了标题。请在 Word 或 WPS 中选中正文后使用这一步。',
+      );
+    const current = documentId ? await host.readSelection(feature.readOptions) : undefined;
+    if (current && current.documentId !== documentId)
+      throw new HelperError('STALE_SELECTION', '文件已切换，请回到原文件继续，或重新安排流程。');
+    if (
+      current &&
+      step.selectionRole &&
+      workflow?.previousRole &&
+      workflow.previousRole !== step.selectionRole &&
+      textTarget(current) === workflow.previousTarget
+    ) {
+      throw new HelperError(
+        'STALE_SELECTION',
+        `当前仍选中上一步的${workflow.previousRole}，请先在文档中选中${step.selectionRole}，再预览。`,
+      );
+    }
+    try {
+      setPreview(await runner.prepare(feature.id, step.parameters, current));
+    } catch (reason) {
+      if (!current || !(reason instanceof UnchangedFormatError)) throw reason;
+      setSelection(current);
+      setWorkflow((active) => active && { ...active, matchingFormat: reason.message });
+      return;
+    }
+    if (current && step.selectionRole) setSelection(current);
+    else await refreshSelection();
+  }
+
+  function closeTask() {
+    if (preview) runner.cancel(preview.id);
+    setWorkflow(undefined);
+    setPreview(undefined);
+    setFormContext(undefined);
+    setFormReview(undefined);
+    setResult(undefined);
+    setHint('');
+    setError('');
+  }
+
+  function openBatch(request = '') {
+    closeTask();
+    setBatchRequest(request);
+    setBatchToolOpen(true);
+    batchRef.current?.scrollIntoView({ block: 'start' });
+  }
+
+  function undo(entry?: UndoEntry) {
+    void perform(async () => {
+      closeTask();
+      try {
+        await runner.undo(entry?.id);
+      } catch (reason) {
+        // A later conflict can leave earlier steps successfully restored.
+        await refreshSelection().catch(() => setSelection(undefined));
+        throw reason;
+      }
+      setResult({
+        message: entry
+          ? `已恢复 ${entry.steps} 步，回到“${entry.title}”之前。`
+          : '已经恢复到上一次修改之前。',
+        canUndo: runner.canUndo,
+      });
+      await refreshSelection();
+    });
+  }
+
   async function submitIntent() {
     await perform(async () => {
-      if (preview) runner.cancel(preview.id);
-      setPreview(undefined);
-      setResult(undefined);
-      setFormContext(undefined);
-      setFormReview(undefined);
+      closeTask();
+      if (host.info.kind === 'sheet' && sheetWorkflowKind(input)) return openBatch(input);
       const available = visibleFeatures.filter(
         (feature) => !registry.unavailableReason(feature, host.info),
       );
-      const response = await intent.resolve(input, available);
-      if (response.type === 'match') {
-        if (registry.get(response.featureId).form) {
-          await openForm(response.featureId);
-          return;
-        }
-        setPreview(await runner.prepare(response.featureId, response.parameters));
-        await refreshSelection();
+      const response = await resolveWorkflow(input, available, intent);
+      if (response.type === 'workflow') {
+        const current = await host.readSelection();
+        if (response.steps.length > 1 || response.steps[0]?.selectionRole)
+          setWorkflow({
+            steps: response.steps,
+            index: 0,
+            documentId: current.documentId,
+            skipped: [],
+          });
+        if (response.steps[0]?.selectionRole) return;
+        await previewStep(response.steps[0]!, current.documentId);
+      } else if (response.type === 'match') {
+        await previewStep({ ...response, input });
       } else if (response.type === 'choices') {
-        setHint('我们一步一步来，请一次只说一项要求，并保留具体数值，例如“行距设为1.5倍”。');
+        setHint('请用“然后”连接每个操作，并写明数值，例如“加粗，然后行距设为1.5倍”。');
       } else if (response.type === 'clarify') {
         setHint(response.message);
       } else {
@@ -372,11 +553,17 @@ export function App({
                   setPreview(undefined);
                   setFormContext(undefined);
                   setFormReview(undefined);
-                  setResult({ message: '已经恢复到上一次修改之前。', canUndo: false });
+                  setWorkflow(undefined);
+                  setResult({ message: '已经恢复到上一次修改之前。', canUndo: runner.canUndo });
                 }}
                 onFailure={(reason) => setError(userMessage(reason))}
               />
             )}
+            <BeginnerGuide
+              sheet={host.info.kind === 'sheet'}
+              busy={busy}
+              onTry={() => void prepare('selection.inspect')}
+            />
             <form
               className="request-form"
               onSubmit={(event) => {
@@ -402,6 +589,75 @@ export function App({
                 </button>
               </div>
             </form>
+            <VoiceInput busy={busy} onInput={setInput} />
+            <WorkflowControls
+              busy={busy}
+              input={input}
+              onUse={(value) => {
+                closeTask();
+                setInput(value);
+                document.getElementById('request')?.focus();
+              }}
+            />
+            {workflow && (
+              <section className="support-panel" aria-label="分步处理" ref={workflowRef}>
+                <strong>
+                  第 {workflow.index + 1} 步，共 {workflow.steps.length} 步
+                </strong>
+                <ol>
+                  {workflow.steps.map((step, index) => (
+                    <li
+                      key={index}
+                      aria-current={index === workflow.index ? 'step' : undefined}
+                      className={
+                        index === workflow.index
+                          ? 'active-step'
+                          : index < workflow.index
+                            ? 'completed-step'
+                            : ''
+                      }
+                    >
+                      {workflow.skipped.includes(index)
+                        ? '已符合 · '
+                        : index < workflow.index
+                          ? '已完成 · '
+                          : ''}
+                      {step.input}
+                    </li>
+                  ))}
+                </ol>
+                {currentStep?.selectionRole && !preview && (
+                  <p>
+                    请在原文档中选中{currentStep.selectionRole}，再预览本步。
+                    {isDemo && '演示文档只能选中示例标题。'}
+                  </p>
+                )}
+                {workflow.matchingFormat && <p role="status">{workflow.matchingFormat}</p>}
+                <div className="preview-buttons">
+                  {workflow.matchingFormat && (
+                    <button className="primary-button" disabled={busy} onClick={advanceWorkflow}>
+                      跳过本步
+                    </button>
+                  )}
+                  {!preview && !formContext && (
+                    <button
+                      className="primary-button"
+                      disabled={busy}
+                      onClick={() =>
+                        void perform(() =>
+                          previewStep(workflow.steps[workflow.index]!, workflow.documentId),
+                        )
+                      }
+                    >
+                      预览第 {workflow.index + 1} 步
+                    </button>
+                  )}
+                  <button className="secondary-button" disabled={busy} onClick={closeTask}>
+                    结束流程
+                  </button>
+                </div>
+              </section>
+            )}
             {hint && (
               <p className="info-message" role="status" ref={hintRef}>
                 <CircleHelp size={18} />
@@ -441,6 +697,7 @@ export function App({
                       : undefined
                   }
                   onCancel={() => {
+                    setWorkflow(undefined);
                     setFormContext(undefined);
                     setFormReview(undefined);
                   }}
@@ -454,7 +711,25 @@ export function App({
                   {preview.title}
                 </h2>
                 <p className="preview-target">{preview.target}</p>
+                {currentStep?.selectionRole && (
+                  <p>
+                    请核对所选{currentStep.selectionRole}“{selection?.text?.slice(0, 50)}
+                    {(selection?.text?.length ?? 0) > 50 ? '…' : ''}”
+                  </p>
+                )}
                 <p>{preview.summary}</p>
+                {offerBackup && (
+                  <label className="backup-option">
+                    <input
+                      type="checkbox"
+                      disabled={busy}
+                      checked={skipBackupId !== preview.id}
+                      onChange={(e) => setSkipBackupId(e.target.checked ? undefined : preview.id)}
+                    />
+                    修改前备份整份文件，最多 128
+                    MB。本次打开期间只保留最近一份，可在“最近文件”取回。
+                  </label>
+                )}
                 {!!preview.previewDetails?.length && (
                   <details className="preview-detail-list">
                     <summary>查看逐段变更（{preview.previewDetails.length}）</summary>
@@ -478,6 +753,7 @@ export function App({
                     disabled={busy}
                     onClick={() => {
                       runner.cancel(preview.id, 'defer');
+                      setWorkflow(undefined);
                       setPreview(undefined);
                     }}
                   >
@@ -607,36 +883,76 @@ export function App({
               busy={busy}
               unavailableReason={(feature) => registry.unavailableReason(feature, host.info)}
               onPrepare={(id) => void prepare(id)}
-              onOpenBatchTool={() => {
-                if (preview) runner.cancel(preview.id);
-                setPreview(undefined);
-                setResult(undefined);
-                setFormContext(undefined);
-                setFormReview(undefined);
-                setBatchToolOpen(true);
+              onOpenBatchTool={() => openBatch()}
+            />
+            {host.info.kind === 'sheet' && !batchToolOpen && (
+              <button
+                className="secondary-button sheet-tool-entry"
+                disabled={busy}
+                onClick={() => openBatch()}
+              >
+                批量合并、对账与高级表格工具
+              </button>
+            )}
+            {batchToolOpen && (
+              <div ref={batchRef}>
+                <Suspense fallback={<p>正在加载表格工具…</p>}>
+                  <SheetBatchTool
+                    busy={busy}
+                    workflow={batchRequest}
+                    onClose={() => setBatchToolOpen(false)}
+                  />
+                </Suspense>
+              </div>
+            )}
+            {host.info.kind === 'text' && (
+              <Suspense fallback={<p>正在加载文档工具…</p>}>
+                <WordTools busy={busy} />
+                <BidTools busy={busy} />
+              </Suspense>
+            )}
+            <Suspense fallback={<p>正在加载模板工具…</p>}>
+              <DocumentTemplateTool busy={busy} onBusyChange={setBusy} />
+            </Suspense>
+            <details
+              className="support-panel"
+              onToggle={(e) => {
+                if (e.currentTarget.open) setLoadFiles(true);
+              }}
+            >
+              <summary>PDF、图片识别与文件处理</summary>
+              {loadFiles && (
+                <Suspense fallback={<p>正在加载本机文件工具…</p>}>
+                  <FileTools busy={busy} />
+                </Suspense>
+              )}
+            </details>
+            <RecentFiles
+              runner={runner}
+              native={nativeFiles}
+              busy={busy}
+              onOpen={(action) =>
+                void perform(async () => {
+                  if (host.openResult) await host.openResult(action);
+                })
+              }
+              onClear={() => {
+                runner.clearFileBackup();
+                setNativeFiles([]);
               }}
             />
-            {batchToolOpen && (
-              <SheetBatchTool busy={busy} onClose={() => setBatchToolOpen(false)} />
-            )}
-            <DocumentTemplateTool busy={busy} onBusyChange={setBusy} />
+            <EnvironmentCheck host={host} connected={!!selection} busy={busy} />
             <button
               className="undo-button"
               disabled={busy || !runner.canUndo}
-              onClick={() =>
-                void perform(async () => {
-                  await runner.undo();
-                  setPreview(undefined);
-                  setFormContext(undefined);
-                  setFormReview(undefined);
-                  setResult({ message: '已经恢复到上一次修改之前。', canUndo: false });
-                  await refreshSelection();
-                })
-              }
+              onClick={() => undo()}
             >
               <Undo2 size={18} />
               恢复上一次修改
             </button>
+            {runner.canUndo && (
+              <UndoHistory entries={runner.undoHistory} busy={busy} onUndo={undo} />
+            )}
             <details className="activity">
               <summary>
                 <History size={16} />

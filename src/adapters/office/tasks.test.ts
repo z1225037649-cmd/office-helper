@@ -449,6 +449,10 @@ describe('Office 操作前整份文件备份', () => {
     expect(runner.getFileBackup().bytes).toEqual(bytes);
     await runner.undo();
     expect(runner.getFileBackup().bytes).toEqual(bytes);
+    runner.clearFileBackup();
+    expect(runner.fileBackup).toBeUndefined();
+    expect(() => runner.getFileBackup()).toThrow('本次会话还没有可下载的文件备份');
+    expect(runner.canUndo).toBe(true);
   });
 
   it.each(['xlsx', 'xlsm'])('Excel %s 写入后读回失败时仍可下载写入前的备份', async (extension) => {

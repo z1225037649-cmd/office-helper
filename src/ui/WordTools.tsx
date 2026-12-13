@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { backupFiles, downloadFile } from '../services/local-files';
 import {
   cancelWordPreview,
   checkWordFiles,
@@ -37,17 +38,7 @@ function requestDownload(file: WordFile) {
     : file.name.endsWith('.txt')
       ? 'text/plain;charset=utf-8'
       : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-  const url = URL.createObjectURL(new Blob([new Uint8Array(file.bytes)], { type }));
-  const anchor = document.createElement('a');
-  try {
-    anchor.href = url;
-    anchor.download = file.name;
-    document.body.appendChild(anchor);
-    anchor.click();
-  } finally {
-    anchor.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
-  }
+  downloadFile(file.name, new Blob([new Uint8Array(file.bytes)], { type }));
 }
 
 function options(kind: Tool, data: FormData, template: keyof typeof templates): WordAction {
@@ -122,6 +113,7 @@ export function WordTools({ busy }: { busy: boolean }) {
     try {
       const input: WordFile[] = [];
       checkWordFiles(kind, files);
+      backupFiles(files);
       for (const file of files) {
         const bytes = new Uint8Array(await file.arrayBuffer());
         if (current !== generation.current) return;

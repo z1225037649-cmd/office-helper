@@ -1,5 +1,5 @@
 import type { FeatureDefinition } from '../../core/contracts';
-import { HelperError } from '../../core/errors';
+import { HelperError, UnchangedFormatError } from '../../core/errors';
 
 export const enlargeText: FeatureDefinition = {
   id: 'text.enlarge',
@@ -16,7 +16,7 @@ export const enlargeText: FeatureDefinition = {
       throw new HelperError('UNAVAILABLE', '这段文字包含不同字号，请先选中字号相同的一段。');
     const size = parameters?.fontSize ?? Math.min(72, Math.max(18, (selection.fontSize ?? 14) + 4));
     if (selection.fontSize === size)
-      throw new HelperError('INVALID_PLAN', '文字已经足够大了，这次不需要修改。');
+      throw new UnchangedFormatError(`选中文字已经是 ${size} 磅，这次不需要修改。`);
     return {
       summary: `将选中的文字从 ${selection.fontSize} 磅调整为 ${size} 磅，文字内容保持不变。字号修改可能改变分页。`,
       plan: { type: 'text.resize', size },

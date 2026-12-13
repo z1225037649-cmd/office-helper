@@ -15,6 +15,7 @@ export const checkLabels = {
   id: '18 位居民身份证号码',
   mobile: '11 位大陆手机号',
   amount: '人民币金额（最多两位小数）',
+  range: '人民币金额范围（含上下限）',
   date: '有效日期',
   contains: '自定义 · 包含文字',
   starts: '自定义 · 以指定文字开头',
@@ -61,7 +62,7 @@ function normalizedAmount(text: string): string | undefined {
   return `${match[1] === '-' ? '-' : ''}${integer}.${(match[3] ?? '').padEnd(2, '0')}`;
 }
 
-function validId(text: string) {
+export function validId(text: string) {
   if (
     !/^[1-9]\d{16}[\dXx]$/u.test(text) ||
     !normalizedDate(text.slice(6, 14)) ||
@@ -137,8 +138,30 @@ export function cleanField(plan: SheetBatchPlan, field: string, rule: CleaningRu
   return result(`${summary}日期、手机和金额结果按文本保存。`, [sheet]);
 }
 
-export function checkField(plan: SheetBatchPlan, field: string, rule: CheckRule, argument = '') {
+function parseMoneyRange(minimum: string, maximum: string) {
+  const lower = normalizedAmount(halfWidth(minimum).trim());
+  const upper = normalizedAmount(halfWidth(maximum).trim());
+  if (!lower || !upper) throw new TypeError('请填入有效的金额上下限，最多两位小数。');
+  const min = BigInt(lower.replace('.', ''));
+  const max = BigInt(upper.replace('.', ''));
+  if (min > max) throw new TypeError('金额下限不能大于上限。');
+  return (text: string) => {
+    const amount = normalizedAmount(halfWidth(text).trim());
+    if (!amount) return '请核对金额、千位分隔或小数位数';
+    const cents = BigInt(amount.replace('.', ''));
+    return cents < min || cents > max ? `金额超出 ${lower} 至 ${upper} 元的范围` : '';
+  };
+}
+
+export function checkField(
+  plan: SheetBatchPlan,
+  field: string,
+  rule: CheckRule,
+  argument = '',
+  maximum = '',
+) {
   const column = fieldIndex(plan.columns, field);
+  const checkRange = rule === 'range' ? parseMoneyRange(argument, maximum) : undefined;
   if (['contains', 'starts', 'equals'].includes(rule) && !argument)
     throw new TypeError('请填写要检查的文字。');
   if (rule === 'length' && (!/^[1-9]\d*$/u.test(argument) || Number(argument) > 32767))
@@ -155,6 +178,8 @@ export function checkField(plan: SheetBatchPlan, field: string, rule: CheckRule,
         return normalizedDate(value) ? '' : '请核对年月日及分隔符';
       case 'amount':
         return normalizedAmount(text) ? '' : '请核对金额、千位分隔或小数位数';
+      case 'range':
+        return checkRange!(text);
       case 'contains':
         return text.includes(argument) ? '' : `缺少“${argument}”`;
       case 'starts':

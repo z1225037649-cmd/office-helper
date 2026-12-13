@@ -11,6 +11,18 @@ import { createStaticHandler, startServers } from '../../portable/server.mjs';
 test('portable server serves built assets only and rejects hostile requests', async () => {
   const root = await mkdtemp(join(tmpdir(), 'office-helper-server-'));
   await mkdir(join(root, 'assets'));
+  await mkdir(join(root, 'assets/readers'));
+  const readers = [
+    ['pdf-worker.js', 'application/javascript; charset=utf-8'],
+    ['ocr-worker.js', 'application/javascript; charset=utf-8'],
+    ['ocr-core.js', 'application/javascript; charset=utf-8'],
+    ['chi_sim.traineddata.gz', 'application/gzip'],
+    ['eng.traineddata.gz', 'application/gzip'],
+    ['openjpeg.wasm', 'application/wasm'],
+    ['Adobe-GB1-UCS2.bcmap', 'application/octet-stream'],
+    ['LiberationSans-Regular.ttf', 'font/ttf'],
+  ];
+  for (const [name] of readers) await writeFile(join(root, 'assets/readers', name), 'resource');
   await writeFile(join(root, 'index.html'), '<h1>Helper</h1>');
   await writeFile(join(root, 'assets/app.js'), 'window.helper=true');
   await writeFile(join(root, 'private.key'), 'not-served');
@@ -38,6 +50,11 @@ test('portable server serves built assets only and rejects hostile requests', as
   try {
     assert.equal((await request('/?host=office')).body, '<h1>Helper</h1>');
     assert.equal((await request('/assets/app.js')).status, 200);
+    for (const [name, type] of readers) {
+      const path = `/assets/readers/${name}`;
+      assert.deepEqual(await request(path), { status: 200, body: 'resource', type });
+      assert.deepEqual(await request(path, { method: 'HEAD' }), { status: 200, body: '', type });
+    }
     assert.equal((await request('/private.key')).status, 404);
     assert.equal((await request('/native-check.html')).status, 404);
     assert.equal((await request('/assets/private.key')).status, 404);

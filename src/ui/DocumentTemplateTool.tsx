@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { backupFiles, downloadFile } from '../services/local-files';
 import {
   applyDocxTemplate,
   cancelDocxTemplate,
@@ -556,21 +557,12 @@ export class DocumentTemplateToolSession {
 
 /** An explicit browser download; no saved path or completed disk write is claimed. */
 export function downloadDocumentTemplateFile(file: { name: string; bytes: Uint8Array }): void {
-  const url = URL.createObjectURL(
+  downloadFile(
+    file.name,
     new Blob([new Uint8Array(file.bytes).buffer], {
       type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     }),
   );
-  const anchor = document.createElement('a');
-  try {
-    anchor.href = url;
-    anchor.download = file.name;
-    document.body.appendChild(anchor);
-    anchor.click();
-  } finally {
-    anchor.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
 }
 
 const pageSize = 20;
@@ -875,7 +867,10 @@ export function DocumentTemplateTool({
           onChange={(event) => {
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = '';
-            if (file && !blocked) void session.load(file);
+            if (file && !blocked) {
+              backupFiles([file]);
+              void session.load(file);
+            }
           }}
         />
       </label>

@@ -6,6 +6,7 @@ export interface WorkflowStep {
   featureId: string;
   parameters?: FeatureParameters;
   requiredHeader?: string;
+  selectionRole?: '标题' | '正文';
 }
 
 export type WorkflowResult = IntentResult | { type: 'workflow'; steps: WorkflowStep[] };
@@ -59,7 +60,27 @@ function spokenNumber(value: string): string {
   return `${whole}.${Array.from(fraction, (char) => hanDigits.indexOf(char)).join('')}`;
 }
 
+const namedSizes: Record<string, number> = {
+  初号: 42,
+  小初: 36,
+  一号: 26,
+  小一: 24,
+  二号: 22,
+  小二: 18,
+  三号: 16,
+  小三: 15,
+  四号: 14,
+  小四: 12,
+  五号: 10.5,
+  小五: 9,
+};
+
 function formatRequest(text: string) {
+  const named =
+    /^(?:(?:当前)?(?:选中的?|选区的?|这段|所选))?(?:文字|文本|字体|字)?的?(?:字号|大小)?(?:调整|设置|调|改|设|用)?(?:到|为|成)?(初号|[一二三四五]号|小[初一二三四五])(?:号)?(?:字)?$/u.exec(
+      text,
+    );
+  if (named) return `把字放大到${namedSizes[named[1]!]}磅`;
   const request = text.replace(
     /[零一二两三四五六七八九十]+(?:点[零一二三四五六七八九]+)?(?=磅|倍)/gu,
     spokenNumber,
@@ -114,12 +135,21 @@ export async function resolveWorkflow(
   const normalized = cleanRequest(input);
   if (!normalized) return { type: 'unknown' };
   const parts = normalized.split(separator);
+  if (
+    parts.length > 1 &&
+    /^(?:请)?(?:帮我)?(?:把|将)?这份(?:文档|文件|材料)整理一下$/u.test(parts[0]!)
+  )
+    parts.shift();
   if (parts.some((part) => !part.trim()))
     return { type: 'clarify', message: '请补全每一步操作，再用“然后”连接。' };
   const steps: WorkflowStep[] = [];
   for (const [index, part] of parts.entries()) {
     const label = `第 ${index + 1} 步`;
-    const text = withoutCourtesy(part);
+    const instruction = withoutCourtesy(part);
+    const role = /^(标题|正文)(?:的)?(?=加粗|居中|字号|用|字体|改为|行距|首行缩进)/u.exec(
+      instruction,
+    )?.[1] as WorkflowStep['selectionRole'];
+    const text = role ? instruction.slice(role.length).replace(/^的/u, '') : instruction;
     if (
       /不要|不用|不必|不想|不能|不得|不可|不需要|无需|无须|别|勿|禁止|避免|停止|撤销|或者|或是|还是|要么|取消(?!加粗|粗体)/u.test(
         text,
@@ -152,12 +182,20 @@ export async function resolveWorkflow(
       };
     }
     const parameters = pdf?.exportScope ? { ...resolved.parameters, ...pdf } : resolved.parameters;
-    if (parts.length === 1 && !phone) return parameters ? { ...resolved, parameters } : resolved;
+    // Consecutive formatting instructions refer to the last named text range.
+    const selectionRole =
+      role ??
+      (/^(?:text\.(?:enlarge|bold)|paragraph\.(?:indent|center|spacing))$/u.test(feature.id)
+        ? steps.at(-1)?.selectionRole
+        : undefined);
+    if (parts.length === 1 && !phone && !selectionRole)
+      return parameters ? { ...resolved, parameters } : resolved;
     steps.push({
       input: part,
       featureId: feature.id,
       ...(parameters ? { parameters } : {}),
       ...(phone ? { requiredHeader: '电话' } : {}),
+      ...(selectionRole ? { selectionRole } : {}),
     });
   }
   return { type: 'workflow', steps };

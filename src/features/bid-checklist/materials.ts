@@ -72,7 +72,7 @@ function uncompressedSize(file: JSZip.JSZipObject): number | undefined {
 
 /** Reads only the main body of DOCX files; headers, footers, comments and embedded files are excluded. */
 export async function readBidEvidenceFile(file: File): Promise<Omit<BidEvidenceMaterial, 'id'>> {
-  if (file.size > maximumFileBytes) throw new TypeError('单份标书材料不能超过 10 MB。');
+  if (file.size > maximumFileBytes) throw new TypeError('单份 DOCX 或 TXT 文件不能超过 10 MB。');
   if (/\.txt$/iu.test(file.name)) {
     const text = decodeText(await file.arrayBuffer());
     if (!text.trim()) throw new TypeError(`文件“${file.name}”没有可读取的文字。`);
@@ -83,13 +83,18 @@ export async function readBidEvidenceFile(file: File): Promise<Omit<BidEvidenceM
   if (!/\.docx$/iu.test(file.name))
     throw new TypeError('目前支持 DOCX 和 TXT。PDF 或扫描件请先复制可选文字到 TXT。');
 
-  const archive = await JSZip.loadAsync(await file.arrayBuffer());
+  const invalidDocx = (cause: unknown): never => {
+    throw new TypeError('DOCX 无法解压，请检查文件是否损坏或加密，在 Word 或 WPS 中另存后重试。', {
+      cause,
+    });
+  };
+  const archive = await JSZip.loadAsync(await file.arrayBuffer()).catch(invalidDocx);
   const documentXml = archive.file('word/document.xml');
   if (!documentXml) throw new TypeError(`文件“${file.name}”不是可读取的 DOCX 文档。`);
   const size = uncompressedSize(documentXml);
   if (size === undefined || size > maximumXmlBytes)
     throw new TypeError(`文件“${file.name}”正文解压后超过 5 MB 或缺少可靠大小信息。`);
-  const text = readDocxText(await documentXml.async('string'));
+  const text = readDocxText(await documentXml.async('string').catch(invalidDocx));
   if (text.length > maximumTextLength)
     throw new TypeError(`文件“${file.name}”的正文超过本次 200,000 字符上限。`);
   return { fileName: file.name, text };

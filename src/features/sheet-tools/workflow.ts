@@ -14,6 +14,29 @@ export interface WorkflowSettings {
   includeText: boolean;
 }
 
+export function sheetWorkflowKind(request: string) {
+  if (request.length > 500) return;
+  if (parseSheetWorkflow(request)) return 'workflow';
+  const text = request.normalize('NFKC').replace(/[\s,。;、！!]/gu, '');
+  const merge =
+    /^(?:请)?(?:帮我)?(?:先)?(?:把|将)?(?:这?(?:\d+|[一二三四五六七八九十两]+|各|多)个?部门(?:交来|提交|报送)?的?)?(?:表格|名单|表)?(?:汇总|合并)(?:起来|表格|名单)?/u.exec(
+      text,
+    );
+  if (!merge) return;
+  const compare =
+    /^(?:找出重复(?:的)?人员|检查重复人员|查重)(?:然后|再)?(?:跟|和|与)(?:上个月|上月|上期)的?名单(?:进行)?(?:比对|对比|核对)/u.exec(
+      text.slice(merge[0].length),
+    );
+  if (!compare) return;
+  const ending = text.slice(merge[0].length + compare[0].length);
+  if (
+    /^(?:把|将)?(?:列出|找出)?新增(?:和|与|及)减少的?人员(?:单独)?(?:列出来|列出)?(?:最后|再)?按部门统计人数(?:并导出)?$/u.test(
+      ending,
+    )
+  )
+    return 'roster';
+}
+
 /** Recognize one complete, ordered request. Column hints still require an explicit preview. */
 export function parseSheetWorkflow(request: string) {
   const text = request.replace(/\s+|->|→|[，,。；;、（）：:()]/gu, '');
