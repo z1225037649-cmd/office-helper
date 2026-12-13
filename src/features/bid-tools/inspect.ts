@@ -28,7 +28,8 @@ const sections: [Category, RegExp][] = [
 const risk =
   /废标|无效(?:标|投标|响应)|(?:投标|响应)(?:将被|为|视为)?无效|否决(?:其)?投标|拒绝其投标|不予受理|取消(?:其)?(?:投标|中标)资格|一票否决|实质性(?:条款|要求)|[★▲]|disqualif|bid (?:will be )?rejected/iu;
 const waived =
-  /不(?:作为|构成|导致|予以)废标|不(?:予|会)否决|无须|无需|不必|不需|不要求|可不(?:提交|提供)|非必交|可选材料|not required/iu;
+  /不(?:作为|构成|导致|予以)废标|不(?:予|会)否决|无须|无需|不必|不需|不须|[不未]要求|可不(?:提交|提供)|非必交|可选材料|\bnot\s+(?:required|mandatory|necessary|needed)\b/iu;
+const clauseBoundary = /[。；;，,！？!?]|(?<!不)但(?:是)?|不过|\b(?:but|however|yet)\b/iu;
 const materials =
   /证书|执照|资质|证明|许可证|声明函|授权书|承诺书|保证金凭证|复印件|扫描件|原件|副本|文件|材料|报告|清单|业绩合同|附件|报价表|响应表|投标函|certificate|licen[cs]e/iu;
 const mustSupply =
@@ -48,11 +49,8 @@ function classify(
   return section ?? direct ?? base ?? 'other';
 }
 
-function requirements(source: BidSource, lines: SourceLine[]): InspectionItem[] {
-  const known = new Map(
-    analyzeBidChecklist(source.text).map((item) => [item.originalExcerpt, item.category]),
-  );
-  const results: InspectionItem[] = [];
+function requirements(lines: SourceLine[]) {
+  const results: { item: InspectionItem; terms: Set<string> }[] = [];
   let section: Category | undefined;
   let listOfMaterials = false;
   for (const original of lines) {
@@ -70,10 +68,14 @@ function requirements(source: BidSource, lines: SourceLine[]): InspectionItem[] 
       listOfMaterials = /材料|文件组成/u.test(title);
       continue;
     }
-    const clauses = text.split(/[。；;，,]/u).filter((clause) => !waived.test(clause));
+    const clauses = text
+      .split(clauseBoundary)
+      .filter((clause) => clause.trim() && !waived.test(clause));
     const affirmative = clauses.join('，');
-    const base = known.get(original.text);
-    if (!affirmative.trim() && !base) continue;
+    // A request to explain an exemption still needs an answer, but not the waived document.
+    const request = affirmative || text;
+    const base = analyzeBidChecklist(request)[0]?.category;
+    if (!affirmative && !base) continue;
     const critical = risk.test(affirmative);
     const materialRequired =
       listOfMaterials ||
@@ -97,14 +99,15 @@ function requirements(source: BidSource, lines: SourceLine[]): InspectionItem[] 
     const reasons = [];
     if (critical) reasons.push('含否决、废标或重点条款标记，请核实适用条件。');
     if (materialRequired) reasons.push('疑似必交材料，请对照原文核实。');
-    results.push({
+    const item: InspectionItem = {
       category,
       original,
       critical,
       materialRequired,
       attention: critical,
       reason: reasons.join(''),
-    });
+    };
+    results.push({ item, terms: tokens(request) });
   }
   return results;
 }
@@ -169,12 +172,11 @@ export function inspectBid(
   const tenderLines = sourceLines(tender, '招标');
   const responseLines = sourceLines(response, '投标');
   const evidence = materials.map((material, index) => sourceLines(material, `材料 ${index + 1}`));
-  const items = requirements(tender, tenderLines);
-  if (items.length) {
+  const requests = requirements(tenderLines);
+  if (requests.length) {
     const findResponse = createSearch(responseLines);
     const findEvidence = evidence.map(createSearch);
-    for (const item of items) {
-      const terms = tokens(item.original.text);
+    for (const { item, terms } of requests) {
       item.response = findResponse(terms);
       item.evidence = findEvidence
         .map((search) => search(terms))
@@ -197,5 +199,8 @@ export function inspectBid(
       );
     }
   }
-  return [...items, ...inspectDetails(tenderLines, responseLines, evidence, reference)];
+  return [
+    ...requests.map(({ item }) => item),
+    ...inspectDetails(tenderLines, responseLines, evidence, reference),
+  ];
 }

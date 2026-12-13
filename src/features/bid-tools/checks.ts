@@ -8,8 +8,21 @@ function decimal(value: string, places: number): bigint | undefined {
 }
 
 function money(value: string): bigint | undefined {
-  const amount = value.normalize('NFKC').replace(/\s|人民币|¥|元/gu, '');
-  return amount.endsWith('万') ? decimal(amount.slice(0, -1), 6) : decimal(amount, 2);
+  const text = value.trimStart();
+  const amount = /^(?:人民币\s*)?¥?\s*(\d+(?:,\d+)*(?:\.\d+)?)(?:\s*([万亿]))?(?:\s*元)?/u.exec(
+    text,
+  );
+  if (!amount) return undefined;
+  // A number followed by an unknown unit must never be treated as a bare yuan amount.
+  const next = text.slice(amount[0].length).trimStart();
+  if (
+    !/^(?:$|,(?!\d)|[;。!、)]|\((?:大写|小写|含税|不含税)|数量|单价|合计|总价|总金额|小计|大写|小写)/u.test(
+      next,
+    )
+  )
+    return undefined;
+  const places = amount[2] === '亿' ? 10 : amount[2] === '万' ? 6 : 2;
+  return decimal(amount[1]!, places);
 }
 
 function yuan(cents: bigint): string {
@@ -59,10 +72,11 @@ export function financialMoney(value: string): bigint | undefined {
   );
 }
 
-const datePattern = /(?<!\d)(\d{4})[年./-](\d{1,2})[月./-](\d{1,2})日?(?!\d)/gu;
+const datePattern = /(?<!\d)(\d{4})[年./-](\d{1,2})[月./-](\d{1,2})日?(?!\d)/u;
+const leadingDate = new RegExp(`^${datePattern.source}`, 'u');
 
 function calendarDay(value: string): number | undefined {
-  const match = Array.from(value.matchAll(datePattern))[0];
+  const match = datePattern.exec(value);
   if (!match) return undefined;
   const [year, month, day] = match.slice(1).map(Number) as [number, number, number];
   const date = new Date(Date.UTC(year, month - 1, day));
@@ -81,17 +95,24 @@ function certificateCheck(
   day: number,
 ): InspectionItem | undefined {
   const text = original.text.normalize('NFKC').replace(/\s/gu, '');
-  const marker = /(?:有效期(?:限)?(?:至|到|截止)?|有效至|到期(?:日|时间)?|失效日|截止有效期)/u.exec(
-    text,
-  );
+  const marker =
+    /(?:有效期(?:限)?(?:至|到|截止(?:日期|日)?)?|有效至|到期(?:日期|日|时间)?|失效日期?|截止有效期)/u.exec(
+      text,
+    );
   if (!marker || /投标有效期|报价有效期|合同有效期|响应有效期/u.test(text)) return;
-  const tail = text.slice(marker.index + marker[0].length);
-  const dates = Array.from(tail.matchAll(datePattern));
-  const last = dates.at(-1)?.[0];
-  if (!last && !/证书|资质|许可|执照|认证|年|\d{4}/u.test(text)) return;
-  if (!last && /永久|长期/u.test(tail)) return;
+  const tail = text.slice(marker.index + marker[0].length).replace(/^[:=]?为?/u, '');
+  const field = tail.replace(/^(?:自|从|至|到)/u, '');
+  const first = leadingDate.exec(field)?.[0];
+  if (!first && !/证书|资质|许可|执照|认证|年|\d{4}/u.test(text)) return;
+  const rest = field.slice(first?.length ?? 0);
+  const range = first && /^起?(?:,?(?:至|到(?!期))|~|[-–—]+)/u.exec(rest);
+  const endField = range ? rest.slice(range[0].length) : field;
+  if (/^(?:永久|长期)/u.test(endField)) return;
+  const last = leadingDate.exec(endField)?.[0];
   const end = last && calendarDay(last);
-  if (typeof end !== 'number' || (dates.length === 1 && /^(?:自|:自)/u.test(tail))) {
+  const start = first && calendarDay(first);
+  const missingEnd = !range && (/^(?:自|从)/u.test(tail) || /^起/u.test(rest));
+  if (typeof end !== 'number' || typeof start !== 'number' || start > end || missingEnd) {
     return {
       category: 'expiry',
       original,
@@ -135,19 +156,26 @@ function checkFields(original: SourceLine, fields: Map<string, Field>, items: In
       .slice(match.index! + match[0].length, labels[index + 1]?.index)
       .split(/[;。!\t]/u)[0]!
       .trim();
-    let value = field.split(/,(?!\d)/u)[0]!.trim();
+    const value = field.split(/,(?!\d)/u)[0]!.trim();
     let normalized = value.replace(/\s/gu, '').toLowerCase();
+    if (!normalized || /^[_—-]+$/u.test(normalized)) return;
     if (name === '报价') {
-      value = /^(?:人民币\s*)?¥?\s*[\d,.]+\s*万?元?/u.exec(value)?.[0].trim() ?? '';
       const amount = money(value);
-      if (amount === undefined) return;
+      if (amount === undefined) {
+        items.push({
+          category: 'amount',
+          original,
+          attention: true,
+          reason: '报价的单位、格式或精度无法识别，请手工核对人民币金额。',
+        });
+        return;
+      }
       normalized = String(amount);
     } else if (name.endsWith('日期')) {
       const day = calendarDay(value);
       if (day === undefined) return;
       normalized = String(day);
     }
-    if (!normalized || /^[_—-]+$/u.test(normalized)) return;
     const previous = fields.get(name);
     if (!previous) fields.set(name, { original, value, normalized });
     else if (previous.normalized !== normalized) {
@@ -163,20 +191,20 @@ function checkFields(original: SourceLine, fields: Map<string, Field>, items: In
 }
 
 function compareTotals(original: SourceLine, items: InspectionItem[]) {
-  const text = original.text.normalize('NFKC').replace(/\s/gu, '');
-  const count = /数量[:=]?([\d,.]+)/u.exec(text)?.[1];
-  const unit = /单价[:=]?(?:人民币)?¥?([\d,.]+万?元?)/u.exec(text)?.[1];
-  const total = /(?:合计|总价|总金额|小计)[:=]?(?:人民币)?¥?([\d,.]+万?元?)/u.exec(text)?.[1];
-  if (!count || !unit || !total) return;
+  const text = original.text.normalize('NFKC');
+  const count = /数量\s*[:=]?\s*([\d,.]+)/u.exec(text)?.[1];
+  const unit = /单价\s*[:=]?(.*)/u.exec(text)?.[1];
+  const total = /(?:合计|总价|总金额|小计)\s*[:=]?(.*)/u.exec(text)?.[1];
+  if (!count || unit === undefined || total === undefined) return;
   const quantity = decimal(count.replace(/,$/u, ''), 6);
-  const price = money(unit.replace(/,$/u, ''));
-  const stated = money(total.replace(/,$/u, ''));
+  const price = money(unit);
+  const stated = money(total);
   if (quantity === undefined || price === undefined || stated === undefined) {
     items.push({
       category: 'amount',
       original,
       attention: true,
-      reason: '数量、单价或合计精度或格式无法核对，请手工复算。',
+      reason: '数量、单价或合计的单位、精度或格式无法核对，请手工复算。',
     });
     return;
   }
@@ -196,19 +224,20 @@ function checkCurrency(lines: SourceLine[], items: InspectionItem[]) {
   let lower: CurrencyPart | undefined;
   for (const original of lines) {
     compareTotals(original, items);
-    const text = original.text.normalize('NFKC').replace(/\s/gu, '');
+    const text = original.text.normalize('NFKC');
     const financial =
       /[零壹贰貳叁肆伍陆柒捌玖拾][零壹贰貳叁肆伍陆柒捌玖拾佰仟万萬亿億]{0,31}[元圆][零壹贰貳叁肆伍陆柒捌玖角分整正]*/u.exec(
-        text,
+        text.replace(/\s/gu, ''),
       )?.[0];
     const numeric =
-      /(?:小写\)?[:=]?|(?:投标)?(?:总报价|报价|总价|金额)[:=]|¥)(?:人民币)?¥?([\d,.]+万?元?)/u.exec(
+      /小写\s*\)?\s*[:=]?(.*)/u.exec(text)?.[1] ??
+      /(?:(?:投标)?(?:总报价|报价|总价|金额)\s*[:=]|¥)\s*((?:人民币\s*)?¥?\s*\d.*)/u.exec(
         text,
       )?.[1];
     if (upper && original.line - upper.original.line > 1) upper = undefined;
     if (lower && original.line - lower.original.line > 1) lower = undefined;
     if (financial) upper = { original, amount: financialMoney(financial) };
-    if (numeric) lower = { original, amount: money(numeric.replace(/,$/u, '')) };
+    if (numeric !== undefined) lower = { original, amount: money(numeric) };
     if (!upper || !lower) continue;
     const related = upper.original === original ? lower.original : upper.original;
     const a = upper.amount;

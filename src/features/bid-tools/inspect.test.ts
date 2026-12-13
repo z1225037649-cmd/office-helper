@@ -61,6 +61,33 @@ describe('招标条款与应答、材料', () => {
     expect(results[0]).toMatchObject({ possibleOmission: true, critical: false });
     expect(results[0]?.reason).not.toContain('缺件');
   });
+  it.each([
+    '无需提供营业执照，但须提交授权书。',
+    '须提交授权书；营业执照可不提供。',
+    '营业执照不必提交但必须提供授权书。',
+    '不须提供营业执照，不过须提交授权书。',
+  ])('豁免内容不参与应答或证明匹配，原文保留：%s', (text) => {
+    const [missing] = inspect(text, '营业执照', ['营业执照']);
+    expect(missing).toMatchObject({
+      original: { text },
+      materialRequired: true,
+      possibleOmission: true,
+      attention: true,
+      evidence: [],
+    });
+    expect(missing?.response).toBeUndefined();
+    expect(missing?.reason).toMatch(/可能漏答.*可能缺件/u);
+    const [found] = inspect(text, '营业执照\n授权书', ['营业执照', '授权书']);
+    expect(found).toMatchObject({
+      response: { line: 2 },
+      evidence: [{ source: '材料 2 · 材料.txt' }],
+      attention: false,
+    });
+  });
+  it('保留说明豁免原因的义务，授权书本身仍可免交', () => {
+    const [item] = inspect('投标人必须说明无需提供授权书的原因。', '无需提供授权书的原因如下。');
+    expect(item).toMatchObject({ materialRequired: false, response: { line: 1 } });
+  });
   it('没有任何来源时拒绝空运行', () => {
     expect(() => inspect('')).toThrow('请添加');
   });
@@ -108,6 +135,33 @@ describe('投标信息、金额与有效期', () => {
     expect(rows.map((row) => row.attention)).toEqual([false, true]);
     expect(rows[1]?.reason).toMatch(/3.13 元.*3.11 元/u);
   });
+  it('字段、行合计和大小写均按元、万元和亿元换算到分', () => {
+    const items = inspect(
+      '投标报价：人民币 1.0000000001 亿元',
+      '总报价：10000.000001 万元\n报价：￥100,000,000.01元\n报价：1元\n' +
+        '数量：2，单价：人民币 1 亿元，合计：20,000万元\n' +
+        '大写：壹亿元零壹分，小写：￥1.0000000001亿元\n大写：壹元整，小写：1亿元',
+    ).filter((item) => item.category === 'amount');
+    expect(items.map((item) => item.attention)).toEqual([true, false, false, true]);
+    expect(items[0]?.reason).toMatch(/报价前后不同.*1.0000000001 亿元.*1元/u);
+    expect(items[1]?.reason).toContain('200000000.00 元');
+    expect(items[2]?.reason).toContain('100000000.01 元');
+    expect(items[3]?.reason).toMatch(/1.00 元.*100000000.00 元.*不一致/u);
+  });
+  it.each(['1美元', '1万亿', '1千元', '1.00000000001亿元', '1,23元', '1e8元', '1%', '1（万元）'])(
+    '拒绝将不可靠的金额 %s 截成整数元',
+    (amount) => {
+      const rows = inspect(
+        '',
+        `报价：${amount}\n数量：2，单价：${amount}，合计：2元\n大写：壹元整，小写：${amount}`,
+      );
+      expect(rows).toHaveLength(3);
+      for (const row of rows) {
+        expect(row.attention).toBe(true);
+        expect(row.reason).toContain('手工');
+      }
+    },
+  );
   it('检查已过期、当日、30 天边界、较远有效期和非法日期', () => {
     const rows = inspect('', '投标有效期：90天\n证书到期日：2026-12-12', [
       '有效期至2026年12月13日\n资质证书有效期：2025/1/1至2027/1/12\n有效至2027.1.13\n执照有效期至2027-02-29\n营业执照有效期：长期',
@@ -118,9 +172,48 @@ describe('投标信息、金额与有效期', () => {
     expect(rows[2]?.reason).toContain('还剩 30 天');
     expect(rows[4]?.reason).toContain('请查证原件');
   });
+  it.each([
+    '证书有效期至2026-12-12，复审日期：2027-12-12',
+    '证书有效期：自2025/1/1起至2026/12/12，发证日期：2025/1/1',
+    '证书有效期：自2025/1/1起，至2026/12/12，发证日期：2025/1/1',
+    '资质有效期限：2025.1.1—2026.12.12 复查日2027.1.1',
+    '资质有效期：2025-01-01 - 2026-12-12，变更日期：2026-01-01',
+    '证书到期日期：2026年12月12日；打印日期：2026年12月13日',
+  ])('只按有效期字段的到期日核对：%s', (text) => {
+    const [row] = inspect('', '', [text]);
+    expect(row?.attention).toBe(true);
+    expect(row?.reason).toContain('已过期 1 天');
+  });
+  it.each([
+    '证书有效期自2025-01-01，复审日期：2027-12-12',
+    '证书有效期至：待定，复审日期：2027-12-12',
+    '证书有效期：2025-01-01至，复审日期：2027-12-12',
+    '证书有效期：2026-02-29至2027-12-12',
+    '证书有效期：2028-12-12至2027-12-12',
+  ])('缺失、非法或倒序期限提示查证：%s', (text) => {
+    const [row] = inspect('', '', [text]);
+    expect(row?.attention).toBe(true);
+    expect(row?.reason).toContain('请查证原件');
+  });
 });
 
 describe('复核输出与材料库', () => {
+  it('检查报告回读保留真实差额、到期日及缺件依据', () => {
+    const tender = '无需提供营业执照，但须提交授权书。';
+    const items = inspect(tender, '营业执照\n数量：2，单价：1亿元，合计：2元', [
+      '营业执照\n证书有效期至2026-12-12，复审日期：2027-12-12',
+    ]);
+    const { columns, rows } = bidExport('report', items, {});
+    const bytes = serializeSheetBatchXlsx(columns, rows);
+    const book = XLSX.read(bytes, { type: 'array' });
+    const sheet = book.Sheets[book.SheetNames[0]!]!;
+    expect(sheet.C2.v).toBe(tender);
+    expect(sheet.F2?.v ?? '').toBe('');
+    expect(sheet.H2?.v ?? '').toBe('');
+    expect(sheet.J2.v).toMatch(/可能漏答.*可能缺件/u);
+    expect(sheet.J3.v).toMatch(/200000000.00 元.*2.00 元.*不一致/u);
+    expect(sheet.J4.v).toContain('有效期至 2026-12-12，已过期 1 天');
+  });
   it('四种工作簿可回读原文、候选与人工意见，字符串不变为公式', () => {
     const items = inspect(
       '技术要求：必须支持离线运行。\n商务要求：付款期限30天。\n须提供营业执照。',
