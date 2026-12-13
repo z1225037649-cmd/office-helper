@@ -9,6 +9,7 @@ import {
   mainPath,
   packWord,
   paragraph,
+  paragraphStyle,
   paragraphText,
   parseXml,
   R,
@@ -106,7 +107,6 @@ const dependent = new Set([
   'fldSimple',
   'instrText',
   'customXml',
-  'numPr',
   'bookmarkStart',
   'bookmarkEnd',
   'footnoteReference',
@@ -120,17 +120,25 @@ const dependent = new Set([
   'permEnd',
 ]);
 
-function standaloneBlocks(doc: WordDocument) {
+function standaloneBlocks(doc: WordDocument, target = doc) {
   const section = singleSection(doc);
   const blocks = elements(doc.body).filter((item) => item !== section);
   const complex = all(doc.body, '*', '*').some(
     (node) =>
       node.namespaceURI !== W ||
       dependent.has(node.localName) ||
+      (node.localName === 'numPr' && !attr(child(node, 'numId'))) ||
       node.localName.endsWith('Change') ||
       Array.from(node.attributes).some((attribute) => attribute.namespaceURI === R),
   );
-  if (complex || blocks.some((block) => !['p', 'tbl'].includes(block.localName)))
+  const numbered = doc.paragraphs.some((p) => {
+    const props = child(p, 'pPr');
+    return (
+      paragraphStyle(doc, props).numbered ||
+      (doc !== target && paragraphStyle(target, props).numbered)
+    );
+  });
+  if (complex || numbered || blocks.some((block) => !['p', 'tbl'].includes(block.localName)))
     throw new Error(
       `${doc.source.name} 含跨段引用、编号列表、图片、页眉页脚或其他复杂对象。合并和拆分支持单节普通段落与表格。`,
     );
@@ -140,10 +148,11 @@ function standaloneBlocks(doc: WordDocument) {
 
 export async function mergeDocuments(base: WordDocument, rest: WordDocument[]) {
   const { section } = standaloneBlocks(base);
+  const defaultNumbering = paragraphStyle(base).numbered;
   const lines = [`按下列顺序分页合并，统一采用首份文档的页面、样式定义和主题。`, base.source.name];
   const originalText = [...base.paragraphs.map(paragraphText)];
   for (const doc of rest) {
-    const { blocks } = standaloneBlocks(doc);
+    const { blocks } = standaloneBlocks(doc, base);
     if (
       ['pStyle', 'rStyle', 'tblStyle'].some((name) =>
         all(doc.body, name).some((node) => !base.styles.has(attr(node))),
@@ -151,6 +160,10 @@ export async function mergeDocuments(base: WordDocument, rest: WordDocument[]) {
     )
       throw new Error(`${doc.source.name} 使用了首份文档没有的样式，请先统一样式再合并。`);
     const separator = word(base.xml, 'p');
+    if (defaultNumbering) {
+      const props = separator.appendChild(word(base.xml, 'pPr'));
+      props.appendChild(word(base.xml, 'numPr')).appendChild(word(base.xml, 'numId', { val: 0 }));
+    }
     separator.appendChild(word(base.xml, 'r')).appendChild(word(base.xml, 'br', { type: 'page' }));
     base.body.insertBefore(separator, section);
     originalText.push('\n', ...doc.paragraphs.map(paragraphText));

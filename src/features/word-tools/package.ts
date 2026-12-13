@@ -19,6 +19,13 @@ export interface WordFile {
   bytes: Uint8Array;
 }
 
+interface WordStyle {
+  name: string;
+  basedOn: string;
+  outline: string;
+  numId: string;
+}
+
 export interface WordDocument {
   source: WordFile;
   inspection: DocxTemplateInspection;
@@ -26,7 +33,8 @@ export interface WordDocument {
   xml: Document;
   body: Element;
   paragraphs: Element[];
-  styles: Map<string, { name: string; outline: string }>;
+  styles: Map<string, WordStyle>;
+  defaultParagraphStyle: string;
 }
 
 export function parseXml(value: string): Document {
@@ -132,6 +140,28 @@ export function paragraphText(paragraph: Element): string {
   return contents.join('');
 }
 
+export function paragraphStyle(doc: WordDocument, props?: Element) {
+  let id = attr(child(props, 'pStyle')) || doc.defaultParagraphStyle;
+  const name = doc.styles.get(id)?.name || id;
+  let outline = attr(child(props, 'outlineLvl'));
+  let numId = attr(child(child(props, 'numPr'), 'numId'));
+  let heading = '';
+  // Each property inherits independently. A body outline (9) and disabled numbering (0)
+  // are explicit overrides, including when they occur partway along the style chain.
+  const seen = new Set<string>();
+  while (id && !seen.has(id)) {
+    seen.add(id);
+    const style = doc.styles.get(id);
+    heading ||= /^(?:heading|标题)\s*([1-9])$/iu.exec(style?.name || id)?.[1] ?? '';
+    if (!style) break;
+    outline ||= style.outline;
+    numId ||= style.numId;
+    id = style.basedOn;
+  }
+  if (!outline && heading) outline = String(Number(heading) - 1);
+  return { name, outline, numbered: Boolean(numId) && Number(numId) !== 0 };
+}
+
 export async function openDocument(source: WordFile): Promise<WordDocument> {
   // The existing inspector bounds expansion and validates the package, signature,
   // protection, XML and CRC before JSZip is allowed to read any member here.
@@ -143,19 +173,28 @@ export async function openDocument(source: WordFile): Promise<WordDocument> {
   if (paragraphs.length !== inspection.paragraphs.length)
     throw new Error('段落位置与检查结果不一致。');
   const styles: WordDocument['styles'] = new Map();
+  let defaultParagraphStyle = '';
   const styleFile = zip.file('word/styles.xml');
   if (styleFile) {
     const styleXml = parseXml(await styleFile.async('string'));
     for (const style of all(styleXml, 'style')) {
       const id = attr(style, 'styleId');
-      if (id)
-        styles.set(id, {
-          name: attr(child(style, 'name')),
-          outline: attr(child(child(style, 'pPr'), 'outlineLvl')),
-        });
+      if (!id) continue;
+      const props = child(style, 'pPr');
+      styles.set(id, {
+        name: attr(child(style, 'name')),
+        basedOn: attr(child(style, 'basedOn')),
+        outline: attr(child(props, 'outlineLvl')),
+        numId: attr(child(child(props, 'numPr'), 'numId')),
+      });
+      if (
+        attr(style, 'type') === 'paragraph' &&
+        ['1', 'true', 'on'].includes(attr(style, 'default'))
+      )
+        defaultParagraphStyle = id;
     }
   }
-  return { source, inspection, zip, xml, body, paragraphs, styles };
+  return { source, inspection, zip, xml, body, paragraphs, styles, defaultParagraphStyle };
 }
 
 export function serialize(xml: Node) {

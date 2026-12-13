@@ -6,6 +6,7 @@ import {
   children,
   elements,
   paragraph,
+  paragraphStyle,
   paragraphText,
   serialize,
   word,
@@ -13,6 +14,30 @@ import {
 } from './package';
 
 const prefix = 'OfficeHelperTOC:';
+
+function hasContentsField(body: Element) {
+  const toc = /^\s*TOC\b/iu;
+  // Word can split a single instruction across runs or nest fields inside a result.
+  // A null frame marks the result, which must not be appended to the parent code.
+  const fields: (string | null)[] = [];
+  for (const node of all(body, '*')) {
+    if (node.localName === 'fldSimple' && toc.test(attr(node, 'instr'))) return true;
+    if (node.localName === 'instrText') {
+      const text = node.textContent ?? '';
+      if (!fields.length && toc.test(text)) return true;
+      const code = fields.at(-1);
+      if (code != null) fields[fields.length - 1] = code + text;
+    }
+    if (node.localName !== 'fldChar') continue;
+    const type = attr(node, 'fldCharType');
+    if (type === 'begin') fields.push('');
+    else if (fields.length && (type === 'separate' || type === 'end')) {
+      if (toc.test(fields.pop() ?? '')) return true;
+      if (type === 'separate') fields.push(null);
+    }
+  }
+  return fields.some((code) => code && toc.test(code));
+}
 
 async function fingerprint(node: Element) {
   // Rebuild from the same namespace context to include edits to text and markup.
@@ -29,12 +54,10 @@ export async function updateContents(doc: WordDocument) {
     attr(child(child(node, 'sdtPr'), 'tag')).startsWith(prefix),
   );
   if (ours.length > 1) throw new Error('发现多份目录，请先保留一份再更新。');
-  const native =
-    all(doc.body, 'instrText').some((node) => /\bTOC\b/iu.test(node.textContent ?? '')) ||
-    all(doc.body, 'fldSimple').some((node) => /\bTOC\b/iu.test(attr(node, 'instr')));
+  const native = hasContentsField(doc.body);
   const knownEntries = doc.paragraphs.flatMap((node) => {
-    const id = attr(child(child(node, 'pPr'), 'pStyle'));
-    const match = /^(?:toc|目录)\s*(\d+)$/iu.exec(doc.styles.get(id)?.name || id);
+    const style = paragraphStyle(doc, child(node, 'pPr'));
+    const match = /^(?:toc|目录)\s*(\d+)$/iu.exec(style.name);
     return match
       ? [{ level: Number(match[1]), text: paragraphText(node).split('\t')[0]!.trim() }]
       : [];
