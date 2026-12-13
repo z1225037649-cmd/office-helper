@@ -138,7 +138,7 @@ function certificateCheck(
 type Field = { original: SourceLine; value: string; normalized: string };
 
 const fieldPattern =
-  /(采购项目名称|项目名称|项目编号|招标编号|采购编号|投标人名称|投标单位名称|投标单位|公司名称|供应商名称|投标人|投标日期|签署日期|开标日期|投标截止日期|日期|投标总报价|投标总价|报价总额|投标报价|总报价|报价合计|报价)\s*(?:\(小写\))?\s*[:=]\s*/gu;
+  /(采购项目名称|项目名称|项目编号|招标编号|采购编号|投标人名称|投标单位名称|投标单位|公司名称|供应商名称|投标人|投标日期|签署日期|开标日期|投标截止日期|日期|投标总报价|投标总价|报价总额|投标报价|总报价|报价合计|报价)\s*(?:\([大小]写\))?\s*[:=]\s*/gu;
 
 function fieldName(label: string): string {
   if (/投标人|投标单位|供应商名称/u.test(label)) return '公司名称';
@@ -147,27 +147,44 @@ function fieldName(label: string): string {
   return label;
 }
 
-function checkFields(original: SourceLine, fields: Map<string, Field>, items: InspectionItem[]) {
+function markedAmount(text: string, label: '大写' | '小写') {
+  const start = text.indexOf(label);
+  if (start < 0) return undefined;
+  const value = text.slice(start + label.length).replace(/^\s*\)?\s*[:=]?\s*/u, '');
+  const next = value.search(fieldPattern);
+  return (next < 0 ? value : value.slice(0, next)).split(/[;。!、)\t]|,(?!\d)|\(?[大小]写/u)[0]!;
+}
+
+function uppercaseValue(text: string) {
+  const compact = text.replace(/\s/gu, '');
+  const labelled = markedAmount(text, '大写');
+  if (labelled !== undefined) return labelled;
+  return /[零壹贰貳叁肆伍陆柒捌玖拾][零壹贰貳叁肆伍陆柒捌玖拾佰仟万萬亿億]{0,31}[元圆][零壹贰貳叁肆伍陆柒捌玖角分整正]*/u.exec(
+    compact,
+  )?.[0];
+}
+
+function checkFields(
+  original: SourceLine,
+  fields: Map<string, Field>,
+  items: InspectionItem[],
+  unreadable: Set<SourceLine>,
+) {
   const text = original.text.normalize('NFKC');
   const labels = Array.from(text.matchAll(fieldPattern));
   labels.forEach((match, index) => {
     const name = fieldName(match[1]!);
-    const field = text
-      .slice(match.index! + match[0].length, labels[index + 1]?.index)
-      .split(/[;。!\t]/u)[0]!
-      .trim();
-    const value = field.split(/,(?!\d)/u)[0]!.trim();
+    const field = text.slice(match.index! + match[0].length, labels[index + 1]?.index);
+    const lower = name === '报价' ? markedAmount(field, '小写') : undefined;
+    const value = (lower ?? field).split(/[;。!\t]|,(?!\d)/u)[0]!.trim();
     let normalized = value.replace(/\s/gu, '').toLowerCase();
-    if (!normalized || /^[_—-]+$/u.test(normalized)) return;
+    if (lower === undefined && (!normalized || /^[_—-]+$/u.test(normalized))) return;
     if (name === '报价') {
-      const amount = money(value);
+      const amount =
+        money(value) ??
+        (lower === undefined ? financialMoney(markedAmount(value, '大写') ?? value) : undefined);
       if (amount === undefined) {
-        items.push({
-          category: 'amount',
-          original,
-          attention: true,
-          reason: '报价的单位、格式或精度无法识别，请手工核对人民币金额。',
-        });
+        unreadable.add(original);
         return;
       }
       normalized = String(amount);
@@ -219,29 +236,29 @@ function compareTotals(original: SourceLine, items: InspectionItem[]) {
 
 type CurrencyPart = { original: SourceLine; amount: bigint | undefined };
 
-function checkCurrency(lines: SourceLine[], items: InspectionItem[]) {
+function checkCurrency(lines: SourceLine[], items: InspectionItem[], unreadable: Set<SourceLine>) {
   let upper: CurrencyPart | undefined;
   let lower: CurrencyPart | undefined;
   for (const original of lines) {
     compareTotals(original, items);
     const text = original.text.normalize('NFKC');
-    const financial =
-      /[零壹贰貳叁肆伍陆柒捌玖拾][零壹贰貳叁肆伍陆柒捌玖拾佰仟万萬亿億]{0,31}[元圆][零壹贰貳叁肆伍陆柒捌玖角分整正]*/u.exec(
-        text.replace(/\s/gu, ''),
-      )?.[0];
+    const financial = uppercaseValue(text);
     const numeric =
-      /小写\s*\)?\s*[:=]?(.*)/u.exec(text)?.[1] ??
+      markedAmount(text, '小写') ??
       /(?:(?:投标)?(?:总报价|报价|总价|金额)\s*[:=]|¥)\s*((?:人民币\s*)?¥?\s*\d.*)/u.exec(
         text,
       )?.[1];
     if (upper && original.line - upper.original.line > 1) upper = undefined;
     if (lower && original.line - lower.original.line > 1) lower = undefined;
-    if (financial) upper = { original, amount: financialMoney(financial) };
+    if (financial !== undefined) upper = { original, amount: financialMoney(financial) };
     if (numeric !== undefined) lower = { original, amount: money(numeric) };
     if (!upper || !lower) continue;
     const related = upper.original === original ? lower.original : upper.original;
     const a = upper.amount;
     const b = lower.amount;
+    // An unreadable pair already gets a single warning with both source locations.
+    if (a === undefined) unreadable.delete(upper.original);
+    if (b === undefined) unreadable.delete(lower.original);
     const reason =
       a === undefined || b === undefined
         ? '金额含无法解析的大写或小写格式，请手工核对。'
@@ -256,6 +273,14 @@ function checkCurrency(lines: SourceLine[], items: InspectionItem[]) {
     upper = undefined;
     lower = undefined;
   }
+  for (const original of unreadable) {
+    items.push({
+      category: 'amount',
+      original,
+      attention: true,
+      reason: '报价的单位、格式或精度无法识别，请手工核对人民币金额。',
+    });
+  }
 }
 
 export function inspectDetails(
@@ -269,8 +294,9 @@ export function inspectDetails(
   const fields = new Map<string, Field>();
   const items: InspectionItem[] = [];
   for (const lines of [tender, response]) {
-    for (const line of lines) checkFields(line, fields, items);
-    checkCurrency(lines, items);
+    const unreadable = new Set<SourceLine>();
+    for (const line of lines) checkFields(line, fields, items, unreadable);
+    checkCurrency(lines, items, unreadable);
   }
   for (const lines of [response, ...materials]) {
     for (const line of lines) {

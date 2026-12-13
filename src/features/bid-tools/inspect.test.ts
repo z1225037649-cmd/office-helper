@@ -127,6 +127,44 @@ describe('投标信息、金额与有效期', () => {
       { attention: true, original: { line: 5 } },
     ]);
   });
+  it.each([
+    '投标报价：小写1200元，大写壹仟贰佰元整',
+    '投标报价：大写壹仟贰佰元整，小写：￥1,200.00元',
+    '投标总价：（大写）人民币壹仟贰佰元整；（小写）0.12万元',
+    '总报价（小写）：0.000012亿元，大写：壹仟贰佰元整',
+    '报价：大写壹仟贰佰元整\n小写：1200元',
+    '报价：小写1200元\n大写：壹仟贰佰元整',
+  ])('大小写顺序和单位不影响报价比对：%s', (text) => {
+    const rows = inspect('投标报价：1200元', text).filter((item) => item.category === 'amount');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.attention).toBe(false);
+    expect(rows[0]?.reason).toMatch(/大写折合 1200\.00 元.*小写为 1200\.00 元.*两者一致/u);
+  });
+  it.each([
+    '投标报价：小写1美元，大写壹元整',
+    '投标报价：大写壹元整，小写：1千元',
+    '投标报价：小写1.00000000001亿元，大写壹亿元整',
+    '投标报价：大写壹佰佰元整，小写：1元',
+    '投标报价：小写1元，大写无法辨认',
+    '投标报价：小写1美元\n大写：壹元整',
+  ])('无效金额仅提示一次手工核对：%s', (text) => {
+    const rows = inspect('', text);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.attention).toBe(true);
+    expect(rows[0]?.reason).toContain('手工核对');
+  });
+  it('同一行多字段保持独立，报价差异和大小写差异分别保留', () => {
+    const items = inspect(
+      '项目编号：A，报价：1万元，投标日期：2026-12-01',
+      '项目编号：B，报价：大写壹万元整，小写：1亿元，投标日期：2026-12-02',
+    ).filter((item) => item.category === 'amount' || item.category === 'consistency');
+    expect(items.map((item) => item.reason)).toEqual([
+      expect.stringContaining('项目编号前后不同'),
+      expect.stringMatching(/报价前后不同.*1万元.*1亿元/u),
+      expect.stringContaining('投标日期前后不同'),
+      expect.stringMatching(/10000\.00 元.*100000000\.00 元.*不一致/u),
+    ]);
+  });
   it('数量与单价按十进制相乘，精确到分，保留不一致金额', () => {
     const rows = inspect(
       '',
@@ -198,6 +236,19 @@ describe('投标信息、金额与有效期', () => {
 });
 
 describe('复核输出与材料库', () => {
+  it('报告回读中有效报价只给一条比对结论，无效报价只给一条核对提示', () => {
+    const items = inspect(
+      '',
+      '投标报价：小写1200元，大写壹仟贰佰元整\n投标报价：大写壹仟贰佰元整，小写：￥1,200.00元\n投标报价：小写1200美元，大写壹仟贰佰元整',
+    );
+    const { columns, rows } = bidExport('report', items, {});
+    const book = XLSX.read(serializeSheetBatchXlsx(columns, rows), { type: 'array' });
+    const sheet = book.Sheets[book.SheetNames[0]!]!;
+    expect(sheet['!ref']).toBe('A1:L4');
+    expect(sheet.J2.v).toContain('两者一致');
+    expect(sheet.J3.v).toContain('两者一致');
+    expect(sheet.J4.v).toContain('手工核对');
+  });
   it('检查报告回读保留真实差额、到期日及缺件依据', () => {
     const tender = '无需提供营业执照，但须提交授权书。';
     const items = inspect(tender, '营业执照\n数量：2，单价：1亿元，合计：2元', [
