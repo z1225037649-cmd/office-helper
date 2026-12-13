@@ -78,6 +78,43 @@ describe('分步解析和现有单步解析的衔接', () => {
       parameters: { fontSize: 10.5 },
     });
   });
+  it('按口头表述整理报告，区分正文和标题，保留另存为 PDF 的范围', async () => {
+    expect(
+      await resolveWorkflow(
+        '麻烦帮忙整理一下这份报告，先把标题字体设为粗体，再把正文换成小四号字，行间距调整为一点五倍，全文另存为 PDF 文件。',
+        text,
+        intent,
+      ),
+    ).toMatchObject({
+      type: 'workflow',
+      steps: [
+        { selectionRole: '标题', featureId: 'text.bold', parameters: { bold: true } },
+        { selectionRole: '正文', featureId: 'text.enlarge', parameters: { fontSize: 12 } },
+        {
+          selectionRole: '正文',
+          featureId: 'paragraph.spacing',
+          parameters: { lineSpacingMultiple: 1.5 },
+        },
+        { featureId: 'document.exportPdf', parameters: { exportScope: 'document' } },
+      ],
+    });
+  });
+  it.each([
+    ['正文行间距用一倍半', 1.5],
+    ['正文行距换成单倍', 1],
+    ['正文行距调成双倍', 2],
+  ])('识别口语倍数 %s', async (command, lineSpacingMultiple) => {
+    expect(await resolveWorkflow(command, text, intent)).toMatchObject({
+      type: 'workflow',
+      steps: [
+        {
+          selectionRole: '正文',
+          featureId: 'paragraph.spacing',
+          parameters: { lineSpacingMultiple },
+        },
+      ],
+    });
+  });
   it.each([
     '把字放大一点',
     '把字放大到30.5磅',
@@ -111,6 +148,11 @@ describe('分步解析和现有单步解析的衔接', () => {
     '先帮我直接发送邮件，最后导出PDF',
     '加粗然后',
     '加粗，再检查漏填电话',
+    '标题改为红色粗体，正文换成小四',
+    '正文换成小四，然后再给所有文档排版',
+    '标题和正文都居中，最后转为PDF',
+    '标题加粗，正文行间距调整成固定值20磅',
+    '排版这份报告，第二段行距调成一倍半',
   ])('拒绝不完整、不支持或含歧义的流程 %s', async (command) => {
     const result = await resolveWorkflow(command, text, intent);
     expect(result.type).toBe('clarify');
@@ -140,17 +182,15 @@ describe('表格口语与复用流程', () => {
     try {
       saveWorkflow(storage, '存档', '加粗，然后导出PDF');
       const onUse = vi.fn();
-      act(() =>
-        root.render(
-          createElement(WorkflowControls, { busy: false, input: '输入中的临时内容', onUse }),
-        ),
-      );
+      const props = { busy: false, input: '输入中的临时内容', onUse, onRun: vi.fn() };
+      act(() => root.render(createElement(WorkflowControls, props)));
       expect(onUse).not.toHaveBeenCalled();
       expect(JSON.stringify(readWorkflows(storage))).not.toContain('临时内容');
       act(() =>
         document.querySelector<HTMLButtonElement>('[aria-label="填入流程：存档"]')!.click(),
       );
       expect(onUse).toHaveBeenCalledWith('加粗，然后导出PDF');
+      expect(props.onRun).not.toHaveBeenCalled();
       act(() =>
         document.querySelector<HTMLButtonElement>('[aria-label="删除流程：存档"]')!.click(),
       );
@@ -170,10 +210,70 @@ describe('表格口语与复用流程', () => {
     '谁的电话号码没写',
     '查查哪些行没填写手机号码',
     '检查一下选区里哪些人没有填电话',
+    '查一下哪些人还没填写联系手机',
+    '帮我看看有没有人漏填了联系电话号码',
   ])('提示检查电话列 %s', async (command) => {
     expect(await resolveWorkflow(command, sheet, intent)).toMatchObject({
       type: 'workflow',
       steps: [{ featureId: 'sheet.checkRecords', requiredHeader: '电话' }],
+    });
+  });
+  it.each([
+    ['帮忙看看哪些人没填部门', '部门'],
+    ['看看谁还没填写身份证号', '身份证号'],
+    ['找出没有留邮箱的人员', '邮箱'],
+    ['麻烦你检查一下名单里哪些员工未填姓名', '姓名'],
+    ['选中的数据里工号这一列是否为空', '工号'],
+    ['有没有人漏写性别', '性别'],
+    ['请检查类别这一列有没有漏填', '类别'],
+    ['查一下哪些行缺少“所属区域（中文）”', '所属区域（中文）'],
+    ['请列出没有填"Cost Center ID"的人', 'Cost Center ID'],
+    ["看看'合并与再分配，2026'这一列为空的记录", '合并与再分配，2026'],
+    ['看看谁没有填「部门和工号」', '部门和工号'],
+    ['找出没填‘不含税金额’的行', '不含税金额'],
+  ])('漏填请求 %s 定位指定的表头', async (command, requiredHeader) => {
+    expect(await resolveWorkflow(command, sheet, intent)).toMatchObject({
+      type: 'workflow',
+      steps: [{ featureId: 'sheet.checkRecords', requiredHeader }],
+    });
+  });
+  it('每个步骤分别保留加引号的列名、连接词和大小写', async () => {
+    const result = await resolveWorkflow(
+      '看看谁没填“Post ID”，再找出没填「合并后姓名」的人',
+      sheet,
+      intent,
+    );
+    expect(result).toEqual({
+      type: 'workflow',
+      steps: [
+        {
+          input: '看看谁没填“Post ID”',
+          featureId: 'sheet.checkRecords',
+          requiredHeader: 'Post ID',
+        },
+        {
+          input: '找出没填「合并后姓名」的人',
+          featureId: 'sheet.checkRecords',
+          requiredHeader: '合并后姓名',
+        },
+      ],
+    });
+  });
+  it('用完整口语短句查重并设置选区版式', async () => {
+    expect(
+      await resolveWorkflow(
+        '看看有没有重复的记录，然后表头加粗，接下来让列宽自动调整，最后打开自动换行',
+        sheet,
+        intent,
+      ),
+    ).toMatchObject({
+      type: 'workflow',
+      steps: [
+        { featureId: 'sheet.checkRecords' },
+        { featureId: 'sheet.header' },
+        { featureId: 'sheet.autofit' },
+        { featureId: 'sheet.wrap' },
+      ],
     });
   });
   it('可在同一流程中检查选区、设置表头和自动列宽', async () => {
@@ -196,6 +296,21 @@ describe('表格口语与复用流程', () => {
     '把漏填电话的人手机号补上',
     '检查漏填电话并上传',
     '把A列自动换行再查漏填',
+    '看看谁没填部门和工号',
+    '检查漏填邮箱或姓名',
+    '别检查哪些人没填部门',
+    '不要查谁没填“出生日期”',
+    '看看全表谁没填部门',
+    '检查第二张表的姓名漏填',
+    '请找出没填工号的人并替他们填好',
+    '查看没填“姓名”和“性别”的人',
+    '谁没填“姓名',
+    '找出没填「  」的人',
+    '谁没填“邮箱”或者“电话”',
+    '谁没填“部门”，并发送给负责人',
+    '看看有没有重复的人并删除',
+    '表头加粗再把所有列宽调为十',
+    '正文设置表头',
   ])('不截取复杂请求的一部分 %s', async (command) => {
     expect(['clarify', 'unknown']).toContain((await resolveWorkflow(command, sheet, intent)).type);
   });

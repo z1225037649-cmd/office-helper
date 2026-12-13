@@ -12,12 +12,30 @@ export interface WorkflowStep {
 export type WorkflowResult = IntentResult | { type: 'workflow'; steps: WorkflowStep[] };
 
 const separator =
-  /(?:[，,、；;。\r\n]+|然后|接着|之后|最后|并且|再|顺便|以及|同时|并|且|和(?=加粗|居中|行距|导出|调整列宽|自动换行)|(?<=加粗|居中|磅|倍|行距|列宽|换行|漏填|表头)后)+/u;
-const phoneColumn = /(?:联系电话|手机号码|手机号|电话号(?:码)?|电话|手机|联系方式)(?:这?一?列)?/u;
-const missingPhone =
-  /^(?:谁|哪些人|哪些行|有没有人|有没有|哪几个人|哪几行|有谁)?(?:漏填|漏写|忘(?:记)?填|没(?:有)?(?:填(?:写)?|写|留)|未(?:填(?:写)?|留)|少填|缺少|缺失)了?的?电话$/u;
-const phoneMissing =
-  /^(?:谁的?|哪些人(?:的)?|哪些行(?:的)?)?电话(?:有没有|是否有?|哪(?:些|几)行)?(?:漏填|漏写|没(?:有)?(?:填(?:写)?|写|留)|未(?:填(?:写)?|留)|为空|空白|是空的|缺失)了?$/u;
+  /(?:[，,、；;。\r\n]+|然后|接下来|接着|之后|最后|并且|再|顺便|以及|同时|并|且|和(?=加粗|居中|行距|导出|调整列宽|自动换行)|(?<=加粗|居中|磅|倍|行距|列宽|换行|漏填|表头)后)+/u;
+const phoneColumn = /^(?:联系电话(?:号码?)?|联系手机|手机号码?|电话号(?:码)?|电话|手机|联系方式)$/u;
+const commonColumn =
+  /^(?:(?:员工|人员|真实)?姓名|名字|部门|所属部门|单位|工作单位|身份证(?:号码?)?|证件号码?|工号|学号|员工编号|编号|(?:电子)?邮箱(?:地址)?|电子邮件(?:地址)?|性别|类别|年龄|出生日期|入职日期|日期|地址|住址|联系地址|家庭地址|岗位|职位|金额|备注)$/u;
+const missingBeforeField =
+  /^(?:有谁|谁|哪(?:些|几)(?:个?人(?:员)?|行|记录|员工|同事)|有没有人?)?(?:还|都)?(?:漏填(?:写)?|漏写|忘(?:记)?填(?:写)?|没(?:有)?(?:填(?:写)?|写|留)|未(?:填(?:写)?|写|留)|少填|缺少|缺失)了?的?(.+)$/u;
+const missingAfterField =
+  /^(?:(?:谁|哪些(?:人|行|记录))的?)?(.+?)(?:有没有|是否有?|哪(?:些|几)行)?(?:还)?(?:漏填(?:写)?|漏写|没(?:有)?(?:填(?:写)?|写|留)|未(?:填(?:写)?|写|留)|为空|空白|是空的|缺失)了?$/u;
+
+// Protect literal column names before normalizing case, spaces and step separators.
+function quoteColumns(input: string) {
+  if (/[\uE000\uE001]/u.test(input)) return;
+  const names = new Map<string, string>();
+  const request = input.replace(
+    /"[^"\r\n]+"|“[^“”\r\n]+”|'[^'\r\n]+'|‘[^‘’\r\n]+’|「[^「」\r\n]+」/gu,
+    (quote) => {
+      const token = `\uE000${names.size}\uE001`;
+      names.set(token, quote);
+      return token;
+    },
+  );
+  if (/["“”'‘’「」]/u.test(request)) return;
+  return { request, names };
+}
 
 function cleanRequest(input: string): string {
   return input
@@ -30,17 +48,22 @@ function cleanRequest(input: string): string {
 }
 
 function withoutCourtesy(text: string) {
-  return text.replace(/^(?:请|你|麻烦|帮我|帮忙|给我|先|把|将){1,8}/u, '').replace(/一下$/u, '');
+  return text
+    .replace(/^(?:请|你|麻烦|帮我|帮忙|给我|先|把|将|帮着){1,8}/u, '')
+    .replace(/一下$/u, '');
 }
 
-function phoneRequest(text: string) {
-  if (!phoneColumn.test(text)) return false;
+function missingColumn(text: string, names: ReadonlyMap<string, string>) {
   const normalized = text
-    .replace(phoneColumn, '电话')
-    .replace(/^(?:查查|检查|找出|查找|查看|找找|找|看看|看下|看|查|核对)(?:一下|下)?/u, '')
-    .replace(/^(?:选区|这些人|表格)(?:里|中)?/u, '')
-    .replace(/(?:的(?:人|行|记录|名单))?(?:吗|呢)?$/u, '');
-  return missingPhone.test(normalized) || phoneMissing.test(normalized);
+    .replace(/^(?:查查|检查|找出|查找|查看|找找|找|看看|看|查|核对|列出)(?:一下|下)?/u, '')
+    .replace(/^(?:当前)?(?:选区|选中(?:的)?(?:范围|区域|数据)|这些人|表格|名单)(?:里|中)?/u, '')
+    .replace(/(?:的(?:人|人员|员工|行|记录|名单))?(?:吗|呢)?$/u, '');
+  const match = missingBeforeField.exec(normalized) ?? missingAfterField.exec(normalized);
+  const field = match?.[1]?.replace(/这?一?列$/u, '');
+  if (!field) return;
+  const literal = names.get(field)?.slice(1, -1).trim();
+  if (phoneColumn.test(literal ?? field)) return '电话';
+  return literal || (commonColumn.test(field) ? field : undefined);
 }
 
 const hanDigits = '零一二三四五六七八九';
@@ -76,15 +99,23 @@ const namedSizes: Record<string, number> = {
 };
 
 function formatRequest(text: string) {
+  if (/^(?:选区的?)?表头(?:字体)?(?:加粗|设为粗体)$/u.test(text)) return '加粗表头';
+  if (/^(?:让)?列宽(?:自动调整|自动适应|自适应内容)$/u.test(text)) return '自动调整列宽';
+  if (/^(?:开启|启用|设置|打开)自动换行$/u.test(text)) return '自动换行';
+  if (/^(?:找出|检查|查找|看看)(?:一下)?(?:有没有)?重复(?:的)?(?:行|项|记录|人员|人)$/u.test(text))
+    return '检查重复';
   const named =
-    /^(?:(?:当前)?(?:选中的?|选区的?|这段|所选))?(?:文字|文本|字体|字)?的?(?:字号|大小)?(?:调整|设置|调|改|设|用)?(?:到|为|成)?(初号|[一二三四五]号|小[初一二三四五])(?:号)?(?:字)?$/u.exec(
+    /^(?:(?:当前)?(?:选中的?|选区的?|这段|所选))?(?:文字|文本|字体|字)?的?(?:字号|大小)?(?:调整|设置|调|改|设|用|换)?(?:到|为|成)?(初号|[一二三四五]号|小[初一二三四五])(?:号)?(?:字)?$/u.exec(
       text,
     );
   if (named) return `把字放大到${namedSizes[named[1]!]}磅`;
-  const request = text.replace(
-    /[零一二两三四五六七八九十]+(?:点[零一二三四五六七八九]+)?(?=磅|倍)/gu,
-    spokenNumber,
-  );
+  const request = text
+    .replace('行间距', '行距')
+    .replace(/^行距(?:用|换成)/u, '行距设为')
+    .replace(/一倍半(?=行距|$)/u, '1.5倍')
+    .replace(/单倍(?=行距|$)/u, '1倍')
+    .replace(/双倍(?=行距|$)/u, '2倍')
+    .replace(/[零一二两三四五六七八九十]+(?:点[零一二三四五六七八九]+)?(?=磅|倍)/gu, spokenNumber);
   const size =
     /^(?:(?:当前)?(?:选中(?:的)?|选区(?:的)?|这段|这部分|所选))?(?:文字|文本|字体|字)?(?:的)?(?:字号|大小)?(?:调整|设置|调|设|改|放大|变)?(?:到|为|成)?(\d+(?:\.\d+)?)(磅|pt)?$/u.exec(
       request,
@@ -96,7 +127,7 @@ function formatRequest(text: string) {
 
 function pdfRequest(text: string): FeatureParameters | undefined {
   const match =
-    /^(?:(当前选区|选区|选中的内容|所选范围|整份文档|整个文档|全文|整个工作簿)?(?:导出|另存|保存|转)(?:成|为)?|导出(当前选区|选区|选中的内容|所选范围|整份文档|整个文档|全文|整个工作簿)(?:成|为)?)pdf$/u.exec(
+    /^(?:(当前选区|选区|选中的内容|所选范围|整份文档|整个文档|全文|整个工作簿)?(?:导出|另存|保存|转换?)(?:成|为)?|导出(当前选区|选区|选中的内容|所选范围|整份文档|整个文档|全文|整个工作簿)(?:成|为)?)pdf(?:文件|格式)?$/u.exec(
       text,
     );
   if (!match) return;
@@ -132,12 +163,16 @@ export async function resolveWorkflow(
   available: readonly FeatureDefinition[],
   intent: IntentProvider,
 ): Promise<WorkflowResult> {
-  const normalized = cleanRequest(input);
+  const quoted = quoteColumns(input);
+  if (!quoted) return { type: 'clarify', message: '请用成对的引号标注一个完整的列名。' };
+  const normalized = cleanRequest(quoted.request);
   if (!normalized) return { type: 'unknown' };
   const parts = normalized.split(separator);
   if (
     parts.length > 1 &&
-    /^(?:请)?(?:帮我)?(?:把|将)?这份(?:文档|文件|材料)整理一下$/u.test(parts[0]!)
+    /^(?:这(?:份|篇)(?:文档|文件|材料|报告|文章)(?:整理|排版|排一?下版)|(?:整理|排版|排一?下版)(?:一下)?这(?:份|篇)(?:文档|文件|材料|报告|文章))$/u.test(
+      withoutCourtesy(parts[0]!),
+    )
   )
     parts.shift();
   if (parts.some((part) => !part.trim()))
@@ -145,32 +180,44 @@ export async function resolveWorkflow(
   const steps: WorkflowStep[] = [];
   for (const [index, part] of parts.entries()) {
     const label = `第 ${index + 1} 步`;
+    const display = part.replace(/\uE000\d+\uE001/gu, (token) => quoted.names.get(token)!);
     const instruction = withoutCourtesy(part);
-    const role = /^(标题|正文)(?:的)?(?=加粗|居中|字号|用|字体|改为|行距|首行缩进)/u.exec(
-      instruction,
-    )?.[1] as WorkflowStep['selectionRole'];
+    const role =
+      /^(标题|正文)(?:的)?(?=取消|加粗|粗体|居中|字号|用|字体|文字|改|换|调|设|行间?距|首行缩进|小[初一二三四五]|[一二三四五]号)/u.exec(
+        instruction,
+      )?.[1] as WorkflowStep['selectionRole'];
     const text = role ? instruction.slice(role.length).replace(/^的/u, '') : instruction;
+    const requiredHeader = missingColumn(text, quoted.names);
     if (
+      !requiredHeader &&
       /不要|不用|不必|不想|不能|不得|不可|不需要|无需|无须|别|勿|禁止|避免|停止|撤销|或者|或是|还是|要么|取消(?!加粗|粗体)/u.test(
         text,
       )
     ) {
       return { type: 'clarify', message: `${label}包含否定或备选操作，请明确要执行的步骤。` };
     }
-    const phone = phoneRequest(text);
+    if (!requiredHeader && text.includes('\uE000'))
+      return {
+        type: 'clarify',
+        message: `${label}请指定一个待检查的列名，例如“看看谁没填「工号」”。`,
+      };
     const pdf = pdfRequest(text);
-    const command = phone ? '检查漏填' : pdf ? '导出pdf' : formatRequest(text);
+    const command = requiredHeader ? '检查漏填' : pdf ? '导出pdf' : formatRequest(text);
     const resolved = await intent.resolve(command, available);
     if (resolved.type !== 'match') {
       if (parts.length === 1) return resolved;
       const hint =
         resolved.type === 'clarify' ? resolved.message : '请明确一项当前可用的操作和范围。';
-      return { type: 'clarify', message: `${label}“${part}”无法确定。${hint}` };
+      return { type: 'clarify', message: `${label}“${display}”无法确定。${hint}` };
     }
     const feature = available.find((candidate) => candidate.id === resolved.featureId);
+    const formatsText = /^(?:text\.(?:enlarge|bold)|paragraph\.(?:indent|center|spacing))$/u.test(
+      resolved.featureId,
+    );
     if (
       !feature ||
-      (phone && feature.id !== 'sheet.checkRecords') ||
+      (role && !formatsText) ||
+      (requiredHeader && feature.id !== 'sheet.checkRecords') ||
       (pdf && feature.id !== 'document.exportPdf')
     ) {
       return { type: 'clarify', message: `${label}在当前文档或宿主中不可用。` };
@@ -178,23 +225,19 @@ export async function resolveWorkflow(
     if (!completeParsers.has(feature.id) && !isCompletePhrase(command, feature)) {
       return {
         type: 'clarify',
-        message: `${label}中有未识别的范围、参数或操作，请核对“${part}”。`,
+        message: `${label}中有未识别的范围、参数或操作，请核对“${display}”。`,
       };
     }
     const parameters = pdf?.exportScope ? { ...resolved.parameters, ...pdf } : resolved.parameters;
     // Consecutive formatting instructions refer to the last named text range.
-    const selectionRole =
-      role ??
-      (/^(?:text\.(?:enlarge|bold)|paragraph\.(?:indent|center|spacing))$/u.test(feature.id)
-        ? steps.at(-1)?.selectionRole
-        : undefined);
-    if (parts.length === 1 && !phone && !selectionRole)
+    const selectionRole = role ?? (formatsText ? steps.at(-1)?.selectionRole : undefined);
+    if (parts.length === 1 && !requiredHeader && !selectionRole)
       return parameters ? { ...resolved, parameters } : resolved;
     steps.push({
-      input: part,
+      input: display,
       featureId: feature.id,
       ...(parameters ? { parameters } : {}),
-      ...(phone ? { requiredHeader: '电话' } : {}),
+      ...(requiredHeader ? { requiredHeader } : {}),
       ...(selectionRole ? { selectionRole } : {}),
     });
   }
