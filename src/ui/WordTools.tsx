@@ -17,8 +17,8 @@ type Tool = WordAction['kind'];
 const descriptions: Record<Tool, string> = {
   structure: '根据大纲、编号和文字特征标出标题、正文、落款、日期和附件。可下载逐段清单。',
   audit: '按同类段落的直接格式检查字体、字号、行距和缩进，同时查找标点、空格问题。',
-  contents: '生成分级标题目录，重新导入副本可检查和更新。已有 Word 目录会给出核对清单。',
-  pages: '适用于单节文档。已有页脚或要替换的页眉时将停止。请在 Word 中核对分页。',
+  contents: '可生成分级标题清单或 Word 动态目录。便携版可调用本机 Word 刷新标题和实际页码。',
+  pages: '可跨节连续编号。页眉留空时沿用原设置，所选起始页之前隐藏页码。',
   compare: '按原稿、新稿顺序选择两份文件。按正文段落核对增删改，格式和页眉页脚请另行核对。',
   format:
     '标题居中，方正小标宋简体 22 磅，行距 33 磅。一级黑体、二级楷体、正文仿宋，均为 16 磅、行距 28 磅。审核自动分类后再下载。',
@@ -26,10 +26,10 @@ const descriptions: Record<Tool, string> = {
     '按原样匹配普通正文中的文字，区分大小写。替换内容留空将删除匹配文字，复杂段落会列出并保留。',
   text: '按主文档中的段落顺序导出 UTF-8 文本，包含表格内文字。图片、格式、页眉和页脚请在原文件查看。',
   compose: '按实际情况填写每一项，预览全文后下载新的 DOCX。',
-  layout: '处理正文中独占一段的嵌入图片和普通表格。图片按原比例缩放，表格实际宽度还受内容影响。',
-  merge:
-    '按下方顺序分页合并，使用第一份的页面和样式。适用于单节普通段落和表格，含图片、引用或修订时将停止。',
-  split: '按识别到的同级标题拆为独立 DOCX，首章之前的内容单列为前言。支持单节普通段落和表格。',
+  layout: '支持嵌入和浮动图片、嵌套及浮动表格。嵌入图片居中时，同段文字也会居中。',
+  merge: '按下方顺序分页合并，保留各份文件的分节、页眉页脚、图片、编号和样式。主题沿用第一份。',
+  split:
+    '按同级标题拆为独立 DOCX，首章之前的内容单列为前言。各章保留图片、分节、页眉页脚和编号样式。',
 };
 
 function requestDownload(file: WordFile) {
@@ -45,6 +45,8 @@ function options(kind: Tool, data: FormData, template: keyof typeof templates): 
   const text = (key: string) => String(data.get(key) ?? '');
   const number = (key: string) => Number(text(key));
   switch (kind) {
+    case 'contents':
+      return { kind, mode: text('contentsMode') as 'static' | 'dynamic' | 'word' };
     case 'pages':
       return {
         kind,
@@ -52,6 +54,8 @@ function options(kind: Tool, data: FormData, template: keyof typeof templates): 
         firstNumber: number('firstNumber'),
         header: text('header'),
         footer: text('footer'),
+        replaceExisting: data.has('replaceExisting'),
+        useWord: data.has('useWord'),
       };
     case 'compose':
       return {
@@ -242,6 +246,16 @@ export function WordTools({ busy }: { busy: boolean }) {
               </div>
             </>
           )}
+          {kind === 'contents' && (
+            <label>
+              目录处理方式
+              <select name="contentsMode">
+                <option value="static">生成静态目录或核对已有目录</option>
+                <option value="dynamic">写入动态目录，打开后更新页码</option>
+                <option value="word">动态目录并用本机 Word 刷新页码（便携版）</option>
+              </select>
+            </label>
+          )}
           {kind === 'pages' && (
             <>
               <label>
@@ -263,7 +277,7 @@ export function WordTools({ busy }: { busy: boolean }) {
                   required
                 />
               </label>
-              <p>填 2 可隐藏首页页码及页眉。第 3 页起按手动分页符计数，目标分页符应在段末。</p>
+              <p>填 2 可隐藏首页页码。默认按分节、手动分页和文档上次保存的分页标记定位。</p>
               <label>
                 第一个页码的数字
                 <input
@@ -274,6 +288,14 @@ export function WordTools({ busy }: { busy: boolean }) {
                   defaultValue={1}
                   required
                 />
+              </label>
+              <label className="word-tools-check">
+                <input type="checkbox" name="replaceExisting" />
+                允许在副本中替换已有页脚和指定的页眉
+              </label>
+              <label className="word-tools-check">
+                <input type="checkbox" name="useWord" />
+                使用本机 Word 重新分页定位（便携版）
               </label>
             </>
           )}

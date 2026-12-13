@@ -8,7 +8,6 @@ import { analyze, roleLabel } from './analysis';
 import {
   all,
   child,
-  children,
   elements,
   ensure,
   paragraph,
@@ -16,6 +15,7 @@ import {
   requireText,
   setWordAttr,
   validateNumber,
+  W,
   word,
   type WordDocument,
 } from './package';
@@ -132,6 +132,76 @@ const WP = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawi
 const PIC = 'http://schemas.openxmlformats.org/drawingml/2006/picture';
 const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
 
+function resizePicture(image: Element, widthMm: number) {
+  const extent = child(image, 'extent', WP);
+  const transform = child(child(all(image, 'pic', PIC)[0], 'spPr', PIC), 'xfrm', A);
+  const size = child(transform, 'ext', A);
+  const originalWidth = Number(extent?.getAttribute('cx'));
+  const originalHeight = Number(extent?.getAttribute('cy'));
+  if (!extent || !(originalWidth > 0 && originalHeight > 0)) return false;
+  const width = widthMm * 36000;
+  const height = Math.round((width * originalHeight) / originalWidth);
+  if (!Number.isSafeInteger(height) || height <= 0 || height > 20_000_000)
+    throw new Error('图片比例异常，请减小宽度。');
+  for (const box of [extent, size]) {
+    if (!box) continue;
+    box.setAttribute('cx', String(width));
+    box.setAttribute('cy', String(height));
+  }
+  // A relative width/height takes precedence over the absolute extent in Word.
+  for (const relative of elements(image).filter((node) =>
+    ['sizeRelH', 'sizeRelV'].includes(node.localName),
+  ))
+    image.removeChild(relative);
+  return true;
+}
+
+function centerPicture(image: Element, p: Element) {
+  const xml = p.ownerDocument;
+  if (image.localName === 'anchor') {
+    const horizontal =
+      child(image, 'positionH', WP) ??
+      image.insertBefore(
+        xml.createElementNS(WP, 'wp:positionH'),
+        child(image, 'positionV', WP) ?? child(image, 'extent', WP) ?? null,
+      );
+    image.setAttribute('simplePos', '0');
+    horizontal.setAttribute('relativeFrom', 'column');
+    horizontal.textContent = '';
+    horizontal.appendChild(xml.createElementNS(WP, 'wp:align')).textContent = 'center';
+    return;
+  }
+  const props = child(p, 'pPr') ?? p.insertBefore(word(xml, 'pPr'), p.firstChild);
+  const align = ensure(props, 'jc', [
+    'textDirection',
+    'textAlignment',
+    'outlineLvl',
+    'rPr',
+    'sectPr',
+  ]);
+  setWordAttr(align, 'val', 'center');
+}
+
+function addCaptions(p: Element, labels: string[]) {
+  const parent = p.parentNode!;
+  let after = p;
+  for (const label of labels) {
+    let next = after.nextSibling;
+    while (next && next.nodeType !== 1) next = next.nextSibling;
+    const following = next as Element | null;
+    if (following?.localName === 'p' && following.textContent === label) after = following;
+    else
+      after = parent.insertBefore(paragraph(p.ownerDocument, label, 'center'), after.nextSibling);
+  }
+  // A paragraph's section boundary must follow its last caption.
+  const section = child(child(p, 'pPr'), 'sectPr');
+  if (section && after !== p) {
+    const props =
+      child(after, 'pPr') ?? after.insertBefore(word(p.ownerDocument, 'pPr'), after.firstChild);
+    if (!child(props, 'sectPr')) props.appendChild(section);
+  }
+}
+
 export function layoutObjects(doc: WordDocument, options: LayoutOptions) {
   const { imageWidthMm, centerImages, caption, tableWidthPercent, tableAlign } = options;
   if (imageWidthMm !== undefined) validateNumber(imageWidthMm, 1, 400, '图片宽度（毫米）');
@@ -143,68 +213,41 @@ export function layoutObjects(doc: WordDocument, options: LayoutOptions) {
   const lines: string[] = [];
   if (imageWidthMm !== undefined || centerImages || caption) {
     for (const [index, p] of doc.paragraphs.entries()) {
-      const images = all(p, 'inline', WP);
-      if (!images.length) continue;
-      const image = images[0]!;
-      const drawing = image.parentNode;
-      if (
-        images.length !== 1 ||
-        all(p, 'drawing').length !== 1 ||
-        p.parentNode !== doc.body ||
-        drawing?.parentNode?.parentNode !== p ||
-        all(image, 'pic', PIC).length !== 1 ||
-        all(p, 't').some((text) => text.textContent?.trim()) ||
-        all(p, 'pPrChange').length ||
-        all(p, 'sectPr').length
-      )
-        continue;
-      if (imageWidthMm !== undefined) {
-        const extent = child(image, 'extent', WP);
-        const transforms = all(image, 'xfrm', A);
-        const size = child(transforms[0], 'ext', A);
-        const originalWidth = Number(extent?.getAttribute('cx'));
-        const originalHeight = Number(extent?.getAttribute('cy'));
-        if (
-          !extent ||
-          !size ||
-          transforms.length !== 1 ||
-          !(originalWidth > 0 && originalHeight > 0)
-        )
-          continue;
-        const width = imageWidthMm * 36000;
-        const height = Math.round((width * originalHeight) / originalWidth);
-        if (!Number.isSafeInteger(height) || height <= 0 || height > 20_000_000)
-          throw new Error('图片比例异常，请减小宽度。');
-        for (const box of [extent, size]) {
-          box.setAttribute('cx', String(width));
-          box.setAttribute('cy', String(height));
-        }
+      if (all(p, 'pPrChange').length || all(p, 'rPrChange').length) continue;
+      const labels: string[] = [];
+      for (const drawing of all(p, 'drawing')) {
+        // A text box may contain additional paragraphs and drawings of its own.
+        let owner = drawing.parentNode as Element;
+        while (owner && owner !== p && !['p', 'del', 'moveFrom'].includes(owner.localName))
+          owner = owner.parentNode as Element;
+        if (owner !== p) continue;
+        const image = child(drawing, 'inline', WP) ?? child(drawing, 'anchor', WP);
+        if (!image || all(image, 'pic', PIC).length !== 1) continue;
+        if (imageWidthMm !== undefined && !resizePicture(image, imageWidthMm)) continue;
+        if (centerImages) centerPicture(image, p);
+        pictures++;
+        const label = caption ? `${caption} ${pictures}` : '';
+        if (label) labels.push(label);
+        const kind = image.localName === 'anchor' ? '浮动图片' : '嵌入图片';
+        lines.push(
+          `第 ${index + 1} 段 · ${kind}${imageWidthMm ? `等比缩放至 ${imageWidthMm} 毫米宽` : ''}${centerImages ? ' 居中' : ''} ${label}`,
+        );
       }
-      if (centerImages) {
-        const props = child(p, 'pPr') ?? p.insertBefore(word(doc.xml, 'pPr'), p.firstChild);
-        const align = ensure(props, 'jc', ['textDirection', 'textAlignment', 'outlineLvl', 'rPr']);
-        setWordAttr(align, 'val', 'center');
-      }
-      pictures++;
-      let label = '';
-      if (caption) {
-        label = `${caption} ${pictures}`;
-        const next = elements(doc.body)[elements(doc.body).indexOf(p) + 1];
-        if (next?.localName !== 'p' || next.textContent !== label)
-          doc.body.insertBefore(paragraph(doc.xml, label, 'center'), p.nextSibling);
-      }
-      lines.push(
-        `第 ${index + 1} 段 · 图片${imageWidthMm ? `等比缩放至 ${imageWidthMm} 毫米宽` : ''}${centerImages ? ' 居中' : ''} ${label}`,
-      );
+      if (labels.length) addCaptions(p, labels);
     }
     const skipped = all(doc.body, 'drawing').length - pictures;
-    if (skipped) lines.push(`保留 ${skipped} 个浮动、混排或不支持的绘图对象。`);
+    if (skipped) lines.push(`保留 ${skipped} 个带修订或无法识别的绘图对象。`);
   }
   if (tableWidthPercent !== undefined) {
-    for (const table of children(doc.body, 'tbl')) {
-      if (all(table, 'tblPrChange').length || all(table, 'tblpPr').length) continue;
+    for (const table of all(doc.body, 'tbl')) {
       const props =
         child(table, 'tblPr') ?? table.insertBefore(word(doc.xml, 'tblPr'), table.firstChild);
+      if (child(props, 'tblPrChange')) continue;
+      const floating = child(props, 'tblpPr');
+      if (floating) {
+        floating.removeAttributeNS(W, 'tblpX');
+        setWordAttr(floating, 'tblpXSpec', tableAlign);
+      }
       const later = [
         'tblCellSpacing',
         'tblInd',
@@ -223,10 +266,9 @@ export function layoutObjects(doc: WordDocument, options: LayoutOptions) {
       tables++;
     }
     lines.push(
-      `设置 ${tables} 张正文表格，首选宽度 ${tableWidthPercent}%，${{ left: '左对齐', center: '居中', right: '右对齐' }[tableAlign]}。嵌套、浮动或带修订的表格保留。`,
+      `设置 ${tables} 张表格，首选宽度 ${tableWidthPercent}%，${{ left: '左对齐', center: '居中', right: '右对齐' }[tableAlign]}。保留合并单元格和带属性修订的表格。`,
     );
   }
-  if (!pictures && !tables)
-    throw new Error('没有适用的独立嵌入图片或正文表格，请核对文档和所选设置。');
+  if (!pictures && !tables) throw new Error('没有适用的图片或表格，请核对文档和所选设置。');
   return lines;
 }

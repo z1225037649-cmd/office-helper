@@ -17,6 +17,7 @@ import {
   CT,
   mainPath,
   openDocument,
+  paragraphStyle,
   paragraphText,
   parseXml,
   R,
@@ -442,7 +443,7 @@ describe('合并与分章', () => {
     ]);
   });
 
-  it('仅在实际使用编号样式时阻止合并与拆分，按源文档和合并后的样式检查', async () => {
+  it('拒绝缺少定义的编号，合并时隔离同名样式避免引入其他文件的编号', async () => {
     const numbering = `<w:style w:type="paragraph" w:styleId="ListNumber"><w:pPr><w:numPr><w:numId w:val="5"/></w:numPr></w:pPr></w:style>`;
     const styles = `<w:styles xmlns:w="${W}">${numbering}
       <w:style w:type="paragraph" w:styleId="Steps"><w:basedOn w:val="ListNumber"/></w:style>
@@ -463,7 +464,11 @@ describe('合并与分章', () => {
     const sameId = await sample(body('Steps'), '同名样式.docx', {
       'word/styles.xml': styles.replace('w:val="5"', 'w:val="0"'),
     });
-    await expect(result({ kind: 'merge' }, plain, sameId)).rejects.toThrow(/编号列表/);
+    const isolated = await openDocument(await result({ kind: 'merge' }, plain, sameId));
+    const importedProps = child(isolated.paragraphs[5], 'pPr');
+    expect(attr(child(importedProps, 'pStyle'))).not.toBe('Steps');
+    expect(paragraphStyle(isolated, importedProps).numbered).toBe(false);
+    expect(isolated.styles.get('ListNumber')?.numId).toBe('5');
     const merged = await openDocument(await result({ kind: 'merge' }, plain, plain));
     expect(merged.paragraphs.map(paragraphText)).toEqual([
       '一、开始',
@@ -538,5 +543,258 @@ describe('合并与分章', () => {
     await expect(result({ kind: 'split', level: 1 }, refs)).rejects.toThrow(/跨段引用/);
     const style = await sample(p('其他样式', '<w:pStyle w:val="MyStyle"/>'));
     await expect(result({ kind: 'merge' }, base, style)).rejects.toThrow(/样式/);
+  });
+});
+
+describe('动态目录和实际分页', () => {
+  it('生成可刷新的原生 TOC 与 PAGEREF 域，再次生成复用书签并更新标题', async () => {
+    const action = { kind: 'contents', mode: 'dynamic' } as const;
+    const file = await sample(p('一、报送安排') + p('1.1 细则') + p('正文。'));
+    const first = await openDocument(await result(action, file));
+    const entries = all(first.body, 'fldSimple');
+    expect(entries).toHaveLength(2);
+    expect(all(first.body, 'instrText')[0]?.textContent).toContain('TOC ');
+    expect(all(first.body, 'outlineLvl').map((node) => attr(node))).toEqual(['0', '1']);
+    const names = all(first.body, 'bookmarkStart').map((node) => attr(node, 'name'));
+    expect(new Set(names).size).toBe(2);
+    entries.forEach((entry, i) => expect(attr(entry, 'instr')).toContain(`PAGEREF ${names[i]}`));
+    all(first.paragraphs[3]!, 't')[0]!.textContent = '一、新安排';
+    const updated = await openDocument(
+      await result(action, { ...file, bytes: await saveDocument(first) }),
+    );
+    expect(all(updated.body, 'sdt')).toHaveLength(1);
+    expect(all(updated.body, 'bookmarkStart')).toHaveLength(2);
+    expect(paragraphText(updated.paragraphs[1]!)).toContain('一、新安排');
+    expect(all(updated.body, 'fldChar').map((item) => attr(item, 'fldCharType'))).toEqual([
+      'begin',
+      'separate',
+      'end',
+    ]);
+  });
+
+  it('已有原生目录保留自定义参数，只标记目录域，非目录域保持原样', async () => {
+    const body =
+      '<w:p><w:r><w:fldChar w:fldCharType="begin"/><w:instrText> TO</w:instrText></w:r><w:r><w:instrText>C \\o "1-2" </w:instrText><w:fldChar w:fldCharType="separate"/><w:t>原标题</w:t><w:fldChar w:fldCharType="end"/></w:r></w:p><w:p><w:fldSimple w:instr=" AUTHOR "/></w:p>';
+    const updated = await openDocument(
+      await result({ kind: 'contents', mode: 'dynamic' }, await sample(body)),
+    );
+    expect(attr(all(updated.body, 'fldChar')[0], 'dirty')).toBe('true');
+    expect(attr(all(updated.body, 'fldSimple')[0], 'dirty')).toBe('');
+    expect(all(updated.body, 'instrText')[1]!.textContent).toContain('1-2');
+    expect(all(updated.body, 'sdt')).toHaveLength(0);
+  });
+
+  it('手动和自动分页相邻时只计一次，支持在段落中间切分并保留两侧内容和样式', async () => {
+    const file = await sample(
+      '<w:p><w:r><w:t>甲</w:t><w:br w:type="page"/><w:lastRenderedPageBreak/><w:t>乙</w:t></w:r></w:p><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>丙</w:t><w:lastRenderedPageBreak/><w:t>丁</w:t></w:r></w:p>',
+    );
+    const doc = await openDocument(
+      await result(
+        { kind: 'pages', firstNumberedPage: 3, firstNumber: 8, header: '', footer: '' },
+        file,
+      ),
+    );
+    expect(doc.paragraphs.map(paragraphText)).toEqual(['甲\n乙', '丙', '丁']);
+    expect(all(doc.body, 'sectPr')).toHaveLength(2);
+    expect(all(doc.body, 'b')).toHaveLength(2);
+    expect(attr(all(doc.body, 'pgNumType')[0], 'start')).toBe('8');
+  });
+
+  it('多节和奇偶页连续编号，授权替换后首节不再显示旧页脚', async () => {
+    const section =
+      '<w:sectPr><w:footerReference xmlns:r="' +
+      R +
+      '" w:type="default" r:id="rIdOld"/></w:sectPr>';
+    const file = await sample(
+      p('第一页', section) + p('第二页', '<w:sectPr><w:titlePg/></w:sectPr>') + p('第三页'),
+      '页码.docx',
+      { 'word/settings.xml': `<w:settings xmlns:w="${W}"><w:evenAndOddHeaders/></w:settings>` },
+      '<w:sectPr><w:pgNumType w:start="12"/></w:sectPr>',
+    );
+    const doc = await openDocument(
+      await result(
+        {
+          kind: 'pages',
+          firstNumberedPage: 2,
+          firstNumber: 5,
+          header: '测试',
+          footer: '保密',
+          replaceExisting: true,
+        },
+        file,
+      ),
+    );
+    const sections = all(doc.body, 'sectPr');
+    expect(sections.map((s) => all(s, 'footerReference').length)).toEqual([0, 3, 2]);
+    expect(sections.map((s) => all(s, 'headerReference').length)).toEqual([0, 3, 2]);
+    expect(sections.map((s) => attr(child(s, 'pgNumType'), 'start'))).toEqual(['', '5', '']);
+    const second = await openDocument(
+      await result(
+        {
+          kind: 'pages',
+          firstNumberedPage: 1,
+          firstNumber: 1,
+          header: '新页眉',
+          footer: '',
+          replaceExisting: true,
+        },
+        doc.source,
+      ),
+    );
+    expect(all(second.body, 'footerReference')).toHaveLength(7);
+    const rels = parseXml(await second.zip.file(relationsPath)!.async('string'));
+    expect(new Set(all(rels, 'Relationship', REL).map((r) => r.getAttribute('Id'))).size).toBe(4);
+  });
+
+  it('启用本机 Word 时仅提交分页参数或包含目录域的副本，核验返回 DOCX', async () => {
+    const file = await sample(p('一、标题') + p('正文'));
+    const post = vi.fn(
+      async (_url: string, init: RequestInit) =>
+        new Response(init.body, { headers: { 'X-Office-Helper': 'local-file' } }),
+    );
+    vi.stubGlobal('fetch', post);
+    const settings = { firstNumberedPage: 2, firstNumber: 3, header: '参考', footer: '办公室' };
+    await result({ kind: 'pages', ...settings, useWord: true }, file);
+    const toc = await openDocument(await result({ kind: 'contents', mode: 'word' }, file));
+    expect(post.mock.calls.map(([url]) => url)).toEqual([
+      '/local-office/pages',
+      '/local-office/contents',
+    ]);
+    const headers = new Headers(post.mock.calls[0]![1].headers);
+    expect(JSON.parse(decodeURIComponent(headers.get('X-Page-Settings')!))).toEqual(settings);
+    expect(all(toc.body, 'instrText')[0]?.textContent).toContain('TOC ');
+    vi.stubGlobal(
+      'fetch',
+      async () => new Response('bad', { headers: { 'X-Office-Helper': 'local-file' } }),
+    );
+    await expect(result({ kind: 'contents', mode: 'word' }, file)).rejects.toThrow();
+  });
+});
+
+const wpNs = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
+const aNs = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+const picNs = 'http://schemas.openxmlformats.org/drawingml/2006/picture';
+const drawing = (kind: 'anchor' | 'inline') =>
+  `<w:drawing xmlns:wp="${wpNs}" xmlns:pic="${picNs}" xmlns:a="${aNs}" xmlns:r="${R}"><wp:${kind}>${kind === 'anchor' ? '<wp:positionH relativeFrom="page"><wp:posOffset>53</wp:posOffset></wp:positionH>' : ''}<wp:extent cx="900" cy="300"/><wp:docPr id="1" name="图片"/><a:graphic><a:graphicData><pic:pic><pic:blipFill><a:blip r:embed="rIdImg"/></pic:blipFill><pic:spPr><a:xfrm><a:ext cx="900" cy="300"/></a:xfrm></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:${kind}></w:drawing>`;
+
+describe('复杂图表和带资源的章节', () => {
+  it('处理混排浮动和嵌入图片、浮动嵌套表格，重复执行题注无重复，保留原单元格合并', async () => {
+    const mixed = `<w:p><w:r><w:t>正文</w:t>${drawing('anchor')}${drawing('inline')}</w:r></w:p>`;
+    const nested = `<w:tbl><w:tblPr><w:tblpPr w:tblpX="80"/></w:tblPr><w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr>${table}${p('外表格')}</w:tc></w:tr></w:tbl>`;
+    const action = {
+      kind: 'layout',
+      imageWidthMm: 90,
+      centerImages: true,
+      caption: '图',
+      tableWidthPercent: 80,
+      tableAlign: 'center',
+    } as const;
+    const doc = await openDocument(
+      await result(action, await result(action, await sample(mixed + nested))),
+    );
+    expect(doc.paragraphs.map(paragraphText)).toEqual([
+      '正文',
+      '图 1',
+      '图 2',
+      '表格文字',
+      '外表格',
+    ]);
+    expect(all(doc.body, 'extent', wpNs).map((node) => node.getAttribute('cy'))).toEqual([
+      '1080000',
+      '1080000',
+    ]);
+    expect(all(doc.body, 'align', wpNs)[0]!.textContent).toBe('center');
+    expect(all(doc.body, 'posOffset', wpNs)).toHaveLength(0);
+    expect(all(doc.body, 'tblW').map((node) => attr(node, 'w'))).toEqual(['4000', '4000']);
+    expect(attr(all(doc.body, 'gridSpan')[0])).toBe('2');
+    expect(attr(all(doc.body, 'tblpPr')[0], 'tblpXSpec')).toBe('center');
+  });
+
+  async function richSample(name: string, color: string) {
+    const body =
+      p(`${name}章`, '<w:outlineLvl w:val="0"/>') +
+      p(`${name}列表`, '<w:pStyle w:val="Step"/>') +
+      `<w:p><w:r>${drawing('inline')}</w:r></w:p>`;
+    const doc = await sample(
+      body,
+      `${name}.docx`,
+      {
+        [relationsPath]: `<Relationships xmlns="${REL}"><Relationship Id="rIdImg" Type="${R}/image" Target="media/image1.png"/><Relationship Id="rIdHdr" Type="${R}/header" Target="header1.xml"/><Relationship Id="rIdNum" Type="${R}/numbering" Target="numbering.xml"/><Relationship Id="rIdStyle" Type="${R}/styles" Target="styles.xml"/></Relationships>`,
+        'word/media/image1.png': `正文图${name}`,
+        'word/media/image2.png': `页眉图${name}`,
+        'word/header1.xml': `<w:hdr xmlns:w="${W}">${p(`页眉${name}`)}<w:p><w:r>${drawing('inline')}</w:r></w:p></w:hdr>`,
+        'word/_rels/header1.xml.rels': `<Relationships xmlns="${REL}"><Relationship Id="rIdImg" Type="${R}/image" Target="media/image2.png"/></Relationships>`,
+        'word/styles.xml': `<w:styles xmlns:w="${W}"><w:style w:type="paragraph" w:styleId="Step"><w:name w:val="Step"/><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr><w:rPr><w:color w:val="${color}"/></w:rPr></w:style></w:styles>`,
+        'word/numbering.xml': `<w:numbering xmlns:w="${W}"><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:pStyle w:val="Step"/><w:lvlText w:val="${name}%1"/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`,
+      },
+      `<w:sectPr><w:headerReference xmlns:r="${R}" w:type="default" r:id="rIdHdr"/><w:pgSz w:w="10000"/></w:sectPr>`,
+    );
+    const zip = await JSZip.loadAsync(doc.bytes);
+    const types = await zip.file(typesPath)!.async('string');
+    zip.file(
+      typesPath,
+      types.replace(
+        '</Types>',
+        `<Default Extension="png" ContentType="image/png"/><Override PartName="/word/header1.xml" ContentType="${wordMime}.header+xml"/></Types>`,
+      ),
+    );
+    return { name: doc.name, bytes: await zip.generateAsync({ type: 'uint8array' }) };
+  }
+
+  it('普通页眉与奇偶页页眉混合合并后，每节都能读取各自的偶数页页眉', async () => {
+    const first = await richSample('甲', '000000');
+    const second = await richSample('乙', '222222');
+    const doc = await openDocument(second);
+    doc.zip.file(
+      'word/settings.xml',
+      `<w:settings xmlns:w="${W}"><w:evenAndOddHeaders/></w:settings>`,
+      { createFolders: false },
+    );
+    const merged = await openDocument(
+      await result({ kind: 'merge' }, first, { ...second, bytes: await saveDocument(doc) }),
+    );
+    const settings = parseXml(await merged.zip.file('word/settings.xml')!.async('string'));
+    expect(attr(all(settings, 'evenAndOddHeaders')[0])).toBe('1');
+    const headers = all(merged.body, 'sectPr').map((section) => all(section, 'headerReference'));
+    for (const refs of headers)
+      expect(refs.map((ref) => attr(ref, 'type'))).toEqual(['default', 'even']);
+    const [a, b] = headers.map((refs) => refs.map((ref) => ref.getAttributeNS(R, 'id')));
+    expect(a![0]).toBe(a![1]);
+    expect(b![0]).not.toBe(b![1]);
+    expect(a![0]).not.toBe(b![1]);
+  });
+
+  it('合并两份同名图片、页眉、编号、样式并重新分章，部件与各自的引用一一对应', async () => {
+    const a = await richSample('甲', '123456');
+    const b = await richSample('乙', 'abcdef');
+    const merged = await result({ kind: 'merge' }, a, b);
+    const doc = await openDocument(merged);
+    expect(all(doc.body, 'sectPr')).toHaveLength(2);
+    expect(all(doc.body, 'docPr', wpNs).map((node) => node.getAttribute('id'))).toEqual(['1', '2']);
+    const ids = doc.paragraphs
+      .filter((node) => paragraphText(node).endsWith('列表'))
+      .map((node) => paragraphStyle(doc, child(node, 'pPr')).numId);
+    expect(ids).toEqual(['1', '2']);
+    const numbering = parseXml(await doc.zip.file('word/numbering.xml')!.async('string'));
+    expect(all(numbering, 'abstractNumId').map((node) => attr(node))).toEqual(['0', '1']);
+    expect(all(numbering, 'pStyle').map((node) => attr(node))).toEqual(['Step', 'OH2_Step']);
+    const split = await JSZip.loadAsync((await result({ kind: 'split', level: 1 }, merged)).bytes);
+    expect(Object.keys(split.files)).toEqual(['01-甲章.docx', '02-乙章.docx']);
+    for (const [name, file] of Object.entries(split.files)) {
+      const chapter = await openDocument({ name, bytes: await file.async('uint8array') });
+      const label = name.includes('甲') ? '甲' : '乙';
+      expect(all(chapter.body, 'sectPr')).toHaveLength(1);
+      const images = await Promise.all(
+        chapter.zip.file(/\.png$/u).map((item) => item.async('string')),
+      );
+      expect(images.sort()).toEqual([`正文图${label}`, `页眉图${label}`].sort());
+      const header = chapter.zip.file(/header1\.xml$/u);
+      expect(header).toHaveLength(1);
+      expect(await header[0]!.async('string')).toContain(`页眉${label}`);
+      const refs = parseXml(await chapter.zip.file(relationsPath)!.async('string'));
+      const ids = new Set(all(refs, 'Relationship', REL).map((rel) => rel.getAttribute('Id')));
+      expect(ids.has(all(chapter.body, 'headerReference')[0]!.getAttributeNS(R, 'id'))).toBe(true);
+      expect(ids.has(all(chapter.body, 'blip', aNs)[0]!.getAttributeNS(R, 'embed'))).toBe(true);
+    }
   });
 });
