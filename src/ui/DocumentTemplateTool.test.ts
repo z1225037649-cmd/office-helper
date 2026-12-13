@@ -155,9 +155,9 @@ describe('逐项明确绑定，不执行上传正文指令', () => {
           session,
         }),
       );
-    expect(render()).toContain('DOCX文件：通用模板副本');
+    expect(render()).toContain('DOCX模板：通用中文报告／请示格式基线');
     expect(render()).toContain('可离线处理上传的DOCX');
-    expect(render()).toContain('非单位批准或国家标准认证');
+    expect(render()).toContain('不代表单位批准或国家标准认证');
     expect(api.inspect).not.toHaveBeenCalled();
     expect(api.prepare).not.toHaveBeenCalled();
     expect(api.apply).not.toHaveBeenCalled();
@@ -244,6 +244,24 @@ describe('逐项明确绑定，不执行上传正文指令', () => {
     expect(session.download()).toBeUndefined();
     expect(session.snapshot.roles).toEqual(roles);
     expect(session.snapshot.status).toContain('没有生成文件');
+  });
+
+  it('切换模板后清除旧角色和预览授权', async () => {
+    const { session, api, prepare, plan } = fixture();
+    await prepare();
+    const profile = structuredClone(genericReportRequestProfile);
+    profile.specification.id = 'local-phase-two-template';
+    profile.specification.title = '个人报告格式';
+
+    expect(session.selectTemplate(profile)).toBe(true);
+
+    expect(api.cancel).toHaveBeenCalledExactlyOnceWith(plan);
+    expect(session.snapshot.templateId).toBe('local-phase-two-template');
+    expect(session.snapshot.templateTitle).toBe('个人报告格式');
+    expect(session.snapshot.roles).toEqual({});
+    expect(session.snapshot.plan).toBeUndefined();
+    expect(session.snapshot.output).toBeUndefined();
+    expect(session.download()).toBeUndefined();
   });
 });
 

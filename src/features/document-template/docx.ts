@@ -1036,6 +1036,176 @@ function directBefore(xml: string, node: XmlNode, property: string): string[] {
     });
 }
 
+export interface DocxTemplateExtractedStyle {
+  kind: 'paragraph' | 'section';
+  role: string;
+  properties: TemplateParagraphProperties | TemplateSectionProperties;
+}
+
+export interface DocxTemplateStyleExtraction {
+  styles: DocxTemplateExtractedStyle[];
+  unresolvedFields: string[];
+  /** Styles come only from direct XML values, never inherited Word styles. */
+  representation: 'direct-xml-only';
+}
+
+function xmlAttribute(node: XmlNode | undefined, name: string): string | undefined {
+  if (!node) return;
+  const value = node.element.getAttributeNS(W, name);
+  return value ? value : undefined;
+}
+
+function directRunAttribute(
+  node: XmlNode,
+  elementName: string,
+  attributeName: string,
+): string | undefined {
+  const pPr = one(node, 'pPr');
+  const runs = [...(pPr ? children(pPr, 'rPr') : []), ...children(node, 'r')];
+  const values = runs.map((run) => {
+    const properties = is(run, 'rPr') ? run : one(run, 'rPr');
+    return xmlAttribute(properties && one(properties, elementName), attributeName);
+  });
+  if (!values.length || values.some((value) => value === undefined)) return;
+  const first = values[0]!;
+  return values.every((value) => value === first) ? first : undefined;
+}
+
+function extractParagraphStyle(node: XmlNode): {
+  properties: TemplateParagraphProperties;
+  unresolved: string[];
+} {
+  const properties: TemplateParagraphProperties = {};
+  const unresolved: string[] = [];
+  const captureFont = (property: 'fontEastAsia' | 'fontLatin', names: string[]) => {
+    const values = names.map((attribute) => directRunAttribute(node, 'rFonts', attribute));
+    if (values.length && values[0] && values.every((value) => value === values[0]))
+      properties[property] = values[0];
+    else unresolved.push(property);
+  };
+  captureFont('fontEastAsia', ['eastAsia']);
+  captureFont('fontLatin', ['ascii', 'hAnsi']);
+
+  const sizes = ['sz', 'szCs'].map((name) => directRunAttribute(node, name, 'val'));
+  if (sizes[0] && sizes[1] && sizes[0] === sizes[1] && /^\d+$/u.test(sizes[0]))
+    properties.fontSize = { unit: 'pt', value: Number(sizes[0]) / 2 };
+  else unresolved.push('fontSize');
+
+  const pPr = one(node, 'pPr');
+  const spacing = pPr && one(pPr, 'spacing');
+  const spacingValue = xmlAttribute(spacing, 'line');
+  const spacingRule = xmlAttribute(spacing, 'lineRule');
+  if (spacingValue && /^\d+$/u.test(spacingValue)) {
+    const value = Number(spacingValue);
+    if ((spacingRule === undefined || spacingRule === 'auto') && value > 0)
+      properties.lineSpacing = { mode: 'multiple', value: value / 240 };
+    else if ((spacingRule === 'exact' || spacingRule === 'atLeast') && value > 0)
+      properties.lineSpacing = { mode: spacingRule, unit: 'pt', value: value / 20 };
+    else unresolved.push('lineSpacing');
+  } else unresolved.push('lineSpacing');
+
+  const alignment = xmlAttribute(pPr && one(pPr, 'jc'), 'val');
+  if (alignment && ['left', 'center', 'right', 'both'].includes(alignment))
+    properties.alignment = alignment as NonNullable<TemplateParagraphProperties['alignment']>;
+  else unresolved.push('alignment');
+  return { properties, unresolved };
+}
+
+function extractSectionStyle(node: XmlNode): {
+  properties: TemplateSectionProperties;
+  unresolved: string[];
+} {
+  const properties: TemplateSectionProperties = {};
+  const unresolved: string[] = [];
+  const margins = one(node, 'pgMar');
+  for (const [property, attribute] of Object.entries(marginNames)) {
+    const value = xmlAttribute(margins, attribute);
+    if (value && /^-?\d+$/u.test(value) && Number(value) >= 0)
+      properties[property as keyof TemplateSectionProperties] = {
+        unit: 'pt',
+        value: Number(value) / 20,
+      };
+    else unresolved.push(property);
+  }
+  return { properties, unresolved };
+}
+
+/**
+ * Read common direct formatting from explicitly role-bound sample locations.
+ * Missing, inherited, conflicting, unsupported and protected values stay unresolved.
+ */
+export async function extractDocxTemplateStyles(
+  input: Uint8Array,
+  bindingInput: readonly DocxTemplateBinding[],
+): Promise<DocxTemplateStyleExtraction> {
+  const bytes = copyBytes(input);
+  const pkg = await readPackage(bytes);
+  const bindings = parseBindings(bindingInput);
+  const all = [...(await locations(pkg, 'paragraph')), ...(await locations(pkg, 'section'))];
+  if (all.length !== bindings.length) return fail('每个示例段落和节都必须明确分类或保留。');
+  const bound = new Set<string>();
+  const groups = new Map<
+    string,
+    {
+      kind: 'paragraph' | 'section';
+      role: string;
+      samples: { properties: object; unresolved: string[] }[];
+    }
+  >();
+  for (const binding of bindings) {
+    const key = `${binding.kind}:${binding.index}`;
+    const location = all.find((item) => item.kind === binding.kind && item.index === binding.index);
+    if (!location || bound.has(key) || location.sha256 !== binding.expectedSha256)
+      return fail('示例绑定重复、位置不匹配或原文已经变化。');
+    bound.add(key);
+    if (binding.role === 'preserve') continue;
+    if (!location.writable)
+      return fail(`示例的第${binding.index + 1}个位置包含受保护内容，不能提取格式。`);
+    const groupKey = `${binding.kind}:${binding.role}`;
+    const group = groups.get(groupKey) ?? {
+      kind: binding.kind,
+      role: binding.role,
+      samples: [],
+    };
+    const node = (binding.kind === 'paragraph' ? pkg.paragraphs : pkg.sections)[binding.index]!;
+    group.samples.push(
+      binding.kind === 'paragraph' ? extractParagraphStyle(node) : extractSectionStyle(node),
+    );
+    groups.set(groupKey, group);
+  }
+
+  const styles: DocxTemplateExtractedStyle[] = [];
+  const unresolvedFields: string[] = [];
+  for (const group of groups.values()) {
+    const properties = Object.create(null) as Record<string, unknown>;
+    const propertyNames = new Set(
+      group.samples.flatMap((sample) => Object.keys(sample.properties)),
+    );
+    const unresolvedNames = new Set(group.samples.flatMap((sample) => sample.unresolved));
+    for (const property of propertyNames) {
+      const values = group.samples.map(
+        (sample) => (sample.properties as Record<string, unknown>)[property],
+      );
+      if (
+        values.every(
+          (value) => value !== undefined && JSON.stringify(value) === JSON.stringify(values[0]),
+        )
+      )
+        properties[property] = values[0];
+      else unresolvedNames.add(property);
+    }
+    for (const property of unresolvedNames)
+      unresolvedFields.push(`${group.role}：${property}未显式设置、无法表示或在示例位置间不一致`);
+    if (Object.keys(properties).length)
+      styles.push({ kind: group.kind, role: group.role, properties } as DocxTemplateExtractedStyle);
+  }
+  return {
+    styles,
+    unresolvedFields: [...new Set(unresolvedFields)],
+    representation: 'direct-xml-only',
+  };
+}
+
 const protectedNames = new Set(
   'tbl fldChar fldSimple instrText bookmarkStart bookmarkEnd commentRangeStart commentRangeEnd commentReference ins del moveFrom moveTo moveFromRangeStart moveFromRangeEnd moveToRangeStart moveToRangeEnd drawing object pict sdt customXml hyperlink altChunk headerReference footerReference'.split(
     ' ',

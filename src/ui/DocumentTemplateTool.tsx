@@ -3,6 +3,7 @@ import {
   applyDocxTemplate,
   cancelDocxTemplate,
   docxTemplateLimits,
+  extractDocxTemplateStyles,
   inspectDocxTemplateSource,
   prepareDocxTemplate,
   restoreDocxTemplate,
@@ -13,7 +14,20 @@ import {
   type DocxTemplatePlan,
   type DocxTemplateReceipt,
 } from '../features/document-template/docx';
-import { genericReportRequestProfile } from '../features/document-template/generic-profile';
+import {
+  genericReportRequestProfile,
+  type DocxTemplateProfile,
+} from '../features/document-template/generic-profile';
+import { parseDocumentTemplateSpec } from '../features/document-styles/template-spec';
+import {
+  createSavedDocxTemplate,
+  documentTemplateLibraryLimit,
+  readSavedDocxTemplates,
+  suggestDocxTemplateRole,
+  type SavedDocxTemplate,
+  writeSavedDocxTemplates,
+} from '../features/document-template/authoring';
+import './document-template.css';
 
 export interface DocxTemplateToolFile {
   name: string;
@@ -34,6 +48,8 @@ interface TemplateToolApi {
 export interface DocumentTemplateToolView {
   busy: boolean;
   sourceName?: string;
+  templateId: string;
+  templateTitle: string;
   inspection?: DocxTemplateInspection;
   roles: Readonly<Record<string, string>>;
   plan?: DocxTemplatePlan;
@@ -49,6 +65,7 @@ export const documentTemplateRoleLabels: Readonly<Record<string, string>> = {
   title: '标题',
   'level1-heading': '一级标题',
   'level2-heading': '二级标题',
+  'level3-heading': '三级标题',
   body: '正文',
   'document-section': '采用模板节设置',
 };
@@ -59,24 +76,29 @@ export function documentTemplateLocationKey(
   return `${location.kind}:${location.index}`;
 }
 
-function allowedRoles(location: DocxTemplateLocation): string[] {
+export function documentTemplateAllowedRoles(
+  location: DocxTemplateLocation,
+  profile: DocxTemplateProfile = genericReportRequestProfile,
+): string[] {
   if (!location.writable) return ['preserve'];
-  return location.kind === 'paragraph'
-    ? ['preserve', 'title', 'level1-heading', 'level2-heading', 'body']
-    : ['preserve', 'document-section'];
+  const roles = profile.specification.rules
+    .filter((rule) => rule.kind === location.kind && rule.role !== 'preserve')
+    .map((rule) => rule.role);
+  return ['preserve', ...new Set(roles)];
 }
 
 /** Every location is explicitly bound to its inspected XML hash, including preserve. */
 export function documentTemplateBindings(
   inspection: DocxTemplateInspection,
   choices: Readonly<Record<string, string>>,
+  profile: DocxTemplateProfile = genericReportRequestProfile,
 ): DocxTemplateBinding[] {
   const locations = [...inspection.paragraphs, ...inspection.sections];
   const keys = new Set(locations.map(documentTemplateLocationKey));
   if (Object.keys(choices).some((key) => !keys.has(key))) throw new Error('未识别的绑定位置。');
   return locations.map((location) => {
     const role = choices[documentTemplateLocationKey(location)];
-    if (!role || !allowedRoles(location).includes(role))
+    if (!role || !documentTemplateAllowedRoles(location, profile).includes(role))
       throw new Error('请逐项明确选择角色或保留原样。');
     return {
       kind: location.kind,
@@ -103,10 +125,14 @@ const defaultApi: TemplateToolApi = {
   digest: digestBytes,
 };
 
-function emptyView(): DocumentTemplateToolView {
+function emptyView(
+  profile: DocxTemplateProfile = genericReportRequestProfile,
+): DocumentTemplateToolView {
   return {
     busy: false,
     sourceName: undefined,
+    templateId: profile.specification.id,
+    templateTitle: profile.specification.title,
     inspection: undefined,
     roles: {},
     plan: undefined,
@@ -133,11 +159,12 @@ function outputName(sourceName: string, restored: boolean): string {
  * clones a sealed plan/receipt, or publishes a result after disposal.
  */
 export class DocumentTemplateToolSession {
-  private view = emptyView();
+  private view = emptyView(genericReportRequestProfile);
   private original?: Uint8Array;
   private outputBytes?: Uint8Array;
   private savedOutput?: Uint8Array;
   private restoredBytes?: Uint8Array;
+  private profile: DocxTemplateProfile = genericReportRequestProfile;
   private generation = 0;
   private disposed = false;
   private readonly listeners = new Set<(view: DocumentTemplateToolView) => void>();
@@ -182,6 +209,46 @@ export class DocumentTemplateToolSession {
     }
   }
 
+  selectTemplate(profileInput: DocxTemplateProfile): boolean {
+    if (this.disposed || this.view.busy) return false;
+    let profile: DocxTemplateProfile;
+    try {
+      if (!/^[a-f\d]{64}$/iu.test(profileInput.referenceSha256)) throw new TypeError('摘要无效。');
+      const specification = parseDocumentTemplateSpec(structuredClone(profileInput.specification));
+      if (specification.rules.some((rule) => rule.role === 'preserve'))
+        throw new TypeError('保留角色不能配置格式。');
+      profile = {
+        referenceSha256: profileInput.referenceSha256,
+        specification,
+      };
+    } catch {
+      this.publish({ error: '模板无法读取，请重新选择有效的本地模板。' });
+      return false;
+    }
+    const identity = (value: DocxTemplateProfile) =>
+      JSON.stringify({
+        referenceSha256: value.referenceSha256,
+        specification: value.specification,
+      });
+    if (identity(this.profile) === identity(profile)) return true;
+    this.discardPlan();
+    this.generation++;
+    this.profile = profile;
+    this.outputBytes = this.savedOutput = this.restoredBytes = undefined;
+    this.publish({
+      templateId: profile.specification.id,
+      templateTitle: profile.specification.title,
+      roles: {},
+      plan: undefined,
+      output: undefined,
+      savedOutputVerified: false,
+      restoredReady: false,
+      error: '',
+      status: '模板已更换，旧预览和输出已失效。请重新逐项确认角色，再预览。',
+    });
+    return true;
+  }
+
   private async readFile(file: DocxTemplateToolFile): Promise<Uint8Array> {
     if (!/\.docx$/iu.test(file.name) || !file.size || file.size > docxTemplateLimits.fileBytes)
       throw new Error('只支持非空、至多10 MB的DOCX。');
@@ -196,7 +263,7 @@ export class DocumentTemplateToolSession {
     this.discardPlan();
     this.generation++;
     this.original = this.outputBytes = this.savedOutput = this.restoredBytes = undefined;
-    this.view = emptyView();
+    this.view = emptyView(this.profile);
     const generation = this.start();
     if (generation === undefined) return false;
     try {
@@ -229,7 +296,11 @@ export class DocumentTemplateToolSession {
       ...(this.view.inspection?.paragraphs ?? []),
       ...(this.view.inspection?.sections ?? []),
     ].find((item) => documentTemplateLocationKey(item) === documentTemplateLocationKey(location));
-    if (!actual || actual.sha256 !== location.sha256 || !allowedRoles(actual).includes(role)) {
+    if (
+      !actual ||
+      actual.sha256 !== location.sha256 ||
+      !documentTemplateAllowedRoles(actual, this.profile).includes(role)
+    ) {
       this.publish({ error: '角色或位置无效，请重新检查源文件。' });
       return false;
     }
@@ -246,12 +317,12 @@ export class DocumentTemplateToolSession {
     const generation = this.start();
     if (generation === undefined) return false;
     try {
-      const bindings = documentTemplateBindings(this.view.inspection, this.view.roles);
-      const plan = await this.api.prepare(
-        new Uint8Array(this.original),
-        genericReportRequestProfile,
-        bindings,
+      const bindings = documentTemplateBindings(
+        this.view.inspection,
+        this.view.roles,
+        this.profile,
       );
+      const plan = await this.api.prepare(new Uint8Array(this.original), this.profile, bindings);
       if (!this.current(generation)) {
         try {
           this.api.cancel(plan);
@@ -274,6 +345,62 @@ export class DocumentTemplateToolSession {
       if (this.current(generation))
         this.publish({ error: '预览未生成。请确认每个段落和节都已逐项选择有效角色或保留原样。' });
       return false;
+    } finally {
+      this.finish(generation);
+    }
+  }
+
+  applyStructureSuggestions(): boolean {
+    if (
+      this.disposed ||
+      this.view.busy ||
+      this.view.plan ||
+      this.view.output ||
+      !this.view.inspection
+    )
+      return false;
+    const roles = { ...this.view.roles };
+    for (const [index, location] of this.view.inspection.paragraphs.entries()) {
+      const suggestion = suggestDocxTemplateRole(
+        location.text,
+        index,
+        (role) => documentTemplateAllowedRoles(location, this.profile).includes(role),
+        location.writable,
+      );
+      roles[documentTemplateLocationKey(location)] = suggestion.role;
+    }
+    this.publish({
+      roles,
+      error: '',
+      status: '结构建议已填入。每个建议仍需逐项复核并可修改；识别与属性继承未验证。',
+    });
+    return true;
+  }
+
+  async extractCurrentTemplate(name: string): Promise<SavedDocxTemplate | undefined> {
+    if (!this.original || !this.view.inspection) return;
+    const generation = this.start();
+    if (generation === undefined) return;
+    try {
+      const bindings = documentTemplateBindings(
+        this.view.inspection,
+        this.view.roles,
+        this.profile,
+      );
+      const extraction = await extractDocxTemplateStyles(new Uint8Array(this.original), bindings);
+      if (!this.current(generation)) return;
+      const saved = createSavedDocxTemplate(name, this.view.inspection.sourceSha256, extraction);
+      this.publish({
+        status: `已从范文的直接格式整理出「${saved.name}」。请核对可保存的属性后再保存。`,
+        error: '',
+      });
+      return saved;
+    } catch {
+      if (this.current(generation))
+        this.publish({
+          error: '范文提取失败。请确认所有段落和节均已指定角色或保留，且至少一项格式能被直接读取。',
+        });
+      return undefined;
     } finally {
       this.finish(generation);
     }
@@ -409,7 +536,8 @@ export class DocumentTemplateToolSession {
     this.discardPlan();
     this.generation++;
     this.original = this.outputBytes = this.savedOutput = this.restoredBytes = undefined;
-    this.publish(emptyView());
+    this.profile = genericReportRequestProfile;
+    this.publish(emptyView(this.profile));
     return true;
   }
 
@@ -419,7 +547,7 @@ export class DocumentTemplateToolSession {
     this.disposed = true;
     this.original = this.outputBytes = this.savedOutput = this.restoredBytes = undefined;
     this.listeners.clear();
-    this.view = emptyView();
+    this.view = emptyView(this.profile);
   }
 }
 
@@ -458,6 +586,19 @@ export function DocumentTemplateTool({
   const [page, setPage] = useState(0);
   const [changePage, setChangePage] = useState(0);
   const [downloadError, setDownloadError] = useState('');
+  const [savedTemplates, setSavedTemplates] = useState<SavedDocxTemplate[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      return readSavedDocxTemplates(window.localStorage);
+    } catch {
+      return [];
+    }
+  });
+  const [libraryError, setLibraryError] = useState('');
+  const [libraryMessage, setLibraryMessage] = useState('');
+  const [templateName, setTemplateName] = useState('');
+  const [pendingTemplate, setPendingTemplate] = useState<SavedDocxTemplate>();
+  const [deleteConfirmation, setDeleteConfirmation] = useState('');
   useEffect(() => {
     let previousBusy = session.snapshot.busy;
     return session.subscribe((next) => {
@@ -477,6 +618,7 @@ export function DocumentTemplateTool({
   useEffect(() => {
     setPage(0);
     setDownloadError('');
+    setPendingTemplate(undefined);
   }, [view.inspection?.sourceSha256]);
   useEffect(() => {
     setChangePage(0);
@@ -487,6 +629,50 @@ export function DocumentTemplateTool({
     (location) => !!view.roles[documentTemplateLocationKey(location)],
   ).length;
   const allChosen = locations.length > 0 && selectedCount === locations.length;
+  const selectedTemplate = savedTemplates.find((item) => item.id === view.templateId);
+  const selectedProfile = selectedTemplate?.profile ?? genericReportRequestProfile;
+  const canSaveTemplate = savedTemplates.length < documentTemplateLibraryLimit;
+  const extractTemplate = async () => {
+    setLibraryError('');
+    setLibraryMessage('');
+    if (savedTemplates.some((item) => item.name === templateName.trim())) {
+      setLibraryError('已有同名模板，请换一个名称。');
+      return;
+    }
+    const extracted = await session.extractCurrentTemplate(templateName);
+    if (extracted) setPendingTemplate(extracted);
+  };
+  const storePendingTemplate = () => {
+    if (!pendingTemplate || typeof window === 'undefined') return;
+    try {
+      const next = [...savedTemplates, pendingTemplate];
+      writeSavedDocxTemplates(window.localStorage, next);
+      setSavedTemplates(next);
+      setPendingTemplate(undefined);
+      setTemplateName('');
+      setLibraryError('');
+      setLibraryMessage('个人模板已保存在此浏览器的本机存储中。上传新文档即可复用。');
+      session.selectTemplate(pendingTemplate.profile);
+    } catch (reason) {
+      setLibraryError(
+        reason instanceof Error ? reason.message : '无法保存模板。请检查本地存储空间。',
+      );
+    }
+  };
+  const deleteSavedTemplate = (id: string) => {
+    if (typeof window === 'undefined') return;
+    try {
+      const next = savedTemplates.filter((item) => item.id !== id);
+      writeSavedDocxTemplates(window.localStorage, next);
+      setSavedTemplates(next);
+      if (view.templateId === id) session.selectTemplate(genericReportRequestProfile);
+      setDeleteConfirmation('');
+      setLibraryError('');
+      setLibraryMessage('已从本机模板库删除。');
+    } catch (reason) {
+      setLibraryError(reason instanceof Error ? reason.message : '无法更新本机模板库。');
+    }
+  };
   const download = (restored: boolean) => {
     if (blocked) return;
     const file = session.download(restored);
@@ -499,15 +685,143 @@ export function DocumentTemplateTool({
     }
   };
   return (
-    <details className="activity">
-      <summary>DOCX文件：通用模板副本</summary>
+    <details className="activity document-template-tool">
+      <summary>DOCX模板：{view.templateTitle}</summary>
       <p>
         本地文件工具可离线处理上传的DOCX，不调用当前文档接口。逐段、逐节选择角色，预览后生成独立下载，不覆盖上传原件。
       </p>
       <p>
-        基线：通用中文报告／请示项目选择，非单位批准或国家标准认证。字体安装、替代字体、分页和Word／WPS原生循环尚未验收。
+        内置通用中文报告／请示样式是项目选择，不代表单位批准或国家标准认证。自定义样式只读取用户明确分类的范文直接格式。模板保存在本机浏览器，不保存DOCX内容。
       </p>
       <p>运行环境需支持XML解析、SHA-256及有界raw-DEFLATE流解压；不支持时拒绝处理。</p>
+      <label>
+        选择排版模板
+        <select
+          value={view.templateId}
+          disabled={blocked}
+          onChange={(event) => {
+            const id = event.currentTarget.value;
+            const chosen = savedTemplates.find((item) => item.id === id);
+            session.selectTemplate(chosen?.profile ?? genericReportRequestProfile);
+            setPendingTemplate(undefined);
+            setDeleteConfirmation('');
+            setLibraryMessage('');
+          }}
+        >
+          <option value={genericReportRequestProfile.specification.id}>通用中文报告／请示</option>
+          {savedTemplates.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {selectedTemplate && (
+        <div className="document-template-delete">
+          {deleteConfirmation === selectedTemplate.id ? (
+            <>
+              <span>删除“{selectedTemplate.name}”？</span>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={blocked}
+                onClick={() => deleteSavedTemplate(selectedTemplate.id)}
+              >
+                确认删除
+              </button>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={blocked}
+                onClick={() => setDeleteConfirmation('')}
+              >
+                取消
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={blocked}
+              onClick={() => setDeleteConfirmation(selectedTemplate.id)}
+            >
+              删除当前个人模板
+            </button>
+          )}
+        </div>
+      )}
+      {libraryError && (
+        <p className="error-card" role="alert">
+          {libraryError}
+        </p>
+      )}
+      {libraryMessage && <p role="status">{libraryMessage}</p>}
+      <details className="document-template-create">
+        <summary>从范文保存个人模板</summary>
+        <p>
+          上传排版正确的DOCX范文后，为各段指定角色，再提取字体、字号、行距、对齐和页边距。只有范文明写且一致的值会保存。
+        </p>
+        <label>
+          模板名称
+          <input
+            type="text"
+            value={templateName}
+            maxLength={80}
+            disabled={blocked || !canSaveTemplate}
+            onChange={(event) => setTemplateName(event.currentTarget.value)}
+          />
+        </label>
+        <button
+          type="button"
+          className="secondary-button"
+          disabled={
+            blocked || !view.inspection || !allChosen || !templateName.trim() || !canSaveTemplate
+          }
+          onClick={() => void extractTemplate()}
+        >
+          检查范文的直接格式
+        </button>
+        {!canSaveTemplate && <p>本机最多保存12份个人模板，请先删除一份。</p>}
+        {pendingTemplate && (
+          <section className="document-template-extracted" aria-label="范文格式提取结果">
+            <h3>请核对后保存：{pendingTemplate.name}</h3>
+            {pendingTemplate.profile.specification.rules.map((rule) => (
+              <div key={rule.id}>
+                <strong>{documentTemplateRoleLabels[rule.role] ?? rule.role}</strong>
+                <ul>
+                  {Object.entries(rule.properties).map(([property, value]) => (
+                    <li key={property}>
+                      {property}：{JSON.stringify(value)}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+            <p>未确定的属性会继续保留原样。</p>
+            <ul>
+              {pendingTemplate.profile.specification.unresolvedFields.slice(0, 12).map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={blocked}
+              onClick={storePendingTemplate}
+            >
+              保存到本地模板库
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={blocked}
+              onClick={() => setPendingTemplate(undefined)}
+            >
+              取消
+            </button>
+          </section>
+        )}
+      </details>
       <label>
         上传DOCX源文件（至多10 MB）
         <input
@@ -531,9 +845,27 @@ export function DocumentTemplateTool({
             已明确选择{selectedCount}／{locations.length}
             项。没有默认角色；受保护项目也需逐项选择保留原样。序号是XML位置，不是Word页码。
           </p>
+          <button
+            type="button"
+            className="secondary-button"
+            disabled={blocked || !!view.plan || !!view.output}
+            onClick={() => session.applyStructureSuggestions()}
+          >
+            按文字结构填入建议角色
+          </button>
           <ol start={page * pageSize + 1}>
             {locations.slice(page * pageSize, (page + 1) * pageSize).map((location) => {
               const key = documentTemplateLocationKey(location);
+              const suggestion =
+                location.kind === 'paragraph'
+                  ? suggestDocxTemplateRole(
+                      location.text,
+                      location.index,
+                      (role) =>
+                        documentTemplateAllowedRoles(location, selectedProfile).includes(role),
+                      location.writable,
+                    )
+                  : undefined;
               return (
                 <li key={key}>
                   <p>
@@ -541,6 +873,15 @@ export function DocumentTemplateTool({
                     {location.text ? location.text.slice(0, 1000) : '（无文字）'}
                     {location.text.length > 1000 ? '（仅显示前1000字符；绑定使用完整XML哈希）' : ''}
                   </p>
+                  {suggestion && (
+                    <p
+                      className={`document-template-suggestion confidence-${suggestion.confidence}`}
+                    >
+                      结构建议：{documentTemplateRoleLabels[suggestion.role] ?? suggestion.role}（
+                      {suggestion.reason}）
+                    </p>
+                  )}
+                  {location.kind === 'section' && <p>页面节设置需人工确认。</p>}
                   {!location.writable && (
                     <p>仅可保留：{location.reason ?? '当前范围不支持安全修改'}</p>
                   )}
@@ -555,7 +896,7 @@ export function DocumentTemplateTool({
                       <option value="" disabled>
                         请选择角色或保留原样
                       </option>
-                      {allowedRoles(location).map((role) => (
+                      {documentTemplateAllowedRoles(location, selectedProfile).map((role) => (
                         <option key={role} value={role}>
                           {documentTemplateRoleLabels[role]}
                         </option>
