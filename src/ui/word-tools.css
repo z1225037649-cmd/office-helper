@@ -1,0 +1,73 @@
+.word-tools {
+  color: #415447;
+  overflow-wrap: anywhere;
+}
+
+.word-tools fieldset {
+  border: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.word-tools label {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0;
+  font-weight: 600;
+}
+
+.word-tools .word-tools-check {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.word-tools :is(input:not([type='checkbox']), select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px;
+  border-radius: 6px;
+  border: 1px solid #bdccbe;
+  background: white;
+  color: #29362e;
+  font: inherit;
+  font-weight: 400;
+}
+
+.word-tools :is(select, input, textarea):focus-visible {
+  outline: 2px solid #36765d;
+  outline-offset: 2px;
+}
+
+.word-tools p,
+.word-tools li {
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.word-tools :is(ul, ol) {
+  padding-left: 1.4em;
+  margin: 8px 0;
+}
+
+.word-tools li {
+  display: list-item;
+  padding: 5px 0;
+}
+
+.word-tools section {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid #d9e1d2;
+  background: #fbfcf9;
+  border-radius: 8px;
+}
+
+.word-tools .secondary-button {
+  width: auto;
+  padding: 6px 10px;
+  margin: 4px;
+}
