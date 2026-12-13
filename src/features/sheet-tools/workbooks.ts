@@ -1,4 +1,6 @@
 import * as XLSX from '@e965/xlsx';
+import JSZip from 'jszip';
+import { reserveName } from '../file-tools/layout';
 import { validateSheetBatchXlsxOutputSize } from '../sheet-batch/limits';
 import type { SheetBatchPlan, SheetBatchPreviewRow, SheetCellValue } from '../sheet-batch/types';
 import { serializeSheetBatchXlsx } from '../sheet-batch/xlsx';
@@ -172,4 +174,16 @@ export function serializeToolResult(output: ToolResult): ArrayBuffer {
     type: 'array',
   });
   return bytes instanceof ArrayBuffer ? bytes : new Uint8Array(bytes).buffer;
+}
+
+/** Reuse the exact groups shown in the preview. File names have stricter rules than sheet names. */
+export async function serializeSplitArchive(output: ToolResult) {
+  if (!output.sheets.length) throw new TypeError('没有可拆分的工作表。');
+  const archive = new JSZip();
+  const used = new Set<string>();
+  for (const sheet of output.sheets) {
+    const name = reserveName(sheet.name, '.xlsx', used);
+    archive.file(name, serializeSheetBatchXlsx(sheet.columns, sheet.rows, sheet.name));
+  }
+  return archive.generateAsync({ type: 'arraybuffer' });
 }

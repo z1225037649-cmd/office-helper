@@ -1,5 +1,6 @@
 import { sheetBatchOutputLimits } from '../sheet-batch/limits';
 import type { SheetBatchPlan, SheetCellValue } from '../sheet-batch/types';
+import { splitContacts } from './contacts';
 import { blank, display, fieldIndex, result, withResults } from './tables';
 
 export const cleaningLabels = {
@@ -203,7 +204,8 @@ export const operationLabels = {
   sequence: '按当前顺序编序号',
   fill: '用上方的值填空白',
   constant: '用指定文字填空白',
-  join: '合并两列',
+  join: '按选择顺序合并多列',
+  contact: '智能拆分姓名和地址',
   split: '按分隔符拆列',
 };
 export type FieldOperation = keyof typeof operationLabels;
@@ -212,7 +214,7 @@ export function editFields(
   plan: SheetBatchPlan,
   operation: FieldOperation,
   field: string,
-  second: string,
+  second: string | readonly string[],
   argument: string,
 ) {
   const name = operationLabels[operation];
@@ -221,18 +223,22 @@ export function editFields(
       withResults(plan, name, ['序号'], (_, i) => [i + 1]),
     ]);
   }
-  const column = fieldIndex(plan.columns, field);
   if (operation === 'join') {
-    const other = fieldIndex(plan.columns, second);
-    if (column === other) throw new TypeError('请选择两个不同的字段。');
-    const sheet = withResults(plan, name, [`${field} + ${second}`], (row) => [
-      [row[column], row[other]]
+    const fields = [field, ...(typeof second === 'string' ? [second] : second)];
+    if (fields.length < 2 || new Set(fields).size !== fields.length)
+      throw new TypeError('请选择至少两个不同的字段。');
+    const indexes = fields.map((value) => fieldIndex(plan.columns, value));
+    const sheet = withResults(plan, name, [fields.join(' + ')], (row) => [
+      indexes
+        .map((index) => row[index])
         .filter((v) => !blank(v))
         .map(display)
         .join(argument),
     ]);
     return result(`已合并 ${sheet.rows.length} 行，空白项跳过。`, [sheet]);
   }
+  if (operation === 'contact') return splitContacts(plan, field);
+  const column = fieldIndex(plan.columns, field);
   if (operation === 'split') {
     if (!argument) throw new TypeError('请输入一个分隔符。');
     let count = 1;

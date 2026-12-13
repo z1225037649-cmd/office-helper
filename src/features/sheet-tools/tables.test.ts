@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { SheetTools } from '../../ui/SheetTools';
 import { createSheetBatchPlan } from '../sheet-batch/consolidate';
 import type { SheetBatchSource, SheetCellValue } from '../sheet-batch/types';
+import { correctContact } from './contacts';
 import { checkField, cleanField, editFields, type CheckRule, type CleaningRule } from './fields';
 import { chartPoints, summarize } from './statistics';
 import { matchColumns, splitSheets } from './tables';
@@ -209,6 +210,68 @@ describe('清洗、检查和整理字段', () => {
     expect(() => editFields(columnPlan(['A'.repeat(200)]), 'split', '原文', '', 'A')).toThrow(
       '200 列',
     );
+  });
+
+  it('按勾选顺序合并任意多列，保留数值零、布尔值及原字段', () => {
+    const plan = createSheetBatchPlan([
+      {
+        sourceLabel: '名册',
+        headers: ['省', '市', '街道', '序号', '启用'],
+        rows: [
+          ['福建', '福州', null, 0, false],
+          ['四川', '成都', '春熙路', 12, true],
+        ],
+      },
+    ]);
+    const output = editFields(plan, 'join', '序号', ['省', '市', '街道', '启用'], '-');
+    expect(output.sheets[0]!.rows.map((row) => row[0])).toEqual([
+      '0-福建-福州-false',
+      '12-四川-成都-春熙路-true',
+    ]);
+    expect(output.sheets[0]!.rows[0]!.slice(1, 6)).toEqual(plan.rows[0]!.values);
+    expect(() => editFields(plan, 'join', '省', ['市', '省'], '')).toThrow('不同');
+    expect(() => editFields(plan, 'join', '省', [], '')).toThrow('至少两个');
+  });
+
+  it.each([
+    ['张华广东省深圳市南山区科苑路1号', '张华', '广东省深圳市南山区科苑路1号'],
+    ['欧阳小明北京市朝阳区青年路3号', '欧阳小明', '北京市朝阳区青年路3号'],
+    ['李小军成都市龙泉驿区龙都北路', '李小军', '成都市龙泉驿区龙都北路'],
+    ['收货人：王敏，收货地址：山西省晋中市，育才街11号', '王敏', '山西省晋中市，育才街11号'],
+    [
+      '买买提·艾力 新疆维吾尔自治区乌鲁木齐市天山区',
+      '买买提·艾力',
+      '新疆维吾尔自治区乌鲁木齐市天山区',
+    ],
+    ['王方 | 中山路 32 号', '王方', '中山路 32 号'],
+    ['收件地址：南京市玄武区龙蟠路1号，收件人：徐明', '徐明', '南京市玄武区龙蟠路1号'],
+    ['施明，上海', '施明', '上海'],
+  ])('识别姓名地址 %s，保留原文和来源', (raw, name, address) => {
+    const sheet = editFields(columnPlan([raw]), 'contact', '原文', '', '').sheets[0]!;
+    expect(sheet.rows[0]).toEqual([name, address, '自动拆分', raw, '甲', '', '', 1]);
+  });
+
+  it('分界不明时留空，允许逐行校正并保留来源和原值', () => {
+    const raw = ['广东省广州市天河区', '张华', '刘中山路20号', '', '张三德胜门'];
+    const plan = columnPlan(raw);
+    const sheet = editFields(plan, 'contact', '原文', '', '').sheets[0]!;
+    expect(sheet.rows.every((row) => row[0] === '' && row[1] === '' && row[2] === '待核对')).toBe(
+      true,
+    );
+    const updated = correctContact(sheet, 4, ' 张三 ', '德胜门');
+    expect(updated.sheets[0]!.rows[4]).toEqual([
+      '张三',
+      '德胜门',
+      '已核对',
+      raw[4],
+      '甲',
+      '',
+      '',
+      5,
+    ]);
+    expect(updated.summary).toContain('4 行待核对');
+    expect(sheet.rows[4]![2]).toBe('待核对');
+    expect(() => correctContact(sheet, 4, '张三', ' ')).toThrow('补全');
   });
 });
 
