@@ -1,0 +1,146 @@
+import * as XLSX from '@e965/xlsx';
+import { describe, expect, it } from 'vitest';
+import { createSheetBatchPlan } from '../sheet-batch/consolidate';
+import { readXlsxRange } from '../sheet-batch/xlsx';
+import { generateFormula, inspectFormula, parseArea } from './formulas';
+import { splitSheets } from './tables';
+import {
+  auditFormulas,
+  readInspectionBook,
+  serializeToolResult,
+  visibleStatistics,
+} from './workbooks';
+
+function sampleBook() {
+  const workbook = XLSX.utils.book_new();
+  const sheet = XLSX.utils.aoa_to_sheet([
+    ['金额', '合计'],
+    [2, 1],
+    [4, 1],
+    [8, 1],
+    [10, 1],
+    ['20', 1],
+    [4, 100],
+    [2],
+    [3, 1],
+    [3, 1],
+  ]);
+  for (let r = 2; r <= 5; r++) sheet[`B${r}`] = { t: 'n', f: `A${r}*$A$2`, v: 9 };
+  sheet.B6 = { t: 'n', f: 'A5*$A$2', v: 9 };
+  sheet.B9 = { t: 'e', f: '#REF!+2', v: 23 };
+  sheet.B10 = { t: 'n', f: "'丢失的页'!A1", v: 10 };
+  sheet.A8 = { t: 'n', f: 'A2*8', v: 16 };
+  sheet['!rows'] = [{}, {}, { hidden: true }, {}, { hidden: true }];
+  XLSX.utils.book_append_sheet(workbook, sheet, '原表');
+  return readInspectionBook('明细.xlsx', XLSX.write(workbook, { type: 'array', bookType: 'xlsx' }));
+}
+
+describe('常用公式生成', () => {
+  it.each([
+    ['求和 B2:B20', '=SUM(B2:B20)'],
+    ['请帮我计算 B2 到 B20 的平均值', '=AVERAGE(B2:B20)'],
+    ['可见行求和 $b$1:b9', '=SUBTOTAL(109,$B$1:B9)'],
+    ['A2 的空白计数', '=COUNTBLANK(A2)'],
+    ['中位数 b2：d7', '=MEDIAN(B2:D7)'],
+    ['A3占$C$3的比例', '=A3/$C$3'],
+    ['B2 乘以 C2', '=B2*C2'],
+  ])('支持完整输入 %s', (input, formula) => expect(generateFormula(input)).toBe(formula));
+  it.each([
+    '不要合计A1:A2',
+    '合计A1:A2并写回',
+    '最大值A0',
+    '求和 XFE2:XFE6',
+    '合计A2:B1',
+    '合计A1:A2)+SUM(D4',
+    '合计A1:A1048577',
+  ])('阻止无效范围或额外操作 %s', (input) => expect(() => generateFormula(input)).toThrow());
+  it('区分绝对地址、工作表名、函数名和文字', () => {
+    const inspected = inspectFormula(
+      'IF(A4="A5#REF!",LOG10($B$5),\'原表\'!$C4)',
+      4,
+      new Set(['原表']),
+    );
+    expect(inspected.pattern).toBe('IF(A[0]="A5#REF!",LOG10($B$5),\'原表\'!$C[0])');
+    expect(inspected.problems).toEqual([]);
+    expect(parseArea('$XFD$1048576')).toEqual({
+      s: { r: 1048575, c: 16383 },
+      e: { r: 1048575, c: 16383 },
+    });
+  });
+});
+
+describe('XLSX 只读检查和独立导出', () => {
+  it('按公式元数据定位相对引用偏移、缺式、常量和失效引用，结果中的原始公式以文字保存', () => {
+    const audit = auditFormulas(sampleBook(), '原表', 'B2:B10');
+    const rows = audit.sheets[0]!.rows;
+    expect(rows[0]).toEqual(['B2', '未发现异常', '=A2*$A$2', '明细.xlsx', '原表', 'B2:B10']);
+    expect(rows[4]?.[1]).toContain('相对引用');
+    expect(rows[5]?.[1]).toContain('固定值');
+    expect(rows[6]?.[1]).toContain('缺少公式');
+    expect(rows[7]?.[1]).toContain('#REF!');
+    expect(rows[7]?.[1]).toContain('Excel 错误值');
+    expect(rows[8]?.[1]).toContain('找不到工作表');
+    const workbook = XLSX.read(serializeToolResult(audit), { type: 'array' });
+    expect(workbook.Sheets['公式检查']?.C2.v).toBe('=A2*$A$2');
+    expect(workbook.Sheets['公式检查']?.C2.f).toBeUndefined();
+  });
+
+  it('只统计可见行，跳过公式缓存和文本数字，保留隐藏间隙后的原始行号', () => {
+    const book = sampleBook();
+    const output = visibleStatistics(book, '原表', 'A2:A8', false);
+    expect(output.sheets[0]?.rows[0]?.slice(0, 6)).toEqual(['全部', 5, 100, 3, 2, 14]);
+    expect(output.sheets[1]?.rows.map((row) => row.at(-1))).toEqual([2, 4, 6, 7, 8]);
+    expect(output.sheets[1]?.rows[4]?.[2]).toBe('=A2*8');
+    expect(visibleStatistics(book, '原表', 'A2:A8', true).sheets[0]?.rows[0]?.[5]).toBe(34);
+    expect(() => visibleStatistics(book, '原表', 'B9', false)).toThrow('Excel 错误值');
+    expect(() => visibleStatistics(book, '原表', 'A3', false)).toThrow('没有可见行');
+  });
+
+  it('拒绝错误文件、错误工作表、超范围、跨列和超限请求', () => {
+    const book = sampleBook();
+    expect(() => readInspectionBook('错误.xlsx', new Uint8Array([1, 2]).buffer)).toThrow('有效');
+    expect(() => readInspectionBook('过大.xlsx', new ArrayBuffer(10485761))).toThrow('10 MB');
+    expect(() => auditFormulas(book, '无', 'A2:A5')).toThrow('工作表');
+    expect(() => auditFormulas(book, '原表', 'C2:C5')).toThrow('交集');
+    expect(() => auditFormulas(book, '原表', 'A2:B5')).toThrow('一列');
+    expect(() => auditFormulas(book, '原表', 'A2:A100002')).toThrow('上限');
+  });
+
+  it('拆表写入真实命名的多 Sheet 工作簿，保留日期毫秒、前导零、布尔值和公式样文本', () => {
+    const timestamp = new Date('2024-02-29T12:34:56.123Z');
+    const plan = createSheetBatchPlan([
+      {
+        sourceLabel: '明细表',
+        headers: ['地区', '编号', '日期', '标记'],
+        rows: [
+          ['华东', '001', timestamp, false],
+          ['华/南', '=A2', 42, true],
+        ],
+      },
+    ]);
+    const bytes = serializeToolResult(splitSheets(plan, '地区'));
+    const workbook = XLSX.read(bytes, { type: 'array', cellFormula: true });
+    expect(workbook.SheetNames).toEqual(['华东', '华_南']);
+    expect(workbook.Sheets['华_南']?.B2.f).toBeUndefined();
+    expect(readXlsxRange(bytes, '结果.xlsx', '华东', 'A1:H2').rows[0]).toEqual([
+      '华东',
+      '001',
+      timestamp,
+      false,
+      '明细表',
+      '',
+      '',
+      1,
+    ]);
+    expect(readXlsxRange(bytes, '结果.xlsx', '华_南', 'A1:H2').rows[0]).toEqual([
+      '华/南',
+      '=A2',
+      42,
+      true,
+      '明细表',
+      '',
+      '',
+      2,
+    ]);
+  });
+});
