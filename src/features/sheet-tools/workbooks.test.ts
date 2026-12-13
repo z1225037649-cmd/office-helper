@@ -1,4 +1,5 @@
 import * as XLSX from '@e965/xlsx';
+import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
 import { createSheetBatchPlan } from '../sheet-batch/consolidate';
 import { readXlsxRange } from '../sheet-batch/xlsx';
@@ -7,6 +8,7 @@ import { splitSheets } from './tables';
 import {
   auditFormulas,
   readInspectionBook,
+  serializeSplitArchive,
   serializeToolResult,
   visibleStatistics,
 } from './workbooks';
@@ -44,6 +46,31 @@ describe('常用公式生成', () => {
     ['中位数 b2：d7', '=MEDIAN(B2:D7)'],
     ['A3占$C$3的比例', '=A3/$C$3'],
     ['B2 乘以 C2', '=B2*C2'],
+    ['统计 B2:B20 大于等于 80 的人数', '=COUNTIF(B2:B20,">=80")'],
+    ['A2 到 A20 非空的个数', '=COUNTIF(A2:A20,"<>")'],
+    ['条件统计 A2:A20 为空', '=COUNTIF(A2:A20,"")'],
+    ['统计B2:B20>=$D$4', '=COUNTIF(B2:B20,">="&$D$4)'],
+    ['条件计数 B3:B6 包含“A *?~且B”', '=COUNTIF(B3:B6,"*A ~*~?~~且B*")'],
+    ['统计 A1:A20是“技术部”并且B1:B20≠0 的数量', '=COUNTIFS(A1:A20,"=技术部",B1:B20,"<>0")'],
+    ['条件求和 A2:A6=技术部，B2:B6', '=SUMIF(A2:A6,"=技术部",B2:B6)'],
+    ['条件求和 B2:B20 > 0', '=SUMIF(B2:B20,">0")'],
+    [
+      '当 A2:A20 为“财务部”且 B2:B20 大于 0 时，求和 C2:C20',
+      '=SUMIFS(C2:C20,A2:A20,"=财务部",B2:B20,">0")',
+    ],
+    [
+      '在 名单!B2:B20 中查找 A2，返回 名单!D2:D20',
+      "=INDEX('名单'!D2:D20,MATCH(A2,'名单'!B2:B20,0))",
+    ],
+    ['查找 $A2 在 d2:d40 中对应的 B2:B40', '=INDEX(B2:B40,MATCH($A2,D2:D40,0))'],
+    [
+      "查找匹配 A2，'人事 名单'!B2:B20，'人事 名单'!$D$2:$D$20",
+      "=INDEX('人事 名单'!$D$2:$D$20,MATCH(A2,'人事 名单'!B2:B20,0))",
+    ],
+    [
+      "在 'O''Brien'!$B$2:$B$20 中查找 A2，返回 C2:C20",
+      "=INDEX(C2:C20,MATCH(A2,'O''Brien'!$B$2:$B$20,0))",
+    ],
   ])('支持完整输入 %s', (input, formula) => expect(generateFormula(input)).toBe(formula));
   it.each([
     '不要合计A1:A2',
@@ -53,6 +80,17 @@ describe('常用公式生成', () => {
     '合计A2:B1',
     '合计A1:A2)+SUM(D4',
     '合计A1:A1048577',
+    '条件求和 A2:A5=技术部，B2:B6',
+    '条件计数 A2:A20=1，B2:B20',
+    '统计 A2:A10>=80 且 B2:B9=1',
+    '统计A2:A20大于',
+    '统计A2:A20为财务部并删除其余行',
+    '条件计数A2:A20>0)+SUM(C2:C20',
+    '查找 A2 在 B2:C10 中对应的 C2:C10',
+    '查找 A2 在 B2:B10 中对应的 C2:C11',
+    '查找 A2 在 B2:B10 中对应的 XFE2:XFE10',
+    "在 '[外部.xlsx]表'!A1:A20 中查找 B1，返回 C1:C20",
+    '不要在 名单!B2:B20 中查找 A2，返回 名单!D2:D20',
   ])('阻止无效范围或额外操作 %s', (input) => expect(() => generateFormula(input)).toThrow());
   it('区分绝对地址、工作表名、函数名和文字', () => {
     const inspected = inspectFormula(
@@ -174,5 +212,36 @@ describe('XLSX 只读检查和独立导出', () => {
       '',
       2,
     ]);
+  });
+
+  it('按预览结果将每组写入独立 XLSX，ZIP 文件名兼容 Windows 并消除重名', async () => {
+    const date = new Date('2025-08-15T09:43:21.987Z');
+    const source = createSheetBatchPlan([
+      {
+        sourceLabel: '上报表.xlsx',
+        headers: ['地区', '编号', '时间', '启用'],
+        rows: [
+          ['华<东', '001', date, false],
+          ['华>东', '=1+2', date, true],
+          ['华<东', '003', date, true],
+          ['CON', '004', date, false],
+          ['../A', '005', date, true],
+        ],
+      },
+    ]);
+    const output = splitSheets(source, '地区');
+    const zip = await JSZip.loadAsync(await serializeSplitArchive(output), { checkCRC32: true });
+    const names = Object.keys(zip.files);
+    expect(names).toEqual(['华_东.xlsx', '华_东 (2).xlsx', '_CON.xlsx', '.._A.xlsx']);
+    for (const [index, name] of names.entries()) {
+      const bytes = await zip.file(name)!.async('arraybuffer');
+      const expected = output.sheets[index]!;
+      const book = XLSX.read(bytes, { type: 'array' });
+      expect(book.SheetNames).toEqual([expected.name]);
+      expect(book.Sheets[expected.name]?.B2.f).toBeUndefined();
+      const result = readXlsxRange(bytes, name, expected.name, `A1:H${expected.rows.length + 1}`);
+      expect(result.rows).toEqual(expected.rows);
+      expect(result.sourceHeaders).toEqual(expected.columns);
+    }
   });
 });

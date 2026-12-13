@@ -3,6 +3,7 @@ import { backupFiles, downloadFile } from '../services/local-files';
 import { Copy, Download } from 'lucide-react';
 import type { SheetBatchPlan, SheetBatchSource } from '../features/sheet-batch/types';
 import { drawGroupChart, type GroupChart } from '../features/sheet-tools/chart';
+import { correctContact } from '../features/sheet-tools/contacts';
 import {
   checkField,
   checkLabels,
@@ -22,6 +23,7 @@ import {
   matchColumns,
   splitSheets,
   type ToolResult,
+  type ToolTable,
 } from '../features/sheet-tools/tables';
 import type { InspectionBook } from '../features/sheet-tools/workbooks';
 import {
@@ -40,7 +42,7 @@ const tasks = {
   roster: '合并名单、查重、比对上期并统计部门人数',
   match: '跨表匹配补列',
   summary: '分类汇总',
-  split: '按字段拆成多张工作表',
+  split: '按字段拆成多张工作表或独立文件',
   clean: '清洗日期、手机、金额和字符',
   check: '检查身份证、手机、金额、日期和自定义规则',
   formula: '用文字生成公式',
@@ -48,7 +50,7 @@ const tasks = {
   chart: '生成分组统计图',
   stats: '统计最大值、最小值、中位数和占比',
   visible: '只统计可见行',
-  edit: '编序号、填空白、合并或拆分列',
+  edit: '编序号、填空白、合并多列或拆分姓名地址',
 };
 type Task = keyof typeof tasks;
 
@@ -183,6 +185,40 @@ function MatchInputs({ sources }: { sources: readonly SheetBatchSource[] }) {
         ))}
       </fieldset>
       <p>按原值和类型逐行匹配，空白或重复的关键字段留待核对。</p>
+    </>
+  );
+}
+
+function JoinInputs({ columns }: { columns: readonly string[] }) {
+  const [selected, setSelected] = useState<string[]>([]);
+  return (
+    <>
+      <fieldset className="sheet-tools-checklist">
+        <legend>依次勾选要合并的字段</legend>
+        {columns.map((column) => (
+          <label className="sheet-tools-check" key={column}>
+            <input
+              type="checkbox"
+              checked={selected.includes(column)}
+              onChange={(event) =>
+                setSelected(
+                  event.target.checked
+                    ? [...selected, column]
+                    : selected.filter((value) => value !== column),
+                )
+              }
+            />
+            {column}
+          </label>
+        ))}
+      </fieldset>
+      {selected.map((column) => (
+        <input key={column} type="hidden" name="joinField" value={column} />
+      ))}
+      <p>
+        {selected.length < 2 ? '至少选择两列。' : `合并顺序为 ${selected.join(' → ')}。`}
+        空白项会跳过。
+      </p>
     </>
   );
 }
@@ -335,6 +371,110 @@ function Output({ output }: { output: ToolResult }) {
   );
 }
 
+function ContactReview({
+  sheet,
+  field,
+  save,
+  dirty,
+  setDirty,
+}: {
+  sheet: ToolTable;
+  field: string;
+  save: (output: ToolResult) => void;
+  dirty: boolean;
+  setDirty: (value: boolean) => void;
+}) {
+  const [index, setIndex] = useState(() =>
+    Math.max(
+      0,
+      sheet.rows.findIndex((row) => row[2] === '待核对'),
+    ),
+  );
+  const [error, setError] = useState('');
+  const row = sheet.rows[index];
+  if (!row) return null;
+  const pending = sheet.rows.findIndex((item) => item[2] === '待核对');
+  return (
+    <details className="sheet-tools" open={pending >= 0 || dirty}>
+      <summary>逐行核对姓名和地址</summary>
+      <div className="sheet-tools-body">
+        <label>
+          查看第几条记录（共 {sheet.rows.length} 条）
+          <input
+            type="number"
+            min={1}
+            max={sheet.rows.length}
+            disabled={dirty}
+            value={index + 1}
+            onChange={(event) => {
+              const value = event.target.valueAsNumber - 1;
+              if (sheet.rows[value]) setIndex(value);
+            }}
+          />
+        </label>
+        {pending >= 0 && pending !== index && (
+          <button className="secondary-button" disabled={dirty} onClick={() => setIndex(pending)}>
+            跳到待核对的第 {pending + 1} 条
+          </button>
+        )}
+        <p>
+          原文为“{display(row[sheet.columns.indexOf(field)])}”（{display(row[2])}）
+        </p>
+        <form
+          key={index}
+          className="sheet-tools-fields"
+          onChange={() => setDirty(true)}
+          onReset={() => {
+            setDirty(false);
+            setError('');
+          }}
+          onSubmit={(event) => {
+            event.preventDefault();
+            const data = new FormData(event.currentTarget);
+            try {
+              const corrected = correctContact(
+                sheet,
+                index,
+                String(data.get('name')),
+                String(data.get('address')),
+              );
+              save(corrected);
+              setDirty(false);
+              setError('');
+              const next = corrected.sheets[0]!.rows.findIndex((item) => item[2] === '待核对');
+              if (next >= 0) setIndex(next);
+            } catch (cause) {
+              setError(cause instanceof Error ? cause.message : '请核对姓名和地址。');
+            }
+          }}
+        >
+          <label>
+            姓名
+            <input name="name" required maxLength={32767} defaultValue={display(row[0])} />
+          </label>
+          <label>
+            地址
+            <textarea name="address" required maxLength={32767} defaultValue={display(row[1])} />
+          </label>
+          {error && (
+            <p role="alert" className="sheet-batch-error">
+              {error}
+            </p>
+          )}
+          <button type="submit" className="primary-button">
+            确认并更新预览
+          </button>
+          {dirty && (
+            <button type="reset" className="secondary-button">
+              放弃本条修改
+            </button>
+          )}
+        </form>
+      </div>
+    </details>
+  );
+}
+
 function WorkflowFields({
   plan,
   request,
@@ -413,6 +553,8 @@ function TaskForm({
   const [cleaning, setCleaning] = useState<CleaningRule>('date');
   const [checking, setChecking] = useState<CheckRule>('id');
   const [operation, setOperation] = useState<FieldOperation>('sequence');
+  const [contactField, setContactField] = useState('');
+  const [contactDirty, setContactDirty] = useState(false);
   const [chartKind, setChartKind] = useState<ChartKind>('bar');
   const [book, setBook] = useState<InspectionBook>();
   const [sheetName, setSheetName] = useState('');
@@ -432,6 +574,8 @@ function TaskForm({
 
   function clear() {
     setOutput(undefined);
+    setContactField('');
+    setContactDirty(false);
     setChart(undefined);
     setFormula('');
     setStatus('');
@@ -510,7 +654,12 @@ function TaskForm({
       case 'check':
         return setOutput(checkField(plan, field, checking, argument, text('maximum')));
       case 'edit':
-        return setOutput(editFields(plan, operation, field, text('second'), argument));
+        if (operation === 'contact') setContactField(field);
+        if (operation === 'join') {
+          const [first, ...others] = data.getAll('joinField').map(String);
+          return setOutput(editFields(plan, operation, first ?? '', others, argument));
+        }
+        return setOutput(editFields(plan, operation, field, '', argument));
       case 'summary':
       case 'chart':
       case 'stats': {
@@ -526,17 +675,17 @@ function TaskForm({
       }
     }
   }
-  async function downloadResult() {
+  async function downloadResult(separateFiles = false) {
     if (!output) return;
-    const { serializeToolResult } = await import('../features/sheet-tools/workbooks');
+    const { serializeToolResult, serializeSplitArchive } =
+      await import('../features/sheet-tools/workbooks');
     if (!mounted.current) return;
-    const bytes = serializeToolResult(output);
-    download(
-      new Blob([bytes], {
-        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      }),
-      `${tasks[task]}.xlsx`,
-    );
+    const bytes = separateFiles ? await serializeSplitArchive(output) : serializeToolResult(output);
+    if (!mounted.current) return;
+    const type = separateFiles
+      ? 'application/zip'
+      : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    download(new Blob([bytes], { type }), separateFiles ? '分组工作簿.zip' : `${tasks[task]}.xlsx`);
     setStatus('已交给浏览器下载，请在下载目录核对结果。');
   }
   const inspection = task === 'audit' || task === 'visible';
@@ -593,12 +742,19 @@ function TaskForm({
             <>
               <label>
                 想算什么？
-                <input name="request" required placeholder="例如，求和 B2:B20" maxLength={128} />
+                <input name="request" required placeholder="例如，求和 B2:B20" maxLength={512} />
               </label>
               <p>
                 可以写“B2 到 B20 的平均值”“可见行求和 B2:B20”“B2 乘以
                 C2”，也支持最大值、最小值、中位数、计数、非空计数和空白计数。
               </p>
+              <details>
+                <summary>条件计数、条件求和与跨表查找示例</summary>
+                <p>统计 B2:B20 大于等于 80 的人数</p>
+                <p>当 A2:A20 为“财务部”且 B2:B20 大于 0 时，求和 C2:C20</p>
+                <p>在 名单!B2:B20 中查找 A2，返回 名单!D2:D20</p>
+                <p>跨表查找取第一个匹配项。表名含空格时加单引号，如 '入职 名单'!D2:D20。</p>
+              </details>
             </>
           )}
           {inspection && (
@@ -674,15 +830,18 @@ function TaskForm({
           {(task === 'split' ||
             task === 'clean' ||
             task === 'check' ||
-            (task === 'edit' && operation !== 'sequence')) && (
+            (task === 'edit' && operation !== 'sequence' && operation !== 'join')) && (
             <Field
               name="field"
               label={task === 'split' ? '按哪个字段拆表？' : '要处理的字段'}
               columns={columns}
             />
           )}
-          {task === 'edit' && operation === 'join' && (
-            <Field name="second" label="合并到右边的字段" columns={columns} />
+          {task === 'edit' && operation === 'join' && <JoinInputs columns={columns} />}
+          {task === 'edit' && operation === 'contact' && (
+            <p>
+              可识别“张华广东省深圳市南山区…”或带姓名、地址标签的记录。分界不明确时留空，预览后可逐行修正。
+            </p>
           )}
           {task === 'edit' && ['join', 'split', 'constant'].includes(operation) && (
             <label>
@@ -784,6 +943,15 @@ function TaskForm({
       {output && (
         <>
           <Output key={identity(output)} output={output} />
+          {contactField && (
+            <ContactReview
+              sheet={output.sheets[0]!}
+              field={contactField}
+              save={setOutput}
+              dirty={contactDirty}
+              setDirty={setContactDirty}
+            />
+          )}
           {task === 'workflow' && plan && (
             <>
               <button
@@ -807,14 +975,27 @@ function TaskForm({
           <button
             type="button"
             className="secondary-button"
-            disabled={busy || pending}
-            onClick={() => void run(downloadResult)}
+            disabled={busy || pending || contactDirty}
+            onClick={() => void run(() => downloadResult())}
           >
             <Download size={16} />
-            {task === 'workflow' || task === 'roster'
-              ? '确认流程并下载完整 XLSX 结果'
-              : '下载完整 XLSX 结果'}
+            {task === 'split'
+              ? '下载一个含全部工作表的 XLSX'
+              : task === 'workflow' || task === 'roster'
+                ? '确认流程并下载完整 XLSX 结果'
+                : '下载完整 XLSX 结果'}
           </button>
+          {task === 'split' && (
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={busy || pending}
+              onClick={() => void run(() => downloadResult(true))}
+            >
+              <Download size={16} />
+              打包下载 {output.sheets.length} 个独立 XLSX 文件（ZIP）
+            </button>
+          )}
         </>
       )}
       {error && (
