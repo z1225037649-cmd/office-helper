@@ -1,0 +1,95 @@
+.sheet-tools {
+  margin-block: 16px;
+  border: 1px solid #cddbd2;
+  border-radius: 10px;
+  color: var(--ink);
+  background: #f8fbf8;
+  font-size: 15px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.sheet-tools summary {
+  padding: 12px;
+  min-height: 44px;
+  color: var(--green);
+  font-weight: 700;
+  cursor: pointer;
+}
+.sheet-tools-body,
+.sheet-tools-fields,
+.sheet-tools-checklist,
+.sheet-tools label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.sheet-tools-body {
+  padding: 0 12px 14px;
+}
+.sheet-tools p {
+  margin: 0;
+}
+.sheet-tools label {
+  gap: 4px;
+}
+.sheet-tools-checklist {
+  max-height: 15rem;
+  overflow-y: auto;
+  gap: 0;
+}
+.sheet-tools label.sheet-tools-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+.sheet-tools input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--green);
+  flex-shrink: 0;
+}
+.sheet-tools select,
+.sheet-tools input:not([type='checkbox']) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 8px;
+  border: 1px solid #a9beaf;
+  border-radius: 6px;
+  background: white;
+  color: inherit;
+  font: inherit;
+}
+.sheet-tools button {
+  min-height: 44px;
+  white-space: normal;
+}
+.sheet-tools :focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+.sheet-tools .sheet-batch-table-wrap table {
+  font-size: 0.95em;
+  white-space: pre-wrap;
+}
+.sheet-tools-graph {
+  max-width: 100%;
+  overflow-x: auto;
+  border-radius: 6px;
+  background: white;
+}
+.sheet-tools-graph canvas {
+  display: block;
+  max-width: none;
+  height: auto;
+}
+.large-text .sheet-tools {
+  font-size: 18px;
+}

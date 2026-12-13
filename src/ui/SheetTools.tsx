@@ -1,0 +1,634 @@
+import { useEffect, useRef, useState } from 'react';
+import { Copy, Download } from 'lucide-react';
+import type { SheetBatchPlan, SheetBatchSource } from '../features/sheet-batch/types';
+import { drawGroupChart, type GroupChart } from '../features/sheet-tools/chart';
+import {
+  checkField,
+  checkLabels,
+  cleanField,
+  cleaningLabels,
+  editFields,
+  operationLabels,
+  type CheckRule,
+  type CleaningRule,
+  type FieldOperation,
+} from '../features/sheet-tools/fields';
+import { generateFormula } from '../features/sheet-tools/formulas';
+import { chartPoints, summarize, type ChartKind } from '../features/sheet-tools/statistics';
+import {
+  display,
+  matchColumns,
+  splitSheets,
+  type ToolResult,
+} from '../features/sheet-tools/tables';
+import type { InspectionBook } from '../features/sheet-tools/workbooks';
+import './sheet-tools.css';
+
+const tasks = {
+  match: '跨表匹配补列',
+  summary: '分类汇总',
+  split: '按字段拆成多张工作表',
+  clean: '清洗日期、手机、金额和字符',
+  check: '检查身份证、手机、金额、日期和自定义规则',
+  formula: '用文字生成公式',
+  audit: '检查缺式、错式和引用异常',
+  chart: '生成分组统计图',
+  stats: '统计最大值、最小值、中位数和占比',
+  visible: '只统计可见行',
+  edit: '编序号、填空白、合并或拆分列',
+};
+type Task = keyof typeof tasks;
+
+interface SheetToolsProps {
+  busy: boolean;
+  plan?: SheetBatchPlan;
+  sources?: readonly SheetBatchSource[];
+}
+
+const identities = new WeakMap<object, number>();
+let nextIdentity = 1;
+function identity(item: object) {
+  if (!identities.has(item)) identities.set(item, nextIdentity++);
+  return identities.get(item);
+}
+
+function download(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.download = name;
+  link.href = url;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function Field({
+  name,
+  label,
+  columns,
+  optional,
+}: {
+  name: string;
+  label: string;
+  columns: readonly string[];
+  optional?: string;
+}) {
+  return (
+    <label>
+      {label}
+      <select name={name} defaultValue="" required={!optional}>
+        <option value="">{optional ?? '选择字段'}</option>
+        {columns.map((column) => (
+          <option key={column} value={column}>
+            {column}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function RuleSelector<T extends string>({
+  label,
+  choices,
+  value,
+  change,
+}: {
+  label: string;
+  choices: Record<T, string>;
+  value: T;
+  change: (item: T) => void;
+}) {
+  return (
+    <label>
+      {label}
+      <select value={value} onChange={(event) => change(event.currentTarget.value as T)}>
+        {(Object.keys(choices) as T[]).map((key) => (
+          <option key={key} value={key}>
+            {choices[key]}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function MatchInputs({ sources }: { sources: readonly SheetBatchSource[] }) {
+  const [left, setLeft] = useState(0);
+  const [right, setRight] = useState(1);
+  function chooseLeft(index: number) {
+    if (right === index) setRight(left);
+    setLeft(index);
+  }
+  return (
+    <>
+      <label>
+        主表
+        <select
+          name="left"
+          value={left}
+          onChange={(event) => chooseLeft(Number(event.currentTarget.value))}
+        >
+          {sources.map((source, i) => (
+            <option key={i} value={i}>
+              {source.sourceLabel}
+            </option>
+          ))}
+        </select>
+      </label>
+      <Field
+        key={`left-${left}`}
+        label="主表关键字段"
+        name="leftKey"
+        columns={sources[left]!.headers}
+      />
+      <label>
+        补充表
+        <select
+          name="right"
+          value={right}
+          onChange={(event) => setRight(Number(event.currentTarget.value))}
+        >
+          {sources.map(
+            (source, i) =>
+              i !== left && (
+                <option key={i} value={i}>
+                  {source.sourceLabel}
+                </option>
+              ),
+          )}
+        </select>
+      </label>
+      <Field
+        key={`right-${right}`}
+        label="补充表关键字段"
+        name="rightKey"
+        columns={sources[right]!.headers}
+      />
+      <fieldset key={right} className="sheet-tools-checklist">
+        <legend>需要补充的字段</legend>
+        {sources[right]!.headers.map((field) => (
+          <label className="sheet-tools-check" key={field}>
+            <input type="checkbox" name="supplement" value={field} />
+            {field}
+          </label>
+        ))}
+      </fieldset>
+      <p>按原值和类型逐行匹配，空白或重复的关键字段留待核对。</p>
+    </>
+  );
+}
+
+function ChartPreview({ chart }: { chart: GroupChart }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    try {
+      drawGroupChart(canvas.current!, chart);
+      setError('');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '当前窗口无法绘制图表。');
+    }
+  }, [chart]);
+  return (
+    <>
+      <div className="sheet-tools-graph" role="region" aria-label="统计图，可横向查看" tabIndex={0}>
+        <canvas ref={canvas} role="img" aria-label={chart.title} />
+      </div>
+      {error ? (
+        <p className="sheet-batch-error" role="alert">
+          {error}
+        </p>
+      ) : (
+        <button
+          type="button"
+          className="secondary-button"
+          onClick={() =>
+            canvas.current?.toBlob((blob) => {
+              if (blob) download(blob, '分组统计图.png');
+              else setError('图表图片生成失败。');
+            })
+          }
+        >
+          <Download size={16} />
+          下载图表 PNG
+        </button>
+      )}
+    </>
+  );
+}
+
+function Output({ output }: { output: ToolResult }) {
+  const [index, setIndex] = useState(0);
+  const sheet = output.sheets[index]!;
+  return (
+    <>
+      <p role="status" className="sheet-batch-status">
+        {output.summary}
+      </p>
+      {output.sheets.length > 1 && (
+        <label>
+          预览工作表
+          <select value={index} onChange={(e) => setIndex(Number(e.currentTarget.value))}>
+            {output.sheets.map(({ name, rows }, i) => (
+              <option value={i} key={name}>
+                {name}（{rows.length} 行）
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <p>
+        {sheet.name}共 {sheet.rows.length} 行{sheet.rows.length > 10 ? '，预览前 10 行' : ''}
+        。下载文件包含完整结果，公式按文本保留。
+      </p>
+      <div
+        className="sheet-batch-table-wrap"
+        role="region"
+        aria-label={`${sheet.name}预览`}
+        tabIndex={0}
+      >
+        <table>
+          <thead>
+            <tr>
+              {sheet.columns.map((column) => (
+                <th key={column}>{column}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {sheet.rows.slice(0, 10).map((row, i) => (
+              <tr key={i}>
+                {row.map((value, j) => (
+                  <td key={j}>{display(value) || '—'}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+function TaskForm({ task, busy, plan, sources = [] }: SheetToolsProps & { task: Task }) {
+  const [cleaning, setCleaning] = useState<CleaningRule>('date');
+  const [checking, setChecking] = useState<CheckRule>('id');
+  const [operation, setOperation] = useState<FieldOperation>('sequence');
+  const [chartKind, setChartKind] = useState<ChartKind>('bar');
+  const [book, setBook] = useState<InspectionBook>();
+  const [sheetName, setSheetName] = useState('');
+  const [output, setOutput] = useState<ToolResult>();
+  const [chart, setChart] = useState<GroupChart>();
+  const [formula, setFormula] = useState('');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const [status, setStatus] = useState('');
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  function clear() {
+    setOutput(undefined);
+    setChart(undefined);
+    setFormula('');
+    setStatus('');
+    setError('');
+  }
+  async function run(action: () => Promise<void>) {
+    if (busy || pending) return;
+    setPending(true);
+    setError('');
+    setStatus('');
+    try {
+      await action();
+    } catch (cause) {
+      if (mounted.current)
+        setError(cause instanceof Error ? cause.message : '请核对所选文件和规则后重试。');
+    } finally {
+      if (mounted.current) setPending(false);
+    }
+  }
+  async function load(file: File | undefined) {
+    setBook(undefined);
+    setSheetName('');
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) throw new TypeError('请选用 10 MB 以内的 XLSX 工作簿。');
+    const { readInspectionBook } = await import('../features/sheet-tools/workbooks');
+    const next = readInspectionBook(file.name, await file.arrayBuffer());
+    if (!mounted.current) return;
+    setBook(next);
+    setSheetName(next.workbook.SheetNames[0]!);
+  }
+  async function preview(data: FormData) {
+    clear();
+    const text = (name: string) => String(data.get(name) ?? '');
+    const includeText = data.has('includeText');
+    const field = text('field');
+    const argument = text('argument');
+    if (task === 'formula') return setFormula(generateFormula(text('request')));
+    if (task === 'audit' || task === 'visible') {
+      if (!book) throw new TypeError('请先选择 XLSX 工作簿。');
+      const { auditFormulas, visibleStatistics } =
+        await import('../features/sheet-tools/workbooks');
+      if (!mounted.current) return;
+      return setOutput(
+        task === 'audit'
+          ? auditFormulas(book, sheetName, text('range'))
+          : visibleStatistics(book, sheetName, text('range'), includeText),
+      );
+    }
+    if (task === 'match')
+      return setOutput(
+        matchColumns(
+          sources[Number(text('left'))]!,
+          sources[Number(text('right'))]!,
+          text('leftKey'),
+          text('rightKey'),
+          data.getAll('supplement').map(String),
+        ),
+      );
+    if (!plan) throw new TypeError('请先添加数据范围。');
+    switch (task) {
+      case 'split':
+        return setOutput(splitSheets(plan, field));
+      case 'clean':
+        return setOutput(cleanField(plan, field, cleaning, argument));
+      case 'check':
+        return setOutput(checkField(plan, field, checking, argument));
+      case 'edit':
+        return setOutput(editFields(plan, operation, field, text('second'), argument));
+      case 'summary':
+      case 'chart':
+      case 'stats': {
+        const measure = text('measure');
+        const stats = summarize(plan, field, measure, includeText);
+        if (task === 'chart')
+          setChart({
+            title: `按${field}统计${measure ? `${measure}合计` : '记录数'}`,
+            kind: chartKind,
+            points: chartPoints(stats.sheets[0]!, measure, chartKind),
+          });
+        return setOutput(stats);
+      }
+    }
+  }
+  async function downloadResult() {
+    if (!output) return;
+    const { serializeToolResult } = await import('../features/sheet-tools/workbooks');
+    if (!mounted.current) return;
+    const bytes = serializeToolResult(output);
+    download(
+      new Blob([bytes], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      }),
+      `${tasks[task]}.xlsx`,
+    );
+    setStatus('已交给浏览器下载，请在下载目录核对结果。');
+  }
+  const inspection = task === 'audit' || task === 'visible';
+  const stats = task === 'summary' || task === 'chart' || task === 'stats';
+  const custom = ['contains', 'starts', 'equals', 'length'].includes(checking);
+  if (task === 'match' && sources.length < 2) return <p>请先在上方添加主表和补充表两个来源。</p>;
+  if (task !== 'match' && task !== 'formula' && !inspection && !plan)
+    return <p>请先在上方添加 CSV、TSV 文件或 XLSX 工作表范围。</p>;
+  const columns = plan?.columns ?? [];
+  return (
+    <>
+      <form
+        onChange={clear}
+        onSubmit={(event) => {
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          void run(() => preview(data));
+        }}
+      >
+        <fieldset className="sheet-tools-fields" disabled={busy || pending}>
+          {task === 'match' && <MatchInputs sources={sources} />}
+          {task === 'formula' && (
+            <>
+              <label>
+                想算什么？
+                <input name="request" required placeholder="例如，求和 B2:B20" maxLength={128} />
+              </label>
+              <p>
+                可以写“B2 到 B20 的平均值”“可见行求和 B2:B20”“B2 乘以
+                C2”，也支持最大值、最小值、中位数、计数、非空计数和空白计数。
+              </p>
+            </>
+          )}
+          {inspection && (
+            <>
+              <label>
+                选择要检查的 XLSX 工作簿
+                <input
+                  type="file"
+                  accept=".xlsx"
+                  onChange={(e) => {
+                    const file = e.currentTarget.files?.[0];
+                    e.currentTarget.value = '';
+                    void run(() => load(file));
+                  }}
+                />
+              </label>
+              {book && (
+                <>
+                  <p>
+                    {book.fileName} · 已用范围 {book.workbook.Sheets[sheetName]?.['!ref'] ?? '空表'}
+                  </p>
+                  <label>
+                    工作表
+                    <select
+                      value={sheetName}
+                      onChange={(event) => setSheetName(event.currentTarget.value)}
+                    >
+                      {book.workbook.SheetNames.map((name) => (
+                        <option value={name} key={name}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    单列数据范围，去掉表头
+                    <input key={sheetName} name="range" required placeholder="例如 D2:D60" />
+                  </label>
+                </>
+              )}
+              <p>
+                {task === 'audit'
+                  ? '请选择应逐行填写公式的区域。检查原文件中保存的公式、错误值、工作表引用和多数公式的相对引用规律。'
+                  : '依据已保存工作簿的隐藏行标记统计可见数值，跳过公式和数组公式。'}
+              </p>
+            </>
+          )}
+          {task === 'edit' && (
+            <RuleSelector
+              label="整理方法"
+              choices={operationLabels}
+              value={operation}
+              change={setOperation}
+            />
+          )}
+          {task === 'clean' && (
+            <RuleSelector
+              label="清洗规则"
+              choices={cleaningLabels}
+              value={cleaning}
+              change={setCleaning}
+            />
+          )}
+          {task === 'check' && (
+            <RuleSelector
+              label="检查规则"
+              choices={checkLabels}
+              value={checking}
+              change={setChecking}
+            />
+          )}
+          {(task === 'split' ||
+            task === 'clean' ||
+            task === 'check' ||
+            (task === 'edit' && operation !== 'sequence')) && (
+            <Field
+              name="field"
+              label={task === 'split' ? '按哪个字段拆表？' : '要处理的字段'}
+              columns={columns}
+            />
+          )}
+          {task === 'edit' && operation === 'join' && (
+            <Field name="second" label="合并到右边的字段" columns={columns} />
+          )}
+          {task === 'edit' && ['join', 'split', 'constant'].includes(operation) && (
+            <label>
+              {operation === 'constant' ? '填入的文字' : '分隔符'}
+              <input
+                key={operation}
+                name="argument"
+                required={operation !== 'join'}
+                defaultValue={operation === 'constant' ? '' : '，'}
+              />
+            </label>
+          )}
+          {task === 'clean' && cleaning === 'special' && (
+            <label>
+              另要删除的字符（可留空）
+              <input name="argument" />
+            </label>
+          )}
+          {task === 'check' && custom && (
+            <label>
+              {checking === 'length' ? '应有字符数' : '要核对的文字'}
+              <input key={checking} name="argument" required />
+            </label>
+          )}
+          {task === 'check' && checking === 'id' && (
+            <p>本地检查位数、出生日期、顺序码和校验码，身份真实性需另行核对。</p>
+          )}
+          {(task === 'summary' || task === 'chart') && (
+            <Field name="field" label="分组字段" columns={columns} />
+          )}
+          {stats && (
+            <Field
+              name="measure"
+              label="统计哪个字段？"
+              columns={columns}
+              optional={task === 'stats' ? undefined : '只统计记录数'}
+            />
+          )}
+          {(stats || task === 'visible') && (
+            <label className="sheet-tools-check">
+              <input type="checkbox" name="includeText" />
+              计入十进制数字文本
+            </label>
+          )}
+          {stats && <p>统计当前导入范围的全部行，跳过公式文本。按行数和数值分别计算占比。</p>}
+          {task === 'chart' && (
+            <RuleSelector
+              label="图表类型"
+              choices={{ bar: '柱状图', line: '折线图', pie: '饼图' }}
+              value={chartKind}
+              change={setChartKind}
+            />
+          )}
+          <button type="submit" className="primary-button" disabled={inspection && !book}>
+            {task === 'formula' ? '生成公式' : '预览结果'}
+          </button>
+        </fieldset>
+      </form>
+      {pending && <p role="status">正在处理…</p>}
+      {formula && (
+        <>
+          <label>
+            生成的公式
+            <input readOnly value={formula} onFocus={(e) => e.currentTarget.select()} />
+          </label>
+          <button
+            type="button"
+            className="secondary-button"
+            disabled={busy || pending}
+            onClick={() =>
+              void run(async () => {
+                try {
+                  await navigator.clipboard.writeText(formula);
+                  setStatus('已复制，请粘贴到结果单元格。');
+                } catch {
+                  setError('请选中上方公式并按 Ctrl+C 复制。');
+                }
+              })
+            }
+          >
+            <Copy size={16} />
+            复制公式
+          </button>
+        </>
+      )}
+      {chart && <ChartPreview chart={chart} />}
+      {output && (
+        <>
+          <Output key={identity(output)} output={output} />
+          <button
+            type="button"
+            className="secondary-button"
+            disabled={busy || pending}
+            onClick={() => void run(downloadResult)}
+          >
+            <Download size={16} />
+            下载完整 XLSX 结果
+          </button>
+        </>
+      )}
+      {error && (
+        <p role="alert" className="sheet-batch-error">
+          {error}
+        </p>
+      )}
+      {status && (
+        <p role="status" className="sheet-batch-status">
+          {status}
+        </p>
+      )}
+    </>
+  );
+}
+
+export function SheetTools({ busy, plan, sources = [] }: SheetToolsProps) {
+  const [selected, setSelected] = useState<Task>();
+  const task = selected ?? (plan ? 'summary' : 'formula');
+  const independent = task === 'formula' || task === 'visible' || task === 'audit';
+  const inputKey = independent
+    ? task
+    : `${task}-${plan ? identity(plan) : ''}-${sources.map(identity).join(',')}`;
+  return (
+    <details className="sheet-tools">
+      <summary>更多表格工具 · 汇总、清洗、公式与图表</summary>
+      <div className="sheet-tools-body">
+        <RuleSelector label="要做什么？" choices={tasks} value={task} change={setSelected} />
+        <TaskForm key={inputKey} task={task} plan={plan} sources={sources} busy={busy} />
+      </div>
+    </details>
+  );
+}
