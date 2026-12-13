@@ -265,6 +265,27 @@ describe('分类汇总、明细和图表', () => {
         chartPoints(summarize(columnPlan([value]), '', '原文', false).sheets[0]!, '原文', 'pie'),
       ).toThrow('饼图');
   });
+  it('收支抵消后合计为零，明细和分类占比都留空，支持科学计数法数值', () => {
+    const output = summarize(columnPlan([0.1, '0.20', -0.3, 1e-8, -1e-8]), '', '原文', true);
+    expect(output.summary).toContain('合计为零');
+    expect(output.sheets[0]!.rows[0]![5]).toBe(0);
+    expect(output.sheets[0]!.rows[0]![10]).toBeUndefined();
+    expect(output.sheets[1]!.rows.every((row) => row[1] === undefined)).toBe(true);
+    const row = summarize(columnPlan([0.1, 0.2]), '', '原文', false).sheets[0]!.rows[0]!;
+    expect(row[5]).toBe(0.3);
+    expect(row[6]).toBe(0.15);
+    expect(row[9]).toBe(0.15);
+  });
+  it('用户选择计入数字文本时，提示可能丢失分位的长金额，不把它按近似值汇总', () => {
+    const data = columnPlan(['900719925474099.25', 8]);
+    expect(() => summarize(data, '', '原文', true)).toThrow('精度');
+    expect(summarize(data, '', '原文', false).sheets[0]!.rows[0]![5]).toBe(8);
+    expect(() => summarize(columnPlan(['10000000000000000', 1]), '', '原文', true)).toThrow(
+      '超出范围',
+    );
+    const zeroes = columnPlan(['-000.120000000000000000', '+000.12', '0.000']);
+    expect(summarize(zeroes, '', '原文', true).sheets[0]!.rows[0]![5]).toBe(0);
+  });
 });
 
 it('未导入时提供独立公式入口，导入后可直接选择分组和汇总字段', () => {

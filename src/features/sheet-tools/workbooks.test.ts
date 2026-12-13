@@ -67,6 +67,15 @@ describe('常用公式生成', () => {
       e: { r: 1048575, c: 16383 },
     });
   });
+  it('识别未加引号的外部引用，包括与本地同名的工作表和 Excel 保存的工作簿序号', () => {
+    const names = new Set(['原表', 'sheet1']);
+    for (const source of ['[财务.xlsx]原表', '[1]Sheet1', "'[上期 1.xlsx]原表'"]) {
+      const check = inspectFormula(`${source}!A4`, 4, names);
+      expect(check.problems).toEqual(['引用外部工作簿，请核对']);
+      expect(check.pattern).toBe(`${source}!A[0]`);
+    }
+    expect(inspectFormula('IF(A4="[1]Sheet1!A4",原表!A4,0)', 4, names).problems).toEqual([]);
+  });
 });
 
 describe('XLSX 只读检查和独立导出', () => {
@@ -94,6 +103,29 @@ describe('XLSX 只读检查和独立导出', () => {
     expect(visibleStatistics(book, '原表', 'A2:A8', true).sheets[0]?.rows[0]?.[5]).toBe(34);
     expect(() => visibleStatistics(book, '原表', 'B9', false)).toThrow('Excel 错误值');
     expect(() => visibleStatistics(book, '原表', 'A3', false)).toThrow('没有可见行');
+  });
+
+  it('回读 XLSX 时拒绝隐藏列，收支相抵后导出的合计为零且数值占比留空', () => {
+    const workbook = XLSX.utils.book_new();
+    const sheet = XLSX.utils.aoa_to_sheet([
+      ['金额', '隐藏'],
+      [0.1, 8],
+      ['0.20', 9],
+      [-0.3, 10],
+    ]);
+    sheet['!cols'] = [{}, { hidden: true }];
+    XLSX.utils.book_append_sheet(workbook, sheet, '明细');
+    const book = readInspectionBook(
+      '金额.xlsx',
+      XLSX.write(workbook, { type: 'array', bookType: 'xlsx', cellStyles: true }),
+    );
+    expect(() => visibleStatistics(book, '明细', 'B2:B4', true)).toThrow('已隐藏');
+    const output = visibleStatistics(book, '明细', 'A2:A4', true);
+    const saved = XLSX.read(serializeToolResult(output), { type: 'array' });
+    expect(saved.Sheets['分类汇总']?.F2.v).toBe(0);
+    expect(saved.Sheets['分类汇总']?.K2?.v).toBeUndefined();
+    for (const address of ['B2', 'B3', 'B4'])
+      expect(saved.Sheets['统计明细']?.[address]?.v).toBeUndefined();
   });
 
   it('拒绝错误文件、错误工作表、超范围、跨列和超限请求', () => {

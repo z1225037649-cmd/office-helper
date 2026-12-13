@@ -82,7 +82,7 @@ export function generateFormula(request: string) {
 export function inspectFormula(formula: string, rowNumber: number, sheets: ReadonlySet<string>) {
   const problems = new Set<string>();
   const pattern = formula.replace(
-    /"(?:[^"]|"")*"|'(?:[^']|'')*'!|[\p{L}\p{N}_.]+!|#REF!|(?<![\p{L}\p{N}_.])(\$?[A-Z]{1,3})(\$?)([1-9]\d{0,6})(?![\p{L}\p{N}_.(])/giu,
+    /"(?:[^"]|"")*"|'(?:[^']|'')*'!|(?:\[[^[\]\r\n]+\])?[\p{L}\p{N}_.]+!|#REF!|(?<![\p{L}\p{N}_.])(\$?[A-Z]{1,3})(\$?)([1-9]\d{0,6})(?![\p{L}\p{N}_.(])/giu,
     (token, column: string | undefined, absolute: string | undefined, row: string | undefined) => {
       if (token.startsWith('"')) return token;
       if (token.toUpperCase() === '#REF!') {

@@ -109,6 +109,7 @@ export function visibleStatistics(
   const sheetIndex = book.workbook.SheetNames.indexOf(sheetName);
   if (book.workbook.Workbook?.Sheets?.[sheetIndex]?.Hidden)
     throw new TypeError('请选择可见工作表。');
+  if (sheet['!cols']?.[range.s.c]?.hidden) throw new TypeError('所选列已隐藏，请选择可见列。');
   const rows: SheetBatchPreviewRow[] = [];
   const column = XLSX.utils.encode_col(range.s.c);
   let hidden = 0;

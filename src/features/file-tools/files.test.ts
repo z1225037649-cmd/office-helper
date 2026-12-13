@@ -1,9 +1,13 @@
 import { read, utils, write } from '@e965/xlsx';
+import { DOMParser } from '@xmldom/xmldom';
 import JSZip from 'jszip';
 import { PDFDocument } from 'pdf-lib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readBidEvidenceFile } from '../bid-checklist/materials';
+import { documentRows } from './document-rows';
 import { layoutText, maskKinds, maskSensitive, pageNumbers, renamedFile } from './layout';
 import { arrangePdf, packageFiles, pagesToXlsx } from './outputs';
+import { addPdfText } from './pdf-text';
 import { readLocalFile } from './reader';
 
 describe('文字识别后的整理与脱敏', () => {
@@ -95,7 +99,92 @@ describe('编辑后导出文本单元格', () => {
   });
 });
 
+describe('DOCX 转 PDF 的正文与表格', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const p = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const row = (...cells: string[]) =>
+    `<w:tr>${cells.map((value) => `<w:tc>${value}</w:tc>`).join('')}</w:tr>`;
+  const grid = `<w:tbl>${row(p('编号'), p('说明'))}${row(p('001'), p('') + p('甲') + p('乙'))}</w:tbl>`;
+  async function source(body: string) {
+    vi.stubGlobal('DOMParser', DOMParser);
+    vi.stubGlobal('Node', { ELEMENT_NODE: 1 });
+    const archive = new JSZip();
+    archive.file(
+      'word/document.xml',
+      `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`,
+    );
+    return new File([await archive.generateAsync({ type: 'arraybuffer' })], '材料.docx');
+  }
+  it('保留正文、两张相邻表和单元格内的空段，标书行号仍按原文计算', async () => {
+    const file = await source(p('标题') + grid + grid + p('落款'));
+    const expected = [
+      { cells: ['编号', '说明'], table: true, first: true },
+      { cells: ['001', '\n甲\n乙'], table: true, first: false },
+    ];
+    expect(await documentRows(file)).toEqual([
+      { cells: ['标题'] },
+      ...expected,
+      ...expected,
+      { cells: ['落款'] },
+    ]);
+    expect((await readBidEvidenceFile(file)).text).toBe(
+      '标题\n编号\n说明\n001\n\n甲\n乙\n编号\n说明\n001\n\n甲\n乙\n落款',
+    );
+  });
+  it('合并单元格、嵌套、行宽不一和超宽表逐段保留，避免数据错列或重复', async () => {
+    const merged = `<w:tbl>${row('<w:tcPr><w:gridSpan w:val="2"/></w:tcPr>' + p('合并'), p('总价'))}</w:tbl>`;
+    const nested = `<w:tbl>${row(p('外层') + grid, p('末列'))}</w:tbl>`;
+    const irregular = `<w:tbl>${row(p('首行'))}${row(p('甲'), p('乙'))}</w:tbl>`;
+    const wide = `<w:tbl>${row(...Array.from({ length: 9 }, (_, i) => p(String(i))))}</w:tbl>`;
+    const file = await source(merged + nested + irregular + wide);
+    const text = (await readBidEvidenceFile(file)).text;
+    expect(await documentRows(file)).toEqual(text.split('\n').map((value) => ({ cells: [value] })));
+  });
+});
+
 describe('PDF 页码、合并和拆分', () => {
+  it('本机文字层跨字体子集后仍能搜索、分列，重排页面保留中文和扩展字符', async () => {
+    const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const pdf = await PDFDocument.create();
+    const page = pdf.addPage([595, 842]);
+    const rows = Array.from({ length: 10 }, (_, row) =>
+      Array.from({ length: 30 }, (_, i) => String.fromCodePoint(0x4e00 + row * 30 + i)).join(''),
+    );
+    const lines = [
+      { x: 10, baseline: 40, text: '编号 001' },
+      { x: 320, baseline: 40, text: '金额 123.45 元' },
+      ...rows.map((text, i) => ({ x: 10, baseline: 90 + i * 40, text })),
+      { x: 10, baseline: 500, text: '复核𠮷' },
+    ];
+    const measure = (text: string) =>
+      Array.from(text).reduce((sum, char) => sum + (char === ' ' ? 5 : 20), 0);
+    addPdfText({ page, left: 5, top: 830, scale: 0.5 }, lines, measure, 20);
+    const original = new File([new Uint8Array(await pdf.save())], '中英混排.pdf');
+    const { output } = await arrangePdf([{ file: original, pages: '1,1' }], false);
+    const job = getDocument({ data: await output.blob.arrayBuffer(), isEvalSupported: false });
+    try {
+      const result = await job.promise;
+      for (const n of [1, 2]) {
+        const content = await (await result.getPage(n)).getTextContent();
+        const boxes = content.items.flatMap((item) =>
+          'str' in item
+            ? [
+                {
+                  x: item.transform[4],
+                  y: -item.transform[5],
+                  width: item.width,
+                  height: item.height,
+                  text: item.str,
+                },
+              ]
+            : [],
+        );
+        expect(layoutText(boxes)).toBe(['编号 001\t金额 123.45 元', ...rows, '复核𠮷'].join('\n'));
+      }
+    } finally {
+      await job.destroy();
+    }
+  });
   it('保留倒序和重复，限制页码和工作量', () => {
     expect(pageNumbers('3至1， 2', 3)).toEqual([3, 2, 1, 2]);
     expect(pageNumbers('', 2)).toEqual([1, 2]);

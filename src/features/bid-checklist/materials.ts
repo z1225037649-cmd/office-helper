@@ -24,7 +24,7 @@ function decodeText(bytes: ArrayBuffer): string {
   }
 }
 
-function readDocxText(xml: string): string {
+function parseDocxParagraphs(xml: string) {
   const document = new DOMParser().parseFromString(xml, 'application/xml');
   if (document.getElementsByTagName('parsererror').length)
     throw new TypeError('DOCX 正文结构无法读取，请在 Word 中打开并另存后重试。');
@@ -43,26 +43,21 @@ function readDocxText(xml: string): string {
     for (const child of Array.from(element.childNodes)) collectParagraphs(child);
   };
   for (const child of Array.from(body.childNodes)) collectParagraphs(child);
-  const text = paragraphs
-    .map((paragraph) => {
-      let value = '';
-      const visit = (node: Node) => {
-        if (node.nodeType === Node.ELEMENT_NODE) {
-          const element = node as Element;
-          if (element.localName === 'txbxContent') return;
-          if (element.localName === 't') value += element.textContent ?? '';
-          else if (element.localName === 'tab') value += '\t';
-          else if (element.localName === 'br' || element.localName === 'cr') value += '\n';
-          else for (const child of Array.from(node.childNodes)) visit(child);
-        }
-      };
-      visit(paragraph);
-      return value;
-    })
-    .join('\n');
-
-  if (!text.trim()) throw new TypeError('DOCX 正文没有可读取的文字。');
-  return text;
+  return paragraphs.map((paragraph) => {
+    let value = '';
+    const visit = (node: Node) => {
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        const element = node as Element;
+        if (element.localName === 'txbxContent') return;
+        if (element.localName === 't') value += element.textContent ?? '';
+        else if (element.localName === 'tab') value += '\t';
+        else if (element.localName === 'br' || element.localName === 'cr') value += '\n';
+        else for (const child of Array.from(node.childNodes)) visit(child);
+      }
+    };
+    visit(paragraph);
+    return { paragraph, text: value };
+  });
 }
 
 function uncompressedSize(file: JSZip.JSZipObject): number | undefined {
@@ -70,19 +65,9 @@ function uncompressedSize(file: JSZip.JSZipObject): number | undefined {
   return data?.uncompressedSize;
 }
 
-/** Reads only the main body of DOCX files; headers, footers, comments and embedded files are excluded. */
-export async function readBidEvidenceFile(file: File): Promise<Omit<BidEvidenceMaterial, 'id'>> {
+/** Keep paragraph ownership for PDF layout while preserving the evidence reader's line order. */
+export async function readDocxParagraphs(file: File) {
   if (file.size > maximumFileBytes) throw new TypeError('单份 DOCX 或 TXT 文件不能超过 10 MB。');
-  if (/\.txt$/iu.test(file.name)) {
-    const text = decodeText(await file.arrayBuffer());
-    if (!text.trim()) throw new TypeError(`文件“${file.name}”没有可读取的文字。`);
-    if (text.length > maximumTextLength)
-      throw new TypeError(`文件“${file.name}”的文字超过本次 200,000 字符上限。`);
-    return { fileName: file.name, text };
-  }
-  if (!/\.docx$/iu.test(file.name))
-    throw new TypeError('目前支持 DOCX 和 TXT。PDF 或扫描件请先复制可选文字到 TXT。');
-
   const invalidDocx = (cause: unknown): never => {
     throw new TypeError('DOCX 无法解压，请检查文件是否损坏或加密，在 Word 或 WPS 中另存后重试。', {
       cause,
@@ -94,9 +79,28 @@ export async function readBidEvidenceFile(file: File): Promise<Omit<BidEvidenceM
   const size = uncompressedSize(documentXml);
   if (size === undefined || size > maximumXmlBytes)
     throw new TypeError(`文件“${file.name}”正文解压后超过 5 MB 或缺少可靠大小信息。`);
-  const text = readDocxText(await documentXml.async('string').catch(invalidDocx));
-  if (text.length > maximumTextLength)
+  const paragraphs = parseDocxParagraphs(await documentXml.async('string').catch(invalidDocx));
+  if (!paragraphs.some(({ text }) => text.trim()))
+    throw new TypeError('DOCX 正文没有可读取的文字。');
+  const lineBreaks = paragraphs.length - 1;
+  if (paragraphs.reduce((size, { text }) => size + text.length, lineBreaks) > maximumTextLength)
     throw new TypeError(`文件“${file.name}”的正文超过本次 200,000 字符上限。`);
+  return paragraphs;
+}
+
+/** Reads only the main body of DOCX files; headers, footers, comments and embedded files are excluded. */
+export async function readBidEvidenceFile(file: File): Promise<Omit<BidEvidenceMaterial, 'id'>> {
+  if (/\.docx$/iu.test(file.name)) {
+    const paragraphs = await readDocxParagraphs(file);
+    return { fileName: file.name, text: paragraphs.map(({ text }) => text).join('\n') };
+  }
+  if (file.size > maximumFileBytes) throw new TypeError('单份 DOCX 或 TXT 文件不能超过 10 MB。');
+  if (!/\.txt$/iu.test(file.name))
+    throw new TypeError('目前支持 DOCX 和 TXT。PDF 或扫描件请先复制可选文字到 TXT。');
+  const text = decodeText(await file.arrayBuffer());
+  if (!text.trim()) throw new TypeError(`文件“${file.name}”没有可读取的文字。`);
+  if (text.length > maximumTextLength)
+    throw new TypeError(`文件“${file.name}”的文字超过本次 200,000 字符上限。`);
   return { fileName: file.name, text };
 }
 

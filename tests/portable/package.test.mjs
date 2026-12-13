@@ -276,12 +276,14 @@ test('missing or ambiguous sample data is rejected', () => {
     assert.throws(() => populateWorksheetSample(xml), /exactly one/);
 });
 
-test('package and lockfile root versions agree on 0.2.3', async () => {
+test('package, lockfile and portable instructions agree on the release version', async () => {
   const pkg = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'));
   const lock = JSON.parse(
     await readFile(new URL('../../package-lock.json', import.meta.url), 'utf8'),
   );
-  assert.equal(pkg.version, '0.2.3');
+  const guide = await readFile(new URL('../../portable/使用说明.txt', import.meta.url), 'utf8');
+  assert.equal(pkg.version, '0.2.4');
+  assert.ok(guide.split(/\r?\n/u)[0].includes(`试用版 ${pkg.version} ·`));
   assert.equal(lock.version, pkg.version);
   assert.equal(lock.packages[''].version, pkg.version);
 });

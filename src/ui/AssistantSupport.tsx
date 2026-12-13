@@ -347,8 +347,10 @@ export function RecentFiles({
 }) {
   const files = useSyncExternalStore(watchFiles, recentFiles, recentFiles);
   const [expanded, setExpanded] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
   const backup = runner.fileBackup;
   const count = files.length + native.length + (backup ? 1 : 0);
+  useEffect(() => setConfirmClear(false), [expanded, files, native, backup?.time]);
   return (
     <details className="support-panel" onToggle={(e) => setExpanded(e.currentTarget.open)}>
       <summary>
@@ -411,18 +413,31 @@ export function RecentFiles({
           </ol>
         </>
       )}
-      {count > 0 && (
-        <button
-          className="support-link"
-          disabled={busy}
-          onClick={() => {
-            forgetFiles();
-            onClear();
-          }}
-        >
-          清空本次文件记录及备份
-        </button>
-      )}
+      {count > 0 &&
+        (confirmClear ? (
+          <>
+            <p>清空后，无法再从这里取回这 {count} 份文件和备份。已保存到电脑的文件会保留。</p>
+            <div className="preview-buttons">
+              <button className="secondary-button" onClick={() => setConfirmClear(false)}>
+                取消
+              </button>
+              <button
+                className="primary-button"
+                disabled={busy}
+                onClick={() => {
+                  forgetFiles();
+                  onClear();
+                }}
+              >
+                确认清空
+              </button>
+            </div>
+          </>
+        ) : (
+          <button className="support-link" disabled={busy} onClick={() => setConfirmClear(true)}>
+            清空本次文件记录及备份
+          </button>
+        ))}
     </details>
   );
 }

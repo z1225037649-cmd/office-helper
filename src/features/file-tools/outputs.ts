@@ -1,6 +1,8 @@
 import JSZip from 'jszip';
 import { PDFDocument, PDFName } from 'pdf-lib';
+import { columnsPerPage, documentRows, type PrintRow } from './document-rows';
 import { decodeCell, pageNumbers, reserveName } from './layout';
+import { addPdfText, type PrintedLine } from './pdf-text';
 import { imageCanvas, imagePattern, readLocalFile, type ReadPage } from './reader';
 
 export interface OutputFile {
@@ -84,12 +86,10 @@ async function addCanvas(pdf: PDFDocument, canvas: HTMLCanvasElement) {
   const image = await pdf.embedJpg(await jpg.arrayBuffer());
   const page = pdf.addPage(canvas.width > canvas.height ? [842, 595] : [595, 842]);
   const { width, height } = image.scaleToFit(page.getWidth(), page.getHeight());
-  page.drawImage(image, {
-    x: (page.getWidth() - width) / 2,
-    y: (page.getHeight() - height) / 2,
-    width,
-    height,
-  });
+  const x = (page.getWidth() - width) / 2;
+  const y = (page.getHeight() - height) / 2;
+  page.drawImage(image, { x, y, width, height });
+  return { page, scale: width / canvas.width, left: x, top: y + height };
 }
 
 function wrappedLines(ctx: CanvasRenderingContext2D, text: string, width: number) {
@@ -116,77 +116,114 @@ function tableRows(page: ReadPage) {
 }
 
 /** Reflow visible content with local fonts. Each table column keeps its own origin across rows. */
-async function addContent(pdf: PDFDocument, page: ReadPage) {
-  const rows = page.table ? tableRows(page) : page.text.split(/\r\n?|\n/u).map((line) => [line]);
-  const columns = rows.reduce((max, row) => Math.max(max, row.length), 1);
+async function addContent(
+  pdf: PDFDocument,
+  rows: PrintRow[],
+  repeatHeader: boolean,
+  sheetName?: string,
+) {
+  const columns = rows.reduce((max, row) => Math.max(max, row.cells.length), 1);
   const landscape = columns > 5;
   const canvas = document.createElement('canvas');
   canvas.width = landscape ? 1754 : 1240;
   canvas.height = landscape ? 1240 : 1754;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('当前窗口无法绘制 PDF 页面。');
+  const fontSize = 25;
+  ctx.font = `${fontSize}px "Microsoft YaHei", sans-serif`;
+  const lines: PrintedLine[] = [];
+  const print = (text: string, x: number, baseline: number) => {
+    if (!text) return;
+    ctx.fillText(text, x, baseline);
+    lines.push({ text, x, baseline });
+  };
+  const savePage = async () => {
+    const placed = await addCanvas(pdf, canvas);
+    addPdfText(placed, lines, (text) => ctx.measureText(text).width, fontSize);
+    lines.length = 0;
+  };
   const lineHeight = 41;
-  const columnsPerPage = 8;
   const rowNumberWidth = columns > columnsPerPage ? 110 : 0;
   const margin = 85;
-  const top = page.table ? 135 : margin;
+  const top = sheetName ? 135 : margin;
   const capacity = Math.floor((canvas.height - top - margin) / lineHeight);
   for (let first = 0; first < columns; first += columnsPerPage) {
     const end = Math.min(first + columnsPerPage, columns);
-    const cellWidth = (canvas.width - 2 * margin - rowNumberWidth) / (end - first);
-    const heading = rowNumberWidth ? `${page.label} · 第 ${first + 1}–${end} 列` : page.label;
+    const availableWidth = canvas.width - 2 * margin - rowNumberWidth;
+    const heading = rowNumberWidth ? `${sheetName} · 第 ${first + 1}–${end} 列` : sheetName;
     const clear = () => {
       ctx.fillStyle = '#fff';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.fillStyle = '#222';
       ctx.strokeStyle = '#c4cbd2';
-      ctx.font = '25px "Microsoft YaHei", sans-serif';
-      if (page.table) ctx.fillText(heading, margin, 98);
+      if (heading) print(heading, margin, 98);
+    };
+    let used = 0;
+    const drawRow = (cells: string[][], index: number, offset: number, count: number) => {
+      const y = top + used * lineHeight;
+      const cellWidth = availableWidth / cells.length;
+      if (rowNumberWidth) print(String(index + 1), margin, y + 29);
+      cells.forEach((cell, column) => {
+        const x = margin + rowNumberWidth + column * cellWidth;
+        if (rows[index]!.table) ctx.strokeRect(x, y, cellWidth, count * lineHeight);
+        cell.slice(offset, offset + count).forEach((line, i) => {
+          print(line, x + 10, y + 29 + i * lineHeight);
+        });
+      });
+      used += count;
     };
     clear();
-    let used = 0;
+    let header: { cells: string[][]; index: number; height: number } | undefined;
     for (const [index, row] of rows.entries()) {
-      const cells = Array.from({ length: end - first }, (_, column) =>
-        wrappedLines(ctx, row[first + column] ?? '', cellWidth - 20),
+      if (row.first || !row.table) header = undefined;
+      const width = sheetName ? end - first : row.cells.length;
+      const cells = Array.from({ length: width }, (_, column) =>
+        wrappedLines(ctx, row.cells[first + column] ?? '', availableWidth / width - 20),
       );
       const height = Math.max(...cells.map((cell) => cell.length));
+      const hasNextRow = rows[index + 1]?.table && !rows[index + 1]?.first;
+      const repeat = repeatHeader && row.first && hasNextRow;
+      if (repeat && height >= capacity)
+        throw new Error(`“${sheetName ?? '文档表格'}”首行过长，请取消重复首行后再试。`);
       let offset = 0;
       while (offset < height) {
-        if (used === capacity || (used && height <= capacity && used + height > capacity)) {
-          await addCanvas(pdf, canvas);
+        const keepTogether = offset === 0 && height <= capacity - (header?.height ?? 0);
+        const wanted = height + (repeat ? 1 : 0);
+        if (used === capacity || (keepTogether && used + wanted > capacity)) {
+          await savePage();
           clear();
           used = 0;
+          if (header) drawRow(header.cells, header.index, 0, header.height);
         }
         const count = Math.min(capacity - used, height - offset);
-        const y = top + used * lineHeight;
-        if (rowNumberWidth) ctx.fillText(String(index + 1), margin, y + 29);
-        cells.forEach((cell, column) => {
-          const x = margin + rowNumberWidth + column * cellWidth;
-          if (page.table) ctx.strokeRect(x, y, cellWidth, count * lineHeight);
-          cell.slice(offset, offset + count).forEach((line, i) => {
-            ctx.fillText(line, x + 10, y + 29 + i * lineHeight);
-          });
-        });
+        drawRow(cells, index, offset, count);
         offset += count;
-        used += count;
       }
+      if (repeat) header = { cells, index, height };
     }
-    await addCanvas(pdf, canvas);
+    await savePage();
   }
   canvas.width = 0;
 }
 
-export async function convertPdf(file: File, used: Set<string>) {
+export async function convertPdf(file: File, used: Set<string>, repeatHeader = false) {
   const pdf = await PDFDocument.create();
   if (imagePattern.test(file.name)) {
     const canvas = await imageCanvas(file);
     await addCanvas(pdf, canvas);
     canvas.width = 0;
+  } else if (/\.docx$/iu.test(file.name)) {
+    await addContent(pdf, await documentRows(file), repeatHeader);
   } else {
     const pages = await readLocalFile(file);
     if (!pages.some((page) => page.text.trim()))
       throw new Error(`“${file.name}”没有可转换的内容。`);
-    for (const page of pages) await addContent(pdf, page);
+    for (const page of pages) {
+      const rows = page.table
+        ? tableRows(page).map((cells, index) => ({ cells, table: true, first: index === 0 }))
+        : page.text.split(/\r\n?|\n/u).map((text) => ({ cells: [text] }));
+      await addContent(pdf, rows, repeatHeader, page.table ? page.label : undefined);
+    }
   }
   return {
     name: reserveName(file.name.replace(/\.[^.]+$/u, ''), '.pdf', used),

@@ -42,7 +42,7 @@ import {
 } from './AssistantSupport';
 import { WorkflowControls } from './WorkflowControls';
 import { resolveWorkflow, type WorkflowStep } from '../services/workflows';
-import { sheetWorkflowKind } from '../features/sheet-tools/workflow';
+import { sheetWorkflowKind } from '../features/sheet-tools/workflow-intent';
 import { BidBoundaryAcceptance } from './BidBoundaryAcceptance';
 import {
   BID_BOUNDARY_FEATURE,
@@ -273,7 +273,7 @@ export function App({
       const outcome = await runner.execute(id, { backupFile: offerBackup && id !== skipBackupId });
       setFormReview(undefined);
       setResult(outcome);
-      if (outcome.actions?.length)
+      if (outcome.location && outcome.actions?.length)
         setNativeFiles((previous) =>
           [outcome, ...previous].slice(0, host.info.id === 'wps' ? 1 : 3),
         );

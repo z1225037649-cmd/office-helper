@@ -18,22 +18,45 @@ function numeric(value: SheetCellValue, includeText: boolean) {
     /^[+-]?(?:\d+\.?\d*|\.\d+)$/u.test(value.trim())
   ) {
     const number = Number(value);
-    if (Number.isFinite(number) && Math.abs(number) <= Number.MAX_SAFE_INTEGER) return number;
+    const digits = value
+      .trim()
+      .replace('.', '')
+      .replace(/^[+-]?0*/u, '');
+    if (
+      Math.abs(number) > Number.MAX_SAFE_INTEGER ||
+      /[1-9]/u.test(digits.slice(15)) ||
+      (number === 0 && digits.length)
+    )
+      throw new TypeError(
+        '数字文本超出 Excel 可可靠统计的精度，请核对超过 15 位有效数字或超出范围的值。',
+      );
+    return number;
   }
   return undefined;
 }
 
 function sum(numbers: readonly number[]) {
-  let total = 0;
-  let compensation = 0;
+  // Accumulate decimal digits before rounding back to a worksheet number. In particular,
+  // 0.1 + 0.2 - 0.3 must not leave a tiny denominator for the percentage column.
+  let total = 0n;
+  let places = 0;
   for (const number of numbers) {
-    const next = total + number;
-    compensation +=
-      Math.abs(total) >= Math.abs(number) ? total - next + number : number - next + total;
-    total = next;
+    const [mantissa = '', exponent = '0'] = String(number).split('e');
+    const decimals = (mantissa.split('.')[1]?.length ?? 0) - Number(exponent);
+    if (decimals > places) {
+      total *= 10n ** BigInt(decimals - places);
+      places = decimals;
+    }
+    total += BigInt(mantissa.replace('.', '')) * 10n ** BigInt(places - decimals);
   }
-  if (!Number.isFinite(total + compensation)) throw new TypeError('合计超出可计算的数值范围。');
-  return total + compensation;
+  const value = Number(`${total}e-${places}`);
+  if (!Number.isFinite(value)) throw new TypeError('合计超出可计算的数值范围。');
+  return value;
+}
+
+function midpoint(left: number, right: number) {
+  if (Math.max(Math.abs(left), Math.abs(right)) > Number.MAX_VALUE / 2) return left / 2 + right / 2;
+  return sum([left, right]) / 2;
 }
 
 function percentage(part: number | undefined, total: number) {
@@ -100,7 +123,7 @@ export function summarize(
       const subtotal = sum(numbers);
       numbers.sort((a, b) => a - b);
       const mid = Math.floor(n / 2);
-      const median = n % 2 ? numbers[mid] : numbers[mid - 1]! / 2 + numbers[mid]! / 2;
+      const median = n % 2 ? numbers[mid] : midpoint(numbers[mid - 1]!, numbers[mid]!);
       return [
         ...row,
         n,
