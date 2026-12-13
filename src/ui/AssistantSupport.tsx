@@ -21,6 +21,10 @@ import './assistant-support.css';
 
 const RecentFilePreview = lazy(() => import('./RecentFilePreview'));
 
+const speechLanguage = 'zh-CN';
+// Chromium also requires processLocally when installing the language pack.
+const speechOptions = { langs: [speechLanguage], processLocally: true };
+
 interface LocalSpeech {
   lang: string;
   processLocally: boolean;
@@ -33,8 +37,8 @@ interface LocalSpeech {
 }
 interface SpeechConstructor {
   new (): LocalSpeech;
-  available?: (options: { langs: string[]; processLocally: boolean }) => Promise<string>;
-  install?: (options: { langs: string[] }) => Promise<boolean>;
+  available?: (options: typeof speechOptions) => Promise<string>;
+  install?: (options: typeof speechOptions) => Promise<boolean>;
 }
 function speechEngine() {
   const browser = window as Window & {
@@ -63,7 +67,7 @@ export function VoiceInput({ busy, onInput }: { busy: boolean; onInput: (text: s
     setChecking(true);
     setMessage('正在下载本机中文语音包…');
     try {
-      const installed = await speechEngine()?.install?.({ langs: ['zh-CN'] });
+      const installed = await speechEngine()?.install?.(speechOptions);
       if (!installed) throw new Error();
       setDownloadable(false);
       setMessage('中文语音包已安装。点击“语音输入”开始说话。');
@@ -85,10 +89,10 @@ export function VoiceInput({ busy, onInput }: { busy: boolean; onInput: (text: s
     try {
       const engine = new Engine();
       active.current = engine;
-      engine.lang = 'zh-CN';
+      engine.lang = speechLanguage;
       engine.processLocally = true;
       if (Engine.available) {
-        const status = await Engine.available({ langs: [engine.lang], processLocally: true });
+        const status = await Engine.available(speechOptions);
         if (active.current !== engine) return;
         if (status !== 'available') {
           active.current = undefined;
