@@ -316,6 +316,24 @@ export interface ChangeReceipt {
   actions?: ResultAction[];
 }
 
+/** Bounded in-memory recovery. Native ranges and original values stay in the adapter. */
+export const MAX_UNDO_STEPS = 5;
+
+export interface UndoEntry {
+  readonly id: string;
+  readonly featureId: string;
+  readonly title: string;
+  readonly target: string;
+  readonly scope: string;
+  readonly time: number;
+  readonly steps: number;
+}
+
+export interface FileBackup {
+  readonly name: string;
+  readonly bytes: Uint8Array;
+}
+
 /** Opaque host-owned identifiers; the UI never opens caller-supplied paths. */
 export interface ResultAction {
   id: string;
@@ -500,6 +518,10 @@ export interface HostAdapter {
     expected: SelectionSnapshot,
   ): Promise<ChangeReceipt>;
   undo(receipt: ChangeReceipt): Promise<void>;
+  /** Retain only a matching newest-first prefix. Older single-receipt adapters may omit this. */
+  retainUndo?(tokens: readonly string[]): number;
+  readonly canBackupFile?: boolean;
+  captureFileBackup?(expected: SelectionSnapshot): Promise<FileBackup>;
   locate?(selection: SelectionSnapshot, row: number, column: number): Promise<void>;
   openResult?(actionId: string): Promise<void>;
   dispose(): void;

@@ -15,6 +15,7 @@ import {
   MAX_SELECTION_CELLS,
 } from '../../core/selection';
 import { ReadOnlyAdapter } from '../shared/read-only-adapter';
+import { UndoStack } from '../shared/undo-stack';
 import { getWpsApplication, type WpsApplication, type WpsDocument, type WpsRange } from './bridge';
 import { validateResize } from '../shared/resize';
 import { textPlanMessage, validateTextSelection } from '../../core/text-format';
@@ -67,7 +68,7 @@ export class WpsAdapter extends ReadOnlyAdapter {
   private readonly sessionId = crypto.randomUUID();
   private disposed = false;
   private readonly tasks: WpsTasks;
-  private change?: {
+  private readonly changes = new UndoStack<{
     token: string;
     range: WpsRange;
     documentId: string;
@@ -80,7 +81,7 @@ export class WpsAdapter extends ReadOnlyAdapter {
     afterBold?: boolean;
     beforeParagraphs?: WpsParagraphState;
     afterParagraphRevision?: string;
-  };
+  }>();
   private documentStyleChange?: {
     token: string;
     documentId: string;
@@ -118,7 +119,7 @@ export class WpsAdapter extends ReadOnlyAdapter {
       ],
       notice:
         kind === 'text'
-          ? '先选中文字。支持字号、加粗、普通正文居中、倍数行距和首行缩进；段落操作处理所在完整段落，每次最多20段，可恢复最后一次格式修改。'
+          ? '先选中文字。支持字号、加粗、普通正文居中、倍数行距和首行缩进。段落操作处理所在完整段落，每次最多20段。可恢复本次会话最近5次格式修改。'
           : '支持连续选区的计算、定位、列宽、表头与页面设置。自动换行请使用 WPS 原生功能并核对行高。需要当前版本提供完整接口；打印须在 WPS 原生预览中确认。保存副本在接口完整且文件读回核验通过时报告完成；表格 PDF 的整簿导出须完整核对全部工作表（含图表表）且全部可见；局部导出仅处理当前选区或当前工作表，并须确认只选中原工作表。表格 PDF 导出均忽略原打印区域；条件不足时提供原生指引，输出后请核对实际文件。',
     });
     this.tasks = new WpsTasks({
@@ -127,7 +128,7 @@ export class WpsAdapter extends ReadOnlyAdapter {
       documentId: (app) => this.documentIdentity(app),
       readSelection: (options) => this.readSelection(options),
       invalidateText: () => {
-        this.change = undefined;
+        this.changes.clear();
       },
     });
   }
@@ -296,7 +297,6 @@ export class WpsAdapter extends ReadOnlyAdapter {
       ]) !== expected.revision
     )
       throw new HelperError('STALE_SELECTION', '选中的内容变了，请重新预览。');
-    this.change = undefined;
     this.documentStyleChange = undefined;
     this.tasks.clear();
     let afterText: string;
@@ -323,13 +323,14 @@ export class WpsAdapter extends ReadOnlyAdapter {
       )
         throw new Error('WPS format read-back mismatch');
     } catch {
+      this.changes.clear();
       throw new HelperError(
         'INVALID_PLAN',
         '格式可能已修改，但结果检查未完成，请查看文档并使用 WPS 的撤销。',
       );
     }
     const token = crypto.randomUUID();
-    this.change = {
+    this.changes.push({
       token,
       range,
       documentId: expected.documentId,
@@ -342,8 +343,12 @@ export class WpsAdapter extends ReadOnlyAdapter {
       afterBold,
       beforeParagraphs,
       afterParagraphRevision: afterParagraphs?.revision,
-    };
+    });
     return { token, message: textPlanMessage(plan), canUndo: true };
+  }
+
+  retainUndo(tokens: readonly string[]) {
+    return this.info.kind === 'sheet' ? this.tasks.retainUndo(tokens) : this.changes.retain(tokens);
   }
 
   override async undo(receipt: ChangeReceipt): Promise<void> {
@@ -365,7 +370,7 @@ export class WpsAdapter extends ReadOnlyAdapter {
       // Never restore with an unverified Style setter, including retained old receipts.
       requireWpsDocumentStylePreservation();
     }
-    const change = this.change;
+    const change = this.changes.current;
     if (!change || change.token !== receipt.token)
       throw new HelperError('EXPIRED_TASK', '这次修改已无法从助手中恢复。');
     const app = this.getApplication();
@@ -399,15 +404,15 @@ export class WpsAdapter extends ReadOnlyAdapter {
       )
         throw new Error('WPS restore read-back mismatch');
     } catch {
-      this.change = undefined;
+      this.changes.clear();
       throw new HelperError('INVALID_PLAN', '恢复结果需要检查，请查看文档并使用 WPS 的撤销。');
     }
-    this.change = undefined;
+    this.changes.pop();
   }
 
   override dispose(): void {
     this.disposed = true;
-    this.change = undefined;
+    this.changes.clear();
     this.documentStyleChange = undefined;
     this.tasks.dispose();
   }

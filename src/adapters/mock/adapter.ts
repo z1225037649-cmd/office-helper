@@ -13,16 +13,17 @@ import { HelperError } from '../../core/errors';
 import { noticeText, validateExtendedPlan } from '../../core/extended-actions';
 import { assertSameSelection } from '../../core/selection';
 import { projectTextPlan, textPlanMessage, validateTextSelection } from '../../core/text-format';
+import { UndoStack } from '../shared/undo-stack';
 
 export class MockAdapter implements HostAdapter {
   readonly info: HostInfo;
   private snapshot: SelectionSnapshot;
-  private restore?: {
+  private readonly changes = new UndoStack<{
     token: string;
     before: SelectionSnapshot;
     after: SelectionSnapshot;
     beforeDocumentParagraphs?: DocumentParagraphSnapshot[];
-  };
+  }>();
   private documentParagraphs: DocumentParagraphSnapshot[] = [];
   readonly createdDocuments: { name: string; text: string }[] = [];
   locatedCell?: { row: number; column: number };
@@ -211,12 +212,12 @@ export class MockAdapter implements HostAdapter {
         revision: JSON.stringify(before),
       };
       const token = crypto.randomUUID();
-      this.restore = {
+      this.changes.push({
         token,
         before: beforeSnapshot,
         after,
         beforeDocumentParagraphs: before,
-      };
+      });
       return { token, message: textPlanMessage(plan), canUndo: true };
     }
     if (isExtendedPlan(plan)) {
@@ -275,7 +276,7 @@ export class MockAdapter implements HostAdapter {
         if (plan.type === 'sheet.header') layout.headerBold = layout.headerBold.map(() => true);
       }
       this.snapshot.revision = crypto.randomUUID();
-      this.restore = { token, before, after: structuredClone(this.snapshot) };
+      this.changes.push({ token, before, after: structuredClone(this.snapshot) });
       return {
         token,
         message:
@@ -290,7 +291,7 @@ export class MockAdapter implements HostAdapter {
     const token = crypto.randomUUID();
     this.snapshot = projectTextPlan(this.snapshot, plan);
     this.snapshot.revision = crypto.randomUUID();
-    this.restore = { token, before, after: structuredClone(this.snapshot) };
+    this.changes.push({ token, before, after: structuredClone(this.snapshot) });
     return { token, message: textPlanMessage(plan), canUndo: true };
   }
 
@@ -312,24 +313,28 @@ export class MockAdapter implements HostAdapter {
     this.locatedCell = { row, column };
   }
 
+  retainUndo(tokens: readonly string[]) {
+    return this.changes.retain(tokens);
+  }
+
   async undo(receipt: ChangeReceipt): Promise<void> {
-    if (!this.restore || receipt.token !== this.restore.token)
+    const change = this.changes.current;
+    if (!change || receipt.token !== change.token)
       throw new HelperError('EXPIRED_TASK', '这次修改已无法恢复。');
-    if (this.restore.after.documentParagraphs) {
+    if (change.after.documentParagraphs) {
       assertSameSelection(
-        this.restore.after,
+        change.after,
         await this.readSelection({ includeDocumentParagraphs: true }),
       );
-      this.documentParagraphs = structuredClone(this.restore.beforeDocumentParagraphs ?? []);
-      this.restore = undefined;
-      return;
+      this.documentParagraphs = structuredClone(change.beforeDocumentParagraphs ?? []);
+    } else {
+      assertSameSelection(change.after, this.snapshot);
+      this.snapshot = structuredClone(change.before);
     }
-    assertSameSelection(this.restore.after, this.snapshot);
-    this.snapshot = { ...this.restore.before, revision: crypto.randomUUID() };
-    this.restore = undefined;
+    this.changes.pop();
   }
 
   dispose(): void {
-    this.restore = undefined;
+    this.changes.clear();
   }
 }

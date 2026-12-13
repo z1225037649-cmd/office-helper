@@ -3,15 +3,18 @@ import type {
   ActivityEntry,
   ChangeReceipt,
   FeatureParameters,
+  FileBackup,
   HostAdapter,
   PreparedTask,
   ReportFinding,
+  SelectionReadOptions,
   SelectionSnapshot,
   TaskResult,
+  UndoEntry,
 } from './contracts';
-import { isExtendedPlan } from './contracts';
+import { isExtendedPlan, MAX_UNDO_STEPS } from './contracts';
 import { headingSelectionDiagnostic } from './document-style-diagnostic';
-import { HelperError } from './errors';
+import { HelperError, userMessage } from './errors';
 import { validateExtendedPlan } from './extended-actions';
 import { FeatureRegistry } from './registry';
 import { assertSameSelection, assertSelectionLimit } from './selection';
@@ -33,11 +36,49 @@ interface PendingTask {
   bidBoundaryToken?: BidBoundaryToken;
 }
 
+interface RecoveryPoint {
+  entry: Omit<UndoEntry, 'steps'>;
+  receipt: ChangeReceipt;
+  documentId: string;
+}
+
+function writesSource(plan: ActionPlan): boolean {
+  return plan.type !== 'report' && !plan.type.startsWith('document.');
+}
+
+function recoveryScope(plan: ActionPlan): string {
+  switch (plan.type) {
+    case 'text.resize':
+      return '选中文字的字号';
+    case 'text.bold':
+      return '选中文字的粗体状态';
+    case 'text.documentStyles':
+      return `${plan.assignments.length} 个标题段落的样式`;
+    case 'paragraph.center':
+      return '所在段落的对齐方式';
+    case 'paragraph.spacing':
+      return '所在段落的行距';
+    case 'paragraph.indent':
+      return '所在段落的首行缩进';
+    case 'sheet.autofit':
+      return '选区涉及的整列列宽';
+    case 'sheet.wrap':
+      return '选区每格的自动换行属性';
+    case 'sheet.header':
+      return '选区首行各格的粗体状态';
+    case 'sheet.print':
+      return '打印区域、方向与缩放设置';
+    default:
+      return '本次操作修改的属性';
+  }
+}
+
 /** 界面、快捷按钮和未来的 AI 都经由同一个执行入口。 */
 export class TaskRunner {
   private busy = false;
   private readonly pending = new Map<string, PendingTask>();
-  private receipt?: ChangeReceipt;
+  private recovery: RecoveryPoint[] = [];
+  private backup?: FileBackup & { time: number };
   private entries: ActivityEntry[] = [];
   private report?: { selection: SelectionSnapshot; findings: ReportFinding[] };
   private resultActions = new Set<string>();
@@ -51,7 +92,61 @@ export class TaskRunner {
     return [...this.entries];
   }
   get canUndo(): boolean {
-    return !!this.receipt?.canUndo;
+    return this.recovery.length > 0;
+  }
+
+  get undoHistory(): readonly UndoEntry[] {
+    return this.recovery.map(({ entry }, index) => ({ ...entry, steps: index + 1 }));
+  }
+
+  changesSource(id: string): boolean {
+    const task = this.pending.get(id);
+    return !!task && writesSource(task.plan);
+  }
+
+  get canBackupFile(): boolean {
+    return this.host.canBackupFile === true && typeof this.host.captureFileBackup === 'function';
+  }
+
+  get fileBackup() {
+    if (!this.backup) return undefined;
+    const { name, bytes, time } = this.backup;
+    return { name, size: bytes.byteLength, time };
+  }
+
+  getFileBackup() {
+    if (!this.backup) throw new HelperError('EXPIRED_TASK', '本次会话还没有可下载的文件备份。');
+    return { name: this.backup.name, bytes: new Uint8Array(this.backup.bytes) };
+  }
+
+  private clearRecovery() {
+    this.recovery = [];
+    this.host.retainUndo?.([]);
+  }
+
+  private syncRecovery() {
+    const tokens = this.recovery.slice(0, MAX_UNDO_STEPS).map((point) => point.receipt.token);
+    const count = this.host.retainUndo?.(tokens) ?? 1;
+    this.recovery = this.recovery.slice(0, Math.min(tokens.length, count));
+  }
+
+  private remember(task: PendingTask, receipt: ChangeReceipt, time: number) {
+    const { id, title, target } = task.view;
+    const documentId = task.selection.documentId;
+    if (this.recovery[0]?.documentId !== documentId) this.recovery = [];
+    this.recovery.unshift({
+      entry: {
+        id,
+        title,
+        target,
+        time,
+        featureId: task.featureId,
+        scope: recoveryScope(task.plan),
+      },
+      documentId,
+      receipt,
+    });
+    this.syncRecovery();
   }
 
   async prepare(
@@ -163,7 +258,31 @@ export class TaskRunner {
       });
   }
 
-  async execute(id: string): Promise<TaskResult> {
+  private async readPreflight(task: PendingTask, options?: SelectionReadOptions) {
+    try {
+      // Only read failures can be classified as safe preflight errors.
+      return await readBidBoundarySelection(
+        this.host,
+        task.featureId,
+        'execute-preflight',
+        options,
+      );
+    } catch (error) {
+      if (
+        this.host.info.id === 'office' &&
+        this.host.info.kind === 'sheet' &&
+        task.selection.kind === 'sheet' &&
+        isExcelSelectionReadUnavailable(error)
+      )
+        throw new HelperError(
+          'STALE_SELECTION',
+          '当前选区无法核验，本次尚未执行。请回到原文件，重新选择单一区域并重新预览。',
+        );
+      throw error;
+    }
+  }
+
+  async execute(id: string, options: { backupFile?: boolean } = {}): Promise<TaskResult> {
     return this.exclusive(async () => {
       const task = this.pending.get(id);
       if (!task) throw new HelperError('EXPIRED_TASK', '这次预览已经结束，请重新选择功能。');
@@ -173,30 +292,7 @@ export class TaskRunner {
       const reason = this.registry.unavailableReason(feature, this.host.info);
       if (reason) throw new HelperError('UNAVAILABLE', reason);
       this.validatePlan(task.plan, task.selection);
-      let current: SelectionSnapshot;
-      try {
-        // This is the execute preflight: apply has not been called and the
-        // pending preview was already consumed. Do not widen this catch to any
-        // operation that could have queued a native mutation.
-        current = await readBidBoundarySelection(
-          this.host,
-          task.featureId,
-          'execute-preflight',
-          feature.readOptions,
-        );
-      } catch (error) {
-        if (
-          this.host.info.id === 'office' &&
-          this.host.info.kind === 'sheet' &&
-          task.selection.kind === 'sheet' &&
-          isExcelSelectionReadUnavailable(error)
-        )
-          throw new HelperError(
-            'STALE_SELECTION',
-            '当前选区无法核验，本次尚未执行。请回到原文件，重新选择单一区域并重新预览。',
-          );
-        throw error;
-      }
+      const current = await this.readPreflight(task, feature.readOptions);
       if (task.bidBoundaryToken)
         recordBidBoundaryBusiness(this.host, task.featureId, current.documentName, {
           sessionToken: task.bidBoundaryToken,
@@ -228,6 +324,7 @@ export class TaskRunner {
       let location: string | undefined;
       let findings: ReportFinding[] | undefined;
       let actions: TaskResult['actions'];
+      let completedAt: number | undefined;
       if (task.plan.type === 'report') {
         message = task.plan.message;
         outcome = task.plan.outcome ?? 'completed';
@@ -236,16 +333,34 @@ export class TaskRunner {
           ? { selection: structuredClone(task.selection), findings: structuredClone(findings) }
           : undefined;
       } else {
-        // 写入开始即作废旧恢复入口，避免部分失败时误恢复更早的操作。
-        const changesSource = !task.plan.type.startsWith('document.');
-        const previousReceipt = this.receipt;
-        if (changesSource) this.receipt = undefined;
-        const receipt = await this.host.apply(task.plan, task.selection);
-        if (changesSource || receipt.canUndo) {
-          this.receipt =
-            receipt.canUndo && this.host.info.capabilities.includes('history.undo')
-              ? receipt
-              : undefined;
+        const changesSource = writesSource(task.plan);
+        if (changesSource && options.backupFile) {
+          if (!this.canBackupFile || !this.host.captureFileBackup)
+            throw new HelperError(
+              'UNAVAILABLE',
+              '当前文件无法创建整份备份。请先保存副本，再重新预览。',
+            );
+          const backup = await this.host.captureFileBackup(task.selection);
+          // A native full-document read can take seconds. Check the same feature-specific
+          // target again before replacing the last good backup or requesting a write.
+          assertSameSelection(task.selection, await this.readPreflight(task, feature.readOptions));
+          this.backup = { ...backup, time: Date.now() };
+        }
+        let receipt: ChangeReceipt;
+        try {
+          receipt = await this.host.apply(task.plan, task.selection);
+        } catch (error) {
+          // Adapter preflight can still reject a moved target before its first write.
+          // Unknown failures and unverified writes invalidate the entire chain.
+          if (
+            changesSource &&
+            !(
+              error instanceof HelperError &&
+              ['STALE_SELECTION', 'UNAVAILABLE'].includes(error.code)
+            )
+          )
+            this.clearRecovery();
+          throw error;
         }
         message = receipt.message;
         outcome = receipt.outcome ?? 'completed';
@@ -254,8 +369,10 @@ export class TaskRunner {
           ?.slice(0, 3)
           .map((action) => ({ id: action.id, label: action.label }));
         this.resultActions = new Set(actions?.map((action) => action.id));
-        if (changesSource && !receipt.canUndo && outcome !== 'completed')
-          this.receipt = previousReceipt;
+        completedAt = Date.now();
+        if (receipt.canUndo && this.host.info.capabilities.includes('history.undo'))
+          this.remember(task, receipt, completedAt);
+        else if (changesSource && outcome === 'completed') this.clearRecovery();
       }
       if (outcome === 'completed')
         this.entries = [
@@ -264,7 +381,7 @@ export class TaskRunner {
             featureId: feature.id,
             title: feature.title,
             status: 'completed' as const,
-            time: Date.now(),
+            time: completedAt ?? Date.now(),
           },
           ...this.entries,
         ].slice(0, 20);
@@ -317,33 +434,47 @@ export class TaskRunner {
     });
   }
 
-  async undo(): Promise<void> {
+  async undo(id?: string): Promise<void> {
     return this.exclusive(async () => {
-      if (!this.receipt?.canUndo || !this.host.info.capabilities.includes('history.undo')) {
+      if (!this.canUndo || !this.host.info.capabilities.includes('history.undo')) {
         throw new HelperError('UNAVAILABLE', '目前没有可以恢复的修改。');
       }
-      try {
-        await this.host.undo(this.receipt);
-      } catch (error) {
-        if (
-          error instanceof HelperError &&
-          (error.code === 'EXPIRED_TASK' || error.code === 'INVALID_PLAN')
-        )
-          this.receipt = undefined;
-        throw error;
+      const steps =
+        id === undefined ? 1 : this.recovery.findIndex(({ entry }) => entry.id === id) + 1;
+      if (!steps) throw new HelperError('EXPIRED_TASK', '所选恢复点已过期，请重新选择。');
+      for (let completed = 0; completed < steps; completed++) {
+        const point = this.recovery[0]!;
+        try {
+          await this.host.undo(point.receipt);
+        } catch (error) {
+          if (
+            error instanceof HelperError &&
+            (error.code === 'EXPIRED_TASK' || error.code === 'INVALID_PLAN')
+          )
+            this.clearRecovery();
+          else this.syncRecovery();
+          if (!this.canUndo) this.pending.clear();
+          if (!completed) throw error;
+          throw new HelperError(
+            error instanceof HelperError ? error.code : 'HOST_CONNECTION',
+            `已恢复 ${completed} / ${steps} 步，在“${point.entry.title}”处停止。${userMessage(error)}`,
+          );
+        }
+        this.recovery.shift();
+        this.pending.clear();
+        this.report = undefined;
+        this.resultActions.clear();
+        this.entries = [
+          {
+            id: crypto.randomUUID(),
+            featureId: 'history.undo',
+            title: steps === 1 ? '恢复上一次修改' : `恢复“${point.entry.title}”前的设置`,
+            status: 'restored' as const,
+            time: Date.now(),
+          },
+          ...this.entries,
+        ].slice(0, 20);
       }
-      this.receipt = undefined;
-      this.pending.clear();
-      this.entries = [
-        {
-          id: crypto.randomUUID(),
-          featureId: 'history.undo',
-          title: '恢复上一次修改',
-          status: 'restored' as const,
-          time: Date.now(),
-        },
-        ...this.entries,
-      ].slice(0, 20);
     });
   }
 

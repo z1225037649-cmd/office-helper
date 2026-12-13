@@ -4,6 +4,7 @@ import type {
   ChangeReceipt,
   DocumentKind,
   ExtendedActionPlan,
+  FileBackup,
   PrintSettingsSnapshot,
   SelectionReadOptions,
   SelectionSnapshot,
@@ -13,6 +14,7 @@ import { HelperError } from '../../core/errors';
 import { noticeText, validateExtendedPlan } from '../../core/extended-actions';
 import { assertSameSelection } from '../../core/selection';
 import { excelSelectionReadUnavailable } from '../../core/selection-read-failure';
+import { UndoStack } from '../shared/undo-stack';
 
 type Identity = Pick<SelectionSnapshot, 'documentId' | 'documentName'>;
 type SheetPlan = Extract<ExtendedActionPlan, { type: `sheet.${string}` }>;
@@ -92,7 +94,7 @@ const printRestorationReason =
 /** Native range/identity ownership stays here, including reports whose selection later changes. */
 export class OfficeTasks {
   private readonly origins = new Map<string, Origin>();
-  private change?: SheetChange;
+  private readonly changes = new UndoStack<SheetChange>(({ origin }) => this.releaseUnused(origin));
   // Opaque action IDs own verified bytes and optional native handles; no path is invented.
   private readonly exportedResults = new Map<string, ExportResult>();
   private disposed = false;
@@ -130,7 +132,7 @@ export class OfficeTasks {
         const oldest = this.origins.keys().next().value!;
         const origin = this.origins.get(oldest)!;
         this.origins.delete(oldest);
-        if (origin !== this.change?.origin) this.release(origin);
+        this.releaseUnused(origin);
       }
     }
     return captured;
@@ -151,6 +153,50 @@ export class OfficeTasks {
     return receipt.token.startsWith('office-task:');
   }
 
+  retainUndo(tokens: readonly string[]) {
+    return this.changes.retain(tokens);
+  }
+
+  get canBackupFile(): boolean {
+    if (
+      this.disposed ||
+      !supported('CompressedFile', '1.1') ||
+      typeof Office.context.document?.getFileAsync !== 'function' ||
+      !Office.FileType?.Compressed
+    )
+      return false;
+    const { documentName } = this.identity();
+    return this.kind === 'text'
+      ? /\.docx$/iu.test(documentName)
+      : /\.xls[xm]$/iu.test(documentName);
+  }
+
+  async captureFileBackup(expected: SelectionSnapshot): Promise<FileBackup> {
+    this.assertDocument(expected);
+    if (!this.canBackupFile || this.kind !== expected.kind)
+      unavailable('请先使用 Office 的“保存副本”备份当前文件，再重新预览。');
+    const { documentName } = this.identity();
+    let bytes: Uint8Array;
+    try {
+      bytes = await getOfficeFile(false);
+      const archive = await JSZip.loadAsync(bytes);
+      const mainPart = this.kind === 'text' ? 'word/document.xml' : 'xl/workbook.xml';
+      if (!archive.file('[Content_Types].xml') || !archive.file(mainPart))
+        throw new Error('Missing Office package parts');
+    } catch {
+      unavailable('未能读取或核对操作前备份，本次尚未修改原件。请先保存副本，再重新预览。');
+    }
+    this.assertDocument(expected);
+    const extension = documentName.slice(-5).toLowerCase();
+    const base = documentName
+      .slice(0, -5)
+      .replace(/[\p{Cc}<>:"/\\|?*]/gu, '_')
+      .trim()
+      .slice(0, 120);
+    const timestamp = new Date().toISOString().replace(/[-:.]/gu, '');
+    return { name: `${base || '文档'}-操作前备份-${timestamp}${extension}`, bytes };
+  }
+
   async openResult(actionId: string): Promise<void> {
     this.active();
     const exported = this.exportedResults.get(actionId);
@@ -166,7 +212,7 @@ export class OfficeTasks {
 
   async undo(receipt: ChangeReceipt): Promise<void> {
     this.active();
-    const change = this.change;
+    const change = this.changes.current;
     if (!change || change.token !== receipt.token)
       throw new HelperError('EXPIRED_TASK', '这次修改已无法从助手中恢复。');
     await this.run(change.origin, async (context, range) => {
@@ -207,14 +253,14 @@ export class OfficeTasks {
         )
           throw new Error('Restoration read-back differs');
       } catch {
-        this.clearChange();
+        this.changes.clear();
         throw new HelperError(
           'INVALID_PLAN',
           '恢复可能只完成了一部分，请检查原范围并使用 Excel 的原生撤销。',
         );
       }
     });
-    this.clearChange();
+    this.changes.pop();
   }
 
   async locate(snapshot: SelectionSnapshot, row: number, column: number): Promise<void> {
@@ -253,10 +299,9 @@ export class OfficeTasks {
   dispose(): void {
     this.disposed = true;
     const origins = new Set(this.origins.values());
-    if (this.change) origins.add(this.change.origin);
+    this.changes.clear();
     for (const origin of origins) this.release(origin);
     this.origins.clear();
-    this.change = undefined;
     for (const exported of this.exportedResults.values()) {
       if (exported.url) URL.revokeObjectURL(exported.url);
     }
@@ -541,7 +586,6 @@ export class OfficeTasks {
       const before = await this.state(context, range, origin, expected);
       assertSameSelection(expected, before.snapshot);
       this.guard(before.guard);
-      this.clearChange();
       try {
         await this.write(context, range, plan);
         const after = await this.state(context, range, origin, expected);
@@ -563,15 +607,15 @@ export class OfficeTasks {
                   );
         if (!desired) throw new Error('Native read-back differs');
         const token = `office-task:${crypto.randomUUID()}`;
-        this.change = {
+        this.changes.push({
           token,
           origin,
-          plan,
+          plan: structuredClone(plan),
           before: before.snapshot,
           after: after.snapshot,
           beforeZoom: before.zoom,
           afterZoom: after.zoom,
-        };
+        });
         return {
           token,
           canUndo: true,
@@ -586,6 +630,7 @@ export class OfficeTasks {
                   : '已将原选区首行加粗，可恢复各单元格原粗体状态。',
         };
       } catch {
+        this.changes.clear();
         throw new HelperError(
           'INVALID_PLAN',
           'Excel 可能已作部分修改，但未能完成结果检查；请检查原范围并使用 Excel 的原生撤销。',
@@ -920,11 +965,12 @@ export class OfficeTasks {
     if (this.identity().documentId !== expected.documentId)
       stale('当前文件身份已改变，请回到原文件重新检查。');
   }
-  private clearChange(): void {
-    const previous = this.change;
-    this.change = undefined;
-    if (previous && ![...this.origins.values()].includes(previous.origin))
-      this.release(previous.origin);
+  private releaseUnused(origin: Origin): void {
+    if (
+      !this.changes.some((change) => change.origin === origin) &&
+      ![...this.origins.values()].includes(origin)
+    )
+      this.release(origin);
   }
   private active(): void {
     if (this.disposed) throw new HelperError('EXPIRED_TASK', '请重新打开助手。');
