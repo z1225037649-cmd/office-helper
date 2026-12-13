@@ -1,33 +1,5 @@
-import type { InspectionItem, SourceLine } from './model';
-
-// Parse decimal strings without passing currency through binary floating point.
-function decimal(value: string, places: number): bigint | undefined {
-  const match = /^(\d{1,16}|\d{1,3}(?:,\d{3}){1,5})(?:\.(\d+))?$/u.exec(value);
-  if (!match || (match[2]?.length ?? 0) > places) return undefined;
-  return BigInt(match[1]!.replaceAll(',', '') + (match[2] ?? '').padEnd(places, '0'));
-}
-
-function money(value: string): bigint | undefined {
-  const text = value.trimStart();
-  const amount = /^(?:人民币\s*)?¥?\s*(\d+(?:,\d+)*(?:\.\d+)?)(?:\s*([万亿]))?(?:\s*元)?/u.exec(
-    text,
-  );
-  if (!amount) return undefined;
-  // A number followed by an unknown unit must never be treated as a bare yuan amount.
-  const next = text.slice(amount[0].length).trimStart();
-  if (
-    !/^(?:$|,(?!\d)|[;。!、)]|\((?:大写|小写|含税|不含税)|数量|单价|合计|总价|总金额|小计|大写|小写)/u.test(
-      next,
-    )
-  )
-    return undefined;
-  const places = amount[2] === '亿' ? 10 : amount[2] === '万' ? 6 : 2;
-  return decimal(amount[1]!, places);
-}
-
-function yuan(cents: bigint): string {
-  return `${cents / 100n}.${String(cents % 100n).padStart(2, '0')} 元`;
-}
+import { lineRange, type InspectionItem, type SourceLine } from './model';
+import { checkPrices, money, yuan } from './prices';
 
 const digits = '零壹贰叁肆伍陆柒捌玖';
 
@@ -74,6 +46,8 @@ export function financialMoney(value: string): bigint | undefined {
 
 const datePattern = /(?<!\d)(\d{4})[年./-](\d{1,2})[月./-](\d{1,2})日?(?!\d)/u;
 const leadingDate = new RegExp(`^${datePattern.source}`, 'u');
+const validityMarker =
+  /有效期(?:限)?(?:至|到|截止(?:日期|日)?)?|有效至|到期(?:日期|日|时间)?|失效日期?|截止有效期/u;
 
 function calendarDay(value: string): number | undefined {
   const match = datePattern.exec(value);
@@ -95,10 +69,7 @@ function certificateCheck(
   day: number,
 ): InspectionItem | undefined {
   const text = original.text.normalize('NFKC').replace(/\s/gu, '');
-  const marker =
-    /(?:有效期(?:限)?(?:至|到|截止(?:日期|日)?)?|有效至|到期(?:日期|日|时间)?|失效日期?|截止有效期)/u.exec(
-      text,
-    );
+  const marker = validityMarker.exec(text);
   if (!marker || /投标有效期|报价有效期|合同有效期|响应有效期/u.test(text)) return;
   const tail = text.slice(marker.index + marker[0].length).replace(/^[:=]?为?/u, '');
   const field = tail.replace(/^(?:自|从|至|到)/u, '');
@@ -121,6 +92,14 @@ function certificateCheck(
     };
   }
   const days = end - day;
+  if (range && start > day) {
+    return {
+      category: 'expiry',
+      original,
+      attention: true,
+      reason: `按 ${reference} 核对，证书自 ${first} 起生效，尚未生效，有效期至 ${last}。`,
+    };
+  }
   const remaining =
     days < 0
       ? `已过期 ${-days} 天`
@@ -138,7 +117,7 @@ function certificateCheck(
 type Field = { original: SourceLine; value: string; normalized: string };
 
 const fieldPattern =
-  /(采购项目名称|项目名称|项目编号|招标编号|采购编号|投标人名称|投标单位名称|投标单位|公司名称|供应商名称|投标人|投标日期|签署日期|开标日期|投标截止日期|日期|投标总报价|投标总价|报价总额|投标报价|总报价|报价合计|报价)\s*(?:\([大小]写\))?\s*[:=]\s*/gu;
+  /(采购项目名称|项目名称|项目编号|招标编号|采购编号|投标人名称|投标单位名称|投标单位|公司名称|供应商名称|投标人|投标日期|签署日期|开标日期|投标截止日期|(?<!\p{Script=Han})日期|投标总报价|投标总价|报价总额|投标报价|总报价|报价合计|报价)(?: *\((?:[大小]写|盖章|签章)\))? *(?:[:=]|\t)\s*/gu;
 
 function fieldName(label: string): string {
   if (/投标人|投标单位|供应商名称/u.test(label)) return '公司名称';
@@ -207,40 +186,12 @@ function checkFields(
   });
 }
 
-function compareTotals(original: SourceLine, items: InspectionItem[]) {
-  const text = original.text.normalize('NFKC');
-  const count = /数量\s*[:=]?\s*([\d,.]+)/u.exec(text)?.[1];
-  const unit = /单价\s*[:=]?(.*)/u.exec(text)?.[1];
-  const total = /(?:合计|总价|总金额|小计)\s*[:=]?(.*)/u.exec(text)?.[1];
-  if (!count || unit === undefined || total === undefined) return;
-  const quantity = decimal(count.replace(/,$/u, ''), 6);
-  const price = money(unit);
-  const stated = money(total);
-  if (quantity === undefined || price === undefined || stated === undefined) {
-    items.push({
-      category: 'amount',
-      original,
-      attention: true,
-      reason: '数量、单价或合计的单位、精度或格式无法核对，请手工复算。',
-    });
-    return;
-  }
-  const expected = (quantity * price + 500000n) / 1000000n;
-  items.push({
-    category: 'amount',
-    original,
-    attention: expected !== stated,
-    reason: `数量 × 单价按分四舍五入为 ${yuan(expected)}，所列合计为 ${yuan(stated)}，两者${expected === stated ? '一致' : '不一致'}。`,
-  });
-}
-
 type CurrencyPart = { original: SourceLine; amount: bigint | undefined };
 
 function checkCurrency(lines: SourceLine[], items: InspectionItem[], unreadable: Set<SourceLine>) {
   let upper: CurrencyPart | undefined;
   let lower: CurrencyPart | undefined;
   for (const original of lines) {
-    compareTotals(original, items);
     const text = original.text.normalize('NFKC');
     const financial = uppercaseValue(text);
     const numeric =
@@ -295,12 +246,29 @@ export function inspectDetails(
   const items: InspectionItem[] = [];
   for (const lines of [tender, response]) {
     const unreadable = new Set<SourceLine>();
-    for (const line of lines) checkFields(line, fields, items, unreadable);
+    for (const [index, line] of lines.entries()) {
+      const next = lines[index + 1];
+      const continueField =
+        next &&
+        next.line === line.line + 1 &&
+        /[:：=]\s*$/u.test(line.text) &&
+        line.text.normalize('NFKC').search(fieldPattern) >= 0 &&
+        next.text.normalize('NFKC').search(fieldPattern) < 0;
+      checkFields(continueField ? lineRange(line, next) : line, fields, items, unreadable);
+    }
+    checkPrices(lines, items);
     checkCurrency(lines, items, unreadable);
   }
   for (const lines of [response, ...materials]) {
-    for (const line of lines) {
-      const expiry = certificateCheck(line, reference, day);
+    for (const [index, line] of lines.entries()) {
+      const next = lines[index + 1];
+      const continueDate =
+        next &&
+        next.line === line.line + 1 &&
+        validityMarker.test(line.text) &&
+        /^(?:自|从|至|到)?\d{4}[年./-]/u.test(next.text.trimStart()) &&
+        (!datePattern.test(line.text) || /(?:至|到|~|[-–—])\s*$/u.test(line.text));
+      const expiry = certificateCheck(continueDate ? lineRange(line, next) : line, reference, day);
       if (expiry) items.push(expiry);
     }
   }

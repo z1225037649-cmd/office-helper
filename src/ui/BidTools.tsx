@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { evidenceTextExcerpt, readBidEvidenceFile } from '../features/bid-checklist/materials';
+import { evidenceTextExcerpt } from '../features/bid-checklist/materials';
+import { readBidSource } from '../features/bid-tools/source';
 import { downloadFile } from '../services/local-files';
 import { bidExport, exportNames, type ExportKind } from '../features/bid-tools/exports';
 import { inspectBid } from '../features/bid-tools/inspect';
@@ -58,7 +59,7 @@ function ReviewItem({
           {item.attention && '重点 · '}
           {categories[item.category]} · {review.status}
         </strong>
-        <span>{evidenceTextExcerpt(item.original.text, 80)}</span>
+        <span>{item.subject ?? evidenceTextExcerpt(item.original.text, 80)}</span>
       </summary>
       <p>{item.reason}</p>
       <SourceExcerpt label="原文" line={item.original} />
@@ -438,7 +439,7 @@ export function BidTools({ busy }: { busy: boolean }) {
         throw new TypeError('本次核对最多添加 10 份证明材料。');
       const loaded: BidSource[] = [];
       for (const file of files) {
-        if (/\.(?:docx|txt)$/iu.test(file.name)) loaded.push(await readBidEvidenceFile(file));
+        if (/\.(?:docx|txt)$/iu.test(file.name)) loaded.push(await readBidSource(file));
         else {
           const isPdf = /\.pdf$/iu.test(file.name);
           if (
@@ -519,7 +520,7 @@ export function BidTools({ busy }: { busy: boolean }) {
       <summary>标书核对与响应表</summary>
       <p className="form-note">
         导入 DOCX、TXT、PDF、扫描图片或粘贴正文。请核对识别文字和每条匹配依据。DOCX
-        行号以提取的正文和表格段落为准，页眉、页脚、文本框及图片请另行核对。
+        行号以提取的正文和表格行为准，页眉、页脚、文本框及图片请另行核对。
       </p>
       <fieldset className="bid-workspace" disabled={busy || !!activity}>
         {(['tender', 'response'] as const).map((kind) => (
@@ -566,7 +567,7 @@ export function BidTools({ busy }: { busy: boolean }) {
           />
         </label>
         <p className="form-note">
-          项目名称、编号、公司、日期和报价采用“字段名：内容”格式。数量、单价与合计请放在同一行，人民币大小写请放在同一行或相邻两行。
+          项目名称、编号、公司、日期和报价可按“字段名：内容”填写。数量、单价和合计可连续分行填写，或从带表头的报价表粘贴。人民币大小写请放在同一行或相邻两行。
         </p>
         <button
           className="primary-button"
