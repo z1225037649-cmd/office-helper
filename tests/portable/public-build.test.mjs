@@ -22,6 +22,7 @@ test('production public assets follow the portable site allowlist', () => {
 });
 
 test('a production Vite build excludes DEV evidence while the dev server still serves it', async (t) => {
+  await mkdir(join(projectRoot, '.local'), { recursive: true });
   const workRoot = await mkdtemp(join(projectRoot, '.local', 'vite-public-'));
   const previousTemp = process.env.TEMP;
   const previousTmp = process.env.TMP;

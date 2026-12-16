@@ -18,6 +18,31 @@ function assetRoot() {
   return new URL('/assets/readers/', window.location.href).href;
 }
 
+/** One offline PDF.js configuration for reading, previews and PDF editing. */
+export async function openPdfDocument(input: File | Uint8Array) {
+  const { getDocument, GlobalWorkerOptions } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const base = assetRoot();
+  GlobalWorkerOptions.workerSrc = base + 'pdf-worker.js';
+  const job = getDocument({
+    // PDF.js transfers this buffer to its worker. Never detach the caller's copy.
+    data: input instanceof Uint8Array ? new Uint8Array(input) : await input.arrayBuffer(),
+    isEvalSupported: false,
+    cMapUrl: base,
+    cMapPacked: true,
+    standardFontDataUrl: base,
+    wasmUrl: base,
+    maxImageSize: 32_000_000,
+  });
+  try {
+    return await job.promise;
+  } catch (cause) {
+    await job.destroy();
+    if (cause instanceof Error && /PasswordException|InvalidPDFException/u.test(cause.name))
+      throw new Error('PDF 已加密或文件损坏，请使用可直接打开的 PDF。', { cause });
+    throw cause;
+  }
+}
+
 async function startOcr() {
   const { createWorker } = await import('tesseract.js');
   const base = assetRoot();
@@ -167,21 +192,9 @@ export class LocalReader {
   }
 
   private async readPdf(file: File, spec: string, ocr: OcrMode) {
-    const { getDocument, GlobalWorkerOptions } = await import('pdfjs-dist/legacy/build/pdf.mjs');
-    const base = assetRoot();
-    GlobalWorkerOptions.workerSrc = base + 'pdf-worker.js';
-    const job = getDocument({
-      data: await file.arrayBuffer(),
-      isEvalSupported: false,
-      cMapUrl: base,
-      cMapPacked: true,
-      standardFontDataUrl: base,
-      wasmUrl: base,
-      maxImageSize: 32_000_000,
-    });
+    const pdf = await openPdfDocument(file);
     const pages: ReadPage[] = [];
     try {
-      const pdf = await job.promise;
       let chars = 0;
       for (const number of pageNumbers(spec, pdf.numPages, 200)) {
         const label = `第 ${number} 页`;
@@ -226,7 +239,7 @@ export class LocalReader {
         throw new Error('PDF 已加密或文件损坏，请使用可直接打开的 PDF。');
       throw cause;
     } finally {
-      await job.destroy();
+      await pdf.destroy();
     }
     return pages;
   }
