@@ -1,12 +1,14 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import {
   maskKinds,
   maskSensitive,
+  pageNumbers,
   renamedFile,
   type MaskKind,
 } from '../features/file-tools/layout';
 import {
   LocalReader,
+  openPdfDocument,
   readLocalFile,
   supportedFiles,
   type OcrMode,
@@ -20,10 +22,19 @@ import {
   type OutputFile,
 } from '../features/file-tools/outputs';
 import { backupFiles, downloadFile } from '../services/local-files';
+import {
+  editPdf,
+  preparePdfPreview,
+  prepareStampPng,
+  type PdfEditOptions,
+} from '../features/file-tools/pdf-edit';
+import { canvasBlob, renderPdfPage } from '../features/file-tools/pdf-render';
+import './pdf-edit.css';
 
 const operations = {
   read: '提取文字、图片转表格与脱敏',
   arrange: 'PDF 合并、提取、排序与拆分',
+  pdfEdit: 'PDF 盖章、水印、打码与调整',
   convert: '批量转 PDF',
   rename: '批量重命名副本',
   search: '搜索文件夹中的文字',
@@ -532,6 +543,1146 @@ function FileOperation({
   );
 }
 
+type Redaction = NonNullable<PdfEditOptions['redactions']>[number];
+type PageRotation = NonNullable<PdfEditOptions['rotations']>[number];
+interface PdfUiSettings {
+  pageNumber: boolean;
+  numberFormat: 'page-of-total' | 'page-only';
+  numberPosition: 'bottom-center' | 'bottom-right';
+  skipFirst: boolean;
+  numberSize: number;
+  watermark: boolean;
+  watermarkText: string;
+  watermarkOpacity: number;
+  watermarkSize: number;
+  watermarkAngle: number;
+  tiled: boolean;
+  stamp: boolean;
+  removeWhite: boolean;
+  whiteStrength: number;
+  stampWidth: number;
+  stampOpacity: number;
+  stampPages: string;
+  stampX: number;
+  stampY: number;
+  compress: boolean;
+  dpi: 96 | 150 | 200;
+  jpegQuality: number;
+}
+const pdfDefaults: PdfUiSettings = {
+  pageNumber: false,
+  numberFormat: 'page-of-total',
+  numberPosition: 'bottom-center',
+  skipFirst: false,
+  numberSize: 10,
+  watermark: false,
+  watermarkText: '仅供本次使用',
+  watermarkOpacity: 0.15,
+  watermarkSize: 28,
+  watermarkAngle: -35,
+  tiled: false,
+  stamp: false,
+  removeWhite: true,
+  whiteStrength: 50,
+  stampWidth: 42,
+  stampOpacity: 0.9,
+  stampPages: '1',
+  stampX: 0.75,
+  stampY: 0.75,
+  compress: false,
+  dpi: 150,
+  jpegQuality: 0.8,
+};
+const clampRatio = (value: number) => Math.min(1, Math.max(0, value));
+const fileSize = (bytes: number) =>
+  bytes < 1024 * 1024
+    ? (bytes / 1024).toFixed(1) + ' KB'
+    : (bytes / 1024 / 1024).toFixed(2) + ' MB';
+
+const stampRequests = new Set<() => Promise<void>>();
+let processingStamp = false;
+function scheduleStampPreparation(prepare: () => Promise<void>) {
+  stampRequests.add(prepare);
+  if (!processingStamp) {
+    processingStamp = true;
+    void (async () => {
+      try {
+        // Serialize across panel remounts too; cleanup removes superseded queued requests.
+        while (stampRequests.size) {
+          const next = stampRequests.values().next().value;
+          if (!next) break;
+          stampRequests.delete(next);
+          await next();
+        }
+      } finally {
+        processingStamp = false;
+      }
+    })();
+  }
+  return () => {
+    stampRequests.delete(prepare);
+  };
+}
+
+function PdfEditPanel({
+  busy,
+  working,
+  setWorking,
+}: {
+  busy: boolean;
+  working: boolean;
+  setWorking: (value: boolean) => void;
+}) {
+  const [file, setFile] = useState<File>();
+  const [settings, setSettings] = useState<PdfUiSettings>(pdfDefaults);
+  const [rotations, setRotations] = useState<PageRotation[]>([]);
+  const [normalize, setNormalize] = useState(false);
+  const [rotationSpec, setRotationSpec] = useState('');
+  const [rotationAngle, setRotationAngle] = useState<90 | 180 | 270>(90);
+  const [current, setCurrent] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [previewBytes, setPreviewBytes] = useState<Uint8Array>();
+  const [preview, setPreview] = useState<{ url: string; widthPt: number; heightPt: number }>();
+  const [preparing, setPreparing] = useState(false);
+  const [rendering, setRendering] = useState(false);
+  const [stampFile, setStampFile] = useState<File>();
+  const [stampImage, setStampImage] = useState<{ bytes: Uint8Array; url: string }>();
+  const [stampLoading, setStampLoading] = useState(false);
+  const [redactions, setRedactions] = useState<Redaction[]>([]);
+  const [draft, setDraft] = useState<Redaction>();
+  const [interaction, setInteraction] = useState<'stamp' | 'redact'>('stamp');
+  const [output, setOutput] = useState<OutputFile>();
+  const [showResult, setShowResult] = useState(false);
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const overlay = useRef<HTMLCanvasElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  const drag = useRef<
+    { kind: 'stamp' | 'redact'; x: number; y: number; pointer: number } | undefined
+  >(undefined);
+  const running = useRef(false);
+  const disabled = busy || working;
+  const loading = preparing || rendering;
+
+  function invalidate() {
+    setOutput(undefined);
+    setShowResult(false);
+    setStatus('');
+    setError('');
+  }
+  function update(next: Partial<PdfUiSettings>) {
+    invalidate();
+    setSettings((previous) => ({ ...previous, ...next }));
+  }
+  function geometryChanged() {
+    invalidate();
+    setPreview(undefined);
+    setPreviewBytes(undefined);
+    setDraft(undefined);
+    drag.current = undefined;
+    if (redactions.length) {
+      setRedactions([]);
+      setNotice('页面方向或尺寸已改变，原涂黑框已清空。请在新预览上重新框选。');
+    }
+  }
+  function chooseFile(next?: File) {
+    if (!next) return;
+    invalidate();
+    setFile(undefined);
+    setPreviewBytes(undefined);
+    setPreview(undefined);
+    setTotal(0);
+    setCurrent(1);
+    setRotations([]);
+    setNormalize(false);
+    setRotationSpec('');
+    setRedactions([]);
+    setDraft(undefined);
+    setSettings(pdfDefaults);
+    setStampFile(undefined);
+    setNotice('');
+    if (!/\.pdf$/iu.test(next.name)) return setError('请选择一份 PDF 文件。');
+    if (next.size > 40 * 1024 * 1024) return setError('单个 PDF 最多 40 MB。');
+    setFile(next);
+  }
+
+  useEffect(() => {
+    let active = true;
+    setPreviewBytes(undefined);
+    setPreview(undefined);
+    setPreparing(!!file);
+    if (file)
+      void preparePdfPreview(file, { rotations, normalizeToA4: normalize })
+        .then((bytes) => {
+          if (active) setPreviewBytes(bytes);
+        })
+        .catch((reason: unknown) => {
+          if (active) setError(reason instanceof Error ? reason.message : 'PDF 预览无法生成。');
+        })
+        .finally(() => {
+          if (active) setPreparing(false);
+        });
+    return () => {
+      active = false;
+    };
+  }, [file, rotations, normalize]);
+
+  useEffect(() => {
+    let active = true;
+    let url: string | undefined;
+    setPreview(undefined);
+    setRendering(!!previewBytes);
+    if (previewBytes)
+      void (async () => {
+        const bytes =
+          showResult && output
+            ? new Uint8Array(await output.blob.arrayBuffer())
+            : previewBytes.slice();
+        if (!active) return;
+        const pdf = await openPdfDocument(bytes);
+        let rendered: Awaited<ReturnType<typeof renderPdfPage>> | undefined;
+        try {
+          if (!active) return;
+          setTotal(pdf.numPages);
+          rendered = await renderPdfPage(pdf, Math.min(current, pdf.numPages), {
+            dpi: 110,
+            maxDimension: 1600,
+          });
+          const blob = await canvasBlob(rendered.canvas);
+          if (!active) return;
+          url = URL.createObjectURL(blob);
+          setPreview({ url, widthPt: rendered.widthPt, heightPt: rendered.heightPt });
+        } finally {
+          rendered?.dispose();
+          await pdf.destroy();
+        }
+      })()
+        .catch((reason: unknown) => {
+          if (active) setError(reason instanceof Error ? reason.message : '这一页无法预览。');
+        })
+        .finally(() => {
+          if (active) setRendering(false);
+        });
+    return () => {
+      active = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [previewBytes, current, showResult, output]);
+
+  useEffect(() => {
+    let active = true;
+    let url: string | undefined;
+    let cancel: (() => void) | undefined;
+    setStampImage(undefined);
+    setStampLoading(settings.stamp && !!stampFile);
+    if (settings.stamp && stampFile) {
+      cancel = scheduleStampPreparation(async () => {
+        try {
+          const bytes = await prepareStampPng(
+            stampFile,
+            settings.removeWhite,
+            settings.whiteStrength,
+          );
+          if (!active) return;
+          url = URL.createObjectURL(
+            new Blob([new Uint8Array(bytes).buffer], { type: 'image/png' }),
+          );
+          setStampImage({ bytes, url });
+        } catch (reason: unknown) {
+          if (active) setError(reason instanceof Error ? reason.message : '印章图片无法读取。');
+        } finally {
+          if (active) setStampLoading(false);
+        }
+      });
+    }
+    return () => {
+      active = false;
+      cancel?.();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [stampFile, settings.stamp, settings.removeWhite, settings.whiteStrength]);
+
+  useEffect(() => {
+    const canvas = overlay.current;
+    if (!canvas || !preview || showResult) return;
+    const scale = Math.min(2, 1600 / Math.max(preview.widthPt, preview.heightPt));
+    canvas.width = Math.ceil(preview.widthPt * scale);
+    canvas.height = Math.ceil(preview.heightPt * scale);
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    context.scale(scale, scale);
+    for (const region of [...redactions, ...(draft ? [draft] : [])]) {
+      if (region.page !== current) continue;
+      context.fillStyle = '#000';
+      context.fillRect(
+        region.xRatio * preview.widthPt,
+        region.yRatio * preview.heightPt,
+        region.wRatio * preview.widthPt,
+        region.hRatio * preview.heightPt,
+      );
+    }
+    if (settings.watermark && settings.watermarkText.trim()) {
+      context.save();
+      context.globalAlpha = settings.watermarkOpacity;
+      context.fillStyle = '#6b7280';
+      context.font = settings.watermarkSize + 'px Microsoft YaHei, sans-serif';
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.translate(preview.widthPt / 2, preview.heightPt / 2);
+      context.rotate((-settings.watermarkAngle * Math.PI) / 180);
+      const text = settings.watermarkText.trim();
+      if (settings.tiled) {
+        const extent = Math.hypot(preview.widthPt, preview.heightPt) / 2;
+        const dx = Math.max(180, context.measureText(text).width + 70);
+        const dy = Math.max(110, settings.watermarkSize * 4);
+        const rows = Math.ceil(extent / dy);
+        const columns = Math.ceil(extent / dx);
+        for (let row = -rows; row <= rows; row++)
+          for (let column = -columns; column <= columns; column++)
+            context.fillText(text, column * dx, row * dy);
+      } else context.fillText(text, 0, 0);
+      context.restore();
+    }
+    if (settings.pageNumber && !(settings.skipFirst && current === 1)) {
+      context.fillStyle = '#333';
+      context.font = settings.numberSize + 'px Microsoft YaHei, sans-serif';
+      context.textAlign = settings.numberPosition === 'bottom-center' ? 'center' : 'right';
+      context.textBaseline = 'middle';
+      const text =
+        '第 ' +
+        current +
+        ' 页' +
+        (settings.numberFormat === 'page-of-total' ? ' / 共 ' + total + ' 页' : '');
+      context.fillText(
+        text,
+        settings.numberPosition === 'bottom-center' ? preview.widthPt / 2 : preview.widthPt - 20,
+        preview.heightPt - 16 - settings.numberSize * 0.8,
+      );
+    }
+    return () => {
+      canvas.width = 0;
+      canvas.height = 0;
+    };
+  }, [preview, current, total, settings, redactions, draft, showResult]);
+
+  let stampHere = false;
+  let stampPageError = '';
+  const stampSpec = settings.stampPages.trim() === '全部' ? '' : settings.stampPages;
+  if (settings.stamp && total) {
+    try {
+      stampHere = pageNumbers(stampSpec, total).includes(current);
+    } catch (reason) {
+      stampPageError = reason instanceof Error ? reason.message : '请检查盖章页码。';
+    }
+  }
+  function rotate(spec: string, angle: 90 | 180 | 270) {
+    try {
+      const selected = new Set(pageNumbers(spec, total));
+      const next = new Map(rotations.map((item) => [item.page, item.angle]));
+      for (const page of selected) {
+        const value = ((next.get(page) ?? 0) + angle) % 360;
+        if (value) next.set(page, value as 90 | 180 | 270);
+        else next.delete(page);
+      }
+      geometryChanged();
+      setRotations([...next].map(([page, value]) => ({ page, angle: value })));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : '请检查旋转页码。');
+    }
+  }
+  function point(event: PointerEvent<HTMLElement>) {
+    const bounds = sheet.current!.getBoundingClientRect();
+    return {
+      x: clampRatio((event.clientX - bounds.left) / bounds.width),
+      y: clampRatio((event.clientY - bounds.top) / bounds.height),
+    };
+  }
+  function beginPointer(event: PointerEvent<HTMLElement>, stampDrag = false) {
+    if (disabled || loading || showResult || !preview || event.button !== 0) return;
+    const p = point(event);
+    if (interaction === 'redact' && !stampDrag) {
+      drag.current = { kind: 'redact', ...p, pointer: event.pointerId };
+      setDraft({ page: current, xRatio: p.x, yRatio: p.y, wRatio: 0, hRatio: 0 });
+    } else if (settings.stamp && stampImage && stampHere) {
+      drag.current = {
+        kind: 'stamp',
+        x: stampDrag ? p.x - settings.stampX : 0,
+        y: stampDrag ? p.y - settings.stampY : 0,
+        pointer: event.pointerId,
+      };
+      if (!stampDrag) update({ stampX: p.x, stampY: p.y });
+    } else return;
+    event.preventDefault();
+    event.stopPropagation();
+    sheet.current!.setPointerCapture(event.pointerId);
+  }
+  function movePointer(event: PointerEvent<HTMLDivElement>) {
+    const active = drag.current;
+    if (!active || active.pointer !== event.pointerId || disabled) return;
+    const p = point(event);
+    if (active.kind === 'stamp')
+      update({ stampX: clampRatio(p.x - active.x), stampY: clampRatio(p.y - active.y) });
+    else
+      setDraft({
+        page: current,
+        xRatio: Math.min(active.x, p.x),
+        yRatio: Math.min(active.y, p.y),
+        wRatio: Math.abs(p.x - active.x),
+        hRatio: Math.abs(p.y - active.y),
+      });
+  }
+  function endPointer(event: PointerEvent<HTMLDivElement>, cancel = false) {
+    const active = drag.current;
+    if (!active || active.pointer !== event.pointerId) return;
+    if (active.kind === 'redact' && !cancel) {
+      const p = point(event);
+      const region = {
+        page: current,
+        xRatio: Math.min(active.x, p.x),
+        yRatio: Math.min(active.y, p.y),
+        wRatio: Math.abs(p.x - active.x),
+        hRatio: Math.abs(p.y - active.y),
+      };
+      if (region.wRatio > 0.002 && region.hRatio > 0.002) {
+        invalidate();
+        setRedactions((previous) => [...previous, region]);
+      }
+    }
+    drag.current = undefined;
+    setDraft(undefined);
+    if (sheet.current?.hasPointerCapture(event.pointerId))
+      sheet.current.releasePointerCapture(event.pointerId);
+  }
+  async function run() {
+    if (
+      !file ||
+      running.current ||
+      disabled ||
+      loading ||
+      (settings.stamp && stampLoading) ||
+      draft
+    )
+      return;
+    running.current = true;
+    invalidate();
+    setWorking(true);
+    setStatus('正在本机处理…');
+    try {
+      if (settings.stamp && !stampImage) throw new Error('请先上传印章或签名图片。');
+      const options: PdfEditOptions = {
+        rotations,
+        normalizeToA4: normalize,
+        redactions,
+        pageNumber: settings.pageNumber
+          ? {
+              format: settings.numberFormat,
+              position: settings.numberPosition,
+              skipFirstPage: settings.skipFirst,
+              fontSizePt: settings.numberSize,
+            }
+          : undefined,
+        watermark: settings.watermark
+          ? {
+              text: settings.watermarkText,
+              opacity: settings.watermarkOpacity,
+              fontSizePt: settings.watermarkSize,
+              angle: settings.watermarkAngle,
+              tiled: settings.tiled,
+            }
+          : undefined,
+        stamp:
+          settings.stamp && stampImage
+            ? {
+                pngBytes: stampImage.bytes,
+                pagesSpec: stampSpec,
+                widthMm: settings.stampWidth,
+                opacity: settings.stampOpacity,
+                xRatio: settings.stampX,
+                yRatio: settings.stampY,
+              }
+            : undefined,
+        compress: settings.compress
+          ? { dpi: settings.dpi, jpegQuality: settings.jpegQuality }
+          : undefined,
+      };
+      backupFiles([file]);
+      const result = await editPdf(file, options, setStatus);
+      setOutput(result.output);
+      setShowResult(true);
+      setStatus(
+        '处理完成：共 ' +
+          result.count +
+          ' 页，原大小 ' +
+          fileSize(result.originalSize) +
+          ' → 新大小 ' +
+          fileSize(result.output.blob.size) +
+          '。请翻页核对处理结果后下载。',
+      );
+    } catch (reason) {
+      setStatus('');
+      setError(reason instanceof Error ? reason.message : '无法处理这份 PDF。');
+    } finally {
+      running.current = false;
+      setWorking(false);
+    }
+  }
+  const currentRedactions = redactions.filter((item) => item.page === current);
+  return (
+    <section className="pdf-edit-panel" aria-label="PDF 编辑">
+      <fieldset disabled={disabled}>
+        <label>
+          选择一份 PDF（最多 40 MB、500 页）
+          <input
+            type="file"
+            accept=".pdf,application/pdf"
+            onChange={(event) => {
+              chooseFile(event.currentTarget.files?.[0]);
+              event.currentTarget.value = '';
+            }}
+          />
+        </label>
+        <p>在本机添加印章、页码和水印，涂黑选区或调整页面，生成一份 PDF 副本。</p>
+        <p>
+          原文件不改动，原有超链接转为普通内容。带可见批注或交互表单的
+          PDF，请先在原软件中导出静态副本。
+        </p>
+        {file && (
+          <p className="pdf-file-name">
+            {file.name} · {fileSize(file.size)}
+          </p>
+        )}
+      </fieldset>
+      {file && (
+        <>
+          <div className="pdf-preview-toolbar">
+            <button
+              className="secondary-button"
+              disabled={disabled || loading || current <= 1}
+              onClick={() => {
+                setCurrent(current - 1);
+                setDraft(undefined);
+              }}
+            >
+              上一页
+            </button>
+            <span aria-live="polite">
+              第 {current} / {total || '…'} 页
+            </span>
+            <button
+              className="secondary-button"
+              disabled={disabled || loading || current >= total}
+              onClick={() => {
+                setCurrent(current + 1);
+                setDraft(undefined);
+              }}
+            >
+              下一页
+            </button>
+          </div>
+          {output && (
+            <div className="preview-buttons pdf-preview-modes">
+              <button
+                className="secondary-button"
+                disabled={disabled || loading}
+                aria-pressed={!showResult}
+                onClick={() => setShowResult(false)}
+              >
+                编辑预览
+              </button>
+              <button
+                className="secondary-button"
+                disabled={disabled || loading}
+                aria-pressed={showResult}
+                onClick={() => setShowResult(true)}
+              >
+                核对生成的 PDF
+              </button>
+            </div>
+          )}
+          <div className="pdf-preview-well" aria-busy={loading}>
+            {loading && <p role="status">正在生成第 {current} 页预览…</p>}
+            {!loading && !preview && <p>PDF 预览尚未就绪。</p>}
+            {preview && (
+              <div
+                ref={sheet}
+                className={
+                  'pdf-preview-sheet ' +
+                  (interaction === 'redact' && !showResult ? 'is-redacting' : '')
+                }
+                style={{ aspectRatio: preview.widthPt + ' / ' + preview.heightPt }}
+                onPointerDown={(event) => beginPointer(event)}
+                onPointerMove={movePointer}
+                onPointerUp={(event) => endPointer(event)}
+                onPointerCancel={(event) => endPointer(event, true)}
+                onLostPointerCapture={() => {
+                  drag.current = undefined;
+                  setDraft(undefined);
+                }}
+              >
+                <img
+                  className="pdf-page-image"
+                  src={preview.url}
+                  alt={'第 ' + current + ' 页' + (showResult ? '处理结果' : '编辑预览')}
+                  draggable={false}
+                />
+                {!showResult && <canvas ref={overlay} className="pdf-overlay" aria-hidden="true" />}
+                {!showResult && settings.stamp && stampImage && stampHere && (
+                  <button
+                    type="button"
+                    className="pdf-stamp-overlay"
+                    aria-label="印章位置，可拖动或使用方向键移动"
+                    disabled={disabled || loading || interaction === 'redact'}
+                    style={{
+                      left: settings.stampX * 100 + '%',
+                      top: settings.stampY * 100 + '%',
+                      width: ((settings.stampWidth * (72 / 25.4)) / preview.widthPt) * 100 + '%',
+                      opacity: settings.stampOpacity,
+                    }}
+                    onPointerDown={(event) => beginPointer(event, true)}
+                    onKeyDown={(event) => {
+                      const step = event.shiftKey ? 0.05 : 0.01;
+                      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
+                        event.preventDefault();
+                        update({
+                          stampX: clampRatio(
+                            settings.stampX +
+                              (event.key === 'ArrowRight'
+                                ? step
+                                : event.key === 'ArrowLeft'
+                                  ? -step
+                                  : 0),
+                          ),
+                          stampY: clampRatio(
+                            settings.stampY +
+                              (event.key === 'ArrowDown'
+                                ? step
+                                : event.key === 'ArrowUp'
+                                  ? -step
+                                  : 0),
+                          ),
+                        });
+                      }
+                    }}
+                  >
+                    <img src={stampImage.url} alt="印章或签名" draggable={false} />
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+          {!showResult && (
+            <p className="pdf-preview-caption">
+              预览已应用页面方向和尺寸。
+              {interaction === 'redact'
+                ? '在页面上按住拖动，框选需要永久涂黑的区域。'
+                : '点击页面放置印章，也可拖动印章微调。'}
+            </p>
+          )}
+          <fieldset disabled={disabled || loading || !total} className="pdf-edit-controls">
+            <details open>
+              <summary>① 页面旋转与统一尺寸</summary>
+              <div className="preview-buttons">
+                <button className="secondary-button" onClick={() => rotate(String(current), 90)}>
+                  当前页顺时针转 90°
+                </button>
+                {!!rotations.length && (
+                  <button
+                    className="secondary-button"
+                    onClick={() => {
+                      geometryChanged();
+                      setRotations([]);
+                    }}
+                  >
+                    重置旋转
+                  </button>
+                )}
+              </div>
+              <label>
+                旋转页码（留空为全部页）
+                <input
+                  value={rotationSpec}
+                  placeholder="例如 1,3-5"
+                  onChange={(event) => setRotationSpec(event.target.value)}
+                />
+              </label>
+              <div className="pdf-inline-controls">
+                <label>
+                  顺时针角度
+                  <select
+                    value={rotationAngle}
+                    onChange={(event) =>
+                      setRotationAngle(Number(event.target.value) as 90 | 180 | 270)
+                    }
+                  >
+                    <option value={90}>90°</option>
+                    <option value={180}>180°</option>
+                    <option value={270}>270°</option>
+                  </select>
+                </label>
+                <button
+                  className="secondary-button"
+                  onClick={() => rotate(rotationSpec, rotationAngle)}
+                >
+                  旋转指定页
+                </button>
+              </div>
+              {!!rotations.length && (
+                <p>
+                  已调整 {rotations.length} 页。当前页额外旋转{' '}
+                  {rotations.find((item) => item.page === current)?.angle ?? 0}°。
+                </p>
+              )}
+              <label className="tool-option">
+                <input
+                  type="checkbox"
+                  checked={normalize}
+                  onChange={(event) => {
+                    geometryChanged();
+                    setNormalize(event.target.checked);
+                  }}
+                />
+                全部等比缩放、居中至标准 A4
+              </label>
+              <p>改变页面方向或尺寸后，需重新框选涂黑区域。</p>
+            </details>
+            <details>
+              <summary>② 页码与水印</summary>
+              <label className="tool-option">
+                <input
+                  type="checkbox"
+                  checked={settings.pageNumber}
+                  onChange={(event) => update({ pageNumber: event.target.checked })}
+                />
+                添加统一页码
+              </label>
+              {settings.pageNumber && (
+                <div className="pdf-option-fields">
+                  <label>
+                    页码样式
+                    <select
+                      value={settings.numberFormat}
+                      onChange={(event) =>
+                        update({
+                          numberFormat: event.target.value as PdfUiSettings['numberFormat'],
+                        })
+                      }
+                    >
+                      <option value="page-of-total">第 1 页 / 共 10 页</option>
+                      <option value="page-only">第 1 页</option>
+                    </select>
+                  </label>
+                  <label>
+                    位置
+                    <select
+                      value={settings.numberPosition}
+                      onChange={(event) =>
+                        update({
+                          numberPosition: event.target.value as PdfUiSettings['numberPosition'],
+                        })
+                      }
+                    >
+                      <option value="bottom-center">底部居中</option>
+                      <option value="bottom-right">右下角</option>
+                    </select>
+                  </label>
+                  <label>
+                    字号 {settings.numberSize} pt
+                    <input
+                      type="range"
+                      min={6}
+                      max={24}
+                      value={settings.numberSize}
+                      onChange={(event) => update({ numberSize: Number(event.target.value) })}
+                    />
+                  </label>
+                  <label className="tool-option">
+                    <input
+                      type="checkbox"
+                      checked={settings.skipFirst}
+                      onChange={(event) => update({ skipFirst: event.target.checked })}
+                    />
+                    首页不显示页码（后续保留原页序）
+                  </label>
+                </div>
+              )}
+              <label className="tool-option">
+                <input
+                  type="checkbox"
+                  checked={settings.watermark}
+                  onChange={(event) => update({ watermark: event.target.checked })}
+                />
+                添加斜向水印
+              </label>
+              {settings.watermark && (
+                <div className="pdf-option-fields">
+                  <label>
+                    水印文字
+                    <input
+                      value={settings.watermarkText}
+                      maxLength={100}
+                      onChange={(event) => update({ watermarkText: event.target.value })}
+                    />
+                  </label>
+                  <label>
+                    不透明度 {Math.round(settings.watermarkOpacity * 100)}%
+                    <input
+                      type="range"
+                      min={0.05}
+                      max={0.8}
+                      step={0.01}
+                      value={settings.watermarkOpacity}
+                      onChange={(event) => update({ watermarkOpacity: Number(event.target.value) })}
+                    />
+                  </label>
+                  <label>
+                    字号 {settings.watermarkSize} pt
+                    <input
+                      type="range"
+                      min={10}
+                      max={72}
+                      value={settings.watermarkSize}
+                      onChange={(event) => update({ watermarkSize: Number(event.target.value) })}
+                    />
+                  </label>
+                  <label>
+                    倾斜角度 {settings.watermarkAngle}°
+                    <input
+                      type="range"
+                      min={-90}
+                      max={90}
+                      value={settings.watermarkAngle}
+                      onChange={(event) => update({ watermarkAngle: Number(event.target.value) })}
+                    />
+                  </label>
+                  <label className="tool-option">
+                    <input
+                      type="checkbox"
+                      checked={settings.tiled}
+                      onChange={(event) => update({ tiled: event.target.checked })}
+                    />
+                    平铺满页
+                  </label>
+                </div>
+              )}
+            </details>
+            <details>
+              <summary>③ 电子印章 / 手写签名</summary>
+              <label className="tool-option">
+                <input
+                  type="checkbox"
+                  checked={settings.stamp}
+                  onChange={(event) => update({ stamp: event.target.checked })}
+                />
+                添加印章或签名
+              </label>
+              {settings.stamp && (
+                <div className="pdf-option-fields">
+                  <label>
+                    上传印章或签名图片
+                    <input
+                      type="file"
+                      accept=".png,.jpg,.jpeg,.webp,.bmp"
+                      onChange={(event) => {
+                        const next = event.currentTarget.files?.[0];
+                        event.currentTarget.value = '';
+                        if (next) {
+                          invalidate();
+                          setStampFile(next);
+                          setSettings((previous) => ({ ...previous, stampPages: String(current) }));
+                          setInteraction('stamp');
+                        }
+                      }}
+                    />
+                  </label>
+                  {stampFile && <p className="pdf-file-name">{stampFile.name}（仅存本次内存）</p>}
+                  <label className="tool-option">
+                    <input
+                      type="checkbox"
+                      checked={settings.removeWhite}
+                      onChange={(event) => update({ removeWhite: event.target.checked })}
+                    />
+                    自动去除白底
+                  </label>
+                  {settings.removeWhite && (
+                    <label>
+                      抠除强度：
+                      {settings.whiteStrength < 34
+                        ? '弱'
+                        : settings.whiteStrength < 67
+                          ? '中'
+                          : '强'}
+                      （{settings.whiteStrength}%）
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={settings.whiteStrength}
+                        aria-label="抠除强度"
+                        onChange={(event) => update({ whiteStrength: Number(event.target.value) })}
+                      />
+                      <span className="pdf-strength-labels" aria-hidden="true">
+                        <span>弱</span>
+                        <span>中</span>
+                        <span>强</span>
+                      </span>
+                      <small>
+                        纸底偏灰或光线较暗时向右调；保留浅色笔迹时向左调。下方棋盘格表示透明区域。
+                      </small>
+                    </label>
+                  )}
+                  {stampLoading && <p role="status">正在处理印章图片…</p>}
+                  {stampImage && (
+                    <div className="pdf-stamp-sample" aria-label="灰白棋盘格上的透明印章预览">
+                      <img src={stampImage.url} alt="透明化后的印章预览" />
+                    </div>
+                  )}
+                  <div className="preview-buttons">
+                    {(
+                      [
+                        ['公章', 42],
+                        ['财务章', 38],
+                        ['签名', 30],
+                      ] as const
+                    ).map(([title, width]) => (
+                      <button
+                        key={title}
+                        className="secondary-button"
+                        onClick={() => update({ stampWidth: width })}
+                      >
+                        {title}（{width} mm）
+                      </button>
+                    ))}
+                  </div>
+                  <label>
+                    印章宽度 {settings.stampWidth} mm
+                    <input
+                      type="range"
+                      min={15}
+                      max={80}
+                      value={settings.stampWidth}
+                      onChange={(event) => update({ stampWidth: Number(event.target.value) })}
+                    />
+                  </label>
+                  <label>
+                    不透明度 {Math.round(settings.stampOpacity * 100)}%
+                    <input
+                      type="range"
+                      min={0.1}
+                      max={1}
+                      step={0.01}
+                      value={settings.stampOpacity}
+                      onChange={(event) => update({ stampOpacity: Number(event.target.value) })}
+                    />
+                  </label>
+                  <label>
+                    盖章页码
+                    <input
+                      value={settings.stampPages}
+                      placeholder="全部，或 1,3-5"
+                      onChange={(event) => update({ stampPages: event.target.value })}
+                    />
+                  </label>
+                  <button
+                    className="secondary-button"
+                    onClick={() => update({ stampPages: String(current) })}
+                  >
+                    仅当前第 {current} 页
+                  </button>
+                  {stampPageError && (
+                    <p role="alert" className="pdf-field-error">
+                      {stampPageError}
+                    </p>
+                  )}
+                  {!stampPageError && !stampHere && <p>当前第 {current} 页不在盖章页码范围内。</p>}
+                  <div className="pdf-coordinate-fields">
+                    <label>
+                      中心距左侧（%）
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={Math.round(settings.stampX * 100)}
+                        onChange={(event) =>
+                          update({ stampX: clampRatio(Number(event.target.value) / 100) })
+                        }
+                      />
+                    </label>
+                    <label>
+                      中心距顶部（%）
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={Math.round(settings.stampY * 100)}
+                        onChange={(event) =>
+                          update({ stampY: clampRatio(Number(event.target.value) / 100) })
+                        }
+                      />
+                    </label>
+                  </div>
+                  <button
+                    className="secondary-button"
+                    aria-pressed={interaction === 'stamp'}
+                    onClick={() => {
+                      setInteraction('stamp');
+                      setShowResult(false);
+                    }}
+                  >
+                    在预览上放置 / 拖动印章
+                  </button>
+                  <p>
+                    印章使用相同的物理尺寸和相对位置。聚焦预览中的印章后，可用方向键移动，Shift
+                    加方向键加快移动。
+                  </p>
+                </div>
+              )}
+            </details>
+            <details>
+              <summary>④ 涂黑打码与文件瘦身</summary>
+              <p>涂黑页面会转成图片，选区内的底层文字会被移除。其他页面保留矢量内容。</p>
+              <div className="preview-buttons">
+                <button
+                  className="secondary-button"
+                  aria-pressed={interaction === 'redact'}
+                  onClick={() => {
+                    setInteraction('redact');
+                    setShowResult(false);
+                  }}
+                >
+                  在预览上框选涂黑区域
+                </button>
+                <button
+                  className="secondary-button"
+                  disabled={!redactions.length}
+                  onClick={() => {
+                    invalidate();
+                    setRedactions((previous) => previous.slice(0, -1));
+                  }}
+                >
+                  撤销最后一个框
+                </button>
+                <button
+                  className="secondary-button"
+                  disabled={!currentRedactions.length}
+                  onClick={() => {
+                    invalidate();
+                    setRedactions((previous) => previous.filter((item) => item.page !== current));
+                  }}
+                >
+                  清空当前页
+                </button>
+              </div>
+              <p>
+                当前页 {currentRedactions.length} 个框，全部共 {redactions.length} 个框。
+              </p>
+              {!!currentRedactions.length && (
+                <ol className="pdf-region-list">
+                  {currentRedactions.map((region, index) => (
+                    <li key={index}>
+                      <span>
+                        区域 {index + 1}：距左 {Math.round(region.xRatio * 100)}%、距上{' '}
+                        {Math.round(region.yRatio * 100)}%， 宽 {Math.round(region.wRatio * 100)}
+                        %、高 {Math.round(region.hRatio * 100)}%
+                      </span>
+                      <button
+                        className="secondary-button"
+                        aria-label={'删除当前页涂黑区域 ' + (index + 1)}
+                        onClick={() => {
+                          invalidate();
+                          setRedactions((previous) => previous.filter((item) => item !== region));
+                        }}
+                      >
+                        删除
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              )}
+              <label className="tool-option">
+                <input
+                  type="checkbox"
+                  checked={settings.compress}
+                  onChange={(event) => update({ compress: event.target.checked })}
+                />
+                压缩文件体积 / 转成图片版 PDF
+              </label>
+              {settings.compress && (
+                <div className="pdf-option-fields">
+                  <label>
+                    清晰度
+                    <select
+                      value={settings.dpi}
+                      onChange={(event) =>
+                        update({ dpi: Number(event.target.value) as 96 | 150 | 200 })
+                      }
+                    >
+                      <option value={200}>高清 200 DPI</option>
+                      <option value={150}>标书上传推荐 150 DPI</option>
+                      <option value={96}>极限压缩 96 DPI</option>
+                    </select>
+                  </label>
+                  <label>
+                    图片质量 {Math.round(settings.jpegQuality * 100)}%
+                    <input
+                      type="range"
+                      min={0.5}
+                      max={0.92}
+                      step={0.01}
+                      value={settings.jpegQuality}
+                      onChange={(event) => update({ jpegQuality: Number(event.target.value) })}
+                    />
+                  </label>
+                  <p>
+                    所有页面都会转成图片，文字不能直接选择复制，仍可通过 OCR
+                    识别。生成后的大小取决于原文件内容。
+                  </p>
+                </div>
+              )}
+            </details>
+            <button
+              className="primary-button"
+              disabled={
+                !preview ||
+                !!draft ||
+                (settings.stamp && stampLoading) ||
+                !!stampPageError ||
+                (settings.stamp && !stampImage)
+              }
+              onClick={() => void run()}
+            >
+              {working ? '正在处理…' : '生成处理后的 PDF'}
+            </button>
+          </fieldset>
+        </>
+      )}
+      {notice && (
+        <p className="pdf-edit-notice" role="status">
+          {notice}
+        </p>
+      )}
+      {error && (
+        <p className="error-card" role="alert">
+          {error}
+        </p>
+      )}
+      {status && <p role="status">{status}</p>}
+      {output && (
+        <button
+          className="primary-button"
+          disabled={disabled}
+          onClick={() => downloadFile(output.name, output.blob)}
+        >
+          下载 {output.name}
+        </button>
+      )}
+    </section>
+  );
+}
+
 export function FileTools({ busy }: { busy: boolean }) {
   const [op, setOp] = useState<Operation>('read');
   const [working, setWorking] = useState(false);
@@ -551,7 +1702,11 @@ export function FileTools({ busy }: { busy: boolean }) {
           ))}
         </select>
       </label>
-      <FileOperation key={op} op={op} busy={busy} working={working} setWorking={setWorking} />
+      {op === 'pdfEdit' ? (
+        <PdfEditPanel busy={busy} working={working} setWorking={setWorking} />
+      ) : (
+        <FileOperation key={op} op={op} busy={busy} working={working} setWorking={setWorking} />
+      )}
     </div>
   );
 }

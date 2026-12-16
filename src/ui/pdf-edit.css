@@ -1,0 +1,192 @@
+.pdf-edit-panel {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.pdf-edit-panel fieldset {
+  min-width: 0;
+  margin: 0;
+}
+.pdf-edit-panel p {
+  margin: 5px 0;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.pdf-edit-panel .pdf-file-name {
+  font-weight: 600;
+}
+.pdf-preview-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pdf-preview-toolbar span {
+  text-align: center;
+  flex: 1;
+}
+.pdf-edit-panel .pdf-preview-modes {
+  margin: 0;
+}
+.pdf-edit-panel button[aria-pressed='true'] {
+  background: #d6e8dc;
+  outline: 2px solid var(--green, #286348);
+  outline-offset: -2px;
+}
+.pdf-preview-well {
+  padding: 12px;
+  min-height: 120px;
+  overflow: hidden;
+  border: 1px solid #d5ded8;
+  border-radius: 8px;
+  background: #e8ede9;
+}
+.pdf-preview-sheet {
+  position: relative;
+  width: 100%;
+  max-width: 800px;
+  margin: auto;
+  background: white;
+  box-shadow: 0 2px 8px #243c2526;
+  user-select: none;
+  touch-action: none;
+  overflow: hidden;
+}
+.pdf-preview-sheet.is-redacting {
+  cursor: crosshair;
+}
+.pdf-page-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.pdf-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.pdf-edit-panel .pdf-stamp-overlay {
+  position: absolute;
+  display: block;
+  transform: translate(-50%, -50%);
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+  cursor: grab;
+  line-height: 0;
+  touch-action: none;
+}
+.pdf-stamp-overlay img {
+  display: block;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+}
+.pdf-edit-panel .pdf-stamp-overlay:focus-visible {
+  outline: 2px dashed #246b46;
+  outline-offset: 3px;
+}
+.pdf-edit-panel .pdf-stamp-overlay:disabled {
+  cursor: inherit;
+  pointer-events: none;
+}
+.pdf-edit-panel .pdf-preview-caption {
+  color: #53625a;
+  font-size: 13px;
+}
+.pdf-edit-controls details {
+  border: 1px solid #d5ded8;
+  border-radius: 8px;
+  padding: 10px;
+  min-width: 0;
+}
+.pdf-edit-controls summary {
+  font-weight: 600;
+  cursor: pointer;
+  line-height: 1.6;
+}
+.pdf-edit-controls details > :not(summary) {
+  margin-top: 10px;
+}
+.pdf-option-fields {
+  display: grid;
+  gap: 10px;
+}
+.pdf-inline-controls,
+.pdf-coordinate-fields {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+}
+.pdf-inline-controls label,
+.pdf-coordinate-fields label {
+  min-width: 0;
+}
+.tool-stack .pdf-edit-panel input[type='range'] {
+  padding: 0;
+  border: 0;
+  accent-color: var(--green, #286348);
+  background: transparent;
+  min-height: 32px;
+}
+.pdf-stamp-sample {
+  padding: 8px;
+  border: 1px solid #d5ded8;
+  border-radius: 5px;
+  width: fit-content;
+  max-width: 100%;
+  background: repeating-conic-gradient(#e2e6e2 0% 25%, white 0% 50%) 0 / 16px 16px;
+}
+.pdf-strength-labels {
+  display: flex;
+  justify-content: space-between;
+  color: #53625a;
+  font-size: 12px;
+}
+.pdf-stamp-sample img {
+  display: block;
+  max-width: 160px;
+  max-height: 100px;
+  width: auto;
+  height: auto;
+}
+.pdf-region-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 22px;
+}
+.pdf-region-list li {
+  padding: 5px 0;
+  font-size: 13px;
+}
+.pdf-region-list button {
+  display: inline-flex;
+  margin-top: 4px;
+}
+.pdf-edit-panel .pdf-field-error {
+  color: #8e2e24;
+}
+.pdf-edit-notice {
+  padding: 10px;
+  border-radius: 6px;
+  background: #fff7df;
+  color: #735117;
+}
+@media (max-width: 360px) {
+  .pdf-inline-controls,
+  .pdf-coordinate-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pdf-preview-well {
+    padding: 6px;
+  }
+}
