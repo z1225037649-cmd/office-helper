@@ -3,4 +3,8 @@ output/verification/** -text whitespace=cr-at-eol,-blank-at-eol,-blank-at-eof
 output/s1-boundary-r3-limits-20261129/** -text whitespace=cr-at-eol,-blank-at-eol,-blank-at-eof
 output/native/results.jsonl -text
 output/native/word-format-repair-20261127-r6/OfficeHelper-Native-Test.docx -text
+
+# Historical probe builds retain the exact bytes bound by their manifests/SRI.
+public/word-body-probes/** -text
+public/word-package-probes/** -text
 docs/acceptance-fixtures/s1-v1/native-r3-20261128-boundary/limit-cleaning-log.csv whitespace=-blank-at-eol

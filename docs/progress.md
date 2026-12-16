@@ -496,6 +496,7 @@ npm.cmd run build -- --configLoader runner
 12 月 8 日旧下载账本仍是既有 5 条，最后一条仍为 `合并结果 (4).csv`；本轮文件是 12 月 9 日独立事务，没有回填旧记录。用户协助点击前两个文件选择器，证据仅来自聊天记录。当前目录没有本轮合并截图；旧 `codex-01..06.png` 时间早于此次事务，未作为本轮截图。`merge-24-native-observation.json` 是 UIA 树；`merge-24-codex-tool-timeline.json` 是 UIA／聊天快照，不是精确鼠标事件日志。
 
 此处只关闭固定 5204 的真实下载与文件级 oracle 读回检查点。Excel 对工作副本的正常打开、逐项可见内容和原稿保护仍待完成；本记录不扩大为完整 S1 或一阶段总验收通过，所有历史 FAIL 和开放项按原登记保留。
+
 ### Excel 工作副本首开观察（部分，仍开放）
 
 在原 Excel 进程内通过“文件 > 打开”打开独立工作副本 `merge-24-work-copy.xlsx`，未重启或重复注册宿主。文件已载入，但 Excel 将它置于“受保护的视图”，黄色安全栏提示文件来自 Internet 并显示“启用编辑”。没有点击该按钮，也没有保存或覆盖文件。当前画面显示工作表网格，但此线程没有连接 Excel 文档读取工具，且截图仅作为当前聊天工具输出显示、未保存成本地图片，因此不能登记逐项可见内容通过或普通非保护视图通过。
@@ -510,7 +511,6 @@ npm.cmd run build -- --configLoader runner
 
 本次关闭的是受保护视图下的可见性局部检查点；普通编辑、保存关闭复开门继续开放。新增完整S1关闭0，原15项、历史FAIL及 `overallAcceptanceComplete=false` 保留。WPS旧静态样本、Keep链和无表标题已封子例不重做。
 
-
 ### 2026-12-10 Excel 日期拒绝分支真实入口检查（限定记录，工具阻挡）
 
 - 记录时间（Asia/Shanghai）：2026-12-10 03:03:35；证据：.local/phase1-excel-date-guard-20261210-r1/result.json；冻结预期：frozen-checkpoint.json。S1-MERGE-02 / normal-single-source-export-refuses-lossy-9999-date 的 Excel 分支尚未通过，不继承旧 WPS 分支通过。
@@ -520,7 +520,6 @@ npm.cmd run build -- --configLoader runner
 - 当前停在文件选择器，尚未导入成功、未配置范围、导出点击0、未观察日期拒绝；Downloads 仅有阻挡时清单，不能声称已完成导出前/立即后/稳定后无新增检查。所需冻结预期仍为 Typed Boundary!C4:H7、1来源/3行/6列、未清洗，拒绝输出 E4←原 G7 的9999日期无损导出。
 - 本检查区间源夹具与独立副本 bytes/SHA/mtimeNs/ctimeNs/birthtimeNs 五字段均一致；不重置历史 ctime FAIL，不扩大为全身份/内存通过。merge24 原下载与工作副本仍为8570 B、既有6435c7…c298a5 SHA完全匹配。
 - 下一实际动作：用户仅点击当前已填好路径的“打开”一次；恢复后再核对真实范围/映射/未清洗，获取导出前清单，进行一次正常导出拒绝与立即/稳定后目录复核。普通保护视图编辑保存门、完整S1与总验收均继续开放；newlyClosedS1=0，overallAcceptanceComplete=false。原全部旧字节及历史FAIL保留。
-
 
 ### 2026-12-10 Excel 5204 日期边界正常导出拒绝（用户协助打开后的新证据，只追加）
 
@@ -534,7 +533,6 @@ S1-MERGE-02 / normal-single-source-export-refuses-lossy-9999-date 的 Excel 分�
 
 实际截图、AX、工具时间线、前/立即后/稳定后账本、身份比较及独立输入复核均保存在上述新目录。普通非保护视图编辑保存复开门、完整身份/内存和宿主绑定仍开放；本轮新增完整S1关闭0，原15项及全部历史FAIL保留，overallAcceptanceComplete=false。下一步依既有开放矩阵选择尚未完成且具备当前前置条件的独立业务子例，继续先冻结预期再取真实证据。
 
-
 ### 2026-12-10 13:48:48（Asia/Shanghai） S1-RECORDS-02 本轮独立工作副本可编辑性预检受阻
 
 证据目录：`.local/phase1-excel-nonempty-cross-20261210-r1`。冻结合同为 `frozen-checkpoint.json`，真实结果 `result.json`，本轮实际工具续接时间线 `continuation-tool-timeline.json`。沿用既有 Excel 宿主及本事务 04/05 AX 的 production · 5204d0c7abf0；未重启、重复注册或扩大为全资源/SDK/bridge 绑定证明。
@@ -546,7 +544,6 @@ S1-MERGE-02 / normal-single-source-export-refuses-lossy-9999-date 的 Excel 分�
 33/34 文件级复核：sourceA、sourceB、copyB 各5/5稳定；copyA大小8932B及SHA-256 a30cf5d1561cf22a7cd6bfddc5099d77ece3dc64eadca9e6e647709145762444、mtimeNs、birthtimeNs保持，但ctimeNs 1796805807568389300 → 1796881446206733700，严格身份 **4/5 FAIL，原因未知**。四件内容SHA均保持；不将此升格为完整原稿/副本身份通过。
 
 全部旧字节、历史FAIL、旧开发版本同值报告均保留；本轮不是12月8日旧5件，不重做merge-24下载/WPS静态/Keep/已封无表标题。新增完整S1=0，新增封闭业务分支=0，overallAcceptanceComplete=false，总验收未完成。下一独立候选为 S1-RECORDS-01 当前5204跨来源类型组合只读报告，先冻结2来源/8行/6列与扫描8、重复1行1组、漏填2格2行、空键跳过2、错误0、详情3，再实际执行。
-
 
 ### 2026-12-10｜S1-RECORDS-01 当前5204类型组合：部分证据，规则输入门仍开放
 
@@ -560,7 +557,6 @@ S1-MERGE-02 / normal-single-source-export-refuses-lossy-9999-date 的 Excel 分�
 
 本轮不重计12月8日旧5件、merge-24、WPS静态首显、Keep链或无表标题已封子例；旧ctime/字体树/列宽FAIL及跨簿非空history/undo、普通编辑保存门均保留。下一候选BATCH-LARGE-WPS仅完成只读筛选，尚无WPS5204真实执行，不能拿Excel报告替代。新增完整S1=0，新增封闭业务分支=0，总验收未完成。
 
-
 ### 2026-12-10 16:27（Asia/Shanghai）｜S1-RECORDS-01 当前5204类型组合：冻结报告子检查点通过（DSH协助）
 
 独立续接证据 `.local/phase1-excel-typed-report-final-5204-20261210-r1/`（result.json、08-final-contract-comparison.json、07-current-product-ax.txt、05/06真实截图及12实际工具时间线）。先前目录 `.local/phase1-excel-typed-report-5204-20261210-r1/` 的user-assistance-completion.json、user-assisted-final-report-ax.json与两张full PNG已只读复核并保存大小/SHA引用；原partial result、seal和中间态未改。实际规则操作人是DSH root助手：用户明确授权、Codex先暂停，DSH通过真实UIA完成Phone→Count→Active判重、Count→Active必填及顺序纠正；不是用户亲自点击。Codex续接只做现有窗口788290激活、观察、只读滚动和磁盘复核，没有重新导入/配置、清洗、下载、编辑或保存。
@@ -570,7 +566,6 @@ S1-MERGE-02 / normal-single-source-export-refuses-lossy-9999-date 的 Excel 分�
 11身份比较：同一boundary-typed.xlsx、typed-key-text.csv及冻结oracle，本续接前后大小/SHA/mtimeNs/ctimeNs/birthtimeNs共15/15保持，且对上一检查点15/15保持；源XLSX真实公式节点1的既有结论不变。可见版本只支持局部URL/标签，未扩大为SDK/bridge/资源字节绑定。状态PASS_REPORT_SUBCHECKPOINT_ONLY；普通编辑保存复开、跨簿非空history/undo、严格ctime/字体树/列宽历史FAIL等仍开放，完整S1新增关闭0，完整业务分支新增关闭0，总验收未完成。
 
 下一子例BATCH-LARGE-WPS：仅适用原生WPS固定5204，已冻结单源records-truncated.csv 1218B/SHA 8d8552b0ca807adb5123034269aede96a347a3f07ee52459a57a3826765f01b4；Name判重、无必填、header/trim开、ignoreCase关，扫描/实际202、重复201行1组、其他0；批量恰30详情，选区行3–32对应来源逻辑2–31，行33不出现，两种200/30截断说明均须保留。尚缺本轮WPS5204宿主及空来源/草稿起始态、正常单次导入、汇总/30详情/边界和同保护集合五身份。下一动作先观察当前WPS宿主资格；不重做旧静态样本首显、Keep链或已封无表标题，不用Excel或浏览器替代。
-
 
 ### 2026-12-10 BATCH-LARGE-WPS：正常服务恢复与原生5204入口门（局部，业务未执行）
 
@@ -586,13 +581,11 @@ S1-MERGE-02 / normal-single-source-export-refuses-lossy-9999-date 的 Excel 分�
 
 开放矩阵只读排重没有找到可靠的“从未完成、可在当前Excel旁独立执行”的新业务备选：旧66f555类型组合/blank-only/真实导出已执行，5204缺导出是版本回归缺证；不能凭prepared-not-run旧字段另造新例。下一动作保持BATCH-LARGE-WPS：当前精确窗口 `工作簿1 - WPS Office`（265700），经普通既有“小帮手 → 帮我一下”打开窗格，再点“打开固定验收版本 · 5204d0c7abf0”，实际核host=wps&kind=sheet/production5204后才建立空批次、单次导入并核202/201/30。若当前入口仍不可见，保留该入口门并记录精确可观察限制；不重启/重注册/改安全。新关闭完整S1=0、完整业务分支=0，总验收未完成；保护视图普通编辑保存门等原开放项继续保留。
 
-
 #### 2026-12-10 BATCH-LARGE-WPS入口续查：恢复服务后既有加载项管理器
 
 独立续接证据 `.local/phase1-wps-large-batch-entry-followup-20261210-r1/`。在同一WPS窗口265700“工作簿1”的工具ribbon，Codex主线程经允许的Computer Use再次打开WPS加载项管理器；真实截图显示OfficeHelperSheet仍为在线/启用/5173-wps-sheet，只有确定、取消、禁用控件，没有刷新/重新加载。未切换禁用/启用，正常点击“确定”关闭对话框后仍未出现“小帮手”tab/任务窗格。该确认是普通已启用项确认，未重启、重注册、改变安全设置或工作簿内容/格式/保存。主入口门继续为BLOCKED_AT_NATIVE_WPS_5204_ENTRY_GATE，产品业务仍0次执行，不判业务FAIL/通过。
 
 同四保护对象续查前后五字段20/20、入口5文件25/25不变；5173指针HTTP200仍完整5204。此前80工件入口门封存独审35/35一致（`phase1-wps-large-batch-5204-preflight-20261210-r1/independent-closeout-review.json`），未改其seal/结果。当前需普通界面协助定位的精确目标是“工作簿1 - WPS Office”265700里的既有“小帮手 → 帮我一下”；若出现窗格再显式打开固定5204。无需用户亲自完成所有可逆点击，DSH经已有授权也可协助；未把入口不可见伪称安全阻挡。取得真实WPS5204和空批次前不导入202行，完整S1/总验收仍未完成。
-
 
 #### 2026-12-10 17:28:43（Asia/Shanghai） BATCH-LARGE-WPS：DSH单次入口按钮续查增量，入口门保持开放
 
@@ -603,7 +596,6 @@ DSH所供点击前/后真实截图为`phase1-wps-large-batch-5204-preflight-2026
 DSH同时报告5173/PID20644和完整5204/manifest00532dde…指针仍在线；本补充未重复HTTP探测，该报告不证明原生WPS已运行5204。最新入口状态仍为`BLOCKED_AT_NATIVE_WPS_5204_ENTRY_GATE`：原生固定5204资格与产品空批次均未取得。业务动作0（导入/规则/报告/清洗/下载/内容格式尺寸修改/保存均0）；没有再点加载项、注册、重启或改变安全设置。
 
 有界开放项排重见`open-item-screening.json`：未找到可靠“确实未做且当前可独立执行”的其它子项，未将此只读筛选记作验收通过。最接近的S1-FORMAT-01/03（Word首次Compressed/early Body及无Helper的C0）仍缺新探针入口、首次完整包及非保护视图C0；已有记录是历史观察，未声称今天重新核实Word UI。Word BID边界/两材料/取消、WPS静态、typed report、已有Excel导出/报告均排除重复；Portable已有Node31/31不替代剩余runtime/信任前提。下一具体执行条件是取得允许的原生WPS5204入口和空批次，才可做冻结202/201/30；本指令下停止入口重试。保护视图普通编辑保存/跨簿非空history和undo、FORMAT首次包/C0、Portable发行生命周期等开放门保留。新增完整S1关闭0、完整业务分支关闭0，总验收未完成。
-
 
 ### 2026-12-11（Asia/Shanghai）BATCH-LARGE-WPS：开发路由修复已验证，原生入口门仍开放
 
@@ -647,7 +639,6 @@ Codex只读复核另确认5173由PID20644的Vite监听、当前服务包装页�
 
 Harness 后续只读磁盘复核补充：原件当前九字段与准备基线匹配；两份副本的内容字节数及 SHA-256 与原件一致，但准备基线到当前的 ctime-only 严格身份比较均为 FAIL，其它八字段匹配，原因未知。没有首包 ZIP／观察日志或 C0 另存输出；这次复核不含独立 Office/WPS UI 观察，不增加验收关闭数。
 
-
 ### 2026-12-11 18:12（Asia/Shanghai）Harness 协作：Excel 无规则入口子项通过，完整验收仍开放
 
 [Harness 原报告](../.local/phase1-harness-collaboration-20261211-r1/dsh/results.json)记录 Vitest 2939 项、类型检查、Office manifest、Portable Node 35 项、snapshot／integrity 21 项和固定5204静态24检查通过；Portable 两套 PowerShell 检查仍受未签名执行策略阻挡，格式检查仍报140文件差异。未重复广泛测试或改策略／全仓格式。Word文档复核的两个P2已修复并经独立只读核验，Harness原复核按原时点保留。
@@ -655,7 +646,6 @@ Harness 后续只读磁盘复核补充：原件当前九字段与准备基线匹
 [Excel 新增原生结果](../.local/phase1-harness-collaboration-20261211-r1/codex/excel-no-rule-5204/result.json)与[路径更正](../.local/phase1-harness-collaboration-20261211-r1/codex/excel-no-rule-5204/result-addendum.json)：固定production5204、新空批次、CSV→TSV，2来源／5行／Name和Note两业务列；两个清洗规则未勾选、零变化、确认按钮可见且禁用，无清洗下载入口。没有确认、下载、容器编辑或保存。[独立复核](../.local/phase1-harness-collaboration-20261211-r1/codex/excel-no-rule-5204/independent-review.json)通过，同5对象同模式九字段45/45前后保持；不扩大为realPath、完整内存／I/O身份。三个输入历史ctime-only FAIL和旧1464差异保留。此为 `PASS_SUBCHECKPOINT_ONLY`，新增完整S1和完整业务分支关闭均0，15条完整S1仍开放，整体验收未完成。
 
 [Word 当前复核](../.local/phase1-harness-collaboration-20261211-r1/codex/word-protected-view-recheck/result.json)仍为首包副本受保护视图，已置前但未选择“启用编辑”；需用户亲自处理这个提示后续做首包采集，C0保存门独立保留。WPS受限只读日志检查没有得到可解释的当前加载事件，原生5204／空批次门继续开放；不由加密／二进制日志或无明文命中推断产品失败。所有历史基线与FAIL保留，完整S1关闭仍0。
-
 
 ### 2026-12-11 17:51—18:40（Asia/Shanghai）WPS包装页资源路径边界修复，原生入口仍未证明
 
@@ -665,7 +655,6 @@ Harness 后续只读磁盘复核补充：原件当前九字段与准备基线匹
 
 只读Ribbon截图中没有“小帮手”tab；它不覆盖整个任务窗格区域，也不能确定加载链停在哪一阶段。Codex对照源码与历史记录认为登记项、宿主类型和回调名相符，但当前会话是否重新取资源、执行JS或触发回调仍未知；项目本地 `wps-requests.jsonl` 最新WPS User-Agent记录为12月4日，不含当前PID、响应状态或执行事件。本轮未点击WPS控件，也未注册／启停／重启／改安全设置；业务导入、规则、报告、清洗、下载、工作簿编辑和保存均为0。`BLOCKED_AT_NATIVE_WPS_5204_ENTRY_GATE`继续有效，空批次及202／201／30尚未证明，本轮完整S1和业务分支新增关闭均为0，整体验收未完成。
 
-
 ### 2026-12-11 20:06（Asia/Shanghai）Word 首包真实采集完成，复杂结构门仍未通过
 
 用户亲自解除首包副本保护视图后，Codex在Word普通开发人员加载项中核到独立探针固定3fb428构建、connected／idle及空采集记录，仅采一次。实际ZIP21,910 B及JSON1,831 B均完成下载，同字节证据副本与实际下载路径／长度／SHA完成绑定；报告1片、3调用、10事件，captured、close成功及连续ledger精确核验通过，见[本轮结果](../.local/phase1-word-first-package-20261211-r1/native-execution-20261211-r1/15-result.json)与[独审](../.local/phase1-word-first-package-20261211-r1/native-execution-20261211-r1/12-independent-protocol-structure-review.json)。
@@ -674,13 +663,11 @@ Harness 后续只读磁盘复核补充：原件当前九字段与准备基线匹
 
 本轮10保护对象九字段90/90保持，历史原件及两个副本ctime严格FAIL继续有效。首包探针已关闭，独立C0通过普通打开进入另一个目标窗口，未主动挂Helper／probe；[C0当前仍受保护视图](../.local/phase1-word-c0-20261211-r1/native-execution-20261211-r1/03-c0-current-result.json)，没有另存输出，需用户亲自处理该副本“启用编辑”后续做无Helper另存对照。本续轮未重复F12或代点提示。early Body、普通保存复开、全结构／字体／内存及SDK绑定、WPS原生5204入口与Portable信任门等继续开放；完整S1新增关闭0，15条仍开放，整体验收未完成。
 
-
 ### 2026-12-11 20:21（Asia/Shanghai）Harness本轮503，C0用户交接
 
 Harness20:10有界只读复核在5/5重试后明确返回HTTP503，预期审查JSON未生成，见[最终服务失败记录](../.local/phase1-harness-collaboration-20261211-r1/codex/harness-review-final-service-failure-20261211-r1.json)。不声称Harness完成本次复核；既有自动门禁和Codex独立协议／结构／台账复核按原边界有效，未重复测试或采包。
 
 [独立C0当前交接](../.local/phase1-word-c0-20261211-r1/native-execution-20261211-r1/05-c0-human-handoff-current.json)仍为自身保护视图、新另存目标不存在；本续轮未调用Helper／probe／Compressed或F12，10保护对象九字段90/90保持且历史FAIL保留。需用户亲自处理complex-c0-input的“启用编辑”后续做无Helper另存对照。首包协议通过但首行结构缺失的结论不变，15条完整S1仍全部开放，新增完整关闭0。
-
 
 ### 2026-12-11 20:48（Asia/Shanghai）C0真实另存／复开与首包三方比较完成
 
@@ -690,7 +677,6 @@ Harness20:10有界只读复核在5/5重试后明确返回HTTP503，预期审查J
 
 保存及复开关闭后的10对象九字段均90/90，输出两个关闭区间各9/9；更早ctime-only严格FAIL仍有效。03旧窗口title已保留并另记陈旧元数据；真实输出由精确路径／截图／fresh窗口清单绑定。准备摘要乱码仍留存，直接解析真实DOCX，不改基线。本轮状态NATIVE_SAVEAS_COMPLETED_STRUCTURAL_DIFFERENCES_OBSERVED，完整S1新增关闭0、15条仍开放。首次Body独立入口正在准备；旧Compressed-first门、其它宿主／保护／生命周期缺口及Harness503限制继续有效，整体验收未完成。
 
-
 ### 2026-12-11 21:09（Asia/Shanghai）首次Body独立探针已发布并登记，仍待原生采集
 
 [新分支主结果](../.local/phase1-word-early-body-20261211-r1/09-ready-for-native.json)：build5cdac34c、独立GUID0a413acf，metadata-only初始化，声明后仅一次Body.getOoxml＋sync、15秒终态锁、原串UTF-8／hash／缓存下载。定向21/21测试、独立只读源码审查、16准备文件／SRI重算、manifest校验及默认系统TLS四资源字节回读通过；fake／静态不算原生通过。初始fixture失败、空r2、HTTP第四项记录格式错误和登记脚本解析期错误均原样保留并新建纠正记录，没有改生产模块或旧Compressed-first门。
@@ -699,13 +685,11 @@ Harness20:10有界只读复核在5/5重试后明确返回HTTP503，预期审查J
 
 桌面检测到用户输入，两次Harness消息输入被拦下，[C0新复核仍待实际发送](../.local/phase1-harness-collaboration-20261211-r1/codex/dsh-word-c0-review-pending-dispatch-20261211-r1.json)，不能声称已复核，旧503保留。待无UI冲突后继续普通打开／加载／单次Body采集与真实结构比较，任何保护／安全提示仍由用户亲自处理。C0和首包结构差异结论不变；本轮完整S1新增关闭0、15条仍开放，整体验收未完成。
 
-
 ### 2026-12-11 21:53（Asia/Shanghai）第三Body副本已打开但自身PV待用户处理，Harness新复核仍503
 
 [第三副本原生打开记录](../.local/phase1-word-early-body-20261211-r1/native-capture-execution-20261211-r1/02-opened-protected-view.json)绑定普通文件对话框精确路径与真实受保护视图；新Body页未加载，Body／其它操作者内容API／XML及JSON下载／编辑／保存均0，准备／发布／新开发登记无需重复。17个本轮既定保护对象九字段153/153；新副本仅ctimeNs变化，8/9、strict FAIL，其余字段与SHA保持，原因未证实。历史FAIL保留，独立只读复算一致。用户需亲自处理complex-early-body-input自身“启用编辑”，[当前交接及终态补记](../.local/phase1-word-early-body-20261211-r1/native-capture-execution-20261211-r1/04-handoff-and-harness-addendum.json)不把先前C0解除保护当本副本已处理。
 
 Harness C0有界请求这次已在原项目chat被接收，但5/5自动重试后HTTP503终止，request id 438c79d4-6669-4932-94c7-4e7c2fb4a00e，预期新复核JSON未生成，见[真实服务终态](../.local/phase1-harness-collaboration-20261211-r1/codex/harness-c0-review-final-service-failure-20261211-r1.json)。没有冒称复核完成，也不据服务错误判产品FAIL／重复广测。后续按[最新步骤](../.local/phase1-harness-collaboration-20261211-r1/codex/next-native-steps-after-body-protected-view-20261211-r1.md)先取Body真实原串并比较，再补可编辑条件下的Excel产物生命周期、非空history跨簿、BID完整live与合格WPS批量；FORMAT-02尚有模板入口／逐属性恢复等实现缺口。C0／首包结构差异及其它宿主、保护、生命周期、SDK／bridge绑定继续开放，完整S1新增关闭0、15条仍开放，整体验收未完成。
-
 
 ### 2026-12-11 22:48（Asia/Shanghai）Body真实采集报告符合，XML下载待人工保留
 
@@ -714,8 +698,6 @@ Harness C0有界请求这次已在原项目chat被接收，但5/5自动重试后
 实际JSON3,319B／SHA44999ecc75e537e489d59db16a667c8ba5d4c4f38cd14db527b978071bdbbd60已完成下载并同字节封存；[主核验](../.local/phase1-word-early-body-20261211-r1/native-capture-execution-20261211-r1/14-capture-report-and-post-identities.json)13/13与[独立报告核验](../.local/phase1-word-early-body-20261211-r1/native-capture-execution-20261211-r1/15-independent-report-review.json)28/28合同检查通过。Word／PC／16.0.20625.20174，captured、11条连续ledger、五调用计数各1、无截断。raw声明82,287B／81,935code units／SHA032aa9dcfc7a00568a8b7a2b5027199bbc92dd8967ac93a3d502c5e8a86dda7f。
 
 XML与JSON各仅请求下载一次；XML被“是否仍要保留”安全提示拦住，未代点或读取临时下载，实际XML文件大小／hash／UTF-16与D／P／C0结构尚未验证。当前仅REPORT_PROTOCOL_CONFORMS_XML_DOWNLOAD_SECURITY_DECISION_PENDING，见[交接](../.local/phase1-word-early-body-20261211-r1/native-capture-execution-20261211-r1/16-human-xml-download-handoff.json)。用户处理既有下载后可核完整文件并启动准备好的独立比较，不刷新或重采。17保护对象153/153、输入最新复开区间9/9，最初ctime-only8/9 strict FAIL继续保留；无编辑／保存或其它内容调用。Harness C0本次503终态不算已审。完整S1新增关闭0、15条仍开放，overallAcceptanceComplete=false。
-
-
 
 ### 2026-12-11 23:38（Asia/Shanghai）Body XML 已绑定到实际下载；结构差异已复核，Excel 两副本待保护视图处理
 
@@ -727,11 +709,9 @@ Excel生命周期检查器的准备审查发现公式扫描路径漏项，正在
 
 当前完整S1仍15项开放，本轮新增完整S1关闭0，整体验收未完成。下一步需用户对两份测试副本分别完成保护视图处理；然后继续B7临时改写／恢复、唯一SaveAs、关闭、精确路径复开检查和差异审计。
 
-
 #### 2026-12-11 23:53（Asia/Shanghai）Excel 检查器修订自检完成
 
 新版检查器以Content_Types声明枚举worksheet部件并检查关联、孤儿公式；旧冻结verifier的空串严格规则保持原样，缺少v/is载体仅单独诊断。纯内存自检25/25通过，未读实际工作簿或SaveAs结果。[修订绑定](../.local/phase1-merge24-excel-lifecycle-20261211-r1/independent-file-review/01-review-revision.json)固定当前checker／README摘要。真实另存输出和值／ZIP审查仍待执行，两个Excel副本仍需各自处理保护视图；完整S1仍15项开放。
-
 
 #### 2026-12-12 00:07（Asia/Shanghai）Excel 检查器独立复核完成，原生产物仍待保护视图处理
 
@@ -739,16 +719,13 @@ Excel生命周期检查器的准备审查发现公式扫描路径漏项，正在
 
 两份Excel SaveAs输出和值审计、包布局审计均未运行；两副本仍待各自处理保护视图，真实生命周期未通过。完整S1仍15项开放。
 
-
 #### 2026-12-12 00:12（Asia/Shanghai）修正独审记录链接
 
 23:53与00:07新增记录中的部分独审相对链接漏写“.local”，目标无效；以上两记录内容保留，以本段 [独立复核记录](../.local/phase1-merge24-excel-lifecycle-20261211-r1/independent-file-review/03-independent-review.json) 和 [文档绑定](../.local/phase1-merge24-excel-lifecycle-20261211-r1/independent-file-review/04-docs-independent-review-binding.json) 链接为准。修订检查器审查边界及未完成状态不变。
 
-
 #### 2026-12-12 00:37（Asia/Shanghai）Excel 两工作副本仍处于保护视图
 
 [当前窗口观察](../.local/phase1-merge24-excel-lifecycle-20261211-r1/03-current-window-observation-20261212-r1.json)记录00:37:55只读窗口枚举与可访问性树。merge24明确显示受保护视图和“启用编辑”；clean18虽标题不带保护视图字样，状态仍报告在受保护视图中且撤消／重做禁用。两个目标工作表当前可见B7=`ok`，未以此推断文件身份或基线匹配。本轮无编辑、保存、另存或启用编辑操作；仍需用户分别处理两份副本的提示，之后才可按冻结流程做B7改写恢复、SaveAs、关闭、精确路径复开与全包审计。完整S1新增关闭0，15项仍开放，整体验收未完成。
-
 
 #### 2026-12-12 01:16（Asia/Shanghai）clean18 完成原生动作与文件审查，严格失败保留；导出失效缺陷已修复
 
@@ -758,13 +735,11 @@ clean18真实输出9041 B／SHA256 fe962e7728859d968403940eaeef75f8412776b970677
 
 Office导出异步保存的dispose／身份变化缺陷已修复，阻止继续保存、错误completed与结果资源复活；12个回归先红后绿、tasks126/126及类型／限定格式通过，并经root与独立源码复核，[证据](../.local/phase1-office-export-lifetime-fix-20261212-r1/01-result.json)。已提交文件操作不承诺回滚，尚无真实Office导出或新固定生产包继承结论。完整S1仍15项开放、新增关闭0，整体验收未完成。
 
-
 #### 2026-12-12 01:35（Asia/Shanghai）四属性 XML helper 及 R1 修复已复核；当前剩余项集中登记
 
 [当前状态与接续入口](phase1-current-status.md)汇总五组15条完整S1、原生模板实现缺口、宿主／构建／生命周期依赖及当前人工安全门。模板单段纯XML四属性转换和逐属性恢复定向124/124、tsc及双文件Prettier通过；Proxy参数快照缺口先红后绿，[独立窄复核](../.local/phase1-template-ooxml-review-20261212-r1/03-post-fix-review.md)确认修复，未重复全套。三项原生权限仍false，未接生产能力，不算FORMAT-02原生交付。Office导出修复126/126继续按01:16源码证据边界有效，未继承为新固定生产包通过。
 
 [merge24](../.local/phase1-merge24-excel-lifecycle-20261211-r1/04-current-protection-and-harness-result-20261212-r1.json)仍有黄色保护视图／启用编辑，已置前、没有编辑或SaveAs、输出不存在；clean18先前实际编辑／保存修正有效。历史71/72身份FAIL与本次72/72稳定分开保留。[Harness新请求](../.local/phase1-harness-collaboration-20261211-r1/codex/clean18-export-lifetime-review-final-service-failure-20261212-r1.json)5/5后502终止，预期新报告未生成、请求11输入仍匹配，无本轮重发；旧503与既有报告保持各自范围。整体验收未完，完整S1新增关闭0、15项仍开放。
-
 
 ### 2026-12-12 02:43（Asia/Shanghai）纯模板层与 A/B/C 整合通过；r4 静态候选已封存，原生门继续开放
 
@@ -775,7 +750,6 @@ A普通读合同、B注入port owner/lease模型、C完整显式绑定与普通�
 r4静态候选buildId 7eaa1881f370883d299f7ae3be21c23e4b178dd4e376b616dbe29cfb2fc8e4fb，manifest SHA256 5a9b5b3e1f8673a9a2b4e31b40b823a20ff4af71a6d15486d23cd16e1ddaa4d0，161源/24检查通过、sourceFinalCheck=true；[构建结果](../.local/phase1-template-integration-20261212-r4/build-result.json)明确nativeLoaded=false/completeVersionBinding=false，未发布或改current指针。r2和修负零前r3保留为历史时点。
 
 [merge24 fresh观察](../.local/phase1-merge24-excel-lifecycle-20261211-r1/08-current-protection-after-read-model-20261212-r1.json)仍见黄色保护横幅、启用编辑、B7=ok，已置前，root编辑/另存/关闭/复开0、输出不存在。冻结71/72严格FAIL与本次72/72稳定分别保留。02:15的[Harness新模板整合请求终态](../.local/phase1-harness-collaboration-20261211-r1/codex/template-integration-review-final-service-failure-20261212-r1.json)为5/5后502，21冻结输入匹配，未产新报告；本续轮未重发旧任务。服务失败不是产品失败。下一代码切片为隔离Word只读collector，SDK已核changeTrackingMode需WordApi1.4，尚无真实采集/写入/恢复结论。完整S1仍15项开放、新增关闭0，overallAcceptanceComplete=false。
-
 
 ### 2026-12-12 04:05（Asia/Shanghai）collector 真实只读与 BID 接线已封存；r6 静态通过，原生安全门继续开放
 

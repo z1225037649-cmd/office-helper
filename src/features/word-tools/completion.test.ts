@@ -56,6 +56,50 @@ async function output(action: WordAction, file: WordFile) {
 }
 
 describe('中文标点和空格副本清洗', () => {
+  it.each([
+    '中文正文 English  words。',
+    ' English  words, fine. ',
+    '中文正文 https://example.com/a?x=1,y=2  a.b+c@example.com 3.14 1.2.3。',
+  ])('审计与清洗都保护英文空格及数字网址邮箱：%s', async (text) => {
+    const file = await sample(p(text));
+    const before = await previewWordAction({ kind: 'audit' }, [file]);
+    expect(before.lines.join()).not.toContain('开头、末尾、连续或标点前空格');
+    expect(before.lines.join()).not.toContain('可预览清洗中文标点或多余空格');
+    const cleaned = await output({ kind: 'clean' }, file);
+    expect((await openDocument(cleaned)).paragraphs.map(paragraphText)).toEqual([text]);
+    const after = await previewWordAction({ kind: 'audit' }, [cleaned]);
+    expect(after.lines.join()).not.toContain('开头、末尾、连续或标点前空格');
+    expect(after.lines.join()).not.toContain('可预览清洗中文标点或多余空格');
+  });
+  it.each([
+    ['中 文。', '中文。'],
+    [' 中 文 。 ', '中文。'],
+    ['中\u00a0文。', '中文。'],
+    ['中文\u00a0。', '中文。'],
+    ['\t正文。\t', '正文。'],
+    ['中文\u3000。', '中文。'],
+  ])('审计保留可清理中文空白检查，清理后不再报告：%s', async (text, expected) => {
+    const file = await sample(p(text));
+    const before = await previewWordAction({ kind: 'audit' }, [file]);
+    expect(before.lines.join()).toContain('开头、末尾、连续或标点前空格');
+    expect(before.lines.join()).toContain('可预览清洗中文标点或多余空格');
+    const cleaned = await output({ kind: 'clean' }, file);
+    expect((await openDocument(cleaned)).paragraphs.map(paragraphText)).toEqual([expected]);
+    const after = await previewWordAction({ kind: 'audit' }, [cleaned]);
+    expect(after.lines.join()).not.toContain('开头、末尾、连续或标点前空格');
+    expect(after.lines.join()).not.toContain('可预览清洗中文标点或多余空格');
+  });
+  it('仅替换中文标点时仍报告标点问题，不误报空白', async () => {
+    const file = await sample(p('中文,金额3.14元!'));
+    const before = await previewWordAction({ kind: 'audit' }, [file]);
+    expect(before.lines.join()).toContain('标点混用或连续标点');
+    expect(before.lines.join()).toContain('可预览清洗中文标点或多余空格');
+    expect(before.lines.join()).not.toContain('开头、末尾、连续或标点前空格');
+    const cleaned = await output({ kind: 'clean' }, file);
+    expect((await openDocument(cleaned)).paragraphs.map(paragraphText)).toEqual([
+      '中文，金额3.14元！',
+    ]);
+  });
   it('保护小数、编号、网址、邮箱、英文空格，中文语境独立规范标点', () => {
     const text =
       ' 中 文 ,金额3.14、100.00元;编号1.2.3!地址 https://example.com/a?x=1,y=2 邮箱 a.b+c@example.com English  words, fine. ';

@@ -148,10 +148,10 @@ export function auditReport(doc: WordDocument, profile?: DocxTemplateProfile) {
       )
     )
       issues.push('标点混用或连续标点');
-    if (/^[ \t\u3000]|[ \t\u3000]$|[ \u3000]{2,}|[ \u3000][，。；：！？]/u.test(info.text))
-      issues.push('开头、末尾、连续或标点前空格');
-    if (normalizePunctuationAndWhitespace(info.text).text !== info.text)
-      issues.push('可预览清洗中文标点或多余空格');
+    const cleaned = normalizePunctuationAndWhitespace(info.text);
+    // Empty chunks are whitespace deletions; English spacing stays protected.
+    if (cleaned.chunks.includes('')) issues.push('开头、末尾、连续或标点前空格');
+    if (cleaned.text !== info.text) issues.push('可预览清洗中文标点或多余空格');
     if (issues.length)
       findings.push(
         `第 ${info.index + 1} 段 · ${roleLabel(info)} · ${issues.join('；')}\n${info.text}`,
