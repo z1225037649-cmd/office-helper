@@ -20,6 +20,7 @@ const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const MAIN = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
+const OFFICE_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
 class StrictXmlParser {
   parseFromString(source: string, mime = 'application/xml'): Document {
@@ -410,6 +411,119 @@ describe('isolated DOCX template file workflow', () => {
       second.templateSha256,
     );
   });
+});
+
+describe('section header and footer bindings', () => {
+  const footer = '<w:footerReference w:type="default" r:id="foot"/>';
+  const header = '<w:headerReference w:type="first" r:id="head"/>';
+  const link = `<Relationship Id="foot" Type="${OFFICE_REL}/footer" Target="../custom/page.xml"/>`;
+  const content =
+    '<Override PartName="/custom/page.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>';
+  const parts = {
+    '[Content_Types].xml': `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="hd" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/><Override PartName="/word/document.xml" ContentType="${MAIN}"/>${content}</Types>`,
+    'word/_rels/document.xml.rels': `<Relationships xmlns="${REL}">${link}<Relationship Id="head" Type="${OFFICE_REL}/header" TargetMode="Internal" Target="/word/custom/title.hd"/><Relationship Id="other" Type="${OFFICE_REL}/hyperlink" TargetMode="External" Target="https://example.com/"/></Relationships>`,
+    'custom/page.xml': `<w:ftr xmlns:w="${W}"><w:p/></w:ftr>`,
+    'word/custom/title.hd': `<w:hdr xmlns:w="${W}"><w:p/></w:hdr>`,
+  };
+  const body = (references: string) =>
+    `<w:p><w:pPr><w:sectPr>${references}</w:sectPr></w:pPr><w:r><w:t>节界</w:t></w:r></w:p><w:p><w:r><w:t>正文</w:t></w:r></w:p><w:sectPr>${header}</w:sectPr>`;
+
+  it('resolves shared, interleaved and nonstandard part names without following unrelated links', async () => {
+    const refs = footer + header + footer.replace('default', 'even');
+    const bytes = await zipFixture(body(refs), parts);
+    const { plan, inspection } = await prepared(bytes, {
+      'section:0': 'document-section',
+      'section:1': 'document-section',
+    });
+    expect(inspection.sections.map((s) => s.writable)).toEqual([true, true]);
+    const { bytes: output, receipt } = await applyDocxTemplate(bytes, plan);
+    expect(await mainXml(output)).toContain(refs);
+    expect(await restoreDocxTemplate(output, receipt)).toEqual(bytes);
+  });
+
+  it('blocks a dangling footer only in its own section and preserves it during other edits', async () => {
+    const missing = footer.replace('foot"', 'absent"');
+    const bytes = await zipFixture(body(missing), parts);
+    const { plan, inspection } = await prepared(bytes, {
+      'paragraph:1': 'body',
+      'section:1': 'document-section',
+    });
+    expect(inspection.sections.map((s) => s.writable)).toEqual([false, true]);
+    await expect(
+      prepareDocxTemplate(
+        bytes,
+        genericReportRequestProfile,
+        choices(inspection, {
+          'section:0': 'document-section',
+        }),
+      ),
+    ).rejects.toThrow(/第1个节不可写.*页脚/u);
+    const { bytes: output, receipt } = await applyDocxTemplate(bytes, plan);
+    expect(await mainXml(output)).toContain(`<w:sectPr>${missing}</w:sectPr>`);
+    expect(await restoreDocxTemplate(output, receipt)).toEqual(bytes);
+  });
+
+  it.each([
+    ['repeated role', footer + footer],
+    ['unknown role', footer.replace('default', 'other')],
+    ['wrong namespace', footer.replace('r:id', 'w:id')],
+    ['wrong relationship', footer.replace('foot"', 'head"')],
+  ])('rejects an invalid reference: %s', async (_, ref) => {
+    const inspected = await inspectDocxTemplateSource(await zipFixture(body(ref), parts));
+    expect(inspected.sections.map((s) => s.writable)).toEqual([false, true]);
+  });
+
+  it.each([
+    ['duplicate id', link + link],
+    ['wrong type', link.replace('/footer', '/header')],
+    ['external mode', link.replace('Target=', 'TargetMode="External" Target=')],
+    ...[
+      '../../custom/page.xml',
+      '//custom/page.xml',
+      'https://example.com/page.xml',
+      '../custom/page.xml#anchor',
+      '../custom/page.xml?x',
+      '../custom//page.xml',
+      '../missing.xml',
+    ].map((path) => [path, link.replace('../custom/page.xml', path)] as const),
+  ] as const)('refuses a broken or ambiguous relationship: %s', async (_, replacement) => {
+    const name = 'word/_rels/document.xml.rels';
+    const bytes = await zipFixture(body(footer), {
+      ...parts,
+      [name]: parts[name].replace(link, replacement),
+    });
+    expect((await inspectDocxTemplateSource(bytes)).sections.map((s) => s.writable)).toEqual([
+      false,
+      true,
+    ]);
+  });
+
+  it.each([
+    ['missing override', ''],
+    ['duplicate override', content + content],
+    ['wrong MIME', content.replace('footer+xml', 'header+xml')],
+  ])('checks the referenced content type: %s', async (_, replacement) => {
+    const name = '[Content_Types].xml';
+    const bytes = await zipFixture(body(footer), {
+      ...parts,
+      [name]: parts[name].replace(content, replacement),
+    });
+    expect((await inspectDocxTemplateSource(bytes)).sections.map((s) => s.writable)).toEqual([
+      false,
+      true,
+    ]);
+  });
+
+  it.each([`<w:hdr xmlns:w="${W}"/>`, '<ftr/>', '<broken>'])(
+    'rejects invalid footer XML: %s',
+    async (xml) => {
+      const bytes = await zipFixture(body(footer), { ...parts, 'custom/page.xml': xml });
+      expect((await inspectDocxTemplateSource(bytes)).sections.map((s) => s.writable)).toEqual([
+        false,
+        true,
+      ]);
+    },
+  );
 });
 
 describe('complex structure preservation and refusal boundaries', () => {

@@ -151,6 +151,7 @@ export function wpsBootstrap(config, url, { registeredEntry = false } = {}) {
     registeredEntry
       ? `window.OnAddinLoad=window.OnExtendedAddinLoad;
   window.OnOpenHelper=window.OnOpenExtendedCheck;
+  window.OnReloadHelper=function(){window.alert('专项诊断期间请使用“帮我一下”打开诊断窗格。');return false;};
   setTimeout(function(){
     var count=0;
     var timer=setInterval(function(){

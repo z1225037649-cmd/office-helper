@@ -1,6 +1,7 @@
 import * as XLSX from '@e965/xlsx';
 import JSZip from 'jszip';
-import { describe, expect, it } from 'vitest';
+import { DOMParser } from '@xmldom/xmldom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSheetBatchPlan } from '../sheet-batch/consolidate';
 import { readXlsxRange } from '../sheet-batch/xlsx';
 import { generateFormula, inspectFormula, parseArea } from './formulas';
@@ -12,6 +13,9 @@ import {
   serializeToolResult,
   visibleStatistics,
 } from './workbooks';
+
+beforeEach(() => vi.stubGlobal('DOMParser', DOMParser));
+afterEach(() => vi.unstubAllGlobals());
 
 function sampleBook() {
   const workbook = XLSX.utils.book_new();

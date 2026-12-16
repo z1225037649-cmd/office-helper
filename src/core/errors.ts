@@ -25,6 +25,13 @@ export class UnchangedFormatError extends HelperError {
   }
 }
 
+/** A mismatch after an undo write is stale, but the write cannot be replayed. */
+export class UndoReadbackMismatch extends HelperError {
+  constructor(message: string) {
+    super('STALE_SELECTION', message);
+  }
+}
+
 export function userMessage(error: unknown): string {
   if (error instanceof HelperError) return error.message;
   return '这一步没有完成。请检查文件是否打开，再试一次。';

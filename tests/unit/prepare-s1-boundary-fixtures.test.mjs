@@ -1,4 +1,5 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DOMParser } from '@xmldom/xmldom';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
@@ -23,6 +24,9 @@ import {
   serializeSheetBatchXlsx,
 } from '../../src/features/sheet-batch/index';
 import { validateSheetBatchExportSize } from '../../src/features/sheet-batch/limits';
+
+beforeEach(() => vi.stubGlobal('DOMParser', DOMParser));
+afterEach(() => vi.unstubAllGlobals());
 
 const outputRoot = resolve('output');
 const temporary = [];
@@ -137,6 +141,13 @@ describe('S1 R3 boundary fixtures (file and pure-function evidence, no native ho
       'boundary-offset.xlsx · Reordered!D5:J8 · 原始工作表行 6',
       'boundary-offset.xlsx · Reordered!D5:J8 · 原始工作表行 7',
     ]);
+    expect(report.findings.map((finding) => finding.firstSourceLocation)).toEqual([
+      'boundary-offset.xlsx · Offset Data!B3:G7 · 原始工作表行 4',
+      undefined,
+      undefined,
+      'boundary-offset.xlsx · Offset Data!B3:G7 · 原始工作表行 4',
+      'boundary-offset.xlsx · Offset Data!B3:G7 · 原始工作表行 6',
+    ]);
     expect(previewSheetCleaning(plan, []).changes).toEqual([]);
     expect(previewSheetCleaning(plan, ['trim-text-whitespace']).changes).toHaveLength(
       boundaryOracle.offset.cleaning.trimOnlyChangeCount,
@@ -236,6 +247,7 @@ describe('S1 R3 boundary fixtures (file and pure-function evidence, no native ho
     expect(second.message).toContain('疑似漏填 0 格');
     expect(second.findings[0].columnName).toBe('Name');
     expect(second.findings[0].sourceLocation).toBe('schema-second.csv · 原始逻辑记录 2');
+    expect(second.findings[0].firstSourceLocation).toBe('schema-second.csv · 原始逻辑记录 1');
 
     const truncated = createSheetBatchPlan([
       parseDelimitedFile(bytes(boundaryOracle.truncation.file), boundaryOracle.truncation.file),

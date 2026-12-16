@@ -5,6 +5,7 @@ import {
   type NativeTemplatePropertyObservation,
 } from '../../features/document-styles/template-native-contract';
 import { templateRecord } from '../../features/document-styles/template-spec';
+import { indexWordTemplateBody } from './template-native-spacing';
 
 /** Code-unit budgets apply before any XML is hashed; nothing is truncated. */
 export const wordTemplateCollectorLimits = Object.freeze({
@@ -73,6 +74,11 @@ export interface WordTemplateCollectorPort {
   isSetSupported(set: 'WordApi' | 'WordApiDesktop', version: '1.3' | '1.4'): boolean;
   run<T>(read: (context: WordTemplateCollectorContext) => Promise<T>): PromiseLike<T>;
 }
+
+export type WordTemplateProofGroup =
+  'structure' | 'bodyXml' | 'paragraphXml' | 'paragraphText' | 'paragraphFormat' | 'pageSetup';
+
+export type WordTemplateProofDigests = Readonly<Record<WordTemplateProofGroup, string>>;
 
 export interface WordTemplateCollectorOptions {
   /** All four fields are this call's labels, never native identity evidence. */
@@ -254,6 +260,16 @@ function text(value: unknown, stage: WordTemplateCollectorStage): string {
   if (typeof value !== 'string') return fail('invalid-native-return', stage);
   return value;
 }
+function xmlPayload(value: unknown, stage: WordTemplateCollectorStage): string {
+  const raw = text(value, stage);
+  if (raw.length > wordTemplateCollectorLimits.xmlCodeUnits) return fail('budget-exceeded', stage);
+  if (!raw.trim()) return fail('invalid-native-return', stage);
+  return raw;
+}
+function revisionMode(value: unknown) {
+  if (value === 'Off' || value === 'TrackAll' || value === 'TrackMineOnly') return value;
+  return fail('invalid-native-return', 'revisions');
+}
 function paragraphFontName(value: unknown): string | null {
   return value === null ? null : text(value, 'paragraph-fonts');
 }
@@ -290,8 +306,11 @@ function paragraphFontSize(value: unknown, index: number): number | null {
 function known(value: NativeTemplatePropertyObservation & { status: 'known' }) {
   return value;
 }
-function point(value: number): NativeTemplatePropertyObservation {
-  return known({ status: 'known', value: { unit: 'pt', value }, directOrigin: 'unproven' });
+function point(
+  value: number,
+  directOrigin: 'captured' | 'unproven' = 'unproven',
+): NativeTemplatePropertyObservation {
+  return known({ status: 'known', value: { unit: 'pt', value }, directOrigin });
 }
 function numberText(value: number): string {
   return Object.is(value, -0) ? '-0' : String(value);
@@ -322,12 +341,14 @@ const nativePort: WordTemplateCollectorPort = {
 
 /**
  * An isolated read, with no tracked anchors, writer, receipt or shared owner.
- * Labels identify this invocation only. Native identity and XML direct origin
- * remain unproven even when every getter and requirement succeeds.
+ * Labels identify this invocation only. Even a corroborated direct property
+ * establishes neither native identity nor a safe write or restore target.
  */
 export async function collectWordTemplateRead(
   options: WordTemplateCollectorOptions,
   port: WordTemplateCollectorPort = nativePort,
+  // Paired diagnostics only. Keep group hashes out of the exported read contract.
+  pairedDigests?: WeakMap<DocumentTemplateReadView, WordTemplateProofDigests>,
 ): Promise<WordTemplateCollectorResult> {
   let stage: WordTemplateCollectorStage = 'input';
   let check = (_stage: WordTemplateCollectorStage) => {};
@@ -438,6 +459,7 @@ export async function collectWordTemplateRead(
     let callbackCalls = 0;
     let runClosed = false;
     let capturedRead: DocumentTemplateReadView | undefined;
+    let digests: WordTemplateProofDigests | undefined;
     let returnedRead: DocumentTemplateReadView;
     try {
       returnedRead = await awaitRead('run', () =>
@@ -464,8 +486,13 @@ export async function collectWordTemplateRead(
             paragraphCollection.load('items');
             tableCollection.load('items');
             sectionCollection.load('items');
-            document.load('changeTrackingMode');
-            const bodyResult = body.getOoxml();
+            const queueBodyRead = () => {
+              stage = 'revisions';
+              document.load('changeTrackingMode');
+              stage = 'body-ooxml';
+              return body.getOoxml();
+            };
+            const bodyResult = queueBodyRead();
             await awaitNative('collections', () => context.sync());
             const paragraphs = items(
               paragraphCollection.items,
@@ -476,36 +503,46 @@ export async function collectWordTemplateRead(
             if (paragraphs.length + sections.length > wordTemplateCollectorLimits.locations)
               return fail('budget-exceeded', 'collections');
             stage = 'revisions';
-            const revision = document.changeTrackingMode;
-            if (revision !== 'Off' && revision !== 'TrackAll' && revision !== 'TrackMineOnly')
-              return fail('invalid-native-return', stage);
+            const revision = revisionMode(document.changeTrackingMode);
             let xmlLength = 0;
             let textLength = 0;
             const xml = (value: unknown, xmlStage: WordTemplateCollectorStage): string => {
-              const raw = text(value, xmlStage);
-              if (!raw.trim()) return fail('invalid-native-return', xmlStage);
+              const raw = xmlPayload(value, xmlStage);
               xmlLength += raw.length;
-              if (
-                raw.length > wordTemplateCollectorLimits.xmlCodeUnits ||
-                xmlLength > wordTemplateCollectorLimits.totalXmlCodeUnits
-              )
+              if (xmlLength > wordTemplateCollectorLimits.totalXmlCodeUnits)
                 return fail('budget-exceeded', xmlStage);
               return raw;
             };
             stage = 'body-ooxml';
+            const bodyXml = xml(bodyResult?.value, stage);
+            let closingBody: NativeResult | undefined;
+            const bodyIndex =
+              revision === 'Off' && tables.length === 0 && sections.length === 1
+                ? indexWordTemplateBody(bodyXml, paragraphs.length)
+                : undefined;
+            let sectionTwips = bodyIndex?.sectionTwips;
             // Typed positional string frames distinguish null, "null", 0 and -0.
             // JSON preserves exact strings, including unpaired UTF-16 surrogates,
             // before UTF-8 encoding for SHA-256.
-            const proof: string[] = [
+            const structure = [
               'office-word-template-read-v2',
               'WordApi1.3=true;WordApi1.4=true;WordApiDesktop1.3=true',
               rawFrame(revision),
               rawFrame(paragraphs.length),
               rawFrame(tables.length),
               rawFrame(sections.length),
-              rawFrame(xml(bodyResult.value, stage)),
             ];
+            const bodyFrame = rawFrame(bodyXml);
+            const proof = [...structure, bodyFrame];
             const locations: NativeTemplateLocationView[] = [];
+            const groups: Record<WordTemplateProofGroup, string[]> | undefined = pairedDigests && {
+              structure,
+              bodyXml: [bodyFrame],
+              paragraphXml: [],
+              paragraphText: [],
+              paragraphFormat: [],
+              pageSetup: [],
+            };
             for (
               let start = 0;
               start < paragraphs.length;
@@ -531,6 +568,8 @@ export async function collectWordTemplateRead(
                     result: paragraph.getRange('Whole').getOoxml(),
                   };
                 });
+              if (sections.length === 0 && start + pending.length === paragraphs.length)
+                closingBody = queueBodyRead();
               await awaitNative('paragraph-load', () => context.sync());
               for (const { paragraph, font, index, result } of pending) {
                 stage = 'paragraph-ooxml';
@@ -545,6 +584,7 @@ export async function collectWordTemplateRead(
                 const listItem = paragraph.isListItem;
                 if (!Number.isSafeInteger(inTable) || typeof listItem !== 'boolean')
                   return fail('invalid-native-return', stage);
+                if (inTable !== 0) sectionTwips = undefined;
                 stage = 'paragraph-fonts';
                 const ascii = paragraphFontName(font.nameAscii);
                 const other = paragraphFontName(font.nameOther);
@@ -559,26 +599,48 @@ export async function collectWordTemplateRead(
                 stage = 'paragraph-alignment';
                 const rawAlignment = paragraph.alignment;
                 const observedAlignment = alignment(rawAlignment);
-                proof.push(
-                  'paragraph',
-                  rawFrame(index),
-                  rawFrame(paragraphXml),
-                  rawFrame(paragraphText),
-                  rawFrame(listItem),
-                  rawFrame(inTable),
+                const xmlFrame = rawFrame(paragraphXml);
+                const textFrame = rawFrame(paragraphText);
+                const structureFrames = [rawFrame(listItem), rawFrame(inTable)];
+                const formatFrames = [
                   rawFrame(ascii),
                   rawFrame(other),
                   rawFrame(eastAsia),
                   rawFrame(size),
                   rawFrame(lineSpacing),
                   rawFrame(rawAlignment as string),
+                ];
+                proof.push(
+                  'paragraph',
+                  rawFrame(index),
+                  xmlFrame,
+                  textFrame,
+                  ...structureFrames,
+                  ...formatFrames,
                 );
+                if (groups) {
+                  groups.paragraphXml.push(xmlFrame);
+                  groups.paragraphText.push(textFrame);
+                  groups.structure.push(...structureFrames);
+                  groups.paragraphFormat.push(...formatFrames);
+                }
+                const direct =
+                  !listItem && inTable === 0
+                    ? bodyIndex?.readParagraph?.(index, paragraphXml, paragraphText, {
+                        fontEastAsia: eastAsia,
+                        fontSize: size,
+                        lineSpacing,
+                        alignment: observedAlignment,
+                      })
+                    : undefined;
+                const { eastAsiaOrigins, ...directProperties } = direct ?? {};
                 locations.push({
                   kind: 'paragraph',
                   index,
                   id: `paragraph:${index}`,
                   pureSupport: 'unknown',
                   carrier: 'unknown',
+                  ...(eastAsiaOrigins ? { eastAsiaOrigins } : {}),
                   properties: {
                     // Script getters do not prove all Unicode Latin text or OOXML
                     // hAnsi origin; retain their exact values only in the proof.
@@ -590,9 +652,10 @@ export async function collectWordTemplateRead(
                     // Formatting null can mean default/unset or differing values;
                     // it does not establish a single value or mixed formatting.
                     fontSize: size === null ? unavailable : point(size),
-                    // The SDK has no lineSpacingRule getter. Do not invent a mode.
+                    // The points getter alone cannot distinguish exact from other modes.
                     lineSpacing: unavailable,
                     alignment: observedAlignment,
+                    ...directProperties,
                   },
                 });
               }
@@ -610,15 +673,31 @@ export async function collectWordTemplateRead(
                   pageSetup.load(pageFields.map(([, native]) => native));
                   return { pageSetup, index: start + offset };
                 });
+              if (start + pending.length === sections.length) closingBody = queueBodyRead();
               await awaitNative('section-load', () => context.sync());
               for (const { pageSetup, index } of pending) {
                 stage = 'section-page-setup';
+                const values = pageFields.map(([property, native]) => {
+                  const value = finite(pageSetup[native], stage);
+                  const frames = ['section-property', rawFrame(index), property, rawFrame(value)];
+                  proof.push(...frames);
+                  groups?.pageSetup.push(...frames);
+                  return { property, value };
+                });
+                // Word exposes effective values. Only corroborate the complete set of six
+                // originals when every getter round-trips to the body's explicit pgMar.
+                const twips = sectionTwips;
+                const matched =
+                  twips &&
+                  values.every(
+                    ({ property, value }) =>
+                      value * 20 === twips[property] && Object.is(value, twips[property] / 20),
+                  );
                 const properties: NativeTemplateLocationView['properties'] = Object.fromEntries(
-                  pageFields.map(([property, native]) => {
-                    const value = finite(pageSetup[native], stage);
-                    proof.push('section-property', rawFrame(index), property, rawFrame(value));
-                    return [property, point(value)];
-                  }),
+                  values.map(({ property, value }) => [
+                    property,
+                    point(value, matched ? 'captured' : 'unproven'),
+                  ]),
                 );
                 locations.push({
                   kind: 'section',
@@ -630,22 +709,44 @@ export async function collectWordTemplateRead(
                 });
               }
             }
+            // Check the same body and tracking mode at the end of the last native batch.
+            // Equal endpoints cannot prove atomicity (changes can be undone mid-read).
+            if (paragraphs.length === 0 && sections.length === 0) {
+              closingBody = queueBodyRead();
+              await awaitNative('body-ooxml', () => context.sync());
+            }
+            stage = 'revisions';
+            if (revisionMode(document.changeTrackingMode) !== revision)
+              return fail('invalidated', stage);
+            stage = 'body-ooxml';
+            // The duplicate verifier has its own payload limit and contributes no proof frame.
+            if (xmlPayload(closingBody?.value, stage) !== bodyXml)
+              return fail('invalidated', stage);
             stage = 'digest';
             checkNative(stage);
             const subtle = globalThis.crypto?.subtle;
             if (!subtle || typeof subtle.digest !== 'function')
               return fail('digest-unavailable', stage);
-            const bytes = new TextEncoder().encode(JSON.stringify(proof));
-            const digest = await awaitNative(
-              'digest',
-              () => subtle.digest('SHA-256', bytes),
-              'digest-failed',
-            );
-            if (!(digest instanceof ArrayBuffer) || digest.byteLength !== 32)
-              return fail('digest-failed', 'digest');
-            const hash = Array.from(new Uint8Array(digest), (byte) =>
-              byte.toString(16).padStart(2, '0'),
-            ).join('');
+            const digestFrames = async (frames: string[]) => {
+              const bytes = new TextEncoder().encode(JSON.stringify(frames));
+              const digest = await awaitNative(
+                'digest',
+                () => subtle.digest('SHA-256', bytes),
+                'digest-failed',
+              );
+              if (!(digest instanceof ArrayBuffer) || digest.byteLength !== 32)
+                return fail('digest-failed', 'digest');
+              return Array.from(new Uint8Array(digest), (byte) =>
+                byte.toString(16).padStart(2, '0'),
+              ).join('');
+            };
+            const hash = await digestFrames(proof);
+            if (groups) {
+              const values = {} as Record<WordTemplateProofGroup, string>;
+              for (const key of Object.keys(groups) as WordTemplateProofGroup[])
+                values[key] = await digestFrames(groups[key]);
+              digests = Object.freeze(values);
+            }
             const read = parseDocumentTemplateReadView({
               ...binding,
               ...noPermission,
@@ -688,6 +789,7 @@ export async function collectWordTemplateRead(
       return fail('invalid-native-return', stage);
     }
     check(stage);
+    if (digests) pairedDigests?.set(read, digests);
     return Object.freeze({
       ...noPermission,
       ok: true,

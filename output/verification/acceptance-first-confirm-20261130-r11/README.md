@@ -26,6 +26,10 @@ The supplementary run passed **25/25 semantic checks**, **11/11 guards**, and re
 
 The supplemental command record SHA-256 is `d923f9b25d46a93e35acb5b25b09c73c71caf8507de2c1a28c512aeb58f9fa5a`; stdout SHA-256 is `8835ed71e81482ab0114df4d6a2d8cd9d15ddfbd6e4ee648a050be4745c6e4c6`, and the empty stderr SHA-256 is `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`.
 
+## Independent content-preservation rerun
+
+[`saved-package-content-check.json`](saved-package-content-check.json) is a later, separate rerun of the fixed-sample content comparison. It passed **28/28 checks**, including three executable comparison-rule self-checks: changing `w:p/@w14:paraId` alone is ignored, changing `w:p/@w14:textId` is detected, and changing the same `w14:paraId` attribute on a non-paragraph Word node is detected. The run record and captured output are [`saved-package-content-command.json`](saved-package-content-command.json), [`saved-package-content-stdout.log`](saved-package-content-stdout.log), and [`saved-package-content-stderr.log`](saved-package-content-stderr.log). This result is still limited to the same three fixed packages. It does not replace or alter the historical strict report, which remains **16/25, exit 1**.
+
 The three saved packages are:
 
 | State | File | Bytes | SHA-256 |

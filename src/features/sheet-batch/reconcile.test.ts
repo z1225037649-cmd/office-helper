@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { DOMParser } from '@xmldom/xmldom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createSheetReconcilePlan,
   sheetReconcilePreviewRows,
@@ -6,6 +7,9 @@ import {
 } from './reconcile';
 import { readXlsxRange, serializeSheetBatchXlsx } from './xlsx';
 import type { SheetBatchSource } from './types';
+
+beforeEach(() => vi.stubGlobal('DOMParser', DOMParser));
+afterEach(() => vi.unstubAllGlobals());
 
 function source(
   sourceLabel: string,

@@ -407,6 +407,82 @@ try {
       Assert-True (-not [IO.File]::Exists((Join-Path $s.root 'launch.json'))) ($action+' must not start an application without its sample.')
     }
   }
+  Test-Case 'An upgrade opens the current samples and preserves edits across moves and removal' {
+    $s=New-Scenario
+    $cases=@(@{extension='docx';action='OpenWord'},@{extension='xlsx';action='OpenExcel'})
+    foreach($app in $cases){
+      $app.original=Join-Path $s.state ('samples\OfficeHelper-Sample.'+$app.extension)
+      Write-TestFile $app.original 'old add-in reference and my edits'
+      $before=Invoke-ControllerTest $s -Action $app.action -AllowAppLaunch
+      Assert-True (-not $before.data.ok -and $before.data.error -eq 'START_HELPER_FIRST') 'Untracked copies must not count as prepared.'
+    }
+    $prepared=Invoke-ControllerTest $s -Hosts Office -AllowTrust
+    Assert-True $prepared.data.ok 'Upgrading a legacy installation failed.'
+    foreach($app in $cases){
+      $opened=Invoke-ControllerTest $s -Action $app.action -AllowAppLaunch
+      $app.current=([IO.File]::ReadAllText((Join-Path $s.root 'launch.json'))|ConvertFrom-Json).arguments[1].Trim('"')
+      $source=Join-Path $s.package ('samples\OfficeHelper-Sample.'+$app.extension)
+      Assert-True ($opened.data.ok -and $app.current -ne $app.original -and [IO.File]::ReadAllText($app.current) -ceq [IO.File]::ReadAllText($source)) 'Open must use a separate copy of this package sample.'
+      Write-TestFile $app.current 'personal changes to this version'
+    }
+    $moved=Join-Path $s.root 'another package location'
+    Copy-Item -LiteralPath $s.package -Destination $moved -Recurse
+    $again=Invoke-ControllerTest $s -Hosts Office -PackageRoot $moved
+    Assert-True $again.data.ok 'Moving the installation must not invalidate its samples.'
+    foreach($app in $cases){
+      $opened=Invoke-ControllerTest $s -Action $app.action -AllowAppLaunch -PackageRoot $moved
+      $argsUsed=([IO.File]::ReadAllText((Join-Path $s.root 'launch.json'))|ConvertFrom-Json).arguments
+      Assert-True ($opened.data.ok -and $argsUsed[1] -ceq ('"'+$app.current+'"')) 'A moved package must reuse its edited copy.'
+    }
+    $removed=Invoke-ControllerTest $s -Action Remove
+    Assert-True $removed.data.ok 'Removal after migration should succeed.'
+    foreach($app in $cases){
+      Assert-True ([IO.File]::ReadAllText($app.current) -ceq 'personal changes to this version' -and [IO.File]::ReadAllText($app.original) -ceq 'old add-in reference and my edits') 'Removal must keep both generations of user files.'
+    }
+    Assert-NoTemporaryFiles $s
+  }
+  Test-Case 'Interrupted sample copies recover without duplicates or losing the edited original' {
+    $s=New-Scenario
+    $folder=Join-Path $s.state 'samples'
+    [void][IO.Directory]::CreateDirectory($folder)
+    $source=Join-Path $s.package 'samples\OfficeHelper-Sample.xlsx'
+    $original=Join-Path $folder 'OfficeHelper-Sample.xlsx'
+    [IO.File]::Copy($source,$original)
+    $r=Invoke-ControllerTest $s -Hosts Wps
+    Assert-True ($r.data.ok -and @(Get-ChildItem -LiteralPath $folder -Filter '*.xlsx').Count -eq 1) 'Recovering an exact first copy must keep its name.'
+    $firstDigest=(Get-FileHash -LiteralPath $source).Hash.ToLowerInvariant()
+    $collision=Join-Path $folder ('OfficeHelper-Sample-'+$firstDigest.Substring(0,16)+'.xlsx')
+    Write-TestFile $original 'edited first generation'
+    Write-TestFile $collision 'unrelated spreadsheet'
+    $r=Invoke-ControllerTest $s -Action OpenExcel -AllowAppLaunch
+    $opened=([IO.File]::ReadAllText((Join-Path $s.root 'launch.json'))|ConvertFrom-Json).arguments[1]
+    Assert-True ($r.data.ok -and $opened -ceq ('"'+$original+'"')) 'An unrelated unbound name must not hide a bound default file.'
+    Write-TestFile $source 'second generation'
+    $secondDigest=(Get-FileHash -LiteralPath $source).Hash.ToLowerInvariant()
+    $alternate=Join-Path $folder ('OfficeHelper-Sample-'+$secondDigest.Substring(0,16)+'.xlsx')
+    [IO.File]::Copy($source,$alternate)
+    $r=Invoke-ControllerTest $s -Hosts Wps
+    Assert-True $r.data.ok 'Recovering an exact upgraded copy should succeed.'
+    $r=Invoke-ControllerTest $s -Action OpenExcel -AllowAppLaunch
+    $opened=([IO.File]::ReadAllText((Join-Path $s.root 'launch.json'))|ConvertFrom-Json).arguments[1]
+    Assert-True ($r.data.ok -and $opened -ceq ('"'+$alternate+'"')) 'The upgraded copy must be selected.'
+    Assert-True ([IO.File]::ReadAllText($original) -ceq 'edited first generation' -and [IO.File]::ReadAllText($collision) -ceq 'unrelated spreadsheet') 'Existing user spreadsheets must be unchanged.'
+    Assert-NoTemporaryFiles $s
+  }
+  Test-Case 'Unprepared package changes and damaged sample records cannot launch stale files' {
+    $s=New-Scenario
+    $prepared=Invoke-ControllerTest $s -Hosts Office -AllowTrust
+    Assert-True $prepared.data.ok 'Office setup failed.'
+    $source=Join-Path $s.package 'samples\OfficeHelper-Sample.xlsx'
+    Write-TestFile $source 'new package'
+    $opened=Invoke-ControllerTest $s -Action OpenExcel -AllowAppLaunch
+    Assert-True (-not $opened.data.ok -and $opened.data.error -eq 'START_HELPER_FIRST') 'A changed package must prepare its own copy.'
+    $marker=Join-Path $s.state 'samples\OfficeHelper-Sample.docx.source'
+    Write-TestFile $marker 'broken'
+    $opened=Invoke-ControllerTest $s -Action OpenWord -AllowAppLaunch
+    Assert-True (-not $opened.data.ok -and $opened.data.error -eq 'SAMPLE_CONFLICT') 'An invalid sample binding must be reported.'
+    Assert-True (-not [IO.File]::Exists((Join-Path $s.root 'launch.json'))) 'Neither stale file can be launched.'
+  }
   Test-Case 'Development helper opens the requested Microsoft sample visibly with single-switch isolation' {
     foreach($app in @(
       @{name='Word';executable='WINWORD.EXE';extension='docx'},
@@ -772,7 +848,13 @@ try {
   Test-Case 'Real-helper certificate renewal journals new identities and preserves ownership through cleanup' {
     $s=New-Scenario;$r=Invoke-ControllerTest $s -Hosts Office -AllowTrust;Assert-True $r.data.ok 'Real-helper fixture setup must succeed.'
     $r=Invoke-ControllerTest $s -Action Inspect;$old=$r.data.certificate.thumbprint;$oldPath=$r.data.certificate.certificatePath
-    Write-TestFile (Join-Path $s.root 'clock.txt') ([DateTime]::Parse($r.data.certificate.expiresAt).ToUniversalTime().AddDays(-7).ToString('o'))
+    # Some JSON readers already return a UTC DateTime. Re-parsing its display
+    # string as local time shifts the renewal boundary by the UTC offset.
+    $expiry=$r.data.certificate.expiresAt
+    if($expiry -is [string]){$expiry=[DateTime]::Parse($expiry,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::RoundtripKind)}
+    Write-TestFile (Join-Path $s.root 'clock.txt') ($expiry.ToUniversalTime().AddDays(-7).ToString('o'))
+    $due=Invoke-ControllerTest $s -Action Inspect
+    Assert-True ($due.data.ok -and $due.data.certificate.needsRenewal -and $due.data.certificate.remainingDays -eq 7) 'The clock must exercise the exact seven-day renewal boundary.'
     $r=Invoke-ControllerTest $s -Hosts Office;Assert-True ($r.data.ok -and $r.data.certificate.thumbprint -cne $old -and -not [IO.File]::Exists($oldPath)) ('Persisted-consent renewal must replace only owned material: '+$r.data.error)
     $owned=Read-TestOwnership $s
     Assert-True (@($owned.certificateOwnership.states).Count -eq 1 -and @($owned.certificateOwnership.states[0].files).Count -eq 4 -and (Read-TestStoreTrace $s).Contains('remove:'+$old)) 'Renewal must finalize exact current assets after old identity cleanup.'

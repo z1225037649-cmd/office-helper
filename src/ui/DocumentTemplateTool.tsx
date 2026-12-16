@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { backupFiles, downloadFile } from '../services/local-files';
+import type { HostAdapter } from '../core/contracts';
 import {
   applyDocxTemplate,
   cancelDocxTemplate,
@@ -589,13 +590,98 @@ function readTemplateLibrary(): TemplateLibraryState {
   }
 }
 
+type FontChecker = HostAdapter['checkTemplateFonts'];
+type FontHost = 'Word' | 'WPS 文字';
+
+function TemplateFonts({
+  plan,
+  checkFonts,
+  fontHost,
+  busy,
+}: {
+  plan: DocxTemplatePlan;
+  checkFonts?: FontChecker;
+  fontHost: FontHost;
+  busy: boolean;
+}) {
+  const names = [
+    ...new Set(
+      plan.changes.flatMap(({ property, target }) =>
+        property === 'fontEastAsia' && typeof target === 'string' ? [target] : [],
+      ),
+    ),
+  ];
+  const request = useRef<AbortController | null>(null);
+  const [result, setResult] = useState<{
+    plan: DocxTemplatePlan;
+    checkFonts: FontChecker;
+    message: string;
+    pending: boolean;
+  }>();
+  useEffect(() => {
+    return () => {
+      request.current?.abort();
+      request.current = null;
+    };
+  }, [plan, checkFonts]);
+  if (!names.length) return null;
+  const label = fontHost === 'Word' ? 'Word 字体' : 'WPS 文字字体';
+  const current = result?.plan === plan && result.checkFonts === checkFonts ? result : undefined;
+  const check = async () => {
+    if (!checkFonts || request.current || busy) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setResult({ plan, checkFonts, message: `正在核对 ${label}…`, pending: true });
+    let message = `无法确认 ${label}，请在目标电脑的字体列表中逐项核对。`;
+    try {
+      const missing = await checkFonts(names, controller.signal);
+      if (missing) {
+        message = missing.length
+          ? `${label}列表中未找到${missing.join('、')}。这些字体可能被替换，请在打印预览中核对换行和分页。`
+          : `${label}列表中有全部同名字体。请在打印预览中核对实际字形和分页。`;
+      }
+    } catch {
+      // A host read failure cannot establish that a font is missing.
+    }
+    if (request.current !== controller) return;
+    request.current = null;
+    setResult({ plan, checkFonts, message, pending: false });
+  };
+  return (
+    <section aria-label="模板字体" style={{ overflowWrap: 'anywhere' }}>
+      <p>所选段落需要的中文字体有{names.join('、')}。缺少字体时，换行和分页可能改变。</p>
+      {checkFonts ? (
+        <button
+          className="secondary-button"
+          disabled={busy}
+          onClick={() => {
+            if (!current?.pending) return void check();
+            request.current?.abort();
+            request.current = null;
+            setResult(undefined);
+          }}
+        >
+          {current?.pending ? '取消字体核对' : `核对 ${label}`}
+        </button>
+      ) : (
+        <p>请在目标电脑的 Word 或 WPS 字体列表中逐项核对，再查看打印预览。</p>
+      )}
+      {current && <p role="status">{current.message}</p>}
+    </section>
+  );
+}
+
 export function DocumentTemplateTool({
   busy,
   onBusyChange,
+  checkFonts,
+  fontHost = 'Word',
   session: suppliedSession,
 }: {
   busy: boolean;
   onBusyChange: (busy: boolean) => void;
+  checkFonts?: FontChecker;
+  fontHost?: FontHost;
   session?: DocumentTemplateToolSession;
 }) {
   const [session] = useState(() => suppliedSession ?? new DocumentTemplateToolSession());
@@ -1034,6 +1120,14 @@ export function DocumentTemplateTool({
                 <li key={item}>{item}</li>
               ))}
             </ul>
+          )}
+          {!view.output && (
+            <TemplateFonts
+              plan={view.plan}
+              busy={blocked}
+              checkFonts={checkFonts}
+              fontHost={fontHost}
+            />
           )}
           {!view.output && (
             <p>

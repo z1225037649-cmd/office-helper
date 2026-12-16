@@ -1,5 +1,17 @@
 import type { HostAdapter } from '../core/contracts';
-import type { WordTemplateCollectorResult } from '../adapters/office/template-native-collector';
+import type {
+  WordTemplateCollectorResult,
+  WordTemplateProofGroup,
+} from '../adapters/office/template-native-collector';
+
+/** A local cancellation handle shared by one baseline and its own re-reads only. */
+export interface WordTemplateReadPair {
+  readonly phase: 'baseline' | 'fresh';
+  readonly lifetime: AbortSignal;
+}
+
+export type WordTemplateBodyObservation =
+  'equal-before-and-after' | 'different-before' | 'different-after' | 'expired' | 'incomplete';
 
 export interface WordTemplateDiagnosticCapture {
   readonly kind: 'word-template-read-diagnostic';
@@ -10,6 +22,8 @@ export interface WordTemplateDiagnosticCapture {
   readonly atomicSnapshotVerified: false;
   readonly nativeIdentityVerified: false;
   readonly sameUrlReplacementDetection: false;
+  readonly bodyRange?: WordTemplateBodyObservation;
+  readonly changedGroups?: readonly WordTemplateProofGroup[];
   readonly nativeVerified: false;
   readonly writePermission: false;
   readonly restorePermission: false;
@@ -18,7 +32,10 @@ export interface WordTemplateDiagnosticCapture {
 
 /** Separate DEV interface; this does not add a production formatting capability. */
 export interface WordTemplateDiagnosticHost extends HostAdapter {
-  captureWordTemplateReadDiagnostic(signal?: AbortSignal): Promise<WordTemplateDiagnosticCapture>;
+  captureWordTemplateReadDiagnostic(
+    signal?: AbortSignal,
+    pair?: WordTemplateReadPair,
+  ): Promise<WordTemplateDiagnosticCapture>;
 }
 
 export function isWordTemplateDiagnosticHost(

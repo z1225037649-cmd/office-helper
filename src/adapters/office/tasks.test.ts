@@ -1,4 +1,5 @@
 import JSZip from 'jszip';
+import { DOMParser } from '@xmldom/xmldom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CellValue, ExtendedActionPlan, SelectionReadOptions } from '../../core/contracts';
 import { FeatureRegistry } from '../../core/registry';
@@ -208,7 +209,12 @@ function excel(initialRows = 3) {
     return range;
   }
   const original = makeRange();
-  const selected = vi.fn(() => (state.selected === 'original' ? original : makeRange(1, 1, 1, 1)));
+  const selected = vi.fn(() => {
+    if (state.selected === 'original') return original;
+    if (state.selected === 'located' && state.located)
+      return makeRange(state.located[0]! - 3, state.located[1]! - 1, 1, 1);
+    return makeRange(1, 1, 1, 1);
+  });
   const context = {
     workbook: {
       getSelectedRange: selected,
@@ -341,9 +347,49 @@ function word(api13 = true, hidden = false, canWrite = false) {
   };
 }
 
+function pdfFixture() {
+  let pdf = '%PDF-1.7\n';
+  let table = 'xref\n0 4\n0000000000 65535 f \n';
+  const objects = [
+    '<</Type /Catalog /Pages 2 0 R>>',
+    '<</Type /Pages /Count 1 /Kids [3 0 R]>>',
+    '<</Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources <<>>>>',
+  ];
+  for (const [i, value] of objects.entries()) {
+    table += `${String(pdf.length).padStart(10, '0')} 00000 n \n`;
+    pdf += `${i + 1} 0 obj\n${value}\nendobj\n`;
+  }
+  return `${pdf}${table}trailer\n<</Size 4 /Root 1 0 R>>\nstartxref\n${pdf.length}\n%%EOF\n`;
+}
+
+async function copyFixture(extension: '.xlsx' | '.xlsm' | '.docx' = '.xlsx') {
+  vi.stubGlobal('DOMParser', DOMParser);
+  const zip = new JSZip();
+  const main = extension === '.docx' ? 'word/document.xml' : 'xl/workbook.xml';
+  const type =
+    extension === '.docx'
+      ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml'
+      : extension === '.xlsm'
+        ? 'application/vnd.ms-excel.sheet.macroEnabled.main+xml'
+        : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml';
+  zip.file(
+    '[Content_Types].xml',
+    `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/${main}" ContentType="${type}"/></Types>`,
+  );
+  zip.file(
+    '_rels/.rels',
+    `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="${main}"/></Relationships>`,
+  );
+  zip.file(
+    main,
+    extension === '.docx' ? '<document><body/></document>' : '<workbook><sheets/></workbook>',
+  );
+  return Array.from(await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' }));
+}
+
 function exportDouble(
   document: { getFileAsync: ReturnType<typeof vi.fn> },
-  bytes = Array.from(new TextEncoder().encode('%PDF-1.7\nverified-pdf')),
+  bytes = Array.from(new TextEncoder().encode(pdfFixture())),
 ) {
   const closeAsync = vi.fn((callback?: (value: unknown) => void) =>
     callback?.({ status: 'succeeded' }),
@@ -373,7 +419,7 @@ function exportDouble(
   const handle = {
     name: '导出.pdf',
     createWritable: vi.fn(async () => stream),
-    getFile: vi.fn(async () => ({ arrayBuffer: async () => saved.buffer })),
+    getFile: vi.fn(async () => ({ size: saved.byteLength, arrayBuffer: async () => saved.buffer })),
   };
   const picker = vi.fn(async () => handle);
   vi.stubGlobal('showSaveFilePicker', picker);
@@ -390,11 +436,13 @@ function browserDownload() {
   return { anchor, document, create, revoke };
 }
 
-async function backupBytes(main: 'word/document.xml' | 'xl/workbook.xml') {
-  const archive = new JSZip();
-  archive.file('[Content_Types].xml', '<Types/>');
-  archive.file(main, '<root/>');
-  return archive.generateAsync({ type: 'uint8array' });
+async function backupBytes(
+  main: 'word/document.xml' | 'xl/workbook.xml',
+  workbookExtension: '.xlsx' | '.xlsm' = '.xlsx',
+) {
+  return Uint8Array.from(
+    await copyFixture(main === 'word/document.xml' ? '.docx' : workbookExtension),
+  );
 }
 
 function enableCompressedFile() {
@@ -460,7 +508,7 @@ describe('Office 操作前整份文件备份', () => {
     document.url = `https://example.com/报名%3A表.${extension}?version=1`;
     enableCompressedFile();
     const runner = new TaskRunner(host, new FeatureRegistry(features));
-    const bytes = await backupBytes('xl/workbook.xml');
+    const bytes = await backupBytes('xl/workbook.xml', `.${extension}` as '.xlsx' | '.xlsm');
     const { file } = exportDouble(document, Array.from(bytes));
     const task = await runner.prepare('sheet.header');
     state.failAfterWrite = true;
@@ -865,6 +913,41 @@ describe('Office 打印设置与原生确认边界', () => {
 });
 
 describe('Office 检查报告定位绑定原始范围', () => {
+  it('逐条定位并刷新选区超过缓存上限后，同一报告仍核对原值并可重试', async () => {
+    const { host, state, original } = excel(22);
+    state.address = "'报名!表'!B4:B25";
+    state.types = state.values.map(() => ['String']);
+    const runner = new TaskRunner(host, new FeatureRegistry(features));
+    const task = await runner.prepare('sheet.checkRecords', {
+      duplicates: {
+        keyColumns: [0],
+        requiredColumns: [],
+        trimWhitespace: true,
+        ignoreCase: false,
+        hasHeader: true,
+      },
+    });
+    const report = await runner.execute(task.id);
+    expect(report.findings).toHaveLength(20);
+    for (const finding of report.findings!) {
+      await runner.locate(finding.id);
+      expect(state.located).toEqual([3 + finding.row, 1]);
+      // App refreshes the file card with a fresh single-cell read after every click.
+      await host.readSelection();
+    }
+    expect(original.untrack).not.toHaveBeenCalled();
+    const first = report.findings![0]!;
+    state.values[1]![0] = '已修改';
+    await expect(runner.locate(first.id)).rejects.toMatchObject({ code: 'STALE_SELECTION' });
+    expect(state.located).toEqual([24, 1]);
+    state.values[1]![0] = '值';
+    await runner.locate(first.id);
+    expect(state.located).toEqual([5, 1]);
+    expect(state.writes).toEqual([]);
+    host.dispose();
+    expect(original.untrack).toHaveBeenCalledOnce();
+  });
+
   it('从原范围左上角计算偏移，不信任当前选区，且不改数据', async () => {
     const { host, state, selected, sheet } = excel();
     const snapshot = await host.readSelection({ includeCellTypes: true });
@@ -873,9 +956,59 @@ describe('Office 检查报告定位绑定原始范围', () => {
     await host.locate(structuredClone(snapshot), 2, 1);
     expect(state.located).toEqual([5, 2]);
     expect(sheet.activate).toHaveBeenCalledOnce();
-    expect(selected).toHaveBeenCalledOnce();
+    expect(selected).toHaveBeenCalledTimes(2);
     expect(state.writes).toEqual([]);
   });
+
+  it.each(['document', 'data', 'types', 'sheet', 'address', 'dispose'] as const)(
+    '等待当前选区时发生 %s，定位前拒绝且不激活工作表',
+    async (change) => {
+      const { host, state, context, document, original, selected, sheet } = excel();
+      const snapshot = await host.readSelection({ includeCellTypes: true });
+      selected.mockImplementationOnce(() => {
+        context.sync.mockImplementationOnce(async () => {
+          if (change === 'document') document.url = 'file:///另一份.xlsx';
+          if (change === 'data') state.values[1]![0] = '已编辑';
+          if (change === 'types') state.types[1]![0] = 'Error';
+          if (change === 'sheet') state.sheetId = 'another';
+          if (change === 'address') state.address = '其他!B4:D6';
+          if (change === 'dispose') host.dispose();
+        });
+        return original;
+      });
+      await expect(host.locate(snapshot, 1, 0)).rejects.toMatchObject({
+        code: change === 'dispose' ? 'EXPIRED_TASK' : 'STALE_SELECTION',
+      });
+      expect(sheet.activate).not.toHaveBeenCalled();
+      expect(state.located).toBeUndefined();
+      expect(state.writes).toEqual([]);
+    },
+  );
+
+  it.each(['ignored', 'sheet', 'row', 'column', 'rows', 'columns'] as const)(
+    '定位后实际选区不符时不报告成功 %s',
+    async (mismatch) => {
+      const { host, state, original, makeRange, sheet, selected } = excel();
+      const snapshot = await host.readSelection({ includeCellTypes: true });
+      if (mismatch === 'ignored') {
+        const ignored = makeRange(1, 0, 1, 1);
+        ignored.select.mockImplementation(() => undefined);
+        vi.spyOn(original, 'getCell').mockReturnValueOnce(ignored);
+      } else {
+        const wrong = makeRange(
+          mismatch === 'row' ? 0 : 1,
+          mismatch === 'column' ? 1 : 0,
+          mismatch === 'rows' ? 2 : 1,
+          mismatch === 'columns' ? 2 : 1,
+        );
+        if (mismatch === 'sheet') wrong.worksheet = { ...sheet, id: 'other' };
+        selected.mockReturnValueOnce(original).mockReturnValueOnce(wrong);
+      }
+      await expect(host.locate(snapshot, 1, 0)).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+      expect(sheet.activate).toHaveBeenCalledOnce();
+      expect(state.writes).toEqual([]);
+    },
+  );
 
   it('定位首写前选区读取精确InvalidSelection时中性拒绝，不activate/select，原范围恢复后可重试同一报告', async () => {
     const { host, state, context, selected, original, sheet } = excel();
@@ -986,12 +1119,19 @@ describe('Office 文件导出：saved/download/guidance 明确区分', () => {
     async (scope) => {
       const { host, document } = excel();
       const { picker } = exportDouble(document);
+      const original = await host.readSelection();
       const receipt = await host.apply(
         { type: 'document.exportPdf', fileName: '范围.pdf', scope },
-        await host.readSelection(),
+        original,
       );
       expect(receipt).toMatchObject({ outcome: 'guidance' });
       expect(receipt.message).toContain(scope === 'selection' ? '选定内容' : '活动工作表');
+      expect(receipt.message).toContain('只选目标工作表');
+      expect(receipt.message).toContain('首末行列和长文字');
+      if (scope === 'selection') {
+        expect(receipt.message).toContain(`选区「${original.targetLabel}」`);
+        expect(receipt.message).not.toContain('忽略打印区域');
+      } else expect(receipt.message).toContain('勾选「忽略打印区域」');
       expect(picker).not.toHaveBeenCalled();
       expect(document.getFileAsync).not.toHaveBeenCalled();
     },
@@ -1028,6 +1168,9 @@ describe('Office 文件导出：saved/download/guidance 明确区分', () => {
       expect(receipt.message).toContain('无法可靠确认');
       expect(receipt.message).toContain('助手未自动导出或保存');
       expect(receipt.message).toContain('选项 → 整个工作簿（所有工作表）');
+      expect(receipt.message).toContain('隐藏工作表');
+      expect(receipt.message).toContain('勾选「忽略打印区域」');
+      expect(receipt.message).toContain('每张表的首末行列');
       expect(receipt.message).toContain('导出.pdf');
       if (mode === 'folder') expect(receipt.message).toContain('C:\\目标文件夹');
       expect(receipt.location).toBeUndefined();
@@ -1060,13 +1203,13 @@ describe('Office 文件导出：saved/download/guidance 明确区分', () => {
     expect(file.closeAsync).toHaveBeenCalledOnce();
     expect(stream.write).toHaveBeenCalledOnce();
     expect(stream.close).toHaveBeenCalledOnce();
-    expect(handle.getFile).toHaveBeenCalledOnce();
+    expect(handle.getFile).toHaveBeenCalledTimes(2);
     expect(range.text).toBe(original);
   });
 
   it('保存副本走 Compressed 原生文件，保持扩展名且不修改原件', async () => {
     const { host, document, state } = excel();
-    const { handle } = exportDouble(document, [0x50, 0x4b, 3, 4, 0, 0, 1]);
+    const { handle } = exportDouble(document, await copyFixture());
     handle.name = '副本.xlsx';
     const receipt = await host.apply(
       { type: 'document.saveCopy', fileName: '副本.xlsx' },
@@ -1098,7 +1241,7 @@ describe('Office 文件导出：saved/download/guidance 明确区分', () => {
 
   it('Excel 保存副本不受 PDF 范围限制，仍可原生导出后交浏览器下载', async () => {
     const { host, document, state } = excel();
-    const { file } = exportDouble(document, [0x50, 0x4b, 3, 4, 0, 0, 1]);
+    const { file } = exportDouble(document, await copyFixture());
     const { anchor } = browserDownload();
     const receipt = await host.apply(
       { type: 'document.saveCopy', fileName: '副本.xlsx' },
@@ -1132,13 +1275,132 @@ describe('Office 文件导出：saved/download/guidance 明确区分', () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  it.each([1024, Number.NaN])('选择已有内容或大小未知的文件时不创建写入流（%s）', async (size) => {
+    const { host, doc } = word();
+    const { handle } = exportDouble(doc);
+    const read = vi.fn(async () => new ArrayBuffer(0));
+    handle.getFile.mockResolvedValue({ size, arrayBuffer: read });
+    const result = await host.apply(
+      { type: 'document.exportPdf', fileName: handle.name },
+      await host.readSelection(),
+    );
+    expect(result.outcome).toBe('guidance');
+    expect(result.message).toContain('换一个全新的文件名');
+    expect(result.actions).toBeUndefined();
+    expect(handle.createWritable).not.toHaveBeenCalled();
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('写后文件大小不符时不读取内容或保留成功操作', async () => {
+    const { host, doc } = word();
+    const { handle, stream } = exportDouble(doc);
+    const read = vi.fn(async () => new ArrayBuffer(0));
+    handle.getFile
+      .mockResolvedValueOnce({ size: 0, arrayBuffer: read })
+      .mockResolvedValueOnce({ size: 1e10, arrayBuffer: read });
+    const result = await host.apply(
+      { type: 'document.exportPdf', fileName: handle.name },
+      await host.readSelection(),
+    );
+    expect(result.outcome).toBe('guidance');
+    expect(result.actions).toBeUndefined();
+    expect(stream.close).toHaveBeenCalledOnce();
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it.each(['valid', 'missing', 'wrong', 'self'] as const)(
+    'Office PDF 末尾空索引只接受指向有效前表的 Prev（%s）',
+    async (link) => {
+      const { host, doc } = word();
+      const original = pdfFixture();
+      const offset =
+        link === 'valid' ? original.indexOf('xref') : link === 'self' ? original.length : 10;
+      const previous = link === 'missing' ? '' : `/Prev ${offset}`;
+      const pdf = `${original}xref\r\n0 0\r\ntrailer\r\n<</Size 4/Root 1 0 R ${previous}>>\r\nstartxref\r\n${original.length}\r\n%%EOF`;
+      const { handle } = exportDouble(doc, Array.from(new TextEncoder().encode(pdf)));
+      const result = await host.apply(
+        { type: 'document.exportPdf', fileName: handle.name },
+        await host.readSelection(),
+      );
+      expect(result.outcome).toBe(link === 'valid' ? 'completed' : 'guidance');
+      expect(handle.createWritable).toHaveBeenCalledTimes(link === 'valid' ? 1 : 0);
+    },
+  );
+
+  describe.each(['picker', 'download'] as const)('%s 导出前检查', (route) => {
+    it.each(['missing-eof', 'wrong-xref', 'sparse', 'empty', 'oversized'] as const)(
+      '拦截 PDF 异常 %s',
+      async (issue) => {
+        const { host, doc } = word();
+        const pdf =
+          issue === 'missing-eof'
+            ? pdfFixture().slice(0, -6)
+            : issue === 'wrong-xref'
+              ? pdfFixture().replace(/startxref\n\d+/u, 'startxref\n10')
+              : pdfFixture();
+        const bytes = Array.from(new TextEncoder().encode(pdf));
+        if (issue === 'sparse') delete bytes[16];
+        if (issue === 'oversized') bytes.splice(9, 0, ...new Array<number>(65536).fill(32));
+        const { file, handle } = exportDouble(doc, bytes);
+        if (issue === 'empty')
+          file.getSliceAsync.mockImplementation((index, callback) => {
+            const data = index === 0 ? [] : bytes;
+            callback({ status: 'succeeded', value: { index, data, size: data.length } });
+          });
+        const browser = route === 'download' ? browserDownload() : undefined;
+        const result = await host.apply(
+          { type: 'document.exportPdf', fileName: handle.name },
+          await host.readSelection(),
+        );
+        expect(result.outcome).toBe('guidance');
+        expect(result.actions).toBeUndefined();
+        expect(file.closeAsync).toHaveBeenCalledOnce();
+        expect(handle.createWritable).not.toHaveBeenCalled();
+        if (browser) expect(browser.anchor.click).not.toHaveBeenCalled();
+      },
+    );
+    it.each(['truncated', 'docx', 'xlsm', 'bad-relationship'] as const)(
+      '拒绝作为 XLSX 交付的文件 %s',
+      async (issue) => {
+        const { host, document } = excel();
+        let bytes = await copyFixture(
+          issue === 'docx' ? '.docx' : issue === 'xlsm' ? '.xlsm' : '.xlsx',
+        );
+        if (issue === 'truncated') bytes = bytes.slice(0, -10);
+        if (issue === 'bad-relationship') {
+          const zip = await JSZip.loadAsync(bytes);
+          const rels = await zip.file('_rels/.rels')!.async('string');
+          zip.file('_rels/.rels', rels.replace('xl/workbook.xml', 'xl/other.xml'));
+          bytes = Array.from(await zip.generateAsync({ type: 'uint8array' }));
+        }
+        const { file, handle } = exportDouble(document, bytes);
+        handle.name = '副本.xlsx';
+        const browser = route === 'download' ? browserDownload() : undefined;
+        const result = await host.apply(
+          { type: 'document.saveCopy', fileName: handle.name },
+          await host.readSelection(),
+        );
+        expect(result.outcome).toBe('guidance');
+        expect(result.actions).toBeUndefined();
+        expect(file.closeAsync).toHaveBeenCalledOnce();
+        expect(handle.createWritable).not.toHaveBeenCalled();
+        if (browser) expect(browser.anchor.click).not.toHaveBeenCalled();
+      },
+    );
+  });
+
   it.each(['readback', 'slice', 'signature', 'write', 'changed-document'] as const)(
     '%s 异常不报告保存成功，并关闭原生文件',
     async (failure) => {
       const { host, doc: document } = word();
-      const { file, stream, handle } = exportDouble(document);
+      const { file, stream, handle, bytes } = exportDouble(document);
       if (failure === 'readback')
-        handle.getFile.mockResolvedValue({ arrayBuffer: async () => new Uint8Array([0]).buffer });
+        handle.getFile
+          .mockResolvedValueOnce({ size: 0, arrayBuffer: async () => new ArrayBuffer(0) })
+          .mockResolvedValue({
+            size: bytes.length,
+            arrayBuffer: async () => new Uint8Array(bytes.length).buffer,
+          });
       if (failure === 'slice')
         file.getSliceAsync.mockImplementation((_i, callback) => callback({ status: 'failed' }));
       if (failure === 'signature')
@@ -1153,7 +1415,7 @@ describe('Office 文件导出：saved/download/guidance 明确区分', () => {
             status: 'succeeded',
             value: {
               index,
-              data: index ? new Array(file.size - 5).fill(1) : [37, 80, 68, 70, 45],
+              data: index ? bytes.slice(5) : bytes.slice(0, 5),
               size: index ? file.size - 5 : 5,
             },
           });
@@ -1165,6 +1427,7 @@ describe('Office 文件导出：saved/download/guidance 明确区分', () => {
       expect(receipt.outcome).toBe('guidance');
       expect(file.closeAsync).toHaveBeenCalledOnce();
       if (failure === 'write') expect(stream.abort).toHaveBeenCalledOnce();
+      if (failure === 'readback') expect(stream.close).toHaveBeenCalledOnce();
       if (failure === 'changed-document') expect(stream.write).not.toHaveBeenCalled();
     },
   );
@@ -1188,7 +1451,15 @@ describe('Office 文件导出：saved/download/guidance 明确区分', () => {
   describe.each(['dispose', 'changed-document'] as const)(
     '异步保存边界失效（%s）',
     (invalidation) => {
-      it.each(['picker', 'createWritable', 'write', 'close', 'getFile', 'readback'] as const)(
+      it.each([
+        'picker',
+        'preflight',
+        'createWritable',
+        'write',
+        'close',
+        'getFile',
+        'readback',
+      ] as const)(
         '%s 等待期间失效后不继续保存或保留结果，已提交的文件操作不冒充回滚',
         async (boundary) => {
           const { host, doc: document } = word();
@@ -1210,7 +1481,10 @@ describe('Office 文件导出：saved/download/guidance 明确区分', () => {
             return value;
           };
           const readback = vi.fn(async () => Uint8Array.from(bytes).buffer);
-          handle.getFile.mockResolvedValue({ arrayBuffer: readback });
+          const empty = { size: 0, arrayBuffer: async () => new ArrayBuffer(0) };
+          handle.getFile
+            .mockImplementationOnce(async () => (boundary === 'preflight' ? pause(empty) : empty))
+            .mockResolvedValue({ size: bytes.length, arrayBuffer: readback });
           if (boundary === 'picker') picker.mockImplementation(() => pause(handle));
           if (boundary === 'createWritable')
             handle.createWritable.mockImplementation(() => pause(stream));
@@ -1225,7 +1499,9 @@ describe('Office 文件导出：saved/download/guidance 明确区分', () => {
           }
           if (boundary === 'close') stream.close.mockImplementation(() => pause(undefined));
           if (boundary === 'getFile')
-            handle.getFile.mockImplementation(() => pause({ arrayBuffer: readback }));
+            handle.getFile.mockImplementation(() =>
+              pause({ size: bytes.length, arrayBuffer: readback }),
+            );
           if (boundary === 'readback')
             readback.mockImplementation(() => pause(Uint8Array.from(bytes).buffer));
 
@@ -1247,20 +1523,23 @@ describe('Office 文件导出：saved/download/guidance 明确区分', () => {
             expect(document.getFileAsync).not.toHaveBeenCalled();
             expect(file.closeAsync).not.toHaveBeenCalled();
             expect(handle.createWritable).not.toHaveBeenCalled();
+          } else if (boundary === 'preflight') {
+            expect(file.closeAsync).toHaveBeenCalledOnce();
+            expect(handle.createWritable).not.toHaveBeenCalled();
           } else {
             expect(file.closeAsync).toHaveBeenCalledOnce();
             expect(handle.createWritable).toHaveBeenCalledOnce();
             expect(receipt.message).toContain('目标位置可能已生成或更新文件');
           }
-          if (boundary === 'picker' || boundary === 'createWritable')
+          if (['picker', 'preflight', 'createWritable'].includes(boundary))
             expect(stream.write).not.toHaveBeenCalled();
           else expect(stream.write).toHaveBeenCalledOnce();
-          if (['picker', 'createWritable', 'write'].includes(boundary))
+          if (['picker', 'preflight', 'createWritable', 'write'].includes(boundary))
             expect(stream.close).not.toHaveBeenCalled();
           else expect(stream.close).toHaveBeenCalledOnce();
           if (boundary === 'getFile' || boundary === 'readback')
-            expect(handle.getFile).toHaveBeenCalledOnce();
-          else expect(handle.getFile).not.toHaveBeenCalled();
+            expect(handle.getFile).toHaveBeenCalledTimes(2);
+          else expect(handle.getFile).toHaveBeenCalledTimes(boundary === 'picker' ? 0 : 1);
           if (boundary === 'readback') expect(readback).toHaveBeenCalledOnce();
           else expect(readback).not.toHaveBeenCalled();
           if (boundary === 'createWritable' || boundary === 'write')
@@ -1278,7 +1557,7 @@ describe('Office 文件导出：saved/download/guidance 明确区分', () => {
       const { host, document } = excel();
       const { handle, stream } = exportDouble(
         document,
-        condition === 'source' ? [0x50, 0x4b, 3, 4, 0, 0, 1] : undefined,
+        condition === 'source' ? await copyFixture() : undefined,
       );
       if (condition === 'source') handle.name = '报名.xlsx';
       const plan: ExtendedActionPlan =
@@ -1363,7 +1642,7 @@ describe('Office 导出结果的不透明操作与资源释放', () => {
     vi.stubGlobal('window', { open });
     await host.openResult(action.id);
     const blob = create.mock.calls[0]![0] as Blob;
-    expect(await blob.text()).toBe('%PDF-1.7\nverified-pdf');
+    expect(await blob.text()).toBe(pdfFixture());
     expect(open).toHaveBeenCalledWith('blob:export', '_blank', 'noopener,noreferrer');
     await expect(host.openResult('C:\\伪造路径.pdf')).rejects.toMatchObject({
       code: 'EXPIRED_TASK',
@@ -1376,7 +1655,7 @@ describe('Office 导出结果的不透明操作与资源释放', () => {
 
   it('副本的操作明确为重新下载，不冒充打开原生文档或文件夹', async () => {
     const { host, document } = excel();
-    const { handle } = exportDouble(document, [0x50, 0x4b, 3, 4, 0, 0, 1]);
+    const { handle } = exportDouble(document, await copyFixture());
     handle.name = '副本.xlsx';
     const receipt = await host.apply(
       { type: 'document.saveCopy', fileName: '副本.xlsx' },
@@ -1698,7 +1977,7 @@ describe('Office 真实功能经 runner 执行', () => {
       const setup = kind === 'sheet' ? excel() : word();
       const document = 'document' in setup ? setup.document : setup.doc;
       document.url = `https://example.test/${encodeURIComponent(`原件${extension}`)}?web=1#section`;
-      const { handle, picker, stream } = exportDouble(document, [0x50, 0x4b, 3, 4, 0, 0, 1]);
+      const { handle, picker, stream } = exportDouble(document, await copyFixture(extension));
       handle.name = `副本${extension}`;
       const runner = new TaskRunner(setup.host, new FeatureRegistry(features));
 
@@ -1875,6 +2154,33 @@ describe('Office undo 首写前选区核验边界', () => {
     expect(runner.canUndo).toBe(false);
     host.dispose();
   });
+
+  it.each(['sheet.header', 'sheet.wrap', 'sheet.autofit'] as const)(
+    '%s 恢复等待选区时用户改了目标格式，保留编辑并允许解除冲突后重试',
+    async (type) => {
+      const { host, state, context, selected, original } = excel();
+      const receipt = await host.apply(
+        { type },
+        await host.readSelection({ includeSheetLayout: true }),
+      );
+      const applied = structuredClone({ bold: state.bold, wrap: state.wrap, widths: state.widths });
+      state.writes = [];
+      selected.mockImplementationOnce(() => {
+        context.sync.mockImplementationOnce(async () => {
+          if (type === 'sheet.header') state.bold[0]![1] = false;
+          if (type === 'sheet.wrap') state.wrap[1]![0] = false;
+          if (type === 'sheet.autofit') state.widths[1] = 333;
+        });
+        return original;
+      });
+      await expect(host.undo(receipt)).rejects.toMatchObject({ code: 'STALE_SELECTION' });
+      expect(state.writes).toEqual([]);
+      Object.assign(state, applied);
+      await host.undo(receipt);
+      expect(state.writes.length).toBeGreaterThan(0);
+      host.dispose();
+    },
+  );
 
   it('选区只读核验期间绑定文档身份改变时，仍在首写前拒绝并保留receipt', async () => {
     const { host, state, context, document, selected, original, runner, before, history } =

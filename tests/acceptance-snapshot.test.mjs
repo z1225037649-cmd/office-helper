@@ -140,6 +140,21 @@ describe('independent acceptance-snapshot validation', () => {
     );
   });
 
+  it('shows a static loading message and rejects an empty root in a new snapshot', async () => {
+    const root = await fresh('missing-startup-message');
+    const html = await readFile(join(root, 'index.html'), 'utf8');
+    assert.match(html, /<div id="root">\s*<div role="status"[^>]*>\s*<strong>正在打开小帮手/u);
+    const empty = html.replace(
+      /<div id="root">[\s\S]*?<\/div>\s*<\/div>/u,
+      '<div id="root"></div>',
+    );
+    await writeFile(join(root, 'index.html'), empty);
+    await rewriteManifest(root);
+    const result = await verifyAcceptanceSnapshot(root);
+    assert.equal(result.pass, false);
+    assert.ok(result.errors.includes('trusted HTML template, local paths and exact SRI'));
+  });
+
   it('detects JavaScript byte tampering', async () => {
     const root = await fresh('tampered-js');
     const manifest = await manifestAt(root);

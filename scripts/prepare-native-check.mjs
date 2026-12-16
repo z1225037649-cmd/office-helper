@@ -145,7 +145,12 @@ if (!wordFormatOnly) {
     await copyFile(temp, `output/native/${filename}`);
   }
   await mkdir('.local/wps-native-test', { recursive: true });
-  await copyFile('public/wps/ribbon.xml', '.local/wps-native-test/ribbon.xml');
+  // The diagnostic fixture has a different runtime with no normal pane to reload.
+  const ribbon = await readFile('public/wps/ribbon.xml', 'utf8');
+  await writeFile(
+    '.local/wps-native-test/ribbon.xml',
+    ribbon.replace(/^.*onAction="OnReloadHelper".*\r?\n/mu, ''),
+  );
   await writeFile(
     '.local/wps-native-test/index.html',
     '<!doctype html><html><head><meta charset="UTF-8"></head><body><script src="main.js"></script></body></html>',

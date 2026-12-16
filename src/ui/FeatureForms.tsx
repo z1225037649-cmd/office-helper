@@ -16,6 +16,10 @@ import type {
 import { bidRequirementId, initializeBidAssociations } from '../features/bid-checklist/association';
 import { analyzeBidParagraphs, bidChecklistDisplayLimit } from '../features/bid-checklist/scope';
 import { evidenceTextExcerpt, readBidEvidenceFile } from '../features/bid-checklist/materials';
+import {
+  bidMaterialLabel,
+  numberDuplicateBidMaterials,
+} from '../features/bid-checklist/material-names';
 import type { BidBoundaryBusinessPayload, BidBoundaryToken } from '../dev/bid-boundary';
 
 export interface FeatureFormContext {
@@ -89,8 +93,8 @@ export function FeatureForms({
     feature.form === 'bid-associations' ? (selection.documentTextParagraphs ?? []) : [],
   );
   const bidEntries = allBidEntries.slice(0, bidChecklistDisplayLimit);
-  const [bidMaterials, setBidMaterials] = useState<BidEvidenceMaterial[]>(
-    initialParameters?.bidMaterials ?? [],
+  const [bidMaterials, setBidMaterials] = useState(() =>
+    numberDuplicateBidMaterials(initialParameters?.bidMaterials ?? []),
   );
   const [bidAssociations, setBidAssociations] = useState<BidRequirementAssociation[]>(() =>
     initializeBidAssociations(bidEntries, initialParameters?.bidAssociations),
@@ -163,7 +167,7 @@ export function FeatureForms({
         const content = await readBidEvidenceFile(file);
         parsed.push({ id: crypto.randomUUID(), ...content });
       }
-      setBidMaterials((current) => [...current, ...parsed]);
+      setBidMaterials((current) => numberDuplicateBidMaterials([...current, ...parsed]));
       if (import.meta.env.DEV) setBidImportCommit((current) => current + 1);
     } catch (error) {
       setBidMaterialError(error instanceof Error ? error.message : '材料读取失败，请检查文件。');
@@ -288,8 +292,9 @@ export function FeatureForms({
               }}
             />
             <span className="form-note">
-              仅读取 DOCX 主文档正文（含表格文字）和 TXT；每份最多 10 MB、200,000 字符，最多 10
-              份。页眉、页脚、批注、文本框、附件和 PDF 扫描件不会读取。
+              读取 TXT 和 DOCX 正文（含表格文字）。每份最多 10 MB、200,000 字符，最多 10
+              份。跳过修订中已删除和移走的旧文字。页眉、页脚、批注、图形、文本框、附件和 PDF
+              扫描件不在读取范围内。
             </span>
           </label>
           {bidMaterialLoading && <p role="status">正在读取材料…</p>}
@@ -303,13 +308,13 @@ export function FeatureForms({
               {bidMaterials.map((material) => (
                 <li key={material.id}>
                   <details>
-                    <summary>{material.fileName}</summary>
+                    <summary>{bidMaterialLabel(material)}</summary>
                     <label className="form-field">
                       已读取的材料正文（完整 {material.text.length} 个 UTF-16 字符）
                       <textarea
                         readOnly
                         rows={6}
-                        aria-label={`${material.fileName}完整正文`}
+                        aria-label={`${bidMaterialLabel(material)}完整正文`}
                         value={material.text}
                       />
                     </label>
@@ -317,7 +322,7 @@ export function FeatureForms({
                   <button
                     type="button"
                     className="icon-button"
-                    aria-label={`移除 ${material.fileName}`}
+                    aria-label={`移除 ${bidMaterialLabel(material)}`}
                     disabled={busy || bidMaterialLoading}
                     onClick={() => {
                       setBidMaterials((current) => current.filter(({ id }) => id !== material.id));
@@ -424,7 +429,7 @@ export function FeatureForms({
                                 })
                               }
                             />
-                            {material.fileName}
+                            {bidMaterialLabel(material)}
                           </label>
                         ))
                       )}
@@ -496,8 +501,8 @@ export function FeatureForms({
               )}
               {pdfExportMode === 'printCopy' ? (
                 <p className="form-note">
-                  整个工作簿：要求全部工作表为可见、未保护的普通表。会在 PDF 同目录保留唯一 .xlsx
-                  中间副本；排版改动仅用于本次 PDF，关闭副本时不另存。请在下一步核对后确认。
+                  请先保存工作簿。全部工作表须为可见、未保护的普通表。PDF 同目录会保留两份 .xlsx
+                  文件，分别是排版前的工作副本和调整后的打印副本。助手会只读复开打印副本，核对后导出整簿。
                 </p>
               ) : (
                 <label className="form-field">

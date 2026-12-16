@@ -145,6 +145,37 @@ afterEach(() => {
 });
 
 describe('逐项明确绑定，不执行上传正文指令', () => {
+  it('字体清单按宿主显示，仅包含所选段落的中文字体，渲染、取消和重做都不主动读取宿主', async () => {
+    const { session, plan, prepare } = fixture();
+    const checkFonts = vi.fn(async () => ['仿宋_GB2312']);
+    const render = (enabled = true, fontHost: 'Word' | 'WPS 文字' = 'Word') =>
+      renderToStaticMarkup(
+        createElement(DocumentTemplateTool, {
+          session,
+          busy: false,
+          onBusyChange: vi.fn(),
+          checkFonts: enabled ? checkFonts : undefined,
+          fontHost,
+        }),
+      );
+    await prepare();
+    expect(render()).not.toContain('aria-label="模板字体"');
+    for (const target of ['仿宋_GB2312', '黑体', '仿宋_GB2312'])
+      plan.changes.push({ ...plan.changes[0]!, property: 'fontEastAsia', target });
+    expect(render()).toContain('仿宋_GB2312、黑体。');
+    expect(render()).not.toContain('楷体_GB2312');
+    expect(render()).toContain('核对 Word 字体');
+    expect(render(true, 'WPS 文字')).toContain('核对 WPS 文字字体');
+    expect(render(true, 'WPS 文字')).not.toContain('核对 Word 字体');
+    expect(render(false)).not.toContain('核对 Word 字体');
+    expect(render(false)).toContain('目标电脑');
+    session.cancel();
+    expect(render()).not.toContain('aria-label="模板字体"');
+    await session.prepare();
+    expect(render()).toContain('核对 Word 字体');
+    expect(checkFonts).not.toHaveBeenCalled();
+  });
+
   it('离线文件入口不依赖host，渲染不读取文件、不下载、不准备计划', async () => {
     const { session, api } = fixture();
     const render = (busy = false) =>

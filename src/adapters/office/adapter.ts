@@ -15,7 +15,7 @@ import type {
 } from '../../core/contracts';
 import { isExtendedPlan } from '../../core/contracts';
 import { headingSelectionDiagnostic } from '../../core/document-style-diagnostic';
-import { HelperError } from '../../core/errors';
+import { HelperError, UndoReadbackMismatch } from '../../core/errors';
 import {
   MAX_SELECTION_CELLS,
   MAX_DOCUMENT_PARAGRAPHS,
@@ -43,7 +43,11 @@ import { createBodyOoxmlDiagnosticCapture } from './body-ooxml-diagnostic';
 import { captureExcelContextDiagnostic } from './excel-context-diagnostic';
 import { bidBoundaryObserver } from '../../dev/bid-boundary';
 import { WordTemplateDiagnosticSession } from './template-diagnostic-session';
-import type { WordTemplateDiagnosticCapture } from '../../dev/word-template-diagnostic';
+import { unlistedWordFonts } from './template-fonts';
+import type {
+  WordTemplateDiagnosticCapture,
+  WordTemplateReadPair,
+} from '../../dev/word-template-diagnostic';
 
 interface WordTarget {
   id: string;
@@ -265,6 +269,7 @@ function readCellTypes(value: unknown): CellType[][] | undefined {
 
 export class OfficeAdapter implements HostAdapter {
   readonly info: HostInfo;
+  readonly checkTemplateFonts?: HostAdapter['checkTemplateFonts'];
   private readonly sessionId = crypto.randomUUID();
   private selection?: WordTarget;
   private readonly changes = new UndoStack<WordChangeState>((change) => this.releaseChange(change));
@@ -276,6 +281,10 @@ export class OfficeAdapter implements HostAdapter {
   private templateDiagnostic?: WordTemplateDiagnosticSession;
 
   constructor(kind: DocumentKind, canWrite = false) {
+    if (kind === 'text') {
+      this.checkTemplateFonts = (names, signal) =>
+        unlistedWordFonts(names, () => !this.disposed && !signal.aborted);
+    }
     this.info = {
       id: 'office',
       label: kind === 'text' ? 'Microsoft Word' : 'Microsoft Excel',
@@ -340,6 +349,7 @@ export class OfficeAdapter implements HostAdapter {
 
   async captureWordTemplateReadDiagnostic(
     signal?: AbortSignal,
+    pair?: WordTemplateReadPair,
   ): Promise<WordTemplateDiagnosticCapture> {
     this.ensureActive();
     if (!import.meta.env.DEV || this.info.id !== 'office' || this.info.kind !== 'text')
@@ -348,7 +358,7 @@ export class OfficeAdapter implements HostAdapter {
       this.sessionId,
       () => this.documentIdentity().documentId,
     );
-    return this.templateDiagnostic.capture(signal);
+    return this.templateDiagnostic.capture(signal, pair);
   }
 
   async readSelection(options: SelectionReadOptions = {}): Promise<SelectionSnapshot> {
@@ -563,26 +573,27 @@ export class OfficeAdapter implements HostAdapter {
       this.changes.pop();
       return;
     }
-    await Word.run(change.target.range, async (context) => {
-      const state = await this.readTextState(context, change.target);
-      assertSameSelection(change.after, state.snapshot);
-      try {
+    let started = false;
+    try {
+      await Word.run(change.target.range, async (context) => {
+        const state = await this.readTextState(context, change.target);
+        assertSameSelection(change.after, state.snapshot);
+        // Preflight conflicts are retryable. A partial write must never be replayed.
+        started = true;
         this.writeFormat(change.target.range, state.paragraphs, change.plan, change.before);
         await context.sync();
         const restored = await this.snapshot(context, change.target);
         assertSameSelection({ ...change.before, revision: restored.revision }, restored);
-        change.target.range.untrack();
-        await context.sync();
-      } catch (error) {
-        this.changes.clear();
-        if (error instanceof HelperError && error.code === 'STALE_SELECTION') throw error;
-        throw new HelperError(
-          'INVALID_PLAN',
-          '格式恢复可能已部分执行，请检查原范围并使用 Word 原生撤销。',
-        );
-      }
-    });
-    this.changes.pop(true);
+      });
+    } catch (error) {
+      if (!started) throw error;
+      this.changes.clear();
+      const message = '格式恢复可能已部分执行，未能核实结果。请检查文档，必要时使用 Word 的撤销。';
+      if (error instanceof HelperError && error.code === 'STALE_SELECTION')
+        throw new UndoReadbackMismatch(message);
+      throw new HelperError('INVALID_PLAN', message);
+    }
+    this.changes.pop();
   }
 
   dispose(): void {

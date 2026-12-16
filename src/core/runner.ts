@@ -14,7 +14,7 @@ import type {
 } from './contracts';
 import { isExtendedPlan, MAX_UNDO_STEPS } from './contracts';
 import { headingSelectionDiagnostic } from './document-style-diagnostic';
-import { HelperError, userMessage } from './errors';
+import { HelperError, UndoReadbackMismatch, userMessage } from './errors';
 import { validateExtendedPlan } from './extended-actions';
 import { FeatureRegistry } from './registry';
 import { assertSameSelection, assertSelectionLimit } from './selection';
@@ -453,7 +453,9 @@ export class TaskRunner {
         } catch (error) {
           if (
             error instanceof HelperError &&
-            (error.code === 'EXPIRED_TASK' || error.code === 'INVALID_PLAN')
+            (error.code === 'EXPIRED_TASK' ||
+              error.code === 'INVALID_PLAN' ||
+              error instanceof UndoReadbackMismatch)
           )
             this.clearRecovery();
           else this.syncRecovery();

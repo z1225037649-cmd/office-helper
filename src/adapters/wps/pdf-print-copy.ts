@@ -8,6 +8,7 @@ import type {
   WpsWorkbook,
   WpsWorksheet,
 } from './bridge';
+import { wpsSheetPdfClipWarning } from './sheet-pdf-clipping';
 
 /** Desktop JSAPI candidate. Unknown ownership or native variants never authorize a write. */
 export interface PdfPrintCopyContext {
@@ -390,8 +391,10 @@ function compareSheets(actual: SheetState[], before: SheetState[], layout: 'same
       const newRow = a.rowStates[row]!;
       check(
         newRow.hidden === oldRow.hidden &&
-          ((layout === 'print' && !oldRow.hidden) || newRow.height === oldRow.height),
-        '原稿或隐藏行的行高、隐藏状态发生变化。',
+          (layout === 'print' && !oldRow.hidden
+            ? newRow.height > 0
+            : newRow.height === oldRow.height),
+        '行高或隐藏状态与预期不符，请核对可见行和隐藏行。',
       );
       for (let column = 0; column < b.columns; column++) {
         const oldCell = b.cells[row]![column]!;
@@ -431,16 +434,21 @@ export async function exportPdfPrintCopy(
   let copyWindow: WpsWindow | undefined;
   let copyHwnd: number | undefined;
   let copyHandleLost = false;
-  let copyPath: string | undefined;
+  let workPath: string | undefined;
+  let printPath: string | undefined;
+  let readOnly = false;
   let target: string | undefined;
   let copyAttempted = false;
+  let printAttempted = false;
+  let openAttempted = false;
+  let closeAttempted = false;
+  let layoutVerified = false;
   let exportAttempted = false;
   let closed = false;
   let restored = false;
   let verifiedPdf = false;
   let issue: string | undefined;
   let cleanupIssue: string | undefined;
-  let cancelled = false;
   const receipt = (
     outcome: 'guidance' | 'cancelled' | 'completed',
     message: string,
@@ -470,12 +478,20 @@ export async function exportPdfPrintCopy(
   const observedWindowHwnds = new Map<WpsWindow, number>();
   const copyHandleIssue = '副本窗口句柄已改变或不可读，停止后续写入、关闭或激活。';
   // Every actual Hwnd read, including directory enumeration, passes this observer.
-  // Once any read of the claimed copy disagrees, later reads cannot restore ownership.
-  const observeWindowHwnd = (window: WpsWindow): number => {
+  // A closed proxy may report null only after Close and exact directory restoration.
+  function observeWindowHwnd(window: WpsWindow): number;
+  function observeWindowHwnd(window: WpsWindow, afterClose: true): number | null;
+  function observeWindowHwnd(window: WpsWindow, afterClose = false): number | null {
     const ownedCopy = window === copyWindow;
     check(!ownedCopy || !copyHandleLost, copyHandleIssue);
     try {
-      const hwnd = positive(window.Hwnd, Number.MAX_SAFE_INTEGER);
+      const value = window.Hwnd;
+      if (afterClose && closed && ownedCopy && value === null) {
+        if (import.meta.env.DEV)
+          nativeTraceEvent(nativeTrace, 'copy.hwnd-observed', () => ({ phase, hwnd: null }));
+        return null;
+      }
+      const hwnd = positive(value, Number.MAX_SAFE_INTEGER);
       if (import.meta.env.DEV && ownedCopy && (phase === '关闭副本' || phase === '返回原窗口'))
         nativeTraceEvent(nativeTrace, 'copy.hwnd-observed', () => ({ phase, hwnd }));
       if (ownedCopy && (copyHwnd === undefined || hwnd !== copyHwnd)) {
@@ -493,7 +509,7 @@ export async function exportPdfPrintCopy(
       }
       throw error;
     }
-  };
+  }
   const windowsOf = (book: WpsWorkbook) => readWindows(book, observeWindowHwnd);
   const stableApp = () => {
     check(context.application() === app && app.FileSystem === fs, 'WPS 应用或文件系统连接已改变。');
@@ -546,6 +562,7 @@ export async function exportPdfPrintCopy(
     observeWindowHwnd(copyWindow!);
   };
   const copyActive = () => {
+    const copyPath = readOnly ? printPath : workPath;
     copyHandleUnchanged();
     stableApp();
     sourceIdentity();
@@ -554,7 +571,7 @@ export async function exportPdfPrintCopy(
         copy !== source!.book &&
         copy.FullName === copyPath &&
         copy.Name === fileName(copyPath!) &&
-        copy.ReadOnly === false,
+        copy.ReadOnly === readOnly,
       '副本对象或精确路径不匹配。',
     );
     sameBooks(booksOf(app), [...source!.books, copy!]);
@@ -577,6 +594,140 @@ export async function exportPdfPrintCopy(
       '副本窗口句柄与其他工作簿重合。',
     );
     copyHandleUnchanged();
+    check(
+      app.ActiveWorkbook === copy && app.ActiveWindow === copyWindow,
+      '核对窗口期间切换了工作簿或窗口。',
+    );
+  };
+  const readCopy = (path: string) => {
+    check(context.exists(fs!, path), '副本未在预定路径找到。');
+    const bytes = context.fileBytes(fs!, path);
+    check(bytes.startsWith('PK\u0003\u0004'), '副本未按 ZIP 字节读回。');
+    return bytes;
+  };
+  const requireNewPath = (path: string) => {
+    check(!context.exists(fs!, path), `路径已被占用，停止写入“${path}”。`);
+  };
+  const openCopy = async (path: string, bytes: string, asReadOnly: boolean) => {
+    phase = asReadOnly ? '只读复开打印副本' : '打开工作副本';
+    const books = app.Workbooks;
+    const open = books?.Open;
+    check(typeof open === 'function', '打开工作簿的方法已改变。');
+    check(readCopy(path) === bytes, '打开前副本磁盘字节发生变化。');
+    requireNewPath(target!);
+    check(books === app.Workbooks, '打开工作簿的目录已改变。');
+    sourceActive();
+    // Each open must return a new, independently owned workbook and window.
+    const previous = copy;
+    const previousWindow = copyWindow;
+    copy = undefined;
+    copyWindow = undefined;
+    copyHwnd = undefined;
+    readOnly = asReadOnly;
+    openAttempted = true;
+    closeAttempted = closed = restored = false;
+    if (import.meta.env.DEV)
+      nativeTraceEvent(nativeTrace, 'Workbooks.Open.before', () => ({ args: [path, 0, readOnly] }));
+    // UpdateLinks=0 suppresses link updates. Do not change global settings.
+    const opened = await Reflect.apply(open!, books, [path, 0, readOnly]);
+    if (import.meta.env.DEV)
+      nativeTraceEvent(nativeTrace, 'Workbooks.Open.after', () => ({ path }));
+    check(
+      opened &&
+        !source!.books.includes(opened) &&
+        opened !== previous &&
+        opened.FullName === path &&
+        opened.Name === fileName(path) &&
+        opened.ReadOnly === readOnly &&
+        typeof opened.Close === 'function',
+      '打开返回的对象与副本路径、读写方式或归属不符。',
+    );
+    const openedWindows = windowsOf(opened);
+    check(
+      openedWindows.length === 1 &&
+        openedWindows[0] !== previousWindow &&
+        openedWindows[0] === app.ActiveWindow,
+      '副本不是可确认的独立单窗口工作簿。',
+    );
+    copy = opened;
+    copyWindow = openedWindows[0]!;
+    // Freeze the enumeration's observed scalar; a later getter is not a new baseline.
+    copyHwnd = observedWindowHwnds.get(copyWindow);
+    if (import.meta.env.DEV)
+      nativeTraceEvent(nativeTrace, 'copy.claimed-enumerated-hwnd', () => ({
+        hwnd: copyHwnd ?? null,
+        sourceHwnd: source!.hwnd,
+        path,
+      }));
+    copyActive();
+    sourceUnchanged();
+    check(readCopy(path) === bytes, '打开期间副本磁盘字节发生变化。');
+    copyActive();
+    return opened;
+  };
+  const closeAndRestore = async () => {
+    if (!copy || closeAttempted) return fail('没有待关闭的已确认副本。');
+    closeAttempted = true;
+    phase = '关闭副本';
+    const closeCopy = copy.Close;
+    check(typeof closeCopy === 'function', '副本关闭方法已改变。');
+    copyActive();
+    // SaveChanges is ignored by WPS for multi-window workbooks: the guard
+    // above requires one exact copy window immediately before this call.
+    if (import.meta.env.DEV)
+      nativeTraceEvent(nativeTrace, 'Close.before', () => ({
+        args: [false, null, false],
+        undefinedPositions: [1],
+        claimedHwnd: copyHwnd ?? null,
+      }));
+    await Reflect.apply(closeCopy!, copy, [false, undefined, false]);
+    if (import.meta.env.DEV)
+      nativeTraceEvent(nativeTrace, 'Close.after', () => ({ claimedHwnd: copyHwnd ?? null }));
+    stableApp();
+    sameBooks(booksOf(app), source!.books);
+    check(!booksOf(app).includes(copy), '关闭副本后仍在打开目录中。');
+    closed = true;
+    phase = '返回原窗口';
+    sourceUnchanged();
+    const closedHwnd = observeWindowHwnd(copyWindow!, true);
+    if (closedHwnd !== null) {
+      // Capture the method before the final focus check. A getter can switch documents.
+      const activateSource = source!.window.Activate;
+      check(typeof activateSource === 'function', '原窗口激活方法已改变。');
+      sameBooks(booksOf(app), source!.books);
+      const sourceWindows = windowsOf(source!.book);
+      copyHandleUnchanged();
+      check(
+        app.ActiveWorkbook === source!.book && sourceWindows.includes(app.ActiveWindow!),
+        '关闭后当前焦点不属于原稿，不抢占其他文档焦点。',
+      );
+      if (import.meta.env.DEV)
+        nativeTraceEvent(nativeTrace, 'Activate.before', () => ({
+          args: [],
+          sourceHwnd: source!.hwnd,
+        }));
+      await Reflect.apply(activateSource!, source!.window, []);
+      if (import.meta.env.DEV)
+        nativeTraceEvent(nativeTrace, 'Activate.after', () => ({ sourceHwnd: source!.hwnd }));
+    }
+    // With a null handle, WPS must already have returned to the exact captured window.
+    // A stale proxy cannot authorize activation or change state across selection checks.
+    const verifyReturn = () => {
+      sourceActive();
+      check(observeWindowHwnd(copyWindow!, true) === closedHwnd, copyHandleIssue);
+      check(
+        app.ActiveWorkbook === source!.book && app.ActiveWindow === source!.window,
+        '核对关闭状态期间原稿窗口已改变。',
+      );
+    };
+    verifyReturn();
+    if (import.meta.env.DEV)
+      nativeTraceEvent(nativeTrace, 'verifySelection.before', () => ({ phase }));
+    await context.verifySelection();
+    if (import.meta.env.DEV)
+      nativeTraceEvent(nativeTrace, 'verifySelection.after', () => ({ phase }));
+    verifyReturn();
+    restored = true;
   };
   try {
     check(
@@ -593,8 +744,8 @@ export async function exportPdfPrintCopy(
         /\.xlsx$/iu.test(book.Name) &&
         fileName(path) === book.Name &&
         book.ReadOnly === false &&
-        typeof book.Saved === 'boolean',
-      '独立打印副本首版仅支持有明确磁盘路径的普通可写 .xlsx 原稿。',
+        book.Saved === true,
+      '请先保存原稿。独立打印副本仅支持有明确磁盘路径且没有待保存改动的普通可写 .xlsx 文件。',
     );
     check(
       fs &&
@@ -616,7 +767,10 @@ export async function exportPdfPrintCopy(
     check(context.exists(fs!, path!), '磁盘原稿不存在。');
     const books = booksOf(app);
     const windows = windowsOf(book!);
-    check(books.includes(book!) && windows.includes(window!), '原稿或当前窗口不属于捕获的目录。');
+    const identityGuidance =
+      '无法确认当前窗口和原稿的对应关系。可手动另存工作簿，在副本中调整换行与行高，再导出整个工作簿。';
+    check(books.includes(book!), `WPS 无法核对当前工作簿的对象引用。${identityGuidance}`);
+    check(windows.includes(window!), `WPS 无法核对当前窗口的对象引用。${identityGuidance}`);
     const allHandles = books.flatMap((item) =>
       windowsOf(item).map((itemWindow) => observedWindowHwnds.get(itemWindow)!),
     );
@@ -630,7 +784,7 @@ export async function exportPdfPrintCopy(
       book: book!,
       name: book!.Name,
       fullName: path!,
-      saved: book!.Saved!,
+      saved: true,
       window: window!,
       hwnd: sourceHwnd,
       books,
@@ -678,8 +832,7 @@ export async function exportPdfPrintCopy(
       if (import.meta.env.DEV)
         nativeTraceEvent(nativeTrace, 'FileDialog.Show.after', () => ({ result }));
       if (result === 0) {
-        cancelled = true;
-        return receipt('cancelled', '已取消独立打印副本导出；未创建副本或 PDF。');
+        return receipt('cancelled', '已取消独立打印副本导出，未创建副本或 PDF。');
       }
       check(
         result === -1 &&
@@ -706,83 +859,47 @@ export async function exportPdfPrintCopy(
     if (import.meta.env.DEV)
       nativeTraceEvent(nativeTrace, 'verifySelection.after', () => ({ phase }));
     sourceActive();
+    const output = parentPath(target!);
     for (let attempt = 0; attempt < 8; attempt++) {
-      const candidate = `${parentPath(target!)}OfficeHelper_打印副本_${crypto.randomUUID()}.xlsx`;
-      check(
-        context.absolutePath(candidate) === candidate &&
-          !samePath(candidate, source.fullName) &&
-          !samePath(candidate, target!),
-        '唯一副本路径无效。',
-      );
-      if (!context.exists(fs!, candidate)) {
-        copyPath = candidate;
+      const id = crypto.randomUUID();
+      const work = output + 'OfficeHelper_工作副本_' + id + '.xlsx';
+      const print = output + 'OfficeHelper_打印副本_' + id + '.xlsx';
+      for (const path of [work, print]) {
+        check(
+          context.absolutePath(path) === path &&
+            !samePath(path, source.fullName) &&
+            !samePath(path, target!),
+          '副本路径无效。',
+        );
+      }
+      if (!context.exists(fs!, work) && !context.exists(fs!, print)) {
+        workPath = work;
+        printPath = print;
         break;
       }
     }
-    check(copyPath, '无法分配不重名的同目录副本路径。');
-    phase = '创建副本';
-    sourceActive();
-    check(
-      !context.exists(fs!, target!) && !context.exists(fs!, copyPath!),
-      '目标或副本路径刚刚被占用。',
-    );
+    check(workPath && printPath, '无法分配不重名的同目录副本路径。');
+    phase = '创建工作副本';
     const saveSource = source.book;
     const saveCopy = saveSource.SaveCopyAs;
     check(typeof saveCopy === 'function', '原稿副本方法已改变。');
+    requireNewPath(target!);
+    requireNewPath(printPath!);
+    requireNewPath(workPath!);
     sourceActive();
     copyAttempted = true;
-    // Official SaveCopyAs preserves the open source workbook in memory.
     if (import.meta.env.DEV)
-      nativeTraceEvent(nativeTrace, 'SaveCopyAs.before', () => ({ args: [copyPath!] }));
-    await Reflect.apply(saveCopy!, saveSource, [copyPath!]);
+      nativeTraceEvent(nativeTrace, 'SaveCopyAs.before', () => ({ args: [workPath!] }));
+    await Reflect.apply(saveCopy!, saveSource, [workPath!]);
     if (import.meta.env.DEV)
-      nativeTraceEvent(nativeTrace, 'SaveCopyAs.after', () => ({ path: copyPath! }));
+      nativeTraceEvent(nativeTrace, 'SaveCopyAs.after', () => ({ path: workPath! }));
     sourceActive();
-    check(
-      context.exists(fs!, copyPath!) &&
-        context.fileBytes(fs!, copyPath!).startsWith('PK\u0003\u0004'),
-      '副本未按 ZIP 字节读回。',
-    );
-    phase = '打开副本';
-    // Official Open(Filename, UpdateLinks, ReadOnly): 0 suppresses link updates.
-    // No Application calculation, security, alerts or Saved setters are used.
-    if (import.meta.env.DEV)
-      nativeTraceEvent(nativeTrace, 'Workbooks.Open.before', () => ({
-        args: [copyPath!, 0, false],
-      }));
-    const opened = await app.Workbooks!.Open(copyPath!, 0, false);
-    if (import.meta.env.DEV)
-      nativeTraceEvent(nativeTrace, 'Workbooks.Open.after', () => ({ path: copyPath! }));
-    check(
-      opened &&
-        opened !== source.book &&
-        opened.FullName === copyPath &&
-        opened.Name === fileName(copyPath!) &&
-        opened.ReadOnly === false &&
-        typeof opened.Close === 'function' &&
-        typeof opened.ExportAsFixedFormat === 'function',
-      '打开返回的对象不是预期的可导出独立副本。',
-    );
-    const openedWindows = windowsOf(opened);
-    check(
-      openedWindows.length === 1 && openedWindows[0] === app.ActiveWindow,
-      '副本不是可确认的单窗口工作簿。',
-    );
-    copy = opened;
-    copyWindow = openedWindows[0]!;
-    // Freeze the enumeration's observed scalar; a later getter is not a new baseline.
-    copyHwnd = observedWindowHwnds.get(copyWindow);
-    if (import.meta.env.DEV)
-      nativeTraceEvent(nativeTrace, 'copy.claimed-enumerated-hwnd', () => ({
-        hwnd: copyHwnd ?? null,
-        sourceHwnd: source!.hwnd,
-        path: copyPath!,
-      }));
-    copyActive();
-    sourceUnchanged();
-    compareSheets(inspectSheets(app, copy), source.sheets, 'same');
+    const workBytes = readCopy(workPath!);
+    const work = await openCopy(workPath!, workBytes, false);
+    check(typeof work.SaveCopyAs === 'function', '工作副本不支持另存打印副本。');
     phase = '适配副本';
-    const copySheets = inspectSheets(app, copy);
+    const copySheets = inspectSheets(app, work);
+    compareSheets(copySheets, source.sheets, 'same');
     for (const sheet of copySheets) {
       for (let row = 0; row < sheet.rows; row++) {
         if (sheet.rowStates[row]!.hidden) continue;
@@ -790,7 +907,7 @@ export async function exportPdfPrintCopy(
         for (let column = 0; column < sheet.columns; column++) {
           if (sheet.hiddenColumns[column] || !sheet.cells[row]![column]!.text) continue;
           copyActive();
-          check(sheet.sheet.Parent === copy, '写入前副本工作表归属已变化。');
+          check(sheet.sheet.Parent === work, '写入前副本工作表归属已变化。');
           const cell = rangeOf(sheet.sheet, `${columnName(sheet.firstColumn + column)}${rowIndex}`);
           check(
             cell.Row === rowIndex &&
@@ -838,16 +955,56 @@ export async function exportPdfPrintCopy(
     }
     copyActive();
     sourceUnchanged();
-    const beforeExport = inspectSheets(app, copy);
-    compareSheets(beforeExport, source.sheets, 'print');
+    const layout = inspectSheets(app, work);
+    compareSheets(layout, source.sheets, 'print');
+    phase = '另存打印副本';
+    const saveLayout = work.SaveCopyAs;
+    check(typeof saveLayout === 'function', '打印副本另存方法已改变。');
+    const checkWorkFile = () => {
+      check(readCopy(workPath!) === workBytes, '工作副本磁盘字节发生变化。');
+    };
+    checkWorkFile();
+    sourceUnchanged();
+    compareSheets(inspectSheets(app, work), layout, 'same');
+    requireNewPath(target!);
+    requireNewPath(printPath!);
+    copyActive();
+    printAttempted = true;
+    if (import.meta.env.DEV)
+      nativeTraceEvent(nativeTrace, 'SaveCopyAs.before', () => ({ args: [printPath!] }));
+    await Reflect.apply(saveLayout!, work, [printPath!]);
+    if (import.meta.env.DEV)
+      nativeTraceEvent(nativeTrace, 'SaveCopyAs.after', () => ({ path: printPath! }));
+    copyActive();
+    sourceUnchanged();
+    const printBytes = readCopy(printPath!);
+    checkWorkFile();
+    compareSheets(inspectSheets(app, work), layout, 'same');
+    await closeAndRestore();
+
+    // Check what survived on disk, including exact AutoFit heights, before exporting.
+    const print = await openCopy(printPath!, printBytes, true);
+    const checkFiles = () => {
+      checkWorkFile();
+      check(readCopy(printPath!) === printBytes, '打印副本磁盘字节发生变化。');
+    };
+    phase = '核对打印副本';
+    const beforeExport = inspectSheets(app, print);
+    compareSheets(beforeExport, layout, 'same');
+    checkFiles();
+    copyActive();
+    layoutVerified = true;
     if (import.meta.env.DEV)
       nativeTraceEvent(nativeTrace, 'copy.snapshot.before-export', () => ({
         sheets: nativeTraceSheets(beforeExport),
       }));
     phase = '导出 PDF';
-    const exportCopy = copy.ExportAsFixedFormat;
+    const exportCopy = print.ExportAsFixedFormat;
     check(typeof exportCopy === 'function', '副本导出方法已改变。');
-    check(!context.exists(fs!, target!), 'PDF 目标刚刚被创建；不会覆盖。');
+    sourceUnchanged();
+    compareSheets(inspectSheets(app, print), layout, 'same');
+    checkFiles();
+    requireNewPath(target!);
     copyActive();
     exportAttempted = true;
     if (import.meta.env.DEV)
@@ -855,7 +1012,7 @@ export async function exportPdfPrintCopy(
         args: [pdfEnum!, target!, null, null, true, null, null, false],
         undefinedPositions: [2, 3, 5, 6],
       }));
-    await Reflect.apply(exportCopy!, copy, [
+    await Reflect.apply(exportCopy!, print, [
       pdfEnum!,
       target!,
       undefined,
@@ -869,69 +1026,37 @@ export async function exportPdfPrintCopy(
       nativeTraceEvent(nativeTrace, 'ExportAsFixedFormat.after', () => ({ target: target! }));
     copyActive();
     sourceUnchanged();
-    compareSheets(inspectSheets(app, copy), source.sheets, 'print');
+    compareSheets(inspectSheets(app, print), layout, 'same');
+    checkFiles();
     check(context.exists(fs!, target!), 'PDF 文件尚不能确认存在。');
     const pdf = context.fileBytes(fs!, target!);
     check(
       pdf.startsWith('%PDF-') && /%%EOF\s*$/u.test(pdf.slice(-2048)),
       'PDF 文件未通过字节签名与 EOF 核验。',
     );
+    const inspection = wpsSheetPdfClipWarning(pdf);
+    if (inspection) {
+      const warning = await inspection;
+      copyActive();
+      sourceUnchanged();
+      compareSheets(inspectSheets(app, print), layout, 'same');
+      check(context.fileBytes(fs!, target!) === pdf, '核对期间 PDF 已改变。');
+      if (warning) throw new Error(warning);
+    }
+    await closeAndRestore();
+    phase = '复核输出文件';
+    checkFiles();
+    check(context.fileBytes(fs!, target!) === pdf, '关闭副本后 PDF 已改变。');
+    sourceActive();
     verifiedPdf = true;
   } catch (error) {
     issue = `${phase}：${error instanceof Error ? error.message : '原生接口未可靠返回。'}`;
     if (import.meta.env.DEV)
       nativeTraceEvent(nativeTrace, 'execution.issue', () => ({ phase, issue: issue! }));
   } finally {
-    if (copy && !closed) {
+    if (copy && !closeAttempted) {
       try {
-        phase = '关闭副本';
-        const closeCopy = copy.Close;
-        check(typeof closeCopy === 'function', '副本关闭方法已改变。');
-        copyActive();
-        // SaveChanges is ignored by WPS for multi-window workbooks: the guard
-        // above requires one exact copy window immediately before this call.
-        if (import.meta.env.DEV)
-          nativeTraceEvent(nativeTrace, 'Close.before', () => ({
-            args: [false, null, false],
-            undefinedPositions: [1],
-            claimedHwnd: copyHwnd ?? null,
-          }));
-        await Reflect.apply(closeCopy!, copy, [false, undefined, false]);
-        if (import.meta.env.DEV)
-          nativeTraceEvent(nativeTrace, 'Close.after', () => ({ claimedHwnd: copyHwnd ?? null }));
-        stableApp();
-        sameBooks(booksOf(app), source!.books);
-        check(!booksOf(app).includes(copy), '关闭副本后仍在打开目录中。');
-        closed = true;
-        phase = '返回原窗口';
-        sourceUnchanged();
-        // A third document gaining focus must never trigger an Activate call.
-        check(
-          app.ActiveWorkbook === source!.book &&
-            windowsOf(source!.book).includes(app.ActiveWindow!),
-          '关闭后当前焦点不属于原稿，不抢占其他文档焦点。',
-        );
-        const activateSource = source!.window.Activate;
-        check(typeof activateSource === 'function', '原窗口激活方法已改变。');
-        copyHandleUnchanged();
-        if (import.meta.env.DEV)
-          nativeTraceEvent(nativeTrace, 'Activate.before', () => ({
-            args: [],
-            sourceHwnd: source!.hwnd,
-          }));
-        await Reflect.apply(activateSource!, source!.window, []);
-        if (import.meta.env.DEV)
-          nativeTraceEvent(nativeTrace, 'Activate.after', () => ({ sourceHwnd: source!.hwnd }));
-        sourceActive();
-        copyHandleUnchanged();
-        if (import.meta.env.DEV)
-          nativeTraceEvent(nativeTrace, 'verifySelection.before', () => ({ phase }));
-        await context.verifySelection();
-        if (import.meta.env.DEV)
-          nativeTraceEvent(nativeTrace, 'verifySelection.after', () => ({ phase }));
-        sourceActive();
-        copyHandleUnchanged();
-        restored = true;
+        await closeAndRestore();
       } catch (error) {
         cleanupIssue = `${phase}：${error instanceof Error ? error.message : '原生接口未可靠返回。'}`;
         if (import.meta.env.DEV)
@@ -939,17 +1064,20 @@ export async function exportPdfPrintCopy(
       }
     }
   }
-  if (cancelled) return receipt('cancelled', '已取消独立打印副本导出；未创建文件。');
-  const retained = copyAttempted
-    ? `同目录中间副本可能保留在“${copyPath}”；助手没有可靠删除接口。${closed ? '已用不保存方式关闭副本，副本中的排版改动没有另存。' : '副本未能可靠关闭，请在 WPS 中人工核对，勿覆盖原稿。'}`
-    : '未请求创建副本或 PDF。';
-  if (!issue && !cleanupIssue && verifiedPdf && closed && restored)
+  if (!issue && !cleanupIssue && verifiedPdf && layoutVerified && closed && restored)
     return receipt(
       'completed',
-      `已从独立打印副本导出“${target}”，PDF 已按字节读回；原稿内容、公式、列宽、行高及磁盘字节与执行前核对一致，并已返回捕获的原窗口。${retained}请打开 PDF 核对分页和文字完整性。`,
+      `已导出“${target}”，已核对 PDF 文件头和结束标记。已保留工作副本“${workPath}”和打印副本“${printPath}”。打印副本已只读复开，换行和行高与适配结果一致。两个副本均已关闭，已返回原窗口。原稿内容、公式、列宽、行高及磁盘字节与执行前一致。请逐页核对分页、表头、正文和末行。页数相同也可能缺字。`,
     );
+  const retained = [
+    copyAttempted ? `请核对可能保留的工作副本“${workPath}”。` : '未请求创建副本或 PDF。',
+    printAttempted
+      ? `打印副本路径为“${printPath}”。${layoutVerified ? '复开时换行和行高与适配结果一致。' : '尚未确认排版已保存。'}`
+      : '',
+    openAttempted && !closed ? '副本未能可靠关闭，请在 WPS 中人工核对，勿覆盖原稿。' : '',
+  ].join('');
   return receipt(
     'guidance',
-    `独立打印副本导出未通过全部核验，不能视为完成。${issue ?? ''}${cleanupIssue ? ` ${cleanupIssue}` : ''}${exportAttempted ? ` PDF 目标可能已有文件：“${target}”，请先人工核对。` : ''}${retained}`,
+    `独立打印副本导出未通过全部核验，不能视为完成。${issue ?? ''}${cleanupIssue ? ` ${cleanupIssue}` : ''}${exportAttempted ? ` PDF 目标可能已有文件：“${target}”，请先人工核对。请逐页核对分页、表头、正文和末行。页数相同也可能缺字。` : ''}${retained}`,
   );
 }

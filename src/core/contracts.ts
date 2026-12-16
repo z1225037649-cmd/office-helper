@@ -5,6 +5,7 @@ export type Capability =
   | 'text.resize'
   | 'text.bold'
   | 'text.documentRead'
+  | 'text.documentStyleRead'
   | 'text.documentStyles'
   | 'paragraph.center'
   | 'paragraph.spacing'
@@ -29,6 +30,8 @@ export interface SelectionReadOptions {
   includeSheetLayout?: boolean;
   includePrintSettings?: boolean;
   includeDocumentParagraphs?: boolean;
+  /** Report only. Unreadable styles must be identified and excluded from suggestions. */
+  includeDocumentStylePreview?: boolean;
   /** Read-only body text; does not request style metadata or grant style writes. */
   includeDocumentTextParagraphs?: boolean;
 }
@@ -123,11 +126,24 @@ export interface ParagraphSnapshot {
 export type BuiltInParagraphStyle =
   'Normal' | 'Title' | 'Subtitle' | 'Heading1' | 'Heading2' | 'Heading3' | 'Other';
 
+/** Effective values for manual review only. They do not identify direct overrides. */
+export interface HeadingFormatObservation {
+  pageBreakBefore?: boolean;
+  alignment?: 'left' | 'center' | 'right' | 'justify';
+  spaceAfter?: number;
+  fontSize?: number | 'mixed';
+  bold?: boolean | 'mixed';
+}
+
 /** Lightweight, serializable paragraph data used by explicit whole-document tasks. */
 export interface DocumentParagraphSnapshot {
   index: number;
   text: string;
   style: BuiltInParagraphStyle;
+  styleUnavailable?: true;
+  /** Native Writer includes a separate row terminator in its paragraph collection. */
+  tableRowEnd?: true;
+  headingFormat?: HeadingFormatObservation;
   isListItem: boolean;
   inTable: boolean;
 }
@@ -137,6 +153,8 @@ export interface DocumentTextParagraphSnapshot {
   index: number;
   text: string;
   inTable: boolean;
+  /** Preserve the native entry and offset, but distinguish a verified row terminator. */
+  tableRowEnd?: true;
 }
 
 /** Target styles proven writable by the provider's same paragraph read. */
@@ -505,9 +523,18 @@ export interface ExcelContextDiagnosticCapture {
   countsAsStalePass: false;
 }
 
+/** Display only. A pane refresh cannot supply the snapshot needed to run a task. */
+export type SelectionSummary = Pick<SelectionSnapshot, 'documentName' | 'targetId'>;
+
 export interface HostAdapter {
   readonly info: HostInfo;
+  readSelectionSummary?(): Promise<SelectionSummary>;
   readSelection(options?: SelectionReadOptions): Promise<SelectionSnapshot>;
+  /** Names absent from the text host's font list. Undefined means the list could not be checked. */
+  readonly checkTemplateFonts?: (
+    names: readonly string[],
+    signal: AbortSignal,
+  ) => Promise<readonly string[] | undefined>;
   /** DEV Office Word only; independent of prepare, snapshots, write and undo state. */
   captureWordBodyOoxmlDiagnostic?(): Promise<WordBodyOoxmlDiagnosticCapture>;
   /** DEV Office Excel only; reads context metadata without preparing or clearing a report. */

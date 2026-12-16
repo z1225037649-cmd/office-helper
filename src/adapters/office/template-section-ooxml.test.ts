@@ -12,6 +12,7 @@ import {
 } from './template-section-ooxml';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const X = 'http://www.w3.org/XML/1998/namespace';
 const NS = 'http://www.w3.org/2000/xmlns/';
 const margin =
@@ -150,6 +151,64 @@ describe('六项显式节属性的窄修改和原貌恢复', () => {
   it('相同值的明确请求也可安全往返', () => {
     roundtrip(before, { marginTop: point(72), footerDistance: point(30) });
   });
+});
+
+describe('Word 另存的页眉、页脚和页码', () => {
+  const references = [
+    ['header', 'even'],
+    ['header', 'default'],
+    ['footer', 'even'],
+    ['footer', 'default'],
+    ['header', 'first'],
+    ['footer', 'first'],
+  ].map(([kind, role], index) => ({ kind, role, id: `rId${index + 7}` }));
+  const links = references
+    .map(({ kind, role, id }) => `<w:${kind}Reference w:type="${role}" r:id="${id}"/>`)
+    .join('');
+  const numbering = '<w:pgNumType w:fmt="numberInDash" w:start="1"/>';
+  const xml = section(links + margin + numbering + '<w:cols w:space="720"/>', ` xmlns:r="${R}"`);
+
+  it('交错的六个引用按角色读取，修改页边距保留页码和全部引用，恢复逐字一致', () => {
+    const result = inspectTemplateSectionOoxml(xml);
+    expect(result.references).toEqual(references);
+    expect(Object.isFrozen(result.references)).toBe(true);
+    expect(result.references.every(Object.isFrozen)).toBe(true);
+    const { changed } = roundtrip(xml);
+    expect(changed.xml).toBe(xml.replace('w:top="1440"', 'w:top="2000"'));
+  });
+
+  it.each([
+    ['页码格式', 'numberInDash', 'decimal'],
+    ['页码起始值', 'w:start="1"', 'w:start="2"'],
+    ['页脚引用', 'rId10', 'rId13'],
+  ])('应用和恢复均拒绝%s变化', (_label, from, to) => {
+    const { owner, changed } = apply(xml);
+    const plan = planTemplateSectionOoxml(owner, xml, { marginLeft: point(28) });
+    expect(() => applyTemplateSectionOoxml(owner, plan, xml.replace(from, to))).toThrow(
+      expect.objectContaining({ code: 'CONFLICT' }),
+    );
+    expect(() =>
+      restoreTemplateSectionOoxml(owner, changed.receipt, changed.xml.replace(from, to)),
+    ).toThrow(expect.objectContaining({ code: 'CONFLICT' }));
+  });
+
+  it.each([
+    xml.replace(R, 'urn:other'),
+    xml.replace('r:id', 'w:id'),
+    xml.replace('r:id', 'id'),
+    xml.replace('rId10', 'rId9'),
+    xml.replace('rId10', 'bad id'),
+    xml.replace('rId10', 'x'.repeat(129)),
+    xml.replace('even', 'first'),
+    xml.replace('even', 'odd'),
+    xml.replace('r:id', 'w:val="1" r:id'),
+    xml.replace(links + margin, margin + links),
+    xml.replace(numbering, numbering + numbering),
+    xml.replace(margin + numbering, numbering + margin),
+    xml.replace('numberInDash', 'unknown'),
+    xml.replace('w:start="1"', 'w:start="01"'),
+    xml.replace('w:start="1"', 'w:start="-1"'),
+  ])('拒绝角色、命名空间、顺序或页码异常的样本 %#', invalidXml);
 });
 
 describe('完整结构指纹与写前/恢复前冲突', () => {

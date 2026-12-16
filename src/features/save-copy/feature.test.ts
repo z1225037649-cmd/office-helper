@@ -24,6 +24,14 @@ describe('显式独立打印副本计划', () => {
       scope: 'selection',
     });
     expect(result.summary).not.toContain('独立打印副本');
+    expect(result.summary).toContain('仅当前选区「A1」');
+    expect(result.summary).not.toContain('忽略原打印区域');
+  });
+  it.each(['document', 'activeSheet'] as const)('明确 %s PDF 不局限于原打印区域', (exportScope) => {
+    const result = exportPdf.prepare(selection, { fileName: '结果.pdf', exportScope });
+    expect(result.summary).toContain(exportScope === 'document' ? '整个工作簿' : '仅当前工作表');
+    expect(result.summary).toContain('忽略原打印区域');
+    expect(result.summary).toContain('首末行列');
   });
   it('预览具体列出副本范围、允许的排版、关闭及保留行为', () => {
     const result = exportPdf.prepare(selection, {
@@ -35,9 +43,11 @@ describe('显式独立打印副本计划', () => {
       fileName: '结果.pdf',
       mode: 'printCopy',
     });
-    expect(result.summary).toContain('同目录创建唯一');
+    expect(result.summary).toContain('同目录会保留两份新建的 .xlsx');
     expect(result.summary).toContain('不写入单元格内容、公式或隐藏行');
     expect(result.summary).toContain('不保存方式关闭副本');
+    expect(result.summary).toContain('工作副本保留原排版');
+    expect(result.summary).toContain('只读复开打印副本');
     expect(result.confirmLabel).toBe('确认创建打印副本并导出');
   });
   it.each(['selection', 'activeSheet'] as const)('拒绝以 %s 伪装整个工作簿副本', (scope) => {

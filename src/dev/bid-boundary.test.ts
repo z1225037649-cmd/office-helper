@@ -961,6 +961,23 @@ describe('DEV BID 缓存业务状态观察', () => {
     expect(getBidBoundaryView(host)).toEqual(before);
   });
 
+  it('只读报告导出的用量可以从实际 JSON 重算，省略的 location 和 actions 不占用量', () => {
+    vi.stubEnv('DEV', true);
+    const { host, enable } = setup();
+    enable();
+    recordBidBoundaryBusiness(host, BID_BOUNDARY_FEATURE, 'bid.docx', {
+      stage: 'executed',
+      sessionToken: captureBidBoundaryToken(host, BID_BOUNDARY_FEATURE),
+      result: { message: '已完成😀', canUndo: false, location: undefined, actions: undefined },
+    });
+    const exported = JSON.parse(getBidBoundaryView(host).json);
+    expect(exported.businessEvents[0].result).toEqual({ message: '已完成😀', canUndo: false });
+    expect(exported.businessUsage).toEqual({
+      utf16CodeUnits: 'stageexecutedresultmessage已完成😀canUndo'.length,
+      dataNodes: 4,
+    });
+  });
+
   it('undefined省略，null不变造为值，空材料和false/零保持实际值', () => {
     vi.stubEnv('DEV', true);
     const { host, enable } = setup();

@@ -28,6 +28,7 @@ import { readPinnedFeatureIds, togglePinnedFeatureId } from '../services/pinned-
 const featureLabels: Record<string, { label: string; Icon: LucideIcon }> = {
   'text.enlarge': { label: '调整字号', Icon: Type },
   'text.documentStyles': { label: '统一全文标题', Icon: ListCollapse },
+  'text.previewDocumentStyles': { label: '预览全文标题（只读）', Icon: ListCollapse },
   'document.bidChecklist': { label: '检查标书要求', Icon: ScanSearch },
   'text.bold': { label: '加粗文字', Icon: Bold },
   'paragraph.center': { label: '段落居中', Icon: AlignCenter },
@@ -132,6 +133,7 @@ export function FeatureBrowser({
     '统计',
     '填充',
     '漏填',
+    '查重',
   ];
   const showBatchTool =
     isSheet && batchLabels.some((label) => label.includes(query) || query.includes(label));
@@ -293,7 +295,7 @@ export function FeatureBrowser({
                   <span className="catalog-item-copy">
                     <span className="feature-label">批量合并与数据检查</span>
                     <span className="catalog-item-description">
-                      导入 CSV、TSV 或 XLSX，合并、对账、清洗、汇总和拆分
+                      导入 CSV、TSV 或 XLSX，合并、查重漏填、对账、清洗、汇总和拆分
                     </span>
                   </span>
                 </button>

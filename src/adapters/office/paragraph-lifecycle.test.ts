@@ -192,6 +192,52 @@ describe('Word 受跟踪选区的段落集合生命周期', () => {
     expect(trackedRanges.size).toBe(0);
   });
 
+  it.each(['setter', 'sync', 'readback'] as const)(
+    '恢复时 %s 失败不产生成功记录，不允许重放已开始的写入',
+    async (failure) => {
+      const { host, state, context, runner, trackedRanges } = setup();
+      await runner.execute((await runner.prepare('paragraph.center')).id);
+      const change = Reflect.get(host, 'change');
+      state.writes.length = 0;
+      state.afterParagraphWrite = () => {
+        if (state.writes.length !== 1) return;
+        if (failure === 'setter') throw new Error('partial write');
+        if (failure === 'sync') context.sync.mockRejectedValueOnce(new Error('lost response'));
+        if (failure === 'readback') state.paragraphs[0]!.text += '另一次编辑';
+      };
+      await expect(runner.undo()).rejects.toMatchObject({
+        code: failure === 'readback' ? 'STALE_SELECTION' : 'INVALID_PLAN',
+        message: expect.stringContaining('可能已部分执行'),
+      });
+      expect(runner.canUndo).toBe(false);
+      expect(runner.history).toHaveLength(1);
+      const writes = [...state.writes];
+      expect(writes).toHaveLength(failure === 'setter' ? 1 : 2);
+      await expect(runner.undo()).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+      await expect(host.undo(change)).rejects.toMatchObject({ code: 'EXPIRED_TASK' });
+      expect(state.writes).toEqual(writes);
+      expect(trackedRanges.size).toBe(1);
+      host.dispose();
+      expect(trackedRanges.size).toBe(0);
+    },
+  );
+
+  it('恢复前发现编辑时不写入，回到原状态后仍可恢复', async () => {
+    const { host, state, runner } = setup();
+    const original = structuredClone(state.paragraphs);
+    await runner.execute((await runner.prepare('paragraph.center')).id);
+    state.writes.length = 0;
+    state.paragraphs[0]!.text += '手动输入';
+    await expect(runner.undo()).rejects.toMatchObject({ code: 'STALE_SELECTION' });
+    expect(state.writes).toEqual([]);
+    expect(runner.canUndo).toBe(true);
+    state.paragraphs[0]!.text = original[0]!.text;
+    await runner.undo();
+    expect(state.paragraphs).toEqual(original);
+    expect(runner.history).toHaveLength(2);
+    host.dispose();
+  });
+
   it.each([1, 2])('Word 末尾边界占位不扩大 %i 个部分选中段落的写入和撤销范围', async (count) => {
     const { host, state, trackedRanges, runner } = setup();
     const boundary =

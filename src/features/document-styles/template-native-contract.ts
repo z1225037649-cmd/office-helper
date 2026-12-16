@@ -32,12 +32,20 @@ export type NativeTemplatePropertyObservation =
       readonly directOrigin: 'captured' | 'absent' | 'unproven';
     };
 
+/** Explicit XML names when every text run agrees but the paragraph mark differs. */
+export interface TemplateEastAsiaOrigins {
+  readonly mark: string;
+  readonly text: string;
+  readonly runCount: number;
+}
+
 export interface NativeTemplateLocationView {
   readonly kind: 'paragraph' | 'section';
   readonly index: number;
   readonly id: string;
   readonly pureSupport: 'supported' | 'unsupported' | 'unknown';
   readonly carrier: 'unknown' | 'missing' | 'unverified-terminal-boundary' | 'not-applicable';
+  readonly eastAsiaOrigins?: TemplateEastAsiaOrigins;
   readonly properties: Readonly<
     Partial<Record<TemplatePropertyName, NativeTemplatePropertyObservation>>
   >;
@@ -171,9 +179,30 @@ function propertyObservation(
   return templateContractError(path, 'unknown property observation status');
 }
 
+function parseEastAsiaOrigins(input: unknown, path: string): TemplateEastAsiaOrigins {
+  const keys = ['mark', 'text', 'runCount'];
+  const data = templateRecord(input, keys, keys, path);
+  const mark = label(data.mark, `${path}.mark`);
+  const text = label(data.text, `${path}.text`);
+  const runCount = nonnegativeInteger(data.runCount, `${path}.runCount`);
+  if (
+    mark === text ||
+    runCount < 1 ||
+    runCount > 25_000 ||
+    [mark, text].some(
+      (name) => name !== name.trim() || /[\u0000-\u001f\ud800-\udfff\ufffe\uffff]/u.test(name),
+    )
+  )
+    return templateContractError(
+      path,
+      'expected distinct explicit mark and text fonts and nonempty runs',
+    );
+  return Object.freeze({ mark, text, runCount });
+}
+
 function locationView(input: unknown, path: string): NativeTemplateLocationView {
   const keys = ['kind', 'index', 'id', 'pureSupport', 'carrier', 'properties'];
-  const data = templateRecord(input, keys, keys, path);
+  const data = templateRecord(input, [...keys, 'eastAsiaOrigins'], keys, path);
   const kind = choice(data.kind, ['paragraph', 'section'], `${path}.kind`);
   const carrier = choice(
     data.carrier,
@@ -197,6 +226,13 @@ function locationView(input: unknown, path: string): NativeTemplateLocationView 
         `${path}.properties.${property}`,
       );
   }
+  let eastAsiaOrigins: TemplateEastAsiaOrigins | undefined;
+  if (Object.hasOwn(data, 'eastAsiaOrigins')) {
+    const font = properties.fontEastAsia;
+    if (kind !== 'paragraph' || font?.status !== 'mixed' || font.directOrigin !== 'unproven')
+      return templateContractError(path, 'font details require an unresolved mixed paragraph font');
+    eastAsiaOrigins = parseEastAsiaOrigins(data.eastAsiaOrigins, `${path}.eastAsiaOrigins`);
+  }
   return Object.freeze({
     kind,
     index: nonnegativeInteger(data.index, `${path}.index`),
@@ -207,6 +243,7 @@ function locationView(input: unknown, path: string): NativeTemplateLocationView 
       `${path}.pureSupport`,
     ),
     carrier,
+    ...(eastAsiaOrigins ? { eastAsiaOrigins } : {}),
     properties: Object.freeze(properties),
   });
 }

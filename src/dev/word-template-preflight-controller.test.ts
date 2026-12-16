@@ -9,7 +9,10 @@ import {
   downloadWordTemplatePreflightEvidence,
   WordTemplatePreflightPreview,
 } from '../ui/WordTemplatePreflightPreview';
-import type { WordTemplateDiagnosticCapture } from './word-template-diagnostic';
+import type {
+  WordTemplateDiagnosticCapture,
+  WordTemplateReadPair,
+} from './word-template-diagnostic';
 import {
   wordTemplatePreflightLocationKey,
   WordTemplatePreflightController,
@@ -79,6 +82,7 @@ function capture(input = read()): Mutable<WordTemplateDiagnosticCapture> {
     atomicSnapshotVerified: false,
     nativeIdentityVerified: false,
     sameUrlReplacementDetection: false,
+    bodyRange: 'equal-before-and-after',
     nativeVerified: false,
     writePermission: false,
     restorePermission: false,
@@ -94,8 +98,10 @@ function capture(input = read()): Mutable<WordTemplateDiagnosticCapture> {
 }
 
 function failure(): WordTemplateDiagnosticCapture {
+  const base = capture();
+  delete base.bodyRange;
   return {
-    ...capture(),
+    ...base,
     result: {
       ok: false,
       failure: { code: 'invalid-native-return', stage: 'paragraph-font-size' },
@@ -125,7 +131,7 @@ function host(
   kind = 'text',
 ) {
   const queue = [...inputs];
-  const collect = vi.fn(async (_signal?: AbortSignal) => {
+  const collect = vi.fn(async (_signal?: AbortSignal, _pair?: WordTemplateReadPair) => {
     const next = queue.shift();
     if (!next) throw new Error('Unexpected additional native read');
     return await next;
@@ -523,6 +529,113 @@ describe('Word DEV template read/compare controller', () => {
     expect(controller.snapshot.busy).toBe(false);
   });
 
+  it('pairs explicit reads privately and releases the right lifetime on replacement, cancel, adapter change and disposal', async () => {
+    const a = host([capture(), capture(read(2)), capture(), capture()]);
+    const b = host();
+    const controller = new WordTemplatePreflightController(a.adapter);
+    await controller.collectBaseline();
+    const first = a.collect.mock.calls[0]![1]!;
+    expect(first.phase).toBe('baseline');
+    chooseAll(controller);
+    await controller.preview();
+    const fresh = a.collect.mock.calls[1]![1]!;
+    expect(fresh.phase).toBe('fresh');
+    expect(fresh.lifetime).toBe(first.lifetime);
+    expect(first.lifetime.aborted).toBe(false);
+    expect(controller.exportEvidence(a.adapter)).not.toContain('"lifetime"');
+    await controller.collectBaseline();
+    expect(first.lifetime.aborted).toBe(true);
+    const second = a.collect.mock.calls[2]![1]!;
+    expect(second.lifetime.aborted).toBe(false);
+    controller.cancel();
+    expect(second.lifetime.aborted).toBe(true);
+    await controller.collectBaseline();
+    controller.setHost(b.adapter);
+    expect(a.collect.mock.calls[3]![1]!.lifetime.aborted).toBe(true);
+    await controller.collectBaseline();
+    controller.dispose();
+    expect(b.collect.mock.calls[0]![1]!.lifetime.aborted).toBe(true);
+  });
+
+  it('discards the baseline and requires a new read after a tracked range mismatch', async () => {
+    const f = host([capture(), { ...failure(), bodyRange: 'different-after' }]);
+    const controller = new WordTemplatePreflightController(f.adapter);
+    await controller.collectBaseline();
+    chooseAll(controller);
+    expect(await controller.preview()).toBe(false);
+    expect(controller.snapshot.baseline).toBeUndefined();
+    expect(controller.snapshot.choices).toEqual({});
+    expect(controller.snapshot.error).toContain('重新采集基线');
+    expect(await controller.preview()).toBe(false);
+    expect(f.collect).toHaveBeenCalledTimes(2);
+    expect(f.collect.mock.calls[0]![1]!.lifetime.aborted).toBe(true);
+    expect(controller.exportEvidence(f.adapter)).toBeUndefined();
+  });
+
+  it.each([
+    ['body-ooxml', '正文或格式不一致'],
+    ['revisions', '修订状态不一致'],
+  ] as const)('discards the baseline and previous evidence on %s drift', async (stage, reason) => {
+    const drift = { ...failure(), bodyRange: 'incomplete' as const };
+    Object.assign(drift.result, { failure: { code: 'invalidated', stage } });
+    const f = host([drift, capture(), capture(read(2)), drift]);
+    const controller = new WordTemplatePreflightController(f.adapter);
+    expect(await controller.collectBaseline()).toBe(false);
+    expect(controller.snapshot.error).toContain(reason);
+    expect(f.collect.mock.calls[0]![1]!.lifetime.aborted).toBe(true);
+    expect(await controller.collectBaseline()).toBe(true);
+    chooseAll(controller);
+    expect(await controller.preview()).toBe(true);
+    expect(controller.exportEvidence(f.adapter)).toBeDefined();
+    expect(await controller.preview()).toBe(false);
+    expect(controller.snapshot.error).toContain(reason);
+    expect(controller.snapshot.baseline).toBeUndefined();
+    expect(controller.snapshot.choices).toEqual({});
+    expect(controller.snapshot.report).toBeUndefined();
+    expect(controller.exportEvidence(f.adapter)).toBeUndefined();
+    expect(f.collect.mock.calls[1]![1]!.lifetime.aborted).toBe(true);
+    expect(await controller.preview()).toBe(false);
+    expect(f.collect).toHaveBeenCalledTimes(4);
+    noWrites(f);
+  });
+
+  it.each([undefined, 'incomplete', 'unknown'])(
+    'rejects a paired success with range status %s on either read',
+    async (status) => {
+      const invalid = capture();
+      if (status === undefined) delete invalid.bodyRange;
+      else Object.assign(invalid, { bodyRange: status });
+      const f = host([invalid, capture(), invalid]);
+      const controller = new WordTemplatePreflightController(f.adapter);
+      expect(await controller.collectBaseline()).toBe(false);
+      expect(f.collect.mock.calls[0]![1]!.lifetime.aborted).toBe(true);
+      expect(await controller.collectBaseline()).toBe(true);
+      chooseAll(controller);
+      expect(await controller.preview()).toBe(false);
+      expect(f.collect.mock.calls[1]![1]!.lifetime.aborted).toBe(true);
+      expect(controller.snapshot.baseline).toBeUndefined();
+      expect(controller.snapshot.choices).toEqual({});
+      expect(controller.exportEvidence(f.adapter)).toBeUndefined();
+      expect(await controller.preview()).toBe(false);
+      expect(f.collect).toHaveBeenCalledTimes(3);
+    },
+  );
+
+  it('retires a previous report when the next paired read throws', async () => {
+    const f = await prepared();
+    expect(f.controller.exportEvidence(f.adapter)).toBeDefined();
+    f.collect.mockRejectedValueOnce(new Error('PRIVATE'));
+    expect(await f.controller.preview()).toBe(false);
+    expect(f.collect.mock.calls[0]![1]!.lifetime.aborted).toBe(true);
+    expect(f.controller.snapshot.baseline).toBeUndefined();
+    expect(f.controller.snapshot.choices).toEqual({});
+    expect(f.controller.snapshot.report).toBeUndefined();
+    expect(f.controller.exportEvidence(f.adapter)).toBeUndefined();
+    expect(JSON.stringify(f.controller.snapshot)).not.toContain('PRIVATE');
+    expect(await f.controller.preview()).toBe(false);
+    expect(f.collect).toHaveBeenCalledTimes(3);
+  });
+
   it('retains ordinary collector failures without constructing a baseline or a fake comparison', async () => {
     const fixture = host([failure(), capture(), failure()]);
     const controller = new WordTemplatePreflightController(fixture.adapter);
@@ -580,6 +693,39 @@ describe('Word DEV template read/compare controller', () => {
 });
 
 describe('DEV preview rendering and explicit local export', () => {
+  it('shows the mark-only font difference while keeping scalar and write blockers', async () => {
+    const baseline = read();
+    const paragraph = baseline.locations[0]!;
+    paragraph.properties.fontEastAsia = { status: 'mixed', directOrigin: 'unproven' };
+    paragraph.eastAsiaOrigins = { mark: '仿宋_GB2312', text: '方正小标宋简体', runCount: 5 };
+    const fixture = await prepared([capture(baseline), capture({ ...baseline, readSequence: 2 })]);
+    const html = renderToStaticMarkup(
+      createElement(WordTemplatePreflightPreview, {
+        view: fixture.controller.snapshot,
+        disabled: false,
+        onChoose: vi.fn(),
+        onPreview: vi.fn(),
+        onDownload: vi.fn(),
+      }),
+    );
+    expect(html).toContain('段落标记为「仿宋_GB2312」，5 处文字均为「方正小标宋简体」。');
+    expect(html).toContain('文字已符合，仅段落标记不同。');
+    const report = fixture.controller.snapshot.report!;
+    expect(report.items.filter((item) => item.eastAsiaOrigins)).toMatchObject([
+      {
+        property: 'fontEastAsia',
+        comparison: 'unavailable',
+        eastAsiaOrigins: paragraph.eastAsiaOrigins,
+      },
+    ]);
+    for (const code of ['PROPERTY_UNAVAILABLE', 'DIRECT_ORIGIN_UNPROVEN'])
+      expect(report.blockers).toContainEqual(
+        expect.objectContaining({ code, property: 'fontEastAsia' }),
+      );
+    expect(report.writePermission).toBe(false);
+    expect(report.restorePermission).toBe(false);
+    noWrites(fixture);
+  });
   it('renders every position initially unselected without firing callbacks or native calls', async () => {
     const fixture = host();
     const controller = new WordTemplatePreflightController(fixture.adapter);

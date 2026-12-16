@@ -1,4 +1,5 @@
 import JSZip from 'jszip';
+import { equalBytes, inflateEntry, zipDirectory } from '../../core/zip';
 import {
   parseDocumentTemplateSpec,
   templateRecord,
@@ -10,6 +11,7 @@ import type { DocxTemplateProfile } from './generic-profile';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
+const OFFICE_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const MAIN = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml';
 
@@ -119,6 +121,7 @@ interface ParsedXml {
 interface Package {
   zip: JSZip;
   parts: Map<string, Uint8Array>;
+  types: ParsedXml;
   document: ParsedXml;
   paragraphs: XmlNode[];
   sections: XmlNode[];
@@ -168,10 +171,6 @@ function encode(value: string): Uint8Array {
   return new TextEncoder().encode(value);
 }
 
-function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
-  return a.length === b.length && a.every((byte, index) => byte === b[index]);
-}
-
 function filePartCount(pkg: Package): number {
   return [...pkg.parts.keys()].filter((name) => !name.endsWith('/')).length;
 }
@@ -186,203 +185,6 @@ function decode(bytes: Uint8Array): string {
   } catch {
     return fail('XML编码不可可靠读取，未生成副本。');
   }
-}
-
-interface ZipEntry {
-  size: number;
-  crc: number;
-  method: number;
-  dataStart: number;
-  dataEnd: number;
-}
-
-/** Validate central sizes before any inflation; reject ZIP64/aliases/duplicates. */
-function zipDirectory(bytes: Uint8Array): Map<string, ZipEntry> {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const u16 = (at: number) => view.getUint16(at, true);
-  const u32 = (at: number) => view.getUint32(at, true);
-  let eocd = -1;
-  for (let at = bytes.length - 22; at >= Math.max(0, bytes.length - 65557); at--) {
-    if (u32(at) === 0x06054b50 && at + 22 + u16(at + 20) === bytes.length) {
-      eocd = at;
-      break;
-    }
-  }
-  if (eocd < 0) return fail('不是受支持的完整ZIP容器。');
-  const count = u16(eocd + 10);
-  const size = u32(eocd + 12);
-  const offset = u32(eocd + 16);
-  if (
-    u16(eocd + 4) ||
-    u16(eocd + 6) ||
-    u16(eocd + 8) !== count ||
-    !count ||
-    count > docxTemplateLimits.parts ||
-    offset + size !== eocd ||
-    offset >= eocd
-  )
-    return fail('分卷、ZIP64、过多部件或异常ZIP目录暂不支持。');
-  const names = new Map<string, ZipEntry>();
-  const foldedNames = new Set<string>();
-  const intervals: [number, number][] = [];
-  const checkExtra = (start: number, end: number) => {
-    for (let cursor = start; cursor < end;) {
-      if (cursor + 4 > end) return fail('ZIP扩展字段损坏。');
-      const id = u16(cursor);
-      const length = u16(cursor + 2);
-      cursor += 4 + length;
-      if (cursor > end || id === 0x0001) return fail('ZIP64或异常扩展字段暂不支持。');
-    }
-  };
-  let at = offset;
-  let total = 0;
-  for (let index = 0; index < count; index++) {
-    if (at + 46 > eocd || u32(at) !== 0x02014b50) return fail('ZIP目录损坏。');
-    const flags = u16(at + 8);
-    const method = u16(at + 10);
-    const crc = u32(at + 16);
-    const compressed = u32(at + 20);
-    const inflated = u32(at + 24);
-    const nameLength = u16(at + 28);
-    const extraLength = u16(at + 30);
-    const commentLength = u16(at + 32);
-    const local = u32(at + 42);
-    const end = at + 46 + nameLength + extraLength + commentLength;
-    if (end > eocd || !nameLength || flags & ~0x080e || ![0, 8].includes(method) || u16(at + 34))
-      return fail('加密、未知压缩方式或异常ZIP条目暂不支持。');
-    const nameBytes = bytes.slice(at + 46, at + 46 + nameLength);
-    let name: string;
-    try {
-      name = new TextDecoder('utf-8', { fatal: true }).decode(nameBytes);
-    } catch {
-      return fail('部件名编码暂不支持。');
-    }
-    if (
-      /[\\\u0000-\u001f:%]/u.test(name) ||
-      name.startsWith('/') ||
-      name
-        .split('/')
-        .some((part, i, all) => part === '.' || part === '..' || (!part && i !== all.length - 1)) ||
-      foldedNames.has(name.toLocaleLowerCase('en-US')) ||
-      name.normalize('NFC') !== name
-    )
-      return fail('重复、转义或不安全的部件名。');
-    checkExtra(at + 46 + nameLength, at + 46 + nameLength + extraLength);
-    const unixKind = (u32(at + 38) >>> 16) & 0xf000;
-    if (unixKind && ![0x4000, 0x8000].includes(unixKind))
-      return fail('符号链接或特殊ZIP条目暂不支持。');
-    if (method === 0 && compressed !== inflated) return fail('未压缩ZIP条目大小不一致。');
-    if (
-      inflated >
-      (name === 'word/document.xml'
-        ? docxTemplateLimits.documentXmlBytes
-        : docxTemplateLimits.partBytes)
-    )
-      return fail('单部件解压大小超过限制。');
-    total += inflated;
-    if (total > docxTemplateLimits.totalInflatedBytes) return fail('总解压大小超过50 MB限制。');
-    if (
-      local + 30 > offset ||
-      u32(local) !== 0x04034b50 ||
-      u16(local + 6) !== flags ||
-      u16(local + 8) !== method
-    )
-      return fail('ZIP本地头与目录不一致。');
-    const localName = u16(local + 26);
-    const localExtra = u16(local + 28);
-    const dataStart = local + 30 + localName + localExtra;
-    const dataEnd = dataStart + compressed;
-    if (dataEnd > offset || !equalBytes(bytes.slice(local + 30, local + 30 + localName), nameBytes))
-      return fail('ZIP本地路径或压缩范围不一致。');
-    checkExtra(local + 30 + localName, dataStart);
-    if (
-      !(flags & 8) &&
-      (u32(local + 14) !== crc || u32(local + 18) !== compressed || u32(local + 22) !== inflated)
-    )
-      return fail('ZIP本地大小或CRC与目录不一致。');
-    intervals.push([local, dataEnd]);
-    names.set(name, { size: inflated, crc, method, dataStart, dataEnd });
-    foldedNames.add(name.toLocaleLowerCase('en-US'));
-    at = end;
-  }
-  intervals.sort((a, b) => a[0] - b[0]);
-  if (at !== eocd || intervals.some((range, i) => i > 0 && range[0] < intervals[i - 1]![1]))
-    return fail('ZIP目录或压缩范围重叠。');
-  return names;
-}
-
-const crcTable = Uint32Array.from({ length: 256 }, (_, byte) => {
-  let crc = byte;
-  for (let bit = 0; bit < 8; bit++) crc = crc & 1 ? 0xedb88320 ^ (crc >>> 1) : crc >>> 1;
-  return crc >>> 0;
-});
-
-function crc32(bytes: Uint8Array): number {
-  let crc = 0xffffffff;
-  for (const byte of bytes) crc = crcTable[(crc ^ byte) & 255]! ^ (crc >>> 8);
-  return (crc ^ 0xffffffff) >>> 0;
-}
-
-/**
- * Never let JSZip inflate attacker-declared sizes. Native streaming output is
- * counted before retention; compressed input chunks are capped at 512 bytes so
- * an individual transform cannot expand the entire archive before cancellation.
- * Missing raw-DEFLATE support is an explicit refusal, never an unbounded fallback.
- */
-async function inflateEntry(bytes: Uint8Array, entry: ZipEntry): Promise<Uint8Array> {
-  let data: Uint8Array;
-  if (entry.method === 0) data = bytes.slice(entry.dataStart, entry.dataEnd);
-  else {
-    let decompressor: DecompressionStream;
-    try {
-      decompressor = new DecompressionStream('deflate-raw');
-    } catch {
-      return fail('当前环境缺少有界raw-DEFLATE流解压能力，未生成副本。');
-    }
-    let cursor = entry.dataStart;
-    const input = new ReadableStream<Uint8Array<ArrayBuffer>>({
-      pull(controller) {
-        if (cursor === entry.dataEnd) {
-          controller.close();
-          return;
-        }
-        const end = Math.min(cursor + 512, entry.dataEnd);
-        controller.enqueue(bytes.slice(cursor, end));
-        cursor = end;
-      },
-    });
-    const reader = input.pipeThrough(decompressor).getReader();
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        size += value.length;
-        if (size > entry.size) return fail('ZIP部件实际解压大小超过声明或限制。');
-        chunks.push(value);
-      }
-    } catch (error) {
-      try {
-        await reader.cancel();
-      } catch {
-        /* Stream may already be errored. */
-      }
-      if (error instanceof TypeError && error.message.startsWith('DOCX模板：')) throw error;
-      return fail('ZIP部件流式解压失败。');
-    } finally {
-      reader.releaseLock();
-    }
-    data = new Uint8Array(size);
-    let at = 0;
-    for (const chunk of chunks) {
-      data.set(chunk, at);
-      at += chunk.length;
-    }
-  }
-  if (data.length !== entry.size) return fail('ZIP部件实际解压大小不一致。');
-  if (crc32(data) !== entry.crc) return fail('ZIP容器无法读取：部件CRC不一致。');
-  return data;
 }
 
 /** DOM validates namespaces only. All writes use original lexical offsets, never serialization. */
@@ -503,7 +305,19 @@ function hasAncestor(node: XmlNode, local: string): boolean {
 }
 
 async function readPackage(bytes: Uint8Array): Promise<Package> {
-  const directory = zipDirectory(bytes);
+  let directory: ReturnType<typeof zipDirectory>;
+  try {
+    directory = zipDirectory(bytes, {
+      parts: docxTemplateLimits.parts,
+      partBytes: (name) =>
+        name === 'word/document.xml'
+          ? docxTemplateLimits.documentXmlBytes
+          : docxTemplateLimits.partBytes,
+      totalInflatedBytes: docxTemplateLimits.totalInflatedBytes,
+    });
+  } catch (error) {
+    return fail(error instanceof Error ? error.message : 'ZIP目录读取失败。');
+  }
   if (
     [...directory.keys()].some(
       (name) => /^_xmlsignatures\//iu.test(name) || /(?:^|\/)vbaProject\.bin$/iu.test(name),
@@ -524,7 +338,11 @@ async function readPackage(bytes: Uint8Array): Promise<Package> {
       ?.uncompressedSize;
     if (!entry || (descriptor.size && declared !== descriptor.size))
       return fail('ZIP解压大小信息不一致。');
-    parts.set(name, await inflateEntry(bytes, descriptor));
+    try {
+      parts.set(name, await inflateEntry(bytes, descriptor));
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : 'ZIP部件读取失败。');
+    }
   }
   const required = (name: string) => parts.get(name) ?? fail(`缺少必要部件${name}。`);
   const types = parseXml(decode(required('[Content_Types].xml')));
@@ -549,9 +367,7 @@ async function readPackage(bytes: Uint8Array): Promise<Package> {
   )
     return fail('包关系根节点不受支持。');
   const mains = relations.root.children.filter(
-    (node) =>
-      node.element.getAttribute('Type') ===
-      'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument',
+    (node) => node.element.getAttribute('Type') === `${OFFICE_REL}/officeDocument`,
   );
   if (
     mains.length !== 1 ||
@@ -587,7 +403,104 @@ async function readPackage(bytes: Uint8Array): Promise<Package> {
     textSize > docxTemplateLimits.textCharacters
   )
     return fail('段落、节或文字总量超过本次处理限制。');
-  return { zip, parts, document, paragraphs, sections };
+  return { zip, parts, types, document, paragraphs, sections };
+}
+
+// The source of these relationships is /word/document.xml. Resolve only package
+// names we can match to an unambiguous ZIP entry, never a URL or a filesystem path.
+function documentPartPath(target: string): string | undefined {
+  if (!target || /[\\:%?#\s]/u.test(target) || /(?:^|\/)\.{1,2}$/u.test(target)) return;
+  const path = target.startsWith('/') ? [] : ['word'];
+  for (const segment of target.replace(/^\//u, '').split('/')) {
+    if (!segment) return;
+    if (segment === '.') continue;
+    if (segment === '..') {
+      if (!path.length) return;
+      path.pop();
+    } else path.push(segment);
+  }
+  return path.join('/');
+}
+
+function xmlPart(pkg: Package, path: string): XmlNode | undefined {
+  const bytes = pkg.parts.get(path);
+  if (!bytes) return;
+  try {
+    return parseXml(decode(bytes)).root;
+  } catch {
+    // An unreadable optional part prevents editing the section that uses it.
+    return;
+  }
+}
+
+function sectionReferenceCheck(pkg: Package) {
+  const links = new Map<string, Element | null>();
+  const overrides = new Map<string, string>();
+  const defaults = new Map<string, string>();
+  const roots = new Map<string, string | undefined>();
+  let indexed = false;
+  function indexParts() {
+    indexed = true;
+    const rels = xmlPart(pkg, 'word/_rels/document.xml.rels');
+    if (rels?.element.namespaceURI !== REL || rels.element.localName !== 'Relationships') return;
+    for (const { element } of rels.children) {
+      if (element.namespaceURI !== REL || element.localName !== 'Relationship') continue;
+      const id = element.getAttribute('Id');
+      if (id) links.set(id, links.has(id) ? null : element);
+    }
+    for (const { element } of pkg.types.root.children) {
+      if (element.namespaceURI !== CT) continue;
+      const type = element.getAttribute('ContentType') ?? '';
+      if (element.localName === 'Override') {
+        const name = element.getAttribute('PartName');
+        if (name) overrides.set(name, overrides.has(name) ? '' : type);
+      } else if (element.localName === 'Default') {
+        const ext = element.getAttribute('Extension')?.toLowerCase();
+        if (ext) defaults.set(ext, defaults.has(ext) ? '' : type);
+      }
+    }
+  }
+  return (section: XmlNode): string | undefined => {
+    const roles = new Set<string>();
+    for (const ref of section.children) {
+      if (!is(ref, 'headerReference') && !is(ref, 'footerReference')) continue;
+      if (!indexed) indexParts();
+      const kind = is(ref, 'headerReference') ? 'header' : 'footer';
+      const label = kind === 'header' ? '页眉' : '页脚';
+      const role = ref.element.getAttributeNS(W, 'type') ?? '';
+      const id = ref.element.getAttributeNS(OFFICE_REL, 'id');
+      const key = `${kind}:${role}`;
+      if (
+        !['first', 'default', 'even'].includes(role) ||
+        roles.has(key) ||
+        !id ||
+        /\s/u.test(id) ||
+        ref.children.length ||
+        ref.element.textContent?.trim()
+      )
+        return `${label}引用缺失、重复或格式异常，请保留本节`;
+      roles.add(key);
+      const link = links.get(id);
+      if (
+        !link ||
+        link.getAttribute('Type') !== `${OFFICE_REL}/${kind}` ||
+        (link.hasAttribute('TargetMode') && link.getAttribute('TargetMode') !== 'Internal')
+      )
+        return `${label}引用无法对应到唯一的文档内部关系，请保留本节`;
+      const path = documentPartPath(link.getAttribute('Target') ?? '');
+      if (!path || !pkg.parts.has(path)) return `${label}文件路径无效或文件缺失，请保留本节`;
+      const extension = /\.([^./]+)$/u.exec(path)?.[1]?.toLowerCase();
+      const type = overrides.get(`/${path}`) ?? defaults.get(extension ?? '');
+      if (type !== `application/vnd.openxmlformats-officedocument.wordprocessingml.${kind}+xml`)
+        return `${label}文件类型不明确或不匹配，请保留本节`;
+      if (!roots.has(path)) {
+        const root = xmlPart(pkg, path)?.element;
+        roots.set(path, root?.namespaceURI === W ? root.localName : undefined);
+      }
+      if (roots.get(path) !== (kind === 'header' ? 'hdr' : 'ftr'))
+        return `${label}文件无法读取或内容不匹配，请保留本节`;
+    }
+  };
 }
 
 const pOrder =
@@ -710,9 +623,10 @@ async function locations(
   kind: 'paragraph' | 'section',
 ): Promise<DocxTemplateLocation[]> {
   const nodes = kind === 'paragraph' ? pkg.paragraphs : pkg.sections;
+  const checkReferences = kind === 'section' ? sectionReferenceCheck(pkg) : undefined;
   return Promise.all(
     nodes.map(async (node, index) => {
-      const unavailable = reason(node, kind);
+      const unavailable = reason(node, kind) ?? checkReferences?.(node);
       return {
         kind,
         index,

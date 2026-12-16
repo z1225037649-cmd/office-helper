@@ -40,7 +40,8 @@ describe('独立打印副本显式入口', () => {
   it('复核打印副本模式时显示整个工作簿与中间副本保留说明', () => {
     const markup = render('wps', '原稿.xlsx', true);
     expect(markup).toContain('value="printCopy" selected=""');
-    expect(markup).toContain('关闭副本时不另存');
+    expect(markup).toContain('保留两份 .xlsx');
+    expect(markup).toContain('排版前的工作副本和调整后的打印副本');
     expect(markup).not.toContain('仅当前选区');
   });
   it.each(['office', 'mock'] as const)('%s 不显示此入口，旧参数也不能选择它', (hostId) => {

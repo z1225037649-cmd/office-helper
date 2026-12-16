@@ -3,10 +3,12 @@ import {
   analyzeSheetBatchRecords,
   createSheetBatchPlan,
   mapSheetBatchRecordOptions,
+  parseDelimitedText,
 } from './index';
 import { findMissingSheetBatchRecordColumns } from './records';
 import type { DuplicateOptions } from '../../core/contracts';
 import type { SheetBatchPlan, SheetBatchSource } from './index';
+import { checkSelectedSheetBatchRecords } from './records';
 
 function options(overrides: Partial<DuplicateOptions> = {}): DuplicateOptions {
   return {
@@ -49,7 +51,27 @@ describe('batch duplicate and required-field checks', () => {
       'second.csv · 原始逻辑记录 1',
       'second.csv · 原始逻辑记录 2',
     ]);
+    expect(report.findings.map(({ firstSourceLocation }) => firstSourceLocation)).toEqual([
+      'first.csv · 原始逻辑记录 1',
+      'first.csv · 原始逻辑记录 2',
+    ]);
     expect(report.findings.every(({ label }) => label.includes('疑似重复'))).toBe(true);
+  });
+
+  it('distinguishes a matching column header from a source record containing a newline', () => {
+    const source = parseDelimitedText('Name,Note\nName,"a\nb"\nAda,x\nAda,y', 'people.csv');
+    const plan = createSheetBatchPlan([source]);
+    const report = analyzeSheetBatchRecords(plan, options({ hasHeader: false }));
+    expect(
+      report.findings.map(({ sourceLocation, firstSourceLocation }) => [
+        sourceLocation,
+        firstSourceLocation,
+      ]),
+    ).toEqual([
+      ['people.csv · 原始逻辑记录 1', '合并结果的列名行'],
+      ['people.csv · 原始逻辑记录 3', 'people.csv · 原始逻辑记录 2'],
+    ]);
+    expect(analyzeSheetBatchRecords(plan, options()).findings).toHaveLength(1);
   });
 
   it('applies whitespace and case options while mapping XLSX findings to worksheet rows', () => {
@@ -126,6 +148,11 @@ describe('batch duplicate and required-field checks', () => {
       'Status',
       'Name',
       'Status',
+    ]);
+    expect(report.findings.map(({ firstSourceLocation }) => firstSourceLocation)).toEqual([
+      undefined,
+      'people.xlsx · Data!D5:E7 · 原始工作表行 6',
+      undefined,
     ]);
     expect(sources).toEqual(before);
   });
@@ -204,6 +231,7 @@ describe('batch duplicate and required-field checks', () => {
       keyColumns: [],
       requiredColumns: [],
     });
+    expect(report.findings[0]?.firstSourceLocation).toBe('remaining.csv · 原始逻辑记录 1');
     expect(mapSheetBatchRecordOptions(['Other'], selected)).toEqual({
       ...selected,
       keyColumns: [],
@@ -223,20 +251,79 @@ describe('batch duplicate and required-field checks', () => {
     expect(selected.keyColumns).toEqual(['Name']);
   });
 
-  it('returns at most 200 detail rows while reporting the complete finding count', () => {
-    const plan = createSheetBatchPlan([
-      {
-        sourceLabel: 'large.csv',
-        headers: ['Id'],
-        rows: Array.from({ length: 202 }, () => ['same']),
-      },
+  it('waits for missing parts of a compound key instead of reporting single-column duplicates', () => {
+    const remaining = {
+      sourceLabel: 'remaining.csv',
+      headers: ['Name', 'Status'],
+      rows: [
+        ['Ada', 0],
+        ['ADA', false],
+      ],
+    };
+    const plan = createSheetBatchPlan([remaining]);
+    const selected = {
+      keyColumns: ['Legacy', 'Name'],
+      requiredColumns: ['Status'],
+      hasHeader: true,
+      trimWhitespace: true,
+      ignoreCase: true,
+    };
+    expect(checkSelectedSheetBatchRecords(plan, selected)).toEqual({ missingColumns: ['Legacy'] });
+    const restored = createSheetBatchPlan([
+      remaining,
+      { sourceLabel: 'first.csv', headers: ['Legacy', 'Name'], rows: [['old', 'Ada']] },
     ]);
-
-    const report = analyzeSheetBatchRecords(plan, options());
-
-    expect(report.displayLimit).toBe(200);
-    expect(report.returnedFindingCount).toBe(200);
-    expect(report.findings).toHaveLength(200);
-    expect(report.message).toContain('共 201 条结果');
+    const resumed = checkSelectedSheetBatchRecords(restored, selected);
+    expect(resumed.missingColumns).toEqual([]);
+    expect(resumed.report?.message).toContain('跳过判重 2 行');
+    expect(resumed.report?.findings.map((entry) => entry.columnName)).toEqual(['Status']);
+    const reduced = checkSelectedSheetBatchRecords(plan, { ...selected, keyColumns: ['Name'] });
+    expect(reduced.report?.findings.map((entry) => entry.columnName)).toEqual(['Name']);
   });
+
+  it('flags missing required columns by exact name even when every key still exists', () => {
+    const plan = createSheetBatchPlan([
+      { sourceLabel: 'one.csv', headers: ['ID', 'status'], rows: [[1, false]] },
+    ]);
+    const selected = {
+      keyColumns: ['ID'],
+      requiredColumns: ['Status'],
+      hasHeader: true,
+      trimWhitespace: true,
+      ignoreCase: true,
+    };
+    expect(checkSelectedSheetBatchRecords(plan, selected)).toEqual({ missingColumns: ['Status'] });
+    expect(
+      checkSelectedSheetBatchRecords(plan, {
+        ...selected,
+        keyColumns: ['ID', 'Status'],
+        requiredColumns: ['Status', 'Phone'],
+      }),
+    ).toEqual({ missingColumns: ['Status', 'Phone'] });
+  });
+
+  it.each([30, 31, 200, 201])(
+    'keeps first matches and an accurate total for %i duplicates',
+    (count) => {
+      const plan = createSheetBatchPlan([
+        {
+          sourceLabel: 'large.csv',
+          headers: ['Id'],
+          rows: Array.from({ length: count + 1 }, () => ['same']),
+        },
+      ]);
+
+      const report = analyzeSheetBatchRecords(plan, options());
+
+      expect(report.displayLimit).toBe(200);
+      expect(report.returnedFindingCount).toBe(Math.min(200, count));
+      expect(report.findings).toHaveLength(Math.min(200, count));
+      expect(report.message).toContain(`共 ${count} 条结果`);
+      expect(
+        report.findings.every((item) => item.firstSourceLocation === 'large.csv · 原始逻辑记录 1'),
+      ).toBe(true);
+      if (count > 30) expect(report.message).not.toContain('已全部显示');
+      if (count > 200) expect(report.message).toContain('仅显示前 200 条');
+    },
+  );
 });

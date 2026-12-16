@@ -465,6 +465,41 @@ describe('WPS 字号修改与恢复的安全边界', () => {
     expect(second.original.writes).toEqual([]);
   });
 
+  it.each([
+    ['apply', 'document'],
+    ['undo', 'document'],
+    ['apply', 'readonly'],
+    ['undo', 'readonly'],
+  ] as const)(
+    '%s 在读取独立 Range 格式时 %s 变化，必须先拒绝再允许回原文重试',
+    async (phase, what) => {
+      const { app, document, host, original, rangeFor } = setup();
+      const range = rangeFor(original);
+      const selectionRange = rangeFor(original);
+      vi.spyOn(selectionRange, 'Duplicate', 'get').mockReturnValue(range);
+      vi.spyOn(app.Selection!, 'Range', 'get').mockReturnValue(selectionRange);
+      const before = await host.readSelection();
+      const apply = () => host.apply({ type: 'text.resize', size: 22 }, before);
+      const receipt = phase === 'undo' ? await apply() : undefined;
+      vi.spyOn(range.Font, 'Size', 'get').mockImplementationOnce(() => {
+        if (what === 'document')
+          app.ActiveDocument = { ...document, FullName: 'C:/other/通知.docx' };
+        else document.ReadOnly = true;
+        return original.size;
+      });
+      const attempt = () => (receipt ? host.undo(receipt) : apply());
+      const error = await attempt().catch((cause: unknown) => cause);
+      expect(original.writes).toEqual(receipt ? [22] : []);
+      expect(error).toMatchObject({
+        code: what === 'document' ? 'STALE_SELECTION' : 'UNAVAILABLE',
+      });
+      app.ActiveDocument = document;
+      document.ReadOnly = false;
+      await attempt();
+      expect(original.writes).toEqual(receipt ? [22, 18] : [22]);
+    },
+  );
+
   it('独立 Range 与刚读到的选区不一致时不写入', async () => {
     const { host, app, original, other, selectionFor, rangeFor } = setup();
     const before = await host.readSelection();
@@ -545,7 +580,7 @@ describe('WPS 字号修改与恢复的安全边界', () => {
     expect(original).toMatchObject({ size: 18, writes: [22, 18] });
   });
 
-  it('新的修改使旧恢复凭证失效，最新凭证只恢复最近一步', async () => {
+  it('新的修改使未保留的旧恢复凭证失效，最新凭证只恢复最近一步', async () => {
     const { host, original } = setup();
     const first = await host.apply({ type: 'text.resize', size: 22 }, await host.readSelection());
     const second = await host.apply({ type: 'text.resize', size: 26 }, await host.readSelection());
@@ -554,6 +589,21 @@ describe('WPS 字号修改与恢复的安全边界', () => {
     expect(original.size).toBe(26);
     await host.undo(second);
     expect(original).toMatchObject({ size: 22, writes: [22, 26, 22] });
+  });
+
+  it('真实 runner 保留连续字号修改并逐步恢复原始设置', async () => {
+    const { host, original } = setup();
+    const runner = new TaskRunner(host, new FeatureRegistry(features));
+    const first = await runner.prepare('text.enlarge', { fontSize: 22 });
+    await runner.execute(first.id);
+    const second = await runner.prepare('text.enlarge', { fontSize: 26 });
+    await runner.execute(second.id);
+    expect(runner.undoHistory.map(({ id }) => id)).toEqual([second.id, first.id]);
+    await runner.undo();
+    expect(original).toMatchObject({ size: 22, writes: [22, 26, 22] });
+    await runner.undo();
+    expect(original).toMatchObject({ size: 18, writes: [22, 26, 22, 18] });
+    expect(runner.canUndo).toBe(false);
   });
 
   it('关闭适配器后，旧预览与恢复凭证均不能继续操作', async () => {
@@ -833,6 +883,29 @@ describe('WPS 表格换行能力关闭', () => {
     expect(copy).toMatch(/^C:\\work\\费用-操作前备份-.+\.xlsx$/u);
     expect(runner.getFileBackup().bytes).toEqual(bytes);
     expect(state.writes.length).toBeGreaterThan(0);
+  });
+
+  it('打印预览包装保留表格连续修改的恢复栈与只读选区摘要', async () => {
+    const { state, host, app } = sheetFixture();
+    const decorated = withWpsPrintPreview(host, () => app);
+    const runner = new TaskRunner(
+      decorated,
+      new FeatureRegistry([autofitColumns, emphasizeHeader]),
+    );
+    const before = await host.readSelection({ includeSheetLayout: true });
+    expect(await decorated.readSelectionSummary!()).toEqual({
+      documentName: '费用.xlsx',
+      targetId: '费用!$B$2:$C$3',
+    });
+    const first = await runner.prepare('sheet.autofit');
+    await runner.execute(first.id);
+    const second = await runner.prepare('sheet.header');
+    await runner.execute(second.id);
+    expect(runner.undoHistory.map(({ id }) => id)).toEqual([second.id, first.id]);
+    expect(state.bold).toEqual([true, true]);
+    await runner.undo(first.id);
+    expect(runner.canUndo).toBe(false);
+    expect(await host.readSelection({ includeSheetLayout: true })).toEqual(before);
   });
 
   it('不再声明换行能力，保留相邻表格能力并提供原生处理指引', () => {

@@ -1,8 +1,9 @@
 import * as XLSX from '@e965/xlsx';
 import { DOMParser } from '@xmldom/xmldom';
 import JSZip from 'jszip';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  analyzeSheetBatchRecords,
   analyzeSheetNormalization,
   createSheetBatchExportTable,
   createSheetBatchPlan,
@@ -11,10 +12,69 @@ import {
   readXlsxRange,
   serializeSheetBatchXlsx,
 } from './index';
+import { prepareSheetBatchXlsx } from './xlsx';
 
 vi.mock('@e965/xlsx', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@e965/xlsx')>()),
 }));
+
+beforeEach(() => vi.stubGlobal('DOMParser', DOMParser));
+afterEach(() => vi.unstubAllGlobals());
+
+async function createWorkbookBytesWithSharedFormula(
+  masterFormula: string,
+  cachedValue = '',
+  options: {
+    masterRef?: string;
+    masterIndex?: string;
+    slaveIndex?: string;
+    slaveType?: string;
+    singleQuotedIndex?: boolean;
+    independentFormula?: string;
+    definedNames?: string[];
+    transformSheet?: (xml: string) => string;
+    transformRelationships?: (xml: string) => string;
+  } = {},
+): Promise<ArrayBuffer> {
+  const workbook = XLSX.utils.book_new();
+  const data = XLSX.utils.aoa_to_sheet([
+    ['Formula', 'Control'],
+    [null, 'B2'],
+    [null, 'B3'],
+    [null, 'B4'],
+  ]);
+  data.A4 = { t: 'n', f: options.independentFormula ?? 'IF(B3="B3",1,0)', v: 1 };
+  XLSX.utils.book_append_sheet(workbook, data, 'Data');
+  workbook.Workbook = {
+    Names: options.definedNames?.map((name) => ({ Name: name, Ref: 'Data!$B$2' })),
+  };
+  const zip = await JSZip.loadAsync(XLSX.write(workbook, { type: 'array', bookType: 'xlsx' }));
+  const part = 'xl/worksheets/sheet1.xml';
+  const xml = await zip.file(part)!.async('string');
+  const masterRef = options.masterRef ?? 'A2:A3';
+  const masterIndex = options.masterIndex ?? '0';
+  const slaveIndex = options.slaveIndex ?? '0';
+  const slaveType = options.slaveType ?? 'n';
+  const escapeXml = (value: string) =>
+    value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  const master = `<c r="A2" t="n"><f t="shared" ref="${masterRef}" si="${masterIndex}">${escapeXml(masterFormula)}</f><v>1</v></c>`;
+  const indexAttribute = options.singleQuotedIndex ? `si='${slaveIndex}'` : `si="${slaveIndex}"`;
+  const slave = `<c r="A3" t="${slaveType}"><f t="shared" ${indexAttribute}/>${
+    cachedValue ? `<v>${escapeXml(cachedValue)}</v>` : ''
+  }</c>`;
+  const sheetXml = xml
+    .replace('<row r="2">', `<row r="2">${master}`)
+    .replace('<row r="3">', `<row r="3">${slave}`);
+  zip.file(part, options.transformSheet?.(sheetXml) ?? sheetXml);
+  if (options.transformRelationships) {
+    const relationshipPart = 'xl/_rels/workbook.xml.rels';
+    zip.file(
+      relationshipPart,
+      options.transformRelationships(await zip.file(relationshipPart)!.async('string')),
+    );
+  }
+  return zip.generateAsync({ type: 'arraybuffer' });
+}
 
 function createWorkbookBytes(): ArrayBuffer {
   const workbook = XLSX.utils.book_new();
@@ -96,6 +156,59 @@ function createStringWorkbookBytes(useSharedStrings: boolean): ArrayBuffer {
 }
 
 describe('XLSX workbook inspection and range import', () => {
+  it.each([
+    [5, 'portrait', true],
+    [11, 'landscape', true],
+    [24, 'landscape', false],
+  ] as const)(
+    'A4 打印 %i 列时保留全部表格值和样式，极宽的表不强制缩小',
+    async (count, orientation, fit) => {
+      const columns = Array.from({ length: count }, (_, i) => `字段${i}`);
+      const rows = [
+        ['=1+1', '一\n二', 0, false, ''],
+        ['new', null, 30, true, '0001'],
+      ];
+      const ordinary = await JSZip.loadAsync(serializeSheetBatchXlsx(columns, rows));
+      const output = await JSZip.loadAsync(
+        serializeSheetBatchXlsx(columns, rows, { a4Print: true }),
+        { checkCRC32: true },
+      );
+      expect(Object.keys(output.files)).toEqual(Object.keys(ordinary.files));
+      const sheetPath = 'xl/worksheets/sheet1.xml';
+      const bookPath = 'xl/workbook.xml';
+      for (const name of Object.keys(ordinary.files)) {
+        if (name === sheetPath || name === bookPath) continue;
+        expect(await output.file(name)!.async('string')).toBe(
+          await ordinary.file(name)!.async('string'),
+        );
+      }
+      const parser = new DOMParser();
+      const sheet = parser.parseFromString(await output.file(sheetPath)!.async('string'));
+      const page = sheet.getElementsByTagName('pageSetup')[0]!;
+      expect(page.getAttribute('orientation')).toBe(orientation);
+      expect(page.getAttribute('paperSize')).toBe('9');
+      expect(page.getAttribute('fitToWidth')).toBe(fit ? '1' : '');
+      expect(page.getAttribute('fitToHeight')).toBe(fit ? '0' : '');
+      expect(sheet.getElementsByTagName('pageSetUpPr')[0]?.getAttribute('fitToPage')).toBe(
+        fit ? '1' : undefined,
+      );
+      const book = parser.parseFromString(await output.file(bookPath)!.async('string'));
+      const title = book.getElementsByTagName('definedName')[0]!;
+      expect(title.getAttribute('localSheetId')).toBe('0');
+      expect(title.getAttribute('name')).toBe('_xlnm.Print_Titles');
+      expect(title.textContent).toBe("'合并结果'!$1:$1");
+      book.documentElement.removeChild(title.parentNode!);
+      sheet.documentElement.removeChild(page);
+      if (fit) sheet.documentElement.removeChild(sheet.getElementsByTagName('sheetPr')[0]!);
+      expect(book.toString()).toBe(
+        parser.parseFromString(await ordinary.file(bookPath)!.async('string')).toString(),
+      );
+      expect(sheet.toString()).toBe(
+        parser.parseFromString(await ordinary.file(sheetPath)!.async('string')).toString(),
+      );
+    },
+  );
+
   it('lists worksheets and reads a selected range with typed values and source rows', () => {
     const bytes = createWorkbookBytes();
 
@@ -141,6 +254,24 @@ describe('XLSX workbook inspection and range import', () => {
     expect(stored.E2?.f).toBeUndefined();
   });
 
+  it('keeps named worksheet exports compatible with compact A4 output and quoted print titles', async () => {
+    const name = "对账 O'Brien";
+    const plain = serializeSheetBatchXlsx(['列'], [['_x0041_']], name);
+    expect(inspectXlsxWorkbook(plain, 'named.xlsx').map(({ name }) => name)).toEqual([name]);
+    expect(readXlsxRange(plain, 'named.xlsx', name, 'A1:A2').rows).toEqual([['_x0041_']]);
+    const { bytes } = prepareSheetBatchXlsx(['列'], [['保留\r\n换行']], {
+      sheetName: name,
+      a4Print: 'compact',
+    });
+    const zip = await JSZip.loadAsync(bytes);
+    const workbook = await zip.file('xl/workbook.xml')!.async('string');
+    const document = new DOMParser().parseFromString(workbook, 'application/xml');
+    expect(document.getElementsByTagName('definedName').item(0)?.textContent).toBe(
+      "'对账 O''Brien'!$1:$1",
+    );
+    expect(readXlsxRange(bytes, 'named.xlsx', name, 'A1:A2').rows).toEqual([['保留\r\n换行']]);
+  });
+
   it('preserves literal SpreadsheetML escape text and actual control characters', async () => {
     const values = [
       'literal _x0041_',
@@ -148,7 +279,7 @@ describe('XLSX workbook inspection and range import', () => {
       'literal _x005F_x0041_',
       'literal _X0041_',
       'actual carriage return\r and line feed\n',
-      'actual CRLF\r\n normalizes to LF',
+      'actual CRLF\r\n remains exact',
       'literal XML entities &amp; &#65; &gt;',
     ];
     const bytes = serializeSheetBatchXlsx(
@@ -160,14 +291,12 @@ describe('XLSX workbook inspection and range import', () => {
 
     expect(worksheetXml).toContain('literal _x005F_x0041_');
     expect(worksheetXml).toContain('literal _x005F_x000D_');
-    expect(worksheetXml).toContain('literal _x005F_x005F_x0041_');
+    expect(worksheetXml).toContain('literal _x005F_x005F_x005F_x0041_');
     expect(worksheetXml).toContain('literal _x005F_X0041_');
     expect(worksheetXml).toContain('actual carriage return_x000d_ and line feed\n');
-    expect(readXlsxRange(bytes, 'escaped.xlsx', '合并结果', 'A1:A8').rows).toEqual([
-      ...values.slice(0, 5).map((value) => [value]),
-      ['actual CRLF\n normalizes to LF'],
-      ['literal XML entities &amp; &#65; &gt;'],
-    ]);
+    expect(readXlsxRange(bytes, 'escaped.xlsx', '合并结果', 'A1:A8').rows).toEqual(
+      values.map((value) => [value]),
+    );
   });
 
   it.each([
@@ -198,6 +327,204 @@ describe('XLSX workbook inspection and range import', () => {
 
     const bytes = await zip.generateAsync({ type: 'arraybuffer' });
     expect(readXlsxRange(bytes, 'literal.xlsx', 'Data', 'A1:A2').rows).toEqual([[value]]);
+  });
+
+  it('preserves literal spreadsheet escapes, entity text and control characters independently', async () => {
+    const columns = ['列_x0041_', '来源文件', '数值'];
+    const rows = [
+      ['item_x0020_2', '汇总_x000D_&amp;.xlsx', 0],
+      ['_x005F_x000A_', '_xD83D__xDE00_😀', false],
+      ['_x0041_x0042_', ' &amp; &#65; &#x41; &lt; &quot; &apos; ', ''],
+      ['_x000D_\r\n换行\r_XX_', '="_x0041_"&"<f>"', undefined],
+      ['<![CDATA[样本]]>', `\t$& $' $\` <>&_x0001_\u0001 `, true],
+      ['_x0041\r', '_X004B_混合_x00af_', 4],
+    ];
+    const bytes = serializeSheetBatchXlsx(columns, rows, { a4Print: 'compact' });
+    const zip = await JSZip.loadAsync(bytes, { checkCRC32: true });
+    const sheet = new DOMParser().parseFromString(
+      await zip.file('xl/worksheets/sheet1.xml')!.async('string'),
+    );
+    expect(sheet.getElementsByTagName('f')).toHaveLength(0);
+    const cells = new Map(
+      Array.from(sheet.getElementsByTagName('c'), (cell) => [cell.getAttribute('r'), cell]),
+    );
+    expect(cells.get('A2')!.getElementsByTagName('t')[0]?.textContent).toBe('item_x005F_x0020_2');
+    expect(cells.get('A5')!.hasAttribute('s')).toBe(true);
+    expect(cells.get('B4')!.getElementsByTagName('t')[0]?.getAttribute('xml:space')).toBe(
+      'preserve',
+    );
+    expect(cells.has('C5')).toBe(false);
+    const read = readXlsxRange(bytes, 'output.xlsx', '合并结果', 'A1:C7');
+    expect(read.sourceHeaders).toEqual(columns);
+    expect(read.rows).toStrictEqual(rows);
+  });
+
+  it('applies the Excel text length limit to the original value before escape expansion', () => {
+    const value = '_x0020_'.padEnd(32_767, 'a');
+    const { bytes, longTextCells } = prepareSheetBatchXlsx(['Name'], [[value]]);
+    expect(longTextCells).toEqual([{ address: 'A2', text: value }]);
+    expect(readXlsxRange(bytes, 'limit.xlsx', '合并结果', 'A1:A2').rows).toEqual([[value]]);
+    expect(() => serializeSheetBatchXlsx(['Name'], [[value + 'b']])).toThrow(/32767/u);
+  });
+
+  it('keeps an escape-like prefix separate from a control when a host saves the text again', async () => {
+    const rows = [['_x0041\r'], ['a_x0042\u0001b_x0043\r\nlast'], ['_x0041_'], ['<![CDATA[']];
+    const bytes = serializeSheetBatchXlsx(['编号'], rows);
+    const zip = await JSZip.loadAsync(bytes);
+    const sheet = new DOMParser().parseFromString(
+      await zip.file('xl/worksheets/sheet1.xml')!.async('string'),
+    );
+    const cells = Array.from(sheet.getElementsByTagName('c'));
+    const parts = (index: number) =>
+      Array.from(cells[index]!.getElementsByTagName('t'), (node) => node.textContent);
+    expect(parts(1)).toEqual(['_x005F_x0041', '_x000D_']);
+    expect(parts(2)).toEqual(['a_x005F_x0042', '_x0001_b_x005F_x0043', '_x000D_\nlast']);
+    expect(parts(3)).toEqual(['_x005F_x0041_']);
+    expect(readXlsxRange(bytes, 'sample.xlsx', '合并结果', 'A1:A5').rows).toEqual(rows);
+  });
+
+  it('reads escaped text once in all three storage forms on the selected worksheet', async () => {
+    const cases = [
+      ['a\r\nb\rc', 'a\nb\nc'],
+      ['a_x000d_\nb', 'a\r\nb'],
+      ['a&#013;&#10;b', 'a\r\nb'],
+      ['a&#x0D;\nb', 'a\r\nb'],
+      ['&amp;amp; &#x1F600;', '&amp; 😀'],
+      ['_x005F_x0041_', '_x0041_'],
+      ['_X0041_', '_X0041_'],
+      ['_x0041_x000D_', 'Ax000D_'],
+    ] as const;
+    const workbook = XLSX.utils.book_new();
+    const table = [['Shared', 'String', 'Inline'], ...cases.map((_, i) => [`s${i}`, 'b', 'c'])];
+    for (const name of ['First', 'Second']) {
+      XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(table), name);
+    }
+    const zip = await JSZip.loadAsync(
+      XLSX.write(workbook, { type: 'array', bookType: 'xlsx', bookSST: true }),
+    );
+    // Sheet names are in the opposite order to their worksheet part numbers.
+    const rels = 'xl/_rels/workbook.xml.rels';
+    zip.file(
+      rels,
+      (await zip.file(rels)!.async('string')).replace(
+        /sheet([12])\.xml/gu,
+        (_, number) => `sheet${3 - Number(number)}.xml`,
+      ),
+    );
+    const strings = 'xl/sharedStrings.xml';
+    const path = 'xl/worksheets/sheet1.xml';
+    let shared = await zip.file(strings)!.async('string');
+    let xml = await zip.file(path)!.async('string');
+    cases.forEach(([raw], i) => {
+      shared = shared.replace(`<t>s${i}</t>`, `<t>${raw}</t>`);
+      xml = xml.replace(
+        new RegExp(`<c r="B${i + 2}".*?</c><c r="C${i + 2}".*?</c>`, 'u'),
+        `<c t="str" r="B${i + 2}"><v>${raw}</v></c><c r="C${i + 2}" t="inlineStr"><is><t>${raw}</t></is></c>`,
+      );
+    });
+    zip.file(strings, shared);
+    zip.file(
+      path,
+      xml.replace(
+        '</sheetData>',
+        '<row r="10"><c r="A10"/><c r="B10" t="str"><f>UPPER(A1)</f><v>_x000D_</v></c>' +
+          '<c r="C10" t="inlineStr"><is><r><t>_x00</t></r><r><t>41_</t></r></is></c></row></sheetData>',
+      ),
+    );
+    const bytes = await zip.generateAsync({ type: 'arraybuffer' });
+    expect(readXlsxRange(bytes, 'reordered.xlsx', 'Second', 'A1:C10').rows).toStrictEqual([
+      ...cases.map(([, value]) => [value, value, value]),
+      [undefined, '=UPPER(A1)', '_x0041_'],
+    ]);
+    expect(readXlsxRange(bytes, 'reordered.xlsx', 'First', 'B1:C2').rows).toStrictEqual([
+      ['b', 'c'],
+    ]);
+  });
+
+  it('reads real shared-string boundaries, case and XML line endings after native Save As', async () => {
+    const workbook = XLSX.utils.book_new();
+    const rows = [['Code'], ['first'], ['second'], ['third'], ['fourth'], ['fifth'], ['sixth']];
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(rows), 'Data');
+    const zip = await JSZip.loadAsync(
+      XLSX.write(workbook, { type: 'array', bookType: 'xlsx', bookSST: true }),
+    );
+    const path = 'xl/sharedStrings.xml';
+    const original = await zip.file(path)!.async('string');
+    zip.file(
+      path,
+      original
+        .replace('<t>first</t>', '<t>_X004B_混合_x005F_x00af_ &amp;amp; _x0041_</t>')
+        .replace(
+          '<t>second</t>',
+          '<r><t>_x0041</t></r><r><rPr><sz val="12"/><rFont val="Calibri"/></rPr><t>_x000D_</t></r>',
+        )
+        .replace('<t>third</t>', '<t xml:space="preserve">_x005f_x000D_&#13;&#10;换行&#13;_XX_</t>')
+        .replace('<t>fourth</t>', '<t>_x005F_x000D__x000D_\r\n换行_x000D__XX_</t>')
+        .replace('<t>fifth</t>', '<r><t>_x00</t></r><r><t>41_</t></r>')
+        .replace('<t>sixth</t>', '<t>_x0041_x000D_</t>'),
+    );
+    const bytes = await zip.generateAsync({ type: 'arraybuffer' });
+    expect(readXlsxRange(bytes, 'saved.xlsx', 'Data', 'A1:A7').rows).toStrictEqual([
+      ['_X004B_混合_x00af_ &amp; A'],
+      ['_x0041\r'],
+      ['_x000D_\r\n换行\r_XX_'],
+      ['_x000D_\r\n换行\r_XX_'],
+      ['_x0041_'],
+      ['Ax000D_'],
+    ]);
+  });
+
+  it('keeps all runs at the cell font and size across repeated control boundaries', async () => {
+    const value = 'a_x0042\u0001b_x0043\r\nlast';
+    const bytes = serializeSheetBatchXlsx(['编号', '长文本'], [[value, value.padEnd(410, '甲')]], {
+      a4Print: 'compact',
+    });
+    const zip = await JSZip.loadAsync(bytes);
+    const sheet = new DOMParser().parseFromString(
+      await zip.file('xl/worksheets/sheet1.xml')!.async('string'),
+    );
+    for (const [address, size] of [
+      ['A2', '12'],
+      ['B2', '9.5'],
+    ] as const) {
+      const cell = Array.from(sheet.getElementsByTagName('c')).find(
+        (item) => item.getAttribute('r') === address,
+      );
+      const runs = Array.from(cell!.getElementsByTagName('r'));
+      expect(runs).toHaveLength(3);
+      for (const run of runs) {
+        expect(run.getElementsByTagName('rFont')[0]?.getAttribute('val')).toBe('Calibri');
+        expect(run.getElementsByTagName('sz')[0]?.getAttribute('val')).toBe(size);
+      }
+    }
+  });
+
+  it('distinguishes a shared empty string from an absent cell across import and fresh export', async () => {
+    const workbook = XLSX.utils.book_new();
+    const headers = ['Empty', 'Absent', 'Zero', 'Boolean', 'Literal'];
+    const values = ['', undefined, 0, false, '=1+1'];
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([headers, values]), 'Saved');
+    const source = XLSX.write(workbook, {
+      type: 'array',
+      bookType: 'xlsx',
+      bookSST: true,
+    }) as ArrayBuffer;
+    const inspect = async (bytes: ArrayBuffer) => {
+      const zip = await JSZip.loadAsync(bytes, { checkCRC32: true });
+      const doc = new DOMParser().parseFromString(
+        await zip.file('xl/worksheets/sheet1.xml')!.async('string'),
+      );
+      const cells = Array.from(doc.getElementsByTagName('c'));
+      expect(cells.some((cell) => cell.getAttribute('r') === 'B2')).toBe(false);
+      expect(doc.getElementsByTagName('f')).toHaveLength(0);
+      return cells.find((cell) => cell.getAttribute('r') === 'A2')!.getAttribute('t');
+    };
+    expect(await inspect(source)).toBe('s');
+    const read = readXlsxRange(source, 'saved.xlsx', 'Saved', 'A1:E2');
+    expect(read.rows).toStrictEqual([values]);
+    const fresh = serializeSheetBatchXlsx(read.sourceHeaders, read.rows);
+    expect(['str', 'inlineStr']).toContain(await inspect(fresh));
+    expect(readXlsxRange(fresh, 'fresh.xlsx', '合并结果', 'A1:E2').rows).toStrictEqual([values]);
   });
 
   it('isolates fresh output formats after reading a real uploaded workbook', async () => {
@@ -479,6 +806,8 @@ describe('XLSX workbook inspection and range import', () => {
 
   it.each([
     ['中文', '汉'.repeat(20), true, '39'],
+    ['other wide capitals', 'ADGHNOQUV'.repeat(3) + 'ZZ', true, '39'],
+    ['ordinary filename', 'amount-number.xlsx', false, ''],
     ['全宽', 'Ａ'.repeat(10), true, '39'],
     ['tab', 'a\tb'.repeat(4), true, '39'],
     ['CRLF/CR/LF with a trailing blank line', 'first\r\nsecond\rlast\n', true, '75'],
@@ -504,17 +833,193 @@ describe('XLSX workbook inspection and range import', () => {
         .find((r) => r.getAttribute('r') === '2')!
         .getAttribute('ht'),
     ).toBe(height);
-    // The library reader normalizes decoded CRLF to LF. Verify the actual
-    // stored text independently so that reader behavior cannot hide a rewrite.
+    // Check storage separately so a matching reader bug cannot hide a rewrite.
     const storedText = cell
       .getElementsByTagName('v')[0]!
       .textContent!.replace(/_x([\da-fA-F]{4})_/gu, (_match, code: string) =>
         String.fromCharCode(Number.parseInt(code, 16)),
       );
     expect(storedText).toBe(value);
-    expect(readXlsxRange(bytes, 'text.xlsx', '合并结果', 'A1:A2').rows).toEqual([
-      [value.replace(/\r\n/gu, '\n')],
+    expect(readXlsxRange(bytes, 'text.xlsx', '合并结果', 'A1:A2').rows).toEqual([[value]]);
+  });
+
+  it('wraps runs of wide letters beside populated cells without altering the text', async () => {
+    const rows = [
+      ['W'.repeat(30), 'RIGHT'],
+      ['M'.repeat(26) + 'ENDM', 'SIDE'],
+      ['0'.repeat(30), 'TAIL'],
+    ];
+    const { bytes, longTextCells } = prepareSheetBatchXlsx(['内容', '邻列'], rows, {
+      a4Print: true,
+    });
+    expect(longTextCells).toEqual([]);
+    expect(readXlsxRange(bytes, 'wide.xlsx', '合并结果', 'A1:B4').rows).toEqual(rows);
+    const zip = await JSZip.loadAsync(bytes, { checkCRC32: true });
+    const sheet = new DOMParser().parseFromString(
+      await zip.file('xl/worksheets/sheet1.xml')!.async('string'),
+    );
+    const cells = Array.from(sheet.getElementsByTagName('c'));
+    expect(
+      cells.filter((cell) => cell.hasAttribute('s')).map((cell) => cell.getAttribute('r')),
+    ).toEqual(['A2', 'A3']);
+    expect(
+      Array.from(sheet.getElementsByTagName('row')).map((row) => row.getAttribute('ht')),
+    ).toEqual(['', '39', '39', '']);
+  });
+
+  it('reports each cell that exceeds the row height cap, including headers and blank lines', async () => {
+    const fits = Array(22).fill('一').join('\n');
+    const exceeds = `${fits}\n`;
+    const special = ' 文字🟢\t\n' + Array(30).fill('二').join('\n') + '\n末行END32 ';
+    const headers = ['备注', exceeds];
+    const rows = [
+      [fits, '普通'],
+      [special, exceeds],
+      ['普通', '尾'],
+    ];
+    const { bytes, longTextCells } = prepareSheetBatchXlsx(headers, rows);
+    expect(longTextCells).toEqual([
+      { address: 'B1', text: exceeds },
+      { address: 'A3', text: special },
+      { address: 'B3', text: exceeds },
     ]);
+    expect(readXlsxRange(bytes, 'long.xlsx', '合并结果', 'A1:B4')).toMatchObject({
+      sourceHeaders: headers,
+      rows,
+    });
+    const zip = await JSZip.loadAsync(bytes, { checkCRC32: true });
+    const sheet = new DOMParser().parseFromString(
+      await zip.file('xl/worksheets/sheet1.xml')!.async('string'),
+    );
+    expect(
+      Array.from(sheet.getElementsByTagName('row')).map((row) => row.getAttribute('ht')),
+    ).toEqual(['409.5', '399', '409.5', '']);
+  });
+
+  it('keeps ordinary A4 identical and compacts only bounded long cells when requested', async () => {
+    const lines = (n: number) => Array.from({ length: n }, (_, i) => `项目${i + 1}`).join('\n');
+    const columns = ['原值', '新值', '日期', `${lines(22)}\n`];
+    const date = new Date('2024-02-29T12:34:56.007Z');
+    const rows = [
+      ['00042', '', date, false],
+      [` =1+1\n${lines(31)} `, `第一行\n\n${lines(21)}`, date, '邻列'],
+      [lines(22), lines(33), date, 'x'.repeat(32_767)],
+    ];
+    const ordinary = prepareSheetBatchXlsx(columns, rows, { a4Print: true });
+    const compact = prepareSheetBatchXlsx(columns, rows, { a4Print: 'compact' });
+    expect(compact.longTextCells).toEqual(ordinary.longTextCells);
+    expect(compact.longTextCells.map((cell) => cell.address)).toEqual([
+      'D1',
+      'A3',
+      'B3',
+      'B4',
+      'D4',
+    ]);
+    expect(readXlsxRange(compact.bytes, 'compact.xlsx', '合并结果', 'A1:D4')).toMatchObject({
+      sourceHeaders: columns,
+      rows,
+    });
+    const parse = async (bytes: ArrayBuffer) => {
+      const zip = await JSZip.loadAsync(bytes, { checkCRC32: true });
+      const parser = new DOMParser();
+      return {
+        sheet: parser.parseFromString(await zip.file('xl/worksheets/sheet1.xml')!.async('string')),
+        styles: parser.parseFromString(await zip.file('xl/styles.xml')!.async('string')),
+      };
+    };
+    const original = await parse(ordinary.bytes);
+    expect(original.styles.getElementsByTagName('font')).toHaveLength(1);
+    expect(original.sheet.getElementsByTagName('pageMargins')).toHaveLength(0);
+    const { sheet, styles } = await parse(compact.bytes);
+    expect(sheet.getElementsByTagName('f')).toHaveLength(0);
+    expect(sheet.getElementsByTagName('pageMargins')[0]!.getAttribute('left')).toBe('0.25');
+    expect(sheet.getElementsByTagName('pageSetup')[0]!.hasAttribute('fitToWidth')).toBe(false);
+    expect(Array.from(sheet.getElementsByTagName('row'), (r) => r.getAttribute('ht'))).toEqual([
+      '409.5',
+      '18',
+      '409.5',
+      '409.5',
+    ]);
+    expect(Array.from(sheet.getElementsByTagName('col'), (c) => c.getAttribute('width'))).toEqual([
+      '11',
+      '11',
+      '27',
+      '33',
+    ]);
+    expect(Array.from(styles.getElementsByTagName('sz'), (s) => s.getAttribute('val'))).toEqual([
+      '12',
+      '9.5',
+    ]);
+    const xfs = styles.getElementsByTagName('cellXfs')[0]!.getElementsByTagName('xf');
+    const smaller: string[] = [];
+    for (const cell of Array.from(sheet.getElementsByTagName('c'))) {
+      const xf = xfs[Number(cell.getAttribute('s') || 0)]!;
+      if (xf.getAttribute('fontId') === '0') continue;
+      expect(xf.getAttribute('fontId')).toBe('1');
+      expect(xf.getAttribute('applyFont')).toBe('1');
+      expect(xf.getElementsByTagName('alignment')[0]!.getAttribute('wrapText')).toBe('1');
+      expect(xf.getElementsByTagName('alignment')[0]!.getAttribute('vertical')).toBe('top');
+      smaller.push(cell.getAttribute('r')!);
+    }
+    expect(smaller).toEqual(['D1', 'A3', 'B3']);
+    expect(compact.compactedCount).toBe(3);
+    expect(() =>
+      prepareSheetBatchXlsx(['X'], [['x'.repeat(32_768)]], { a4Print: 'compact' }),
+    ).toThrow('32767');
+  });
+
+  it('sizes each multiline column by the widest printed line, keeping neighboring log columns on the page', async () => {
+    const lines = Array(31).fill('项目01').concat('末行END32').join('\r\n');
+    const columns = [
+      '来源文件',
+      '来源工作表',
+      '来源范围',
+      '原始记录号',
+      '列名',
+      '原值',
+      '新值',
+      '规则',
+    ];
+    const rows = [['wide.csv', '', '', 3, '内容', ` ${lines} `, lines, '去除文本首尾空格']];
+    const result = prepareSheetBatchXlsx(columns, rows, { a4Print: 'compact' });
+    expect(result.compactedCount).toBe(2);
+    expect(result.longTextCells.map((cell) => cell.address)).toEqual(['F2', 'G2']);
+    const zip = await JSZip.loadAsync(result.bytes, { checkCRC32: true });
+    const xml = await zip.file('xl/worksheets/sheet1.xml')!.async('string');
+    const sheet = new DOMParser().parseFromString(xml);
+    expect(Array.from(sheet.getElementsByTagName('col'), (c) => c.getAttribute('width'))).toEqual([
+      '11',
+      '11',
+      '11',
+      '11',
+      '11',
+      '13',
+      '12',
+      '11',
+    ]);
+    expect(sheet.getElementsByTagName('pageSetup')[0]!.getAttribute('orientation')).toBe(
+      'landscape',
+    );
+    expect(sheet.getElementsByTagName('pageSetup')[0]!.hasAttribute('fitToWidth')).toBe(false);
+  });
+
+  it('keeps a single font when fixed dimensions are requested without any compactable text', async () => {
+    const bytes = serializeSheetBatchXlsx(
+      ['编号', '内容'],
+      [
+        ['001', '甲\n乙'],
+        ['002', ''],
+      ],
+      { a4Print: 'compact' },
+    );
+    const zip = await JSZip.loadAsync(bytes, { checkCRC32: true });
+    expect(await zip.file('xl/styles.xml')!.async('string')).toContain('<fonts count="1">');
+    const xml = await zip.file('xl/worksheets/sheet1.xml')!.async('string');
+    expect(xml).toContain('width="11"');
+    expect(xml).toContain('ht="18"');
+    expect(xml).toContain('ht="39"');
+    expect(xml).toContain('fitToWidth="1"');
+    expect(xml).toContain('<c r="B3" t="str"><v></v></c>');
   });
 
   it('wraps long headers and caps row height without truncating the maximum supported text', async () => {
@@ -1047,6 +1552,122 @@ describe('XLSX workbook inspection and range import', () => {
     },
   );
 
+  it.each([
+    [false, 45351.0000231481, 46354.297326388885],
+    [true, 43889.0000231481, 44892.297326388885],
+  ] as const)(
+    'keeps external numeric dates exact through import and export (date1904=%s)',
+    (date1904, first, second) => {
+      const book = XLSX.utils.book_new();
+      book.Workbook = { WBProps: { date1904 } };
+      const z = 'yyyy-mm-dd hh:mm:ss.000';
+      XLSX.utils.book_append_sheet(
+        book,
+        {
+          '!ref': 'B3:D5',
+          B3: { t: 's', v: 'Created' },
+          C3: { t: 's', v: 'Amount' },
+          D3: { t: 's', v: 'Formula' },
+          B4: { t: 'n', v: first, z },
+          B5: { t: 'n', v: second, z },
+          C4: { t: 'n', v: first },
+          C5: { t: 'n', v: second },
+          D4: { t: 'n', v: first, z, f: 'B4' },
+        },
+        'Data',
+      );
+      const bytes = XLSX.write(book, { type: 'array', bookType: 'xlsx', bookSST: true });
+      const input = readXlsxRange(bytes, 'external.xlsx', 'Data', 'B3:D5');
+      const rows = [
+        [new Date('2024-02-29T00:00:02.000Z'), first, '=B4'],
+        [new Date('2026-11-28T07:08:09.000Z'), second, undefined],
+      ];
+      expect(input.rows).toStrictEqual(rows);
+      const output = serializeSheetBatchXlsx(input.sourceHeaders, input.rows);
+      const cells = XLSX.read(output, { type: 'array', cellDates: true, UTC: true }).Sheets[
+        '合并结果'
+      ]!;
+      expect(cells.A2).toMatchObject({ t: 'd', v: rows[0]![0], w: '2024-02-29 00:00:02' });
+      expect(cells.A3).toMatchObject({ t: 'd', v: rows[1]![0], w: '2026-11-28 07:08:09' });
+      expect(cells.C2).toMatchObject({ t: 's', v: '=B4' });
+    },
+  );
+
+  it('matches numeric and ISO dates across workbooks but keeps adjacent milliseconds distinct', async () => {
+    const book = XLSX.utils.book_new();
+    const z = 'yyyy-mm-dd hh:mm:ss.000';
+    XLSX.utils.book_append_sheet(
+      book,
+      {
+        '!ref': 'A1:A3',
+        A1: { t: 's', v: 'When' },
+        A2: { t: 'n', v: 45351.0000231481, z },
+        A3: { t: 'n', v: 45351.9999999884, z },
+      },
+      'Data',
+    );
+    const bytes = XLSX.write(book, { type: 'array', bookType: 'xlsx' });
+    const zip = await JSZip.loadAsync(bytes);
+    const part = 'xl/worksheets/sheet1.xml';
+    zip.file(
+      part,
+      (await zip.file(part)!.async('string'))
+        .replace(/<c r="A2"[^>]*>.*?<\/c>/u, '<c r="A2" t="d"><v>2024-02-29T00:00:02.000Z</v></c>')
+        .replace(/<c r="A3"[^>]*>.*?<\/c>/u, '<c r="A3" t="d"><v>2024-03-01T00:00:00.000Z</v></c>'),
+    );
+    const sources = [
+      readXlsxRange(bytes, 'numeric.xlsx', 'Data', 'A1:A3'),
+      readXlsxRange(await zip.generateAsync({ type: 'arraybuffer' }), 'iso.xlsx', 'Data', 'A1:A3'),
+    ];
+    const plan = createSheetBatchPlan(sources.map((entry) => mapXlsxRangeColumns(entry, ['When'])));
+    const report = analyzeSheetBatchRecords(plan, {
+      keyColumns: [0],
+      requiredColumns: [],
+      hasHeader: true,
+      trimWhitespace: true,
+      ignoreCase: false,
+    });
+    expect(report.findings).toMatchObject([
+      {
+        sourceLocation: 'iso.xlsx · Data!A1:A3 · 原始工作表行 2',
+        firstSourceLocation: 'numeric.xlsx · Data!A1:A3 · 原始工作表行 2',
+      },
+    ]);
+    expect(sources[0]!.rows[1]).toEqual([new Date('2024-02-29T23:59:59.999Z')]);
+    expect(sources[1]!.rows[1]).toEqual([new Date('2024-03-01T00:00:00.000Z')]);
+  });
+
+  it.each([false, true])(
+    'preserves early ISO dates alongside serials (date1904=%s)',
+    (date1904) => {
+      const book = XLSX.utils.book_new();
+      book.Workbook = { WBProps: { date1904 } };
+      const dates = ['1900-01-01', '1900-02-27', '1900-02-28', '1900-03-01'].map(
+        (day) => new Date(`${day}T00:00:02.007Z`),
+      );
+      const sheet = XLSX.utils.aoa_to_sheet([['Date'], ...dates.map((date) => [date])], {
+        cellDates: true,
+        UTC: true,
+      });
+      sheet.A6 = { t: 'n', v: 60.5, z: 'yyyy-mm-dd hh:mm:ss' };
+      sheet.B5 = { t: 's', v: 'Date' };
+      sheet.B6 = { t: 'n', v: 59.999999999, z: 'yyyy-mm-dd hh:mm:ss.000' };
+      sheet['!ref'] = 'A1:B6';
+      XLSX.utils.book_append_sheet(book, sheet, 'Data');
+      const bytes = XLSX.write(book, { type: 'array', bookType: 'xlsx', cellDates: true });
+      const read = (range: string) => readXlsxRange(bytes, 'early.xlsx', 'Data', range).rows;
+      expect(read('A1:A5')).toEqual(dates.map((date) => [date]));
+      if (date1904) {
+        expect(read('A5:B6')).toEqual([
+          [new Date('1904-03-01T12:00:00.000Z'), new Date('1904-03-01T00:00:00.000Z')],
+        ]);
+      } else {
+        expect(() => read('A5:A6')).toThrow('单元格 A6 的日期或时间序列无法还原');
+        expect(() => read('B5:B6')).toThrow('单元格 B6 的日期或时间序列无法还原');
+      }
+    },
+  );
+
   it('exports dates from a 1904 workbook in the 1900 system without shifting their instants', () => {
     const source = XLSX.utils.book_new();
     source.Workbook = { WBProps: { date1904: true } };
@@ -1223,6 +1844,350 @@ describe('XLSX workbook inspection and range import', () => {
       '文件“errors.xlsx · Data!A1:A23”的选定范围内发现 22 个 Excel 错误值，已拒绝导入。错误单元格：A2（#DIV/0!）、A3（#DIV/0!）、A4（#DIV/0!）、A5（#DIV/0!）、A6（#DIV/0!）、A7（#DIV/0!）、A8（#DIV/0!）、A9（#DIV/0!）、A10（#DIV/0!）、A11（#DIV/0!）、A12（#DIV/0!）、A13（#DIV/0!）、A14（#DIV/0!）、A15（#DIV/0!）、A16（#DIV/0!）、A17（#DIV/0!）、A18（#DIV/0!）、A19（#DIV/0!）、A20（#DIV/0!）、A21（#DIV/0!）；另有 2 个未显示。',
     );
   });
+
+  it('retains uncached expressions verbatim and refuses cached array dependents', async () => {
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(
+      book,
+      XLSX.utils.aoa_to_sheet([['Calculation'], [1], [2], [3], [4]]),
+      'Data',
+    );
+    const zip = await JSZip.loadAsync(XLSX.write(book, { type: 'array', bookType: 'xlsx' }));
+    const part = 'xl/worksheets/sheet1.xml';
+    const xml = await zip.file(part)!.async('string');
+    zip.file(
+      part,
+      xml
+        .replace(/<c r="A2"[^>]*>.*?<\/c>/u, '<c r="A2" t="n"><f>1+1</f></c>')
+        .replace(/<c r="A3"[^>]*>.*?<\/c>/u, '<c r="A3"><f>_xlfn.CONCAT(A2,A2)</f></c>')
+        .replace(
+          /<c r="A4"[^>]*>.*?<\/c>/u,
+          '<c r="A4"><f t="array" ref="A4:A5">ROW(A4:A5)</f><v>4</v></c>',
+        ),
+    );
+    const bytes = await zip.generateAsync({ type: 'arraybuffer' });
+    const source = readXlsxRange(bytes, 'formulas.xlsx', 'Data', 'A1:A4');
+    expect(source.rows).toEqual([['=1+1'], ['=_xlfn.CONCAT(A2,A2)'], ['=ROW(A4:A5)']]);
+    const output = XLSX.read(serializeSheetBatchXlsx(source.sourceHeaders, source.rows), {
+      type: 'array',
+      cellFormula: true,
+    }).Sheets['合并结果']!;
+    expect(output.A2).toMatchObject({ t: 's', v: '=1+1' });
+    expect(output.A3).toMatchObject({ t: 's', v: '=_xlfn.CONCAT(A2,A2)' });
+    for (const cell of [output.A2, output.A3, output.A4]) expect(cell.f).toBeUndefined();
+    expect(() => readXlsxRange(bytes, 'formulas.xlsx', 'Data', 'A1:A5')).toThrow(
+      '单元格 A5 属于数组公式 A4:A5',
+    );
+  });
+
+  it.each<{
+    name: string;
+    cachedValue: string;
+    options?: Parameters<typeof createWorkbookBytesWithSharedFormula>[2];
+  }>([
+    { name: 'ordinary shared index with cached value', cachedValue: '0' },
+    { name: 'no cached value', cachedValue: '' },
+    {
+      name: 'single-quoted index with leading zeroes',
+      cachedValue: '',
+      options: { slaveIndex: '00', singleQuotedIndex: true },
+    },
+    {
+      name: 'omitted dependent address',
+      cachedValue: '0',
+      options: { transformSheet: (xml) => xml.replace('<c r="A3"', '<c') },
+    },
+    {
+      name: 'omitted master and dependent addresses',
+      cachedValue: '0',
+      options: { transformSheet: (xml) => xml.replace(/<c r="A[23]"/gu, '<c') },
+    },
+    {
+      name: 'omitted row numbers',
+      cachedValue: '0',
+      options: { transformSheet: (xml) => xml.replace(/<row r="[23]">/gu, '<row>') },
+    },
+    {
+      name: 'single-quoted relationship target',
+      cachedValue: '0',
+      options: {
+        transformRelationships: (xml) =>
+          xml.replace('Target="worksheets/sheet1.xml"', "Target='worksheets/sheet1.xml'"),
+      },
+    },
+    {
+      name: 'legal relationship comment',
+      cachedValue: '0',
+      options: { transformRelationships: (xml) => xml + '<!--legal comment-->' },
+    },
+    {
+      name: 'entity-encoded shared attribute',
+      cachedValue: '0',
+      options: { transformSheet: (xml) => xml.replaceAll('t="shared"', 't="sh&#97;red"') },
+    },
+    {
+      name: 'prefixed formula nodes',
+      cachedValue: '',
+      options: {
+        transformSheet: (xml) =>
+          xml
+            .replace(
+              '<worksheet ',
+              '<worksheet xmlns:s="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ',
+            )
+            .replaceAll('<f ', '<s:f ')
+            .replaceAll('</f>', '</s:f>'),
+      },
+    },
+    {
+      name: 'paired empty dependent formula',
+      cachedValue: '0',
+      options: {
+        transformSheet: (xml) => xml.replace('<f t="shared" si="0"/>', '<f t="shared" si="0"></f>'),
+      },
+    },
+    {
+      name: 'dependent formula text overridden by master',
+      cachedValue: '0',
+      options: {
+        transformSheet: (xml) =>
+          xml.replace('<f t="shared" si="0"/>', '<f t="shared" si="0">IF(B3="WRONG",1,0)</f>'),
+      },
+    },
+    {
+      name: 'XML unsigned integer whitespace and plus sign',
+      cachedValue: '0',
+      options: { masterIndex: ' +0 ', slaveIndex: ' 00 ' },
+    },
+  ])(
+    'preserves shared formulas through duplicate checks and export with $name',
+    async ({ cachedValue, options }) => {
+      const bytes = await createWorkbookBytesWithSharedFormula(
+        'IF(B2="B2",1,0)',
+        cachedValue,
+        options,
+      );
+      const preview = readXlsxRange(bytes, 'shared.xlsx', 'Data', 'A1:B4');
+      expect(preview.rows).toEqual([
+        ['=IF(B2="B2",1,0)', 'B2'],
+        ['=IF(B3="B2",1,0)', 'B3'],
+        ['=IF(B3="B3",1,0)', 'B4'],
+      ]);
+      const source = mapXlsxRangeColumns(preview, ['Formula', 'Control']);
+      const plan = createSheetBatchPlan([source]);
+      expect(
+        analyzeSheetBatchRecords(plan, {
+          keyColumns: [0],
+          requiredColumns: [],
+          hasHeader: true,
+          trimWhitespace: true,
+          ignoreCase: false,
+        }).findings,
+      ).toEqual([]);
+      const table = createSheetBatchExportTable(plan);
+      const output = XLSX.read(serializeSheetBatchXlsx(table.columns, table.rows), {
+        type: 'array',
+        cellFormula: true,
+      }).Sheets['合并结果']!;
+      expect(output.A3).toMatchObject({ t: 's', v: '=IF(B3="B2",1,0)' });
+      expect(output.A4).toMatchObject({ t: 's', v: '=IF(B3="B3",1,0)' });
+      expect(output.A3!.f).toBeUndefined();
+      expect(output.A4!.f).toBeUndefined();
+      expect(output.F3).toMatchObject({ t: 'n', v: 3 });
+    },
+  );
+
+  it('translates shared relative references while retaining strings, sheet names and absolute markers', async () => {
+    const bytes = await createWorkbookBytesWithSharedFormula(
+      `IF(B2="B2""A2",'B2 O''Brien'!B2+$B2+B$2+$B$2+SUM(B2:C$3),LOG10(B2)+1.2E+3+"[B2]")`,
+    );
+    const source = readXlsxRange(bytes, 'shared.xlsx', 'Data', 'A1:B3');
+    expect(source.rows[1]![0]).toBe(
+      `=IF(B3="B2""A2",'B2 O''Brien'!B3+$B3+B$2+$B$2+SUM(B3:C$3),LOG10(B3)+1.2E+3+"[B2]")`,
+    );
+  });
+
+  it('rejects unsupported shared formulas with their source address and prioritizes cached Excel errors', async () => {
+    const unsupported = await createWorkbookBytesWithSharedFormula('IF(Table1[B2],1,0)');
+    expect(() => readXlsxRange(unsupported, 'shared.xlsx', 'Data', 'A1:B3')).toThrow(
+      '单元格 A3 的共享公式含有暂不支持的结构化或外部工作簿引用',
+    );
+    const missingIndex = await createWorkbookBytesWithSharedFormula('IF(B2="B2",1,0)', '', {
+      slaveIndex: '',
+    });
+    expect(() => readXlsxRange(missingIndex, 'shared.xlsx', 'Data', 'A1:B3')).toThrow(
+      '单元格 A3 的共享公式缺少有效的共享公式编号',
+    );
+    const errorValue = await createWorkbookBytesWithSharedFormula('IF(B2="B2",1,0)', '#REF!', {
+      slaveType: 'e',
+    });
+    expect(() => readXlsxRange(errorValue, 'shared.xlsx', 'Data', 'A1:B3')).toThrow(
+      '错误单元格：A3（#REF!）',
+    );
+  });
+
+  it.each(['税率B2', 'ÅB2', 'a\u0301B2', 'ſ2', 'K2'])(
+    'preserves the defined name %s while shifting adjacent references',
+    async (name) => {
+      const master = 'IF(' + name + '=B2,1,0)';
+      const shiftedName = name.replace(/2$/u, '3');
+      const control = 'IF(' + shiftedName + '=B3,1,0)';
+      const bytes = await createWorkbookBytesWithSharedFormula(master, '0', {
+        definedNames: [name, shiftedName],
+        independentFormula: control,
+      });
+      const preview = readXlsxRange(bytes, 'names.xlsx', 'Data', 'A1:B4');
+      expect(preview.rows[1]![0]).toBe('=IF(' + name + '=B3,1,0)');
+      expect(preview.rows[2]![0]).toBe('=' + control);
+      const plan = createSheetBatchPlan([mapXlsxRangeColumns(preview, ['Formula', 'Control'])]);
+      expect(
+        analyzeSheetBatchRecords(plan, {
+          keyColumns: [0],
+          requiredColumns: [],
+          hasHeader: true,
+          trimWhitespace: true,
+          ignoreCase: false,
+        }).findings,
+      ).toEqual([]);
+      const table = createSheetBatchExportTable(plan);
+      const sheet = XLSX.read(serializeSheetBatchXlsx(table.columns, table.rows), {
+        type: 'array',
+        cellFormula: true,
+      }).Sheets['合并结果']!;
+      expect(sheet.A3).toMatchObject({ t: 's', v: '=IF(' + name + '=B3,1,0)' });
+      expect(sheet.A3!.f).toBeUndefined();
+      expect(sheet.A4!.v).toBe('=' + control);
+    },
+  );
+
+  it('uses a master outside the selection and shifts both rows and columns with mixed absolute references', async () => {
+    const bytes = await createWorkbookBytesWithSharedFormula('B2+$B2+B$2+$B$2+SUM(B2:C$3)', '0', {
+      masterRef: 'A2:B3',
+      transformSheet: (xml) =>
+        xml.replace('<c r="A3"', '<c r="B3"').replace('<c r="B3" t="str"><v>B3</v></c>', ''),
+    });
+    const preview = readXlsxRange(bytes, 'outside.xlsx', 'Data', 'B1:B3');
+    expect(preview.rows).toEqual([['B2'], ['=C3+$B3+C$2+$B$2+SUM(C3:D$3)']]);
+    expect(preview.provenance.firstDataRow).toBe(2);
+  });
+
+  it.each([
+    ['SUM(1 : 2)', '=SUM(2 : 3)'],
+    ['SUM($1:2)+SUM(A:$B)', '=SUM($1:3)+SUM(A:$B)'],
+    ['SUM(b2:C$3)+LOG10(B2)+1E3', '=SUM(b3:C$3)+LOG10(B3)+1E3'],
+    ["SUM('销售B2'!B2)+销售B2!C2", "=SUM('销售B2'!B3)+销售B2!C3"],
+  ])('translates the shared reference expression %s', async (expression, expected) => {
+    const bytes = await createWorkbookBytesWithSharedFormula(expression, '0');
+    expect(readXlsxRange(bytes, 'references.xlsx', 'Data', 'A1:B3').rows[1]![0]).toBe(expected);
+  });
+
+  it('shifts whole-column ranges when the dependent cell is in another column', async () => {
+    const bytes = await createWorkbookBytesWithSharedFormula('SUM(A : B,$C:$D,1:2,$3:$4)', '0', {
+      masterRef: 'A2:B3',
+      transformSheet: (xml) =>
+        xml.replace('<c r="A3"', '<c r="B3"').replace('<c r="B3" t="str"><v>B3</v></c>', ''),
+    });
+    expect(readXlsxRange(bytes, 'columns.xlsx', 'Data', 'B1:B3').rows[1]![0]).toBe(
+      '=SUM(B : C,$C:$D,2:3,$3:$4)',
+    );
+  });
+
+  it('allows the master inside its shared range and preserves ordinary formulas in that range', async () => {
+    const bytes = await createWorkbookBytesWithSharedFormula('C2+$C2+C$2+$C$2', '0', {
+      masterRef: 'A2:C3',
+      transformSheet: (xml) =>
+        xml
+          .replace('<c r="A2"', '<c r="B2"')
+          .replace('<c r="B2" t="str"><v>B2</v></c>', '')
+          .replace('<row r="2">', '<row r="2"><c r="A2" t="n"><f>1+1</f><v>2</v></c>'),
+    });
+    const preview = readXlsxRange(bytes, 'inside.xlsx', 'Data', 'A1:A3');
+    expect(preview.rows).toEqual([['=1+1'], ['=B3+$C3+B$2+$C$2']]);
+  });
+
+  it.each([
+    ["'[1]Sheet1'!B2", '结构化或外部工作簿引用'],
+    ["'Sheet1:Sheet2'!B2", '三维工作表引用'],
+    ['Sheet1:Sheet2!B2', '三维工作表引用'],
+    ['B1048576+1', '平移后超出工作表边界'],
+    ['"unfinished', '未结束的字符串或工作表引用'],
+  ])(
+    'rejects an unsafe dependent translation for %s without falling back to its cache',
+    async (expression, reason) => {
+      const bytes = await createWorkbookBytesWithSharedFormula(expression, '0');
+      const read = () => readXlsxRange(bytes, 'unsafe.xlsx', 'Data', 'A1:B3');
+      expect(read).toThrow('文件“unsafe.xlsx · Data!A1:B3”单元格 A3 的共享公式');
+      expect(read).toThrow(reason);
+    },
+  );
+
+  it.each<{
+    name: string;
+    options: Parameters<typeof createWorkbookBytesWithSharedFormula>[2];
+    reason: string;
+  }>([
+    {
+      name: 'dependent outside range',
+      options: { masterRef: 'A2:A2' },
+      reason: '从属单元格超出主公式声明的共享区域',
+    },
+    { name: 'missing shared master', options: { slaveIndex: '1' }, reason: '没有唯一的主公式' },
+    { name: 'invalid range', options: { masterRef: 'bad' }, reason: '缺少有效的共享区域' },
+    {
+      name: 'duplicate dependent formula',
+      options: {
+        transformSheet: (xml) =>
+          xml.replace('<f t="shared" si="0"/>', '<f t="shared" si="0"/><f>1+1</f>'),
+      },
+      reason: '包含重复公式节点',
+    },
+    {
+      name: 'duplicate dependent address',
+      options: { transformSheet: (xml) => xml.replace('<c r="B3"', '<c r="A3"') },
+      reason: '包含重复单元格地址',
+    },
+    {
+      name: 'ambiguous master',
+      options: { transformSheet: (xml) => xml.replace('<f>', '<f t="shared" ref="A4:A4" si="0">') },
+      reason: '没有唯一的主公式',
+    },
+  ])('rejects $name in an imported shared group', async ({ options, reason }) => {
+    const bytes = await createWorkbookBytesWithSharedFormula('IF(B2="B2",1,0)', '0', options);
+    expect(() => readXlsxRange(bytes, 'invalid.xlsx', 'Data', 'A1:B3')).toThrow(reason);
+  });
+
+  it('ignores an unselected malformed shared group', async () => {
+    const bytes = await createWorkbookBytesWithSharedFormula('B2', '0', { slaveIndex: '1' });
+    expect(readXlsxRange(bytes, 'other.xlsx', 'Data', 'B1:B3').rows).toEqual([['B2'], ['B3']]);
+  });
+
+  it.each([60, 60.5])(
+    'distinguishes a fictitious date serial %s from amounts and 1904 dates',
+    (value) => {
+      const book = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(
+        book,
+        {
+          '!ref': 'A1:B2',
+          A1: { t: 's', v: 'Date' },
+          B1: { t: 's', v: 'Amount' },
+          A2: { t: 'n', v: value, z: 'yyyy-mm-dd hh:mm:ss' },
+          B2: { t: 'n', v: value },
+        },
+        'Data',
+      );
+      const bytes = XLSX.write(book, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+      expect(() => readXlsxRange(bytes, 'dates.xlsx', 'Data', 'A1:A2')).toThrow(
+        '单元格 A2 的日期或时间序列无法还原',
+      );
+      expect(readXlsxRange(bytes, 'dates.xlsx', 'Data', 'B1:B2').rows).toEqual([[value]]);
+      book.Workbook = { WBProps: { date1904: true } };
+      const native1904 = XLSX.write(book, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+      expect(readXlsxRange(native1904, '1904.xlsx', 'Data', 'A1:A2').rows).toEqual([
+        [new Date(Date.UTC(1904, 0, 1) + value * 86_400_000)],
+      ]);
+    },
+  );
 
   it('rejects text, damaged ZIPs, and other workbook formats mislabeled as XLSX', () => {
     const text = new TextEncoder().encode('Name,Amount\nAda,1').buffer;

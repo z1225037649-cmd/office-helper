@@ -4698,9 +4698,7 @@
       "reasons": [
         "Parent-owned Git attribute policy; must preserve included output evidence bytes and is not staged by the evidence-only command."
       ],
-      "provenance": [
-        "raw_byte_preservation_dependency"
-      ],
+      "provenance": ["raw_byte_preservation_dependency"],
       "bytes": 472,
       "sha256": "3ff3517d805efc79246495613215ddc2b68a453d71a588b04bfc40bde8b543ca",
       "status": "parent_project_dependency_pending_commit_review",
@@ -4769,9 +4767,7 @@
         "Markdown link target belongs to the parent project commit; evidence selection does not stage or own it.",
         "Required by the exact recursive local Markdown link closure from selected authoritative/evidence documents."
       ],
-      "provenance": [
-        "markdown_link:docs/progress.md"
-      ],
+      "provenance": ["markdown_link:docs/progress.md"],
       "bytes": 21404,
       "sha256": "e2723f6316792b92b7431105089c8b5fb6c9bd08900d5c4459ca0221d8d41121",
       "status": "parent_project_dependency_pending_commit_review",
@@ -4792,10 +4788,7 @@
         "Markdown link target belongs to the parent project commit; evidence selection does not stage or own it.",
         "Required by the exact recursive local Markdown link closure from selected authoritative/evidence documents."
       ],
-      "provenance": [
-        "markdown_link:docs/progress.md",
-        "markdown_link:docs/verification.md"
-      ],
+      "provenance": ["markdown_link:docs/progress.md", "markdown_link:docs/verification.md"],
       "bytes": 20000,
       "sha256": "f07cd1760d9ed57ae19ca183284fb622f85d26b9ed70ec643530c3032a72f606",
       "status": "parent_project_dependency_pending_commit_review",
@@ -4867,10 +4860,7 @@
         "Markdown link target belongs to the parent project commit; evidence selection does not stage or own it.",
         "Required by the exact recursive local Markdown link closure from selected authoritative/evidence documents."
       ],
-      "provenance": [
-        "markdown_link:docs/progress.md",
-        "markdown_link:docs/verification.md"
-      ],
+      "provenance": ["markdown_link:docs/progress.md", "markdown_link:docs/verification.md"],
       "bytes": 29088,
       "sha256": "af87883a7122ee6eddf44aa7d9b9a048f2be130134dd603f422476db6b3014b2",
       "status": "parent_project_dependency_pending_commit_review",
@@ -4891,9 +4881,7 @@
         "Markdown link target belongs to the parent project commit; evidence selection does not stage or own it.",
         "Required by the exact recursive local Markdown link closure from selected authoritative/evidence documents."
       ],
-      "provenance": [
-        "markdown_link:docs/progress.md"
-      ],
+      "provenance": ["markdown_link:docs/progress.md"],
       "bytes": 26654,
       "sha256": "6e2a695e535c681989170a100030bad02a1ef42e614d55d46b7e38c89f517a1a",
       "status": "parent_project_dependency_pending_commit_review",
@@ -4914,10 +4902,7 @@
         "Current authoritative document snapshot; parent must refresh after stable native and static results.",
         "Required by the exact recursive local Markdown link closure from selected authoritative/evidence documents."
       ],
-      "provenance": [
-        "authoritative_document_seed",
-        "markdown_link:docs/verification.md"
-      ],
+      "provenance": ["authoritative_document_seed", "markdown_link:docs/verification.md"],
       "bytes": 46671,
       "sha256": "fccfc0f4b74289c83681d34d42080ed466f9b166ab6bc4a9ee83ebaca18c977e",
       "status": "current_authoritative_snapshot_included",
@@ -4938,10 +4923,7 @@
         "Current authoritative document snapshot; parent must refresh after stable native and static results.",
         "Required by the exact recursive local Markdown link closure from selected authoritative/evidence documents."
       ],
-      "provenance": [
-        "authoritative_document_seed",
-        "markdown_link:docs/progress.md"
-      ],
+      "provenance": ["authoritative_document_seed", "markdown_link:docs/progress.md"],
       "bytes": 94547,
       "sha256": "0ea4ba279c8095ae439db56862fe4a4e6130569d806091f2c841ac534d85ab39",
       "status": "current_authoritative_snapshot_included",
@@ -4961,9 +4943,7 @@
       "reasons": [
         "Required by the exact recursive local Markdown link closure from selected authoritative/evidence documents."
       ],
-      "provenance": [
-        "markdown_link:docs/phase1-acceptance-register.md"
-      ],
+      "provenance": ["markdown_link:docs/phase1-acceptance-register.md"],
       "bytes": 235191,
       "sha256": "5862566cf016d404afac53d82c085c6883090a79af642469e182f0d16d1480b1",
       "status": "historical_linked_evidence_not_a_current_acceptance_assertion",
@@ -5000,9 +4980,7 @@
       "reasons": [
         "Required by the exact recursive local Markdown link closure from selected authoritative/evidence documents."
       ],
-      "provenance": [
-        "markdown_link:docs/phase1-acceptance-register.md"
-      ],
+      "provenance": ["markdown_link:docs/phase1-acceptance-register.md"],
       "bytes": 626,
       "sha256": "bf564db8482aef2716cc524648e5c7b9dd05cd10aeea476c3a2abc36defa32c9",
       "status": "historical_linked_evidence_not_a_current_acceptance_assertion",
@@ -5094,9 +5072,7 @@
       "reasons": [
         "Required by the exact recursive local Markdown link closure from selected authoritative/evidence documents."
       ],
-      "provenance": [
-        "markdown_link:docs/phase1-acceptance-register.md"
-      ],
+      "provenance": ["markdown_link:docs/phase1-acceptance-register.md"],
       "bytes": 729,
       "sha256": "23f328fac39193558a24fffda7f62e1274c735ee5a0ecf19e45efdfbb2e4b7b3",
       "status": "historical_linked_evidence_not_a_current_acceptance_assertion",
@@ -5895,9 +5871,7 @@
       "reasons": [
         "R1 first-confirm rejection archive, including required Word inputs; historical failure before host.apply."
       ],
-      "provenance": [
-        "first_confirm_r1_seed"
-      ],
+      "provenance": ["first_confirm_r1_seed"],
       "bytes": 20641,
       "sha256": "4da5c3b74bb8459c89805eb16a4d0322dff40a49d6f30225195275213284f60e",
       "status": "historical_rejection_before_host_apply",
@@ -5912,9 +5886,7 @@
       "reasons": [
         "R1 first-confirm rejection archive, including required Word inputs; historical failure before host.apply."
       ],
-      "provenance": [
-        "first_confirm_r1_seed"
-      ],
+      "provenance": ["first_confirm_r1_seed"],
       "bytes": 20641,
       "sha256": "4da5c3b74bb8459c89805eb16a4d0322dff40a49d6f30225195275213284f60e",
       "status": "historical_rejection_before_host_apply",
@@ -5929,9 +5901,7 @@
       "reasons": [
         "R1 first-confirm rejection archive, including required Word inputs; historical failure before host.apply."
       ],
-      "provenance": [
-        "first_confirm_r1_seed"
-      ],
+      "provenance": ["first_confirm_r1_seed"],
       "bytes": 20641,
       "sha256": "4da5c3b74bb8459c89805eb16a4d0322dff40a49d6f30225195275213284f60e",
       "status": "historical_rejection_before_host_apply",
@@ -5946,9 +5916,7 @@
       "reasons": [
         "R1 first-confirm rejection archive, including required Word inputs; historical failure before host.apply."
       ],
-      "provenance": [
-        "first_confirm_r1_seed"
-      ],
+      "provenance": ["first_confirm_r1_seed"],
       "bytes": 4205,
       "sha256": "f495789d663e27a0cb0400e19b35dbb3142e326b0115c7154dbd7b52dab78be2",
       "status": "historical_rejection_before_host_apply",
@@ -5989,9 +5957,7 @@
       "reasons": [
         "R2 first-confirm rejection archive, including required Word inputs; historical failure before host.apply."
       ],
-      "provenance": [
-        "first_confirm_r2_seed"
-      ],
+      "provenance": ["first_confirm_r2_seed"],
       "bytes": 2388,
       "sha256": "043ce61999344a72386496ced6ad81f752d3ea7aeae02f396c2078bf3072b90e",
       "status": "historical_rejection_before_host_apply",
@@ -6011,9 +5977,7 @@
       "reasons": [
         "R2 first-confirm rejection archive, including required Word inputs; historical failure before host.apply."
       ],
-      "provenance": [
-        "first_confirm_r2_seed"
-      ],
+      "provenance": ["first_confirm_r2_seed"],
       "bytes": 20641,
       "sha256": "93f43244fc41715089a5e3c92ef262afee932ce02eca5bc32c8e2e56d2f630a6",
       "status": "historical_rejection_before_host_apply",
@@ -6028,9 +5992,7 @@
       "reasons": [
         "R2 first-confirm rejection archive, including required Word inputs; historical failure before host.apply."
       ],
-      "provenance": [
-        "first_confirm_r2_seed"
-      ],
+      "provenance": ["first_confirm_r2_seed"],
       "bytes": 20641,
       "sha256": "93f43244fc41715089a5e3c92ef262afee932ce02eca5bc32c8e2e56d2f630a6",
       "status": "historical_rejection_before_host_apply",
@@ -6045,9 +6007,7 @@
       "reasons": [
         "R2 first-confirm rejection archive, including required Word inputs; historical failure before host.apply."
       ],
-      "provenance": [
-        "first_confirm_r2_seed"
-      ],
+      "provenance": ["first_confirm_r2_seed"],
       "bytes": 20641,
       "sha256": "93f43244fc41715089a5e3c92ef262afee932ce02eca5bc32c8e2e56d2f630a6",
       "status": "historical_rejection_before_host_apply",
@@ -6062,9 +6022,7 @@
       "reasons": [
         "R2 first-confirm rejection archive, including required Word inputs; historical failure before host.apply."
       ],
-      "provenance": [
-        "first_confirm_r2_seed"
-      ],
+      "provenance": ["first_confirm_r2_seed"],
       "bytes": 4205,
       "sha256": "f495789d663e27a0cb0400e19b35dbb3142e326b0115c7154dbd7b52dab78be2",
       "status": "historical_rejection_before_host_apply",
@@ -6103,9 +6061,7 @@
       "reasons": [
         "R3 first-confirm rejection archive, including required Word inputs; historical failure before host.apply."
       ],
-      "provenance": [
-        "first_confirm_r3_seed"
-      ],
+      "provenance": ["first_confirm_r3_seed"],
       "bytes": 3388,
       "sha256": "3308d80dd5764a1315ef8513b34b06f3520141b4ace8269b254e820c6dbb0856",
       "status": "historical_rejection_before_host_apply",
@@ -6125,9 +6081,7 @@
       "reasons": [
         "R3 first-confirm rejection archive, including required Word inputs; historical failure before host.apply."
       ],
-      "provenance": [
-        "first_confirm_r3_seed"
-      ],
+      "provenance": ["first_confirm_r3_seed"],
       "bytes": 20636,
       "sha256": "00793c48611cab6f7d1bf69de110cab8714eed9b0b3442027e6268478173d48c",
       "status": "historical_rejection_before_host_apply",
@@ -6142,9 +6096,7 @@
       "reasons": [
         "R3 first-confirm rejection archive, including required Word inputs; historical failure before host.apply."
       ],
-      "provenance": [
-        "first_confirm_r3_seed"
-      ],
+      "provenance": ["first_confirm_r3_seed"],
       "bytes": 20636,
       "sha256": "00793c48611cab6f7d1bf69de110cab8714eed9b0b3442027e6268478173d48c",
       "status": "historical_rejection_before_host_apply",
@@ -6159,9 +6111,7 @@
       "reasons": [
         "R3 first-confirm rejection archive, including required Word inputs; historical failure before host.apply."
       ],
-      "provenance": [
-        "first_confirm_r3_seed"
-      ],
+      "provenance": ["first_confirm_r3_seed"],
       "bytes": 20636,
       "sha256": "00793c48611cab6f7d1bf69de110cab8714eed9b0b3442027e6268478173d48c",
       "status": "historical_rejection_before_host_apply",
@@ -6176,9 +6126,7 @@
       "reasons": [
         "R3 first-confirm rejection archive, including required Word inputs; historical failure before host.apply."
       ],
-      "provenance": [
-        "first_confirm_r3_seed"
-      ],
+      "provenance": ["first_confirm_r3_seed"],
       "bytes": 4205,
       "sha256": "f495789d663e27a0cb0400e19b35dbb3142e326b0115c7154dbd7b52dab78be2",
       "status": "historical_rejection_before_host_apply",
@@ -6242,9 +6190,7 @@
       "reasons": [
         "R4 first-confirm rejection archive, including required Word inputs; historical failure before host.apply."
       ],
-      "provenance": [
-        "first_confirm_r4_seed"
-      ],
+      "provenance": ["first_confirm_r4_seed"],
       "bytes": 20632,
       "sha256": "e07bc5879a3663f8c333817d9c56c63d4b318e8c36aa78f9fffdbd9d404c3c89",
       "status": "historical_rejection_before_host_apply",
@@ -6259,9 +6205,7 @@
       "reasons": [
         "R4 first-confirm rejection archive, including required Word inputs; historical failure before host.apply."
       ],
-      "provenance": [
-        "first_confirm_r4_seed"
-      ],
+      "provenance": ["first_confirm_r4_seed"],
       "bytes": 20632,
       "sha256": "e07bc5879a3663f8c333817d9c56c63d4b318e8c36aa78f9fffdbd9d404c3c89",
       "status": "historical_rejection_before_host_apply",
@@ -6276,9 +6220,7 @@
       "reasons": [
         "R4 first-confirm rejection archive, including required Word inputs; historical failure before host.apply."
       ],
-      "provenance": [
-        "first_confirm_r4_seed"
-      ],
+      "provenance": ["first_confirm_r4_seed"],
       "bytes": 20632,
       "sha256": "e07bc5879a3663f8c333817d9c56c63d4b318e8c36aa78f9fffdbd9d404c3c89",
       "status": "historical_rejection_before_host_apply",
@@ -6293,9 +6235,7 @@
       "reasons": [
         "R4 first-confirm rejection archive, including required Word inputs; historical failure before host.apply."
       ],
-      "provenance": [
-        "first_confirm_r4_seed"
-      ],
+      "provenance": ["first_confirm_r4_seed"],
       "bytes": 4205,
       "sha256": "f495789d663e27a0cb0400e19b35dbb3142e326b0115c7154dbd7b52dab78be2",
       "status": "historical_rejection_before_host_apply",
@@ -7306,9 +7246,7 @@
       "reasons": [
         "R8 first-confirm rejection archive; historical failure before host.apply, without second preview, retry, saved apply or restore."
       ],
-      "provenance": [
-        "first_confirm_r8_seed"
-      ],
+      "provenance": ["first_confirm_r8_seed"],
       "bytes": 4328,
       "sha256": "a395b3f4acaf75b73f96522140faafd8de9ac8a82d9fdf2a6329da7affd63294",
       "status": "historical_rejection_before_host_apply",
@@ -8253,9 +8191,7 @@
       "reasons": [
         "Resume evidence and independent recheck material; replay limitations are explicit in this manifest."
       ],
-      "provenance": [
-        "resume_recheck_seed"
-      ],
+      "provenance": ["resume_recheck_seed"],
       "bytes": 21946,
       "sha256": "9f7bafb3b0627fc0f76b343bd70e8e5d0b3b0810b8a21ac7d04554d16524f54f",
       "status": "recorded_saved_word_restore_independent_check",
@@ -8270,9 +8206,7 @@
       "reasons": [
         "Required by the exact recursive local Markdown link closure from selected authoritative/evidence documents."
       ],
-      "provenance": [
-        "markdown_link:docs/verification.md"
-      ],
+      "provenance": ["markdown_link:docs/verification.md"],
       "bytes": 1616,
       "sha256": "f1c057ae1b0b7ae38ff938fc2b1d9d3850927bd9097761639e25fcfab8f6432c",
       "status": "historical_linked_evidence_not_a_current_acceptance_assertion",
@@ -8292,9 +8226,7 @@
       "reasons": [
         "Required by the exact recursive local Markdown link closure from selected authoritative/evidence documents."
       ],
-      "provenance": [
-        "markdown_link:docs/phase1-acceptance-register.md"
-      ],
+      "provenance": ["markdown_link:docs/phase1-acceptance-register.md"],
       "bytes": 1003,
       "sha256": "5a2770b197755c81dad734cc7a3b1d8d244ce808fbc664799da25e67a358a97f",
       "status": "historical_linked_evidence_not_a_current_acceptance_assertion",
@@ -8314,9 +8246,7 @@
       "reasons": [
         "Required by the exact recursive local Markdown link closure from selected authoritative/evidence documents."
       ],
-      "provenance": [
-        "markdown_link:docs/phase1-acceptance-register.md"
-      ],
+      "provenance": ["markdown_link:docs/phase1-acceptance-register.md"],
       "bytes": 58716,
       "sha256": "e6adf2864eccf4b79e36119b91251b0fe05bee3ff9cc0aac0f0602bf0d3ef1ca",
       "status": "historical_linked_evidence_not_a_current_acceptance_assertion",
@@ -9771,9 +9701,7 @@
       "reasons": [
         "Required by the exact recursive local Markdown link closure from selected authoritative/evidence documents."
       ],
-      "provenance": [
-        "markdown_link:docs/phase1-acceptance-register.md"
-      ],
+      "provenance": ["markdown_link:docs/phase1-acceptance-register.md"],
       "bytes": 14227,
       "sha256": "86a125525b9c5856f684d3612be8887f94743bc69c38c29b5de60e040311fb63",
       "status": "historical_linked_evidence_not_a_current_acceptance_assertion",
@@ -9816,9 +9744,7 @@
       "reasons": [
         "Required by the exact recursive local Markdown link closure from selected authoritative/evidence documents."
       ],
-      "provenance": [
-        "markdown_link:docs/phase1-acceptance-register.md"
-      ],
+      "provenance": ["markdown_link:docs/phase1-acceptance-register.md"],
       "bytes": 4798,
       "sha256": "039bec971b8e11445f09af3ae14202db9e84da2e63b168a1d74e13b2952ff3f6",
       "status": "historical_linked_evidence_not_a_current_acceptance_assertion",
@@ -9887,9 +9813,7 @@
       "reasons": [
         "Word restore comparison input or original contradictory persistence archive; old failure is retained as recorded."
       ],
-      "provenance": [
-        "word_independent_recheck_seed"
-      ],
+      "provenance": ["word_independent_recheck_seed"],
       "bytes": 2616,
       "sha256": "3a28c3bd4a0552b8efc9931f197ab4728486ea4296b499b7442d11119f6d8acd",
       "status": "historical_word_persistence_evidence_original_failure_retained",
@@ -9909,9 +9833,7 @@
       "reasons": [
         "Word restore comparison input or original contradictory persistence archive; old failure is retained as recorded."
       ],
-      "provenance": [
-        "word_independent_recheck_seed"
-      ],
+      "provenance": ["word_independent_recheck_seed"],
       "bytes": 21906,
       "sha256": "39bee57a07b18d60f4e537da2db1f1be86e81919fa82e0c4b5da92494acd2f56",
       "status": "historical_word_persistence_evidence_original_failure_retained",
@@ -9926,9 +9848,7 @@
       "reasons": [
         "Word restore comparison input or original contradictory persistence archive; old failure is retained as recorded."
       ],
-      "provenance": [
-        "word_independent_recheck_seed"
-      ],
+      "provenance": ["word_independent_recheck_seed"],
       "bytes": 20639,
       "sha256": "b6e7a2f9b244e488983be408ed8d843bce547ab98a518851d786db15de172d6b",
       "status": "historical_word_persistence_evidence_original_failure_retained",
@@ -9943,9 +9863,7 @@
       "reasons": [
         "Word restore comparison input or original contradictory persistence archive; old failure is retained as recorded."
       ],
-      "provenance": [
-        "word_independent_recheck_seed"
-      ],
+      "provenance": ["word_independent_recheck_seed"],
       "bytes": 21906,
       "sha256": "39bee57a07b18d60f4e537da2db1f1be86e81919fa82e0c4b5da92494acd2f56",
       "status": "historical_word_persistence_evidence_original_failure_retained",
@@ -10204,9 +10122,7 @@
       "reasons": [
         "Required by the exact recursive local Markdown link closure from selected authoritative/evidence documents."
       ],
-      "provenance": [
-        "markdown_link:docs/verification.md"
-      ],
+      "provenance": ["markdown_link:docs/verification.md"],
       "bytes": 51044,
       "sha256": "563b569de7fb97341d09224d8df9d62f74f87278576a37dc9f793d0d46a19c76",
       "status": "historical_linked_evidence_not_a_current_acceptance_assertion",
@@ -10226,9 +10142,7 @@
       "reasons": [
         "Required by the exact recursive local Markdown link closure from selected authoritative/evidence documents."
       ],
-      "provenance": [
-        "markdown_link:docs/verification.md"
-      ],
+      "provenance": ["markdown_link:docs/verification.md"],
       "bytes": 35898,
       "sha256": "e9c9326686a594dbd0e4c93d804497b599d1705a88caab084347e7016469a6e3",
       "status": "historical_linked_evidence_not_a_current_acceptance_assertion",
@@ -10248,9 +10162,7 @@
       "reasons": [
         "Required by the exact recursive local Markdown link closure from selected authoritative/evidence documents."
       ],
-      "provenance": [
-        "markdown_link:docs/verification.md"
-      ],
+      "provenance": ["markdown_link:docs/verification.md"],
       "bytes": 1970,
       "sha256": "7905bc9121562a449ee5d697bd8386b45fa23ace5565aedb13edc2a24068a77f",
       "status": "historical_linked_evidence_not_a_current_acceptance_assertion",
@@ -10270,9 +10182,7 @@
       "reasons": [
         "Required by the exact recursive local Markdown link closure from selected authoritative/evidence documents."
       ],
-      "provenance": [
-        "markdown_link:docs/verification.md"
-      ],
+      "provenance": ["markdown_link:docs/verification.md"],
       "bytes": 12752,
       "sha256": "b5d45d4a51ba37adfd75f54e9bd0b43662ac3665bd21e419d1bf715fa1338fea",
       "status": "historical_linked_evidence_not_a_current_acceptance_assertion",
@@ -10315,9 +10225,7 @@
       "reasons": [
         "Required by the exact recursive local Markdown link closure from selected authoritative/evidence documents."
       ],
-      "provenance": [
-        "markdown_link:docs/verification.md"
-      ],
+      "provenance": ["markdown_link:docs/verification.md"],
       "bytes": 43469,
       "sha256": "782b3a1eee358c4f2da1ce441a6f954b247b601ceaf4f1cc971e2e21f160c3a1",
       "status": "historical_linked_evidence_not_a_current_acceptance_assertion",
@@ -10360,9 +10268,7 @@
       "reasons": [
         "Required by the exact recursive local Markdown link closure from selected authoritative/evidence documents."
       ],
-      "provenance": [
-        "markdown_link:docs/verification.md"
-      ],
+      "provenance": ["markdown_link:docs/verification.md"],
       "bytes": 7508,
       "sha256": "5312482b526afa8927b10bcb1431bfbffa81662626749959c0e0747d6555b014",
       "status": "historical_linked_evidence_not_a_current_acceptance_assertion",
@@ -10382,9 +10288,7 @@
       "reasons": [
         "Required by the exact recursive local Markdown link closure from selected authoritative/evidence documents."
       ],
-      "provenance": [
-        "markdown_link:docs/verification.md"
-      ],
+      "provenance": ["markdown_link:docs/verification.md"],
       "bytes": 58,
       "sha256": "35971994535f8924873c915b41e2ea1775faa308d0a9d40702174f825fc3dfdf",
       "status": "historical_linked_evidence_not_a_current_acceptance_assertion",
@@ -10404,9 +10308,7 @@
       "reasons": [
         "Required by the exact recursive local Markdown link closure from selected authoritative/evidence documents."
       ],
-      "provenance": [
-        "markdown_link:docs/verification.md"
-      ],
+      "provenance": ["markdown_link:docs/verification.md"],
       "bytes": 8259,
       "sha256": "1f2150e4b6ccebc8d4b6790ae79c7fb999e16a9a99c58a28146f907d18859194",
       "status": "historical_linked_evidence_not_a_current_acceptance_assertion",
@@ -10426,9 +10328,7 @@
       "reasons": [
         "Required by the exact recursive local Markdown link closure from selected authoritative/evidence documents."
       ],
-      "provenance": [
-        "markdown_link:docs/verification.md"
-      ],
+      "provenance": ["markdown_link:docs/verification.md"],
       "bytes": 8259,
       "sha256": "cf095382529f75aa0d4310c543fad3c7fbc31b7a593d85cf8161b732c960f8fd",
       "status": "historical_linked_evidence_not_a_current_acceptance_assertion",
@@ -10471,9 +10371,7 @@
       "reasons": [
         "Required by the exact recursive local Markdown link closure from selected authoritative/evidence documents."
       ],
-      "provenance": [
-        "markdown_link:docs/verification.md"
-      ],
+      "provenance": ["markdown_link:docs/verification.md"],
       "bytes": 5603,
       "sha256": "487e6bbdfeb467ab04aac0440329801320582a2b821944485abbc7c5a99b0795",
       "status": "historical_linked_evidence_not_a_current_acceptance_assertion",
@@ -10493,9 +10391,7 @@
       "reasons": [
         "Required by the exact recursive local Markdown link closure from selected authoritative/evidence documents."
       ],
-      "provenance": [
-        "markdown_link:docs/verification.md"
-      ],
+      "provenance": ["markdown_link:docs/verification.md"],
       "bytes": 1094,
       "sha256": "bcf7c2f19f7556abb2b60f54607b9acd3c5eaf836ec92e1c0d1353712f0afdb9",
       "status": "historical_linked_evidence_not_a_current_acceptance_assertion",
@@ -10722,9 +10618,7 @@
       "reasons": [
         "Required by the exact recursive local Markdown link closure from selected authoritative/evidence documents."
       ],
-      "provenance": [
-        "markdown_link:docs/verification.md"
-      ],
+      "provenance": ["markdown_link:docs/verification.md"],
       "bytes": 801,
       "sha256": "c844f5a6287f50ebc327a1d5d2181014cf1bc597c0935b9bdcb00658fc1184e3",
       "status": "historical_linked_evidence_not_a_current_acceptance_assertion",
@@ -10820,9 +10714,7 @@
       "reasons": [
         "Required by the exact recursive local Markdown link closure from selected authoritative/evidence documents."
       ],
-      "provenance": [
-        "markdown_link:docs/phase1-acceptance-register.md"
-      ],
+      "provenance": ["markdown_link:docs/phase1-acceptance-register.md"],
       "bytes": 4298,
       "sha256": "643b57830a883a4f66abaca5bb8da363f727907445644092684817a6809ec77c",
       "status": "historical_linked_evidence_not_a_current_acceptance_assertion",
@@ -10860,9 +10752,7 @@
       "reasons": [
         "Required by the exact recursive local Markdown link closure from selected authoritative/evidence documents."
       ],
-      "provenance": [
-        "markdown_link:docs/phase1-acceptance-register.md"
-      ],
+      "provenance": ["markdown_link:docs/phase1-acceptance-register.md"],
       "bytes": 1767,
       "sha256": "f0f51b30516e1ec06aeccd5fc344915de6e66419dc22875e127e0c3e2a9bb1d5",
       "status": "historical_linked_evidence_not_a_current_acceptance_assertion",

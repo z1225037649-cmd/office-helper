@@ -466,12 +466,17 @@ export async function verifyAcceptanceSnapshot(root, { expectedManifestSha256 } 
       'SRI bound to actual JS and CSS bytes',
       canonicalJson(manifest.sri) === canonicalJson(expectedSri),
     );
+    const templateSha256 = sourceFiles?.find(
+      (file) => file.path === 'build-tool/acceptance-snapshot-templates.mjs',
+    )?.sha256;
     check(
       'trusted HTML template, local paths and exact SRI',
       !!scriptPath &&
         buffers
           .get('index.html')
-          ?.equals(Buffer.from(renderIndexHtml({ buildId: sourceHash, script, styles }))),
+          ?.equals(
+            Buffer.from(renderIndexHtml({ buildId: sourceHash, script, styles, templateSha256 })),
+          ),
     );
     check(
       'external SDK and native host explicitly unbound',

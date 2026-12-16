@@ -56,7 +56,7 @@ function columnNumberToLetters(column: number): string {
 }
 
 function parseCellAddress(value: string): ParsedAddress | undefined {
-  const match = /^\$?([A-Z]{1,3})\$?([1-9]\d*)$/iu.exec(value);
+  const match = /^\$?([A-Za-z]{1,3})\$?([1-9]\d*)$/u.exec(value);
   if (!match) return undefined;
   let column = 0;
   for (const letter of match[1]!.toUpperCase()) {
@@ -92,136 +92,12 @@ function resolveLimits(limits: Partial<XlsxParseLimits> = {}): XlsxParseLimits {
   return resolved;
 }
 
-interface CompressedWorkbookPart {
-  type: number;
-  content: Uint8Array;
-  size: number;
-}
-
-interface CompressedWorkbookZip {
-  FullPaths: string[];
-  FileIndex: CompressedWorkbookPart[];
-}
-
-interface ProtectedWorkbookText {
-  readonly bytes: Uint8Array;
-  readonly prefix?: string;
-  readonly replacements: ReadonlyMap<string, string>;
-}
-
-/**
- * The XLSX dependency decodes string-cell `<v>` text twice. Protect literal
- * SpreadsheetML escapes and nested XML entities before parsing, then restore
- * their intended text values in the parsed cells.
- */
-function protectLiteralSpreadsheetEscapes(bytes: Uint8Array): ProtectedWorkbookText {
-  const zip = XLSX.CFB.read(bytes, { type: 'buffer' }) as CompressedWorkbookZip;
-  const encoder = new TextEncoder();
-  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
-  const stringParts: { entry: CompressedWorkbookPart; path: string; xml: string }[] = [];
-
-  zip.FullPaths.forEach((path, index) => {
-    const isWorksheet = path.startsWith('Root Entry/xl/worksheets/') && path.endsWith('.xml');
-    const isSharedStrings = path === 'Root Entry/xl/sharedStrings.xml';
-    if (!isWorksheet && !isSharedStrings) return;
-    const entry = zip.FileIndex[index];
-    if (!entry || entry.type !== 2 || !(entry.content instanceof Uint8Array)) return;
-    try {
-      const xml = decoder.decode(entry.content);
-      const encoded = encoder.encode(xml);
-      if (
-        encoded.length !== entry.content.length ||
-        encoded.some((byte, byteIndex) => byte !== entry.content[byteIndex])
-      )
-        return;
-      stringParts.push({ entry, path, xml });
-    } catch {
-      // The workbook parser remains responsible for unsupported XML encodings.
-    }
-  });
-
-  let prefix = 'OfficeHelperXlsxLiteralEscape';
-  while (stringParts.some(({ xml }) => xml.includes(prefix))) prefix = `_${prefix}`;
-
-  const replacements = new Map<string, string>();
-  let nextToken = 0;
-  const literalEscape = /_x005F_([xX][0-9a-fA-F]{4}_)/giu;
-  const valueElement = /<(?:[\w.-]+:)?v\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?v\s*>/giu;
-  const textElement = /<(?:[\w.-]+:)?t\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?t\s*>/giu;
-  const doubleDecodedEntity = /&amp;(?:amp|quot|apos|gt|lt|#x?[\da-fA-F]+);/giu;
-  const cdataSection = /<!\[CDATA\[[\s\S]*?\]\]>/gu;
-  const tokenFor = (intendedText: string) => {
-    const token = `${prefix}${(nextToken++).toString(36)}Z`;
-    replacements.set(token, intendedText);
-    return token;
-  };
-  const replaceOutsideCdata = (text: string, pattern: RegExp, replace: (match: string) => string) =>
-    text
-      .split(cdataSection)
-      .map((part) => (part.startsWith('<![CDATA[') ? part : part.replace(pattern, replace)))
-      .join('');
-  const protectNestedEntities = (element: string, content: string) =>
-    element.replace(
-      content,
-      replaceOutsideCdata(content, doubleDecodedEntity, (entity) =>
-        tokenFor(entity.replace(/^&amp;/iu, '&')),
-      ),
-    );
-
-  for (const { entry, path, xml } of stringParts) {
-    let protectedXml = xml.replace(valueElement, protectNestedEntities);
-    protectedXml = protectedXml.replace(textElement, protectNestedEntities);
-    if (path.startsWith('Root Entry/xl/worksheets/')) {
-      protectedXml = protectedXml.replace(valueElement, (element, content: string) =>
-        element.replace(
-          content,
-          replaceOutsideCdata(content, literalEscape, (match) => tokenFor(`_${match.slice(7)}`)),
-        ),
-      );
-    }
-    if (protectedXml === xml) continue;
-    entry.content = encoder.encode(protectedXml);
-    entry.size = entry.content.byteLength;
-  }
-
-  if (replacements.size === 0) return { bytes, replacements };
-  const protectedBytes = arrayBufferFrom(
-    XLSX.CFB.write(zip, { type: 'array', fileType: 'zip', compression: true }),
-  );
-  return { bytes: new Uint8Array(protectedBytes), prefix, replacements };
-}
-
-function restoreLiteralSpreadsheetEscapes(
-  workbook: XLSX.WorkBook,
-  protectedText: ProtectedWorkbookText,
-): void {
-  if (!protectedText.prefix || protectedText.replacements.size === 0) return;
-  const tokenPattern = new RegExp(`${protectedText.prefix}([0-9a-z]+)Z`, 'gu');
-
-  for (const worksheet of Object.values(workbook.Sheets)) {
-    for (const [address, value] of Object.entries(worksheet)) {
-      if (address.startsWith('!') || !value || value.t !== 's' || typeof value.v !== 'string')
-        continue;
-      const restored = value.v.replace(
-        tokenPattern,
-        (token: string) => protectedText.replacements.get(token) ?? token,
-      );
-      if (restored === value.v) continue;
-      value.v = restored;
-      delete value.h;
-      delete value.w;
-    }
-  }
-}
-
-function encodeSpreadsheetLiteralEscapes(value: string): string {
-  return value.replace(/_([xX])([0-9a-fA-F]{4})_/gu, '_x005F_$1$2_');
-}
-
 function readWorkbook(
   bytes: ArrayBuffer,
   sourceLabel: string,
   maximumBytes: number,
+  sheetName?: string,
+  cellDates = false,
 ): XLSX.WorkBook {
   if (!(bytes instanceof ArrayBuffer)) throw new TypeError('XLSX 内容必须是 ArrayBuffer。');
   if (bytes.byteLength > maximumBytes) {
@@ -234,17 +110,17 @@ function readWorkbook(
   }
   let workbook: XLSX.WorkBook;
   try {
-    const protectedText = protectLiteralSpreadsheetEscapes(data);
-    workbook = XLSX.read(protectedText.bytes, {
+    workbook = XLSX.read(data, {
       type: 'array',
-      cellDates: true,
+      cellDates,
       UTC: true,
       cellFormula: true,
-      cellNF: false,
+      xlfn: true,
+      cellNF: true,
       cellText: false,
       sheetStubs: true,
+      ...(sheetName === undefined ? {} : { sheets: sheetName, bookFiles: !cellDates }),
     });
-    restoreLiteralSpreadsheetEscapes(workbook, protectedText);
   } catch (cause) {
     throw new TypeError(`无法读取工作簿“${sourceLabel}”；文件可能已损坏。请另存为 XLSX 后重试。`, {
       cause,
@@ -258,13 +134,6 @@ function getWorksheet(workbook: XLSX.WorkBook, sheetName: string): XLSX.WorkShee
   const worksheet = workbook.Sheets[sheetName];
   if (!worksheet) throw new TypeError(`工作簿中没有名为“${sheetName}”的工作表。`);
   return worksheet;
-}
-
-function worksheetUsedRange(worksheet: XLSX.WorkSheet): string | undefined {
-  const reference = worksheet['!ref'];
-  if (!reference) return undefined;
-  const decoded = XLSX.utils.decode_range(reference);
-  return `${columnNumberToLetters(decoded.s.c + 1)}${decoded.s.r + 1}:${columnNumberToLetters(decoded.e.c + 1)}${decoded.e.r + 1}`;
 }
 
 function excelErrorLabel(cell: XLSX.CellObject): string {
@@ -300,33 +169,456 @@ function rejectExcelErrorsInRange(
   );
 }
 
-function cellValue(
-  worksheet: XLSX.WorkSheet,
-  address: ParsedAddress,
-  sourceLabel: string,
-): SheetCellValue {
-  const cell = worksheet[XLSX.utils.encode_cell({ r: address.row - 1, c: address.column - 1 })];
-  if (!cell || cell.t === 'z') return undefined;
-  if (cell.t === 'e') {
-    throw new TypeError(
-      `文件“${sourceLabel}”单元格 ${columnNumberToLetters(address.column)}${address.row} 含 Excel 错误值（${excelErrorLabel(cell)}），无法安全导入。请先检查原表后重试。`,
-    );
+function worksheetUsedRange(worksheet: XLSX.WorkSheet): string | undefined {
+  const reference = worksheet['!ref'];
+  if (!reference) return undefined;
+  const decoded = XLSX.utils.decode_range(reference);
+  return `${columnNumberToLetters(decoded.s.c + 1)}${decoded.s.r + 1}:${columnNumberToLetters(decoded.e.c + 1)}${decoded.e.r + 1}`;
+}
+
+// Normalize physical line endings BEFORE resolving XML character references.
+// Decode each SpreadsheetML run once so an escaped CR next to LF survives and
+// parts of a literal identifier in adjacent runs cannot become an escape.
+function spreadsheetText(raw: unknown, value: string): string {
+  if (typeof raw !== 'string' || !/[\r&_]/u.test(raw)) return value;
+  const plain = /^<(t|v)(?: xml:space="preserve")?>([^<]*)<\/\1>$/u.exec(raw);
+  const parts: string[] = [];
+  if (plain) parts.push(plain[2]!);
+  else {
+    const run =
+      /<r>(?:<rPr>(?:<[a-zA-Z]+(?: [\w:]+="[^"<>]*")*\/>)*<\/rPr>)?<t(?: xml:space="preserve")?>([^<]*)<\/t><\/r>/uy;
+    while (run.lastIndex < raw.length) {
+      const match = run.exec(raw);
+      if (!match) return value;
+      parts.push(match[1]!);
+    }
   }
-  if (cell.f !== undefined) return `=${cell.f}`;
-  if (cell.t === 'd' || cell.v instanceof Date) {
-    if (!(cell.v instanceof Date) || !Number.isFinite(cell.v.getTime())) {
+  const entities: Record<string, string> = { lt: '<', gt: '>', amp: '&', apos: "'", quot: '"' };
+  return parts
+    .map((part) =>
+      part
+        .replace(/\r\n?/gu, '\n')
+        .replace(/&(lt|gt|amp|apos|quot|#\d+|#x[\da-fA-F]+);/gu, (entity, key: string) => {
+          if (!key.startsWith('#')) return entities[key]!;
+          const code = key.startsWith('#x')
+            ? Number.parseInt(key.slice(2), 16)
+            : Number(key.slice(1));
+          return code <= 0x10ffff ? String.fromCodePoint(code) : entity;
+        })
+        .replace(/_x([\da-fA-F]{4})_/gu, (_, code: string) =>
+          String.fromCharCode(Number.parseInt(code, 16)),
+        ),
+    )
+    .join('');
+}
+
+// SheetJS keeps the original markup on shared strings only. For str and
+// inlineStr use the selected tab's relationship, never its ordinal or sheetId.
+// bookFiles and the relationship id are present at runtime in @e965/xlsx 0.20.3.
+function parseSourceXml(xml: string, sourceLabel: string): Document {
+  if (/<!DOCTYPE|<!ENTITY/iu.test(xml) || typeof DOMParser === 'undefined') {
+    throw new TypeError('文件“' + sourceLabel + '”的原始 XML 无法安全解析。');
+  }
+  const document = new DOMParser().parseFromString(xml, 'application/xml');
+  if (!document.documentElement || document.getElementsByTagName('parsererror').length) {
+    throw new TypeError('文件“' + sourceLabel + '”的原始 XML 无法解析。');
+  }
+  return document;
+}
+
+function worksheetXml(workbook: XLSX.WorkBook, name: string, sourceLabel: string): string {
+  const fail = (): never => {
+    throw new TypeError('文件“' + sourceLabel + '”无法核对工作表的原始 XML 及公式。');
+  };
+  const tab = workbook.Workbook?.Sheets?.find((sheet) => sheet.name === name);
+  if (!tab || !('id' in tab) || typeof tab.id !== 'string') return fail();
+  const { files } = workbook as XLSX.WorkBook & {
+    files?: Record<string, { content?: Uint8Array }>;
+  };
+  const decode = (path: string) => {
+    const data = files?.[path]?.content;
+    if (!(data instanceof Uint8Array)) return;
+    try {
+      return new TextDecoder('utf-8', { fatal: true }).decode(data);
+    } catch {
+      return undefined;
+    }
+  };
+  const rels = decode('xl/_rels/workbook.xml.rels');
+  if (!rels) return fail();
+  const root = parseSourceXml(rels, sourceLabel).documentElement;
+  if (
+    root.localName !== 'Relationships' ||
+    root.namespaceURI !== 'http://schemas.openxmlformats.org/package/2006/relationships'
+  )
+    return fail();
+  const matches = directElements(root, 'Relationship', root.namespaceURI).filter(
+    (relationship) => relationship.getAttribute('Id') === tab.id,
+  );
+  if (matches.length !== 1) return fail();
+  const relationship = matches[0]!;
+  if (
+    !new Set([
+      'http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet',
+      'http://purl.oclc.org/ooxml/officeDocument/relationships/worksheet',
+    ]).has(relationship.getAttribute('Type') ?? '') ||
+    relationship.getAttribute('TargetMode') === 'External'
+  )
+    return fail();
+  const target = relationship.getAttribute('Target');
+  if (!target) return fail();
+  try {
+    const url = new URL(target, 'https://xlsx.invalid/xl/workbook.xml');
+    if (url.origin !== 'https://xlsx.invalid' || url.search || url.hash) return fail();
+    const xml = decode(decodeURIComponent(url.pathname.slice(1)));
+    if (xml !== undefined) return xml;
+  } catch {
+    return fail();
+  }
+  return fail();
+}
+
+interface SharedFormulaEntry {
+  readonly address: ParsedAddress;
+  readonly reference: string;
+  readonly index: string | undefined;
+  readonly rangeReference: string | null;
+  readonly formulaCount: number;
+  readonly expression: string;
+  readonly hasError: boolean;
+}
+
+const spreadsheetNamespaces = new Set([
+  'http://schemas.openxmlformats.org/spreadsheetml/2006/main',
+  'http://purl.oclc.org/ooxml/spreadsheetml/main',
+]);
+
+function directElements(parent: Element, name: string, namespace: string): Element[] {
+  return Array.from(parent.childNodes).filter((node): node is Element => {
+    const element = node as Element;
+    return node.nodeType === 1 && element.localName === name && element.namespaceURI === namespace;
+  });
+}
+
+function sharedFormulaIndex(value: string | null): string | undefined {
+  if (value === null || !/^\+?\d+$/u.test(value.trim())) return;
+  const index = Number(value.trim());
+  if (!Number.isSafeInteger(index) || index > 0xffff_ffff) return;
+  return index.toString();
+}
+
+function shiftSharedFormula(
+  expression: string,
+  rowOffset: number,
+  columnOffset: number,
+  sourceLabel: string,
+  address: string,
+): string {
+  const fail = (reason: string): never => {
+    throw new TypeError(
+      `文件“${sourceLabel}”单元格 ${address} 的共享公式${reason}，无法安全导入。请先在工作簿副本中将该公式转为值。`,
+    );
+  };
+  if (rowOffset === 0 && columnOffset === 0) return expression;
+  const tokenizer =
+    /"(?:[^"]|"")*"|'(?:[^']|'')*'!|\$?(?:[\p{L}_\\][\p{L}\p{N}\p{M}_.\\$]*|(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?)|\s+|./uy;
+  const parts: string[] = [];
+  while (tokenizer.lastIndex < expression.length) {
+    const token = tokenizer.exec(expression)?.[0];
+    if (token === undefined) return fail('含有无法识别的表达式');
+    parts.push(token);
+  }
+  const tokens = parts
+    .map((text, index) => ({ text, index }))
+    .filter(({ text }) => !/^\s+$/u.test(text));
+  const translatedColumn = (column: number, original: string) => {
+    if (original.startsWith('$') || columnOffset === 0) return original;
+    const shifted = column + (original.startsWith('$') ? 0 : columnOffset);
+    if (shifted < 1 || shifted > 16_384) return fail('平移后超出工作表边界');
+    const letters = columnNumberToLetters(shifted);
+    return (
+      (original.startsWith('$') ? '$' : '') +
+      (/[a-z]/u.test(original) ? letters.toLowerCase() : letters)
+    );
+  };
+  const translatedRow = (row: number, absolute: boolean) => {
+    const shifted = row + (absolute ? 0 : rowOffset);
+    if (shifted < 1 || shifted > 1_048_576) return fail('平移后超出工作表边界');
+    return (absolute ? '$' : '') + shifted;
+  };
+  for (const [position, { text, index }] of tokens.entries()) {
+    if (text.startsWith('"') && text.length > 1) continue;
+    if (text.startsWith("'") && text.endsWith('!')) {
+      if (/[\[\]]/u.test(text)) return fail('含有暂不支持的结构化或外部工作簿引用');
+      if (text.includes(':')) return fail('含有暂不支持的三维工作表引用');
+      continue;
+    }
+    if (text === '"' || text === "'") return fail('含有未结束的字符串或工作表引用');
+    if (text === '[' || text === ']') return fail('含有暂不支持的结构化或外部工作簿引用');
+    const previous = tokens[position - 1]?.text;
+    const next = tokens[position + 1]?.text;
+    if (text === ':' && tokens[position + 2]?.text === '!')
+      return fail('含有暂不支持的三维工作表引用');
+    if (next === '!' || next === '(') continue;
+    const address = parseCellAddress(text);
+    if (address) {
+      const reference = /^(\$?[A-Za-z]{1,3})(\$?)([1-9]\d*)$/u.exec(text)!;
+      parts[index] =
+        translatedColumn(address.column, reference[1]!) +
+        translatedRow(address.row, reference[2] === '$');
+      continue;
+    }
+    const peer =
+      next === ':'
+        ? tokens[position + 2]?.text
+        : previous === ':'
+          ? tokens[position - 2]?.text
+          : undefined;
+    if (peer && /^\$?[A-Za-z]{1,3}$/u.test(text) && /^\$?[A-Za-z]{1,3}$/u.test(peer)) {
+      const column = parseCellAddress(text + '1')?.column;
+      if (column === undefined) return fail('含有超出工作表边界的整列引用');
+      parts[index] = translatedColumn(column, text);
+    } else if (peer && /^\$?[1-9]\d*$/u.test(text) && /^\$?[1-9]\d*$/u.test(peer)) {
+      const row = Number(text.replace('$', ''));
+      if (row > 1_048_576) return fail('含有超出工作表边界的整行引用');
+      parts[index] = translatedRow(row, text.startsWith('$'));
+    }
+  }
+  return parts.join('');
+}
+
+function readSharedFormulas(
+  xml: string,
+  worksheet: XLSX.WorkSheet,
+  range: ParsedRange,
+  sourceLabel: string,
+): ReadonlyMap<string, string> {
+  if (!/<(?:[^\s<>/:]+:)?f(?=[\s/>])/u.test(xml)) return new Map();
+  const fail = (reference: string, reason: string): never => {
+    throw new TypeError(
+      `文件“${sourceLabel}”单元格 ${reference} 的共享公式${reason}，无法安全导入。请先在工作簿副本中将该公式转为值。`,
+    );
+  };
+  const document = parseSourceXml(xml, sourceLabel);
+  const root = document.documentElement;
+  const namespace = root?.namespaceURI ?? '';
+  if (
+    !root ||
+    root.localName !== 'worksheet' ||
+    !spreadsheetNamespaces.has(namespace) ||
+    document.getElementsByTagName('parsererror').length
+  )
+    fail(range.canonical, '所在工作表 XML 无法解析');
+  const sheetData = directElements(root, 'sheetData', namespace);
+  if (sheetData.length !== 1) fail(range.canonical, '所在工作表 XML 结构无效');
+
+  const contains = (area: ParsedRange, address: ParsedAddress) =>
+    address.row >= area.start.row &&
+    address.row <= area.end.row &&
+    address.column >= area.start.column &&
+    address.column <= area.end.column;
+  const selected: SharedFormulaEntry[] = [];
+  const masters = new Map<string, SharedFormulaEntry | null>();
+  const occurrences = new Map<string, number>();
+  let rowNumber = 0;
+  for (const row of directElements(sheetData[0]!, 'row', namespace)) {
+    const declaredRow = row.getAttribute('r');
+    rowNumber = declaredRow ? Number(declaredRow) : rowNumber + 1;
+    if (
+      !Number.isInteger(rowNumber) ||
+      rowNumber < 1 ||
+      rowNumber > 1_048_576 ||
+      (declaredRow && !/^\d+$/u.test(declaredRow))
+    )
+      return fail(range.canonical, '所在工作表含有无效行号');
+    let columnNumber = 0;
+    for (const cell of directElements(row, 'c', namespace)) {
+      const declaredAddress = cell.getAttribute('r');
+      const address = declaredAddress
+        ? parseCellAddress(declaredAddress)
+        : { row: rowNumber, column: columnNumber + 1 };
+      if (!address || address.row !== rowNumber || address.column > 16_384)
+        return fail(declaredAddress || range.canonical, '所在工作表含有无效单元格地址');
+      columnNumber = address.column;
+      const reference = columnNumberToLetters(address.column) + address.row;
+      occurrences.set(reference, (occurrences.get(reference) ?? 0) + 1);
+      const formula = directElements(cell, 'f', namespace);
+      const node = formula.find((candidate) => candidate.getAttribute('t') === 'shared');
+      if (!node) continue;
+      const entry: SharedFormulaEntry = {
+        address,
+        reference,
+        index: sharedFormulaIndex(node.getAttribute('si')),
+        rangeReference: node.hasAttribute('ref') ? node.getAttribute('ref') : null,
+        formulaCount: formula.length,
+        expression: node.textContent ?? '',
+        hasError: cell.getAttribute('t') === 'e',
+      };
+      if (contains(range, address)) selected.push(entry);
+      if (entry.index !== undefined && entry.rangeReference !== null) {
+        masters.set(entry.index, masters.has(entry.index) ? null : entry);
+      }
+    }
+  }
+  const imported = new Map<string, string>();
+  const prepared = new Map<string, ParsedRange>();
+  for (const entry of selected) {
+    const cell = worksheet[entry.reference];
+    if (entry.hasError || cell?.t === 'e') {
       throw new TypeError(
-        `文件“${sourceLabel}”单元格 ${columnNumberToLetters(address.column)}${address.row} 的日期无法读取。`,
+        `文件“${sourceLabel}”单元格 ${entry.reference} 含 Excel 错误值，无法安全导入。请先检查原表后重试。`,
       );
     }
-    return cell.v;
+    if (entry.formulaCount !== 1) return fail(entry.reference, '包含重复公式节点');
+    if (occurrences.get(entry.reference) !== 1) return fail(entry.reference, '包含重复单元格地址');
+    const index = entry.index;
+    if (index === undefined) return fail(entry.reference, '缺少有效的共享公式编号');
+    const master = masters.get(index);
+    if (!master) return fail(entry.reference, '没有唯一的主公式');
+    if (!prepared.has(index)) {
+      if (master.formulaCount !== 1) return fail(entry.reference, '包含重复公式节点');
+      if (occurrences.get(master.reference) !== 1)
+        return fail(master.reference, '包含重复单元格地址');
+      const rangeReference = master.rangeReference;
+      if (!rangeReference || !master.expression.trim())
+        return fail(entry.reference, '缺少有效的主公式或共享区域');
+      let sharedRange: ParsedRange;
+      try {
+        sharedRange = parseRange(
+          rangeReference.includes(':') ? rangeReference : rangeReference + ':' + rangeReference,
+        );
+      } catch {
+        return fail(entry.reference, '缺少有效的共享区域');
+      }
+      if (!contains(sharedRange, master.address))
+        return fail(entry.reference, '主公式不在声明的共享区域内');
+      prepared.set(index, sharedRange);
+    }
+    if (!contains(prepared.get(index)!, entry.address))
+      return fail(entry.reference, '从属单元格超出主公式声明的共享区域');
+    const expression = shiftSharedFormula(
+      master.expression,
+      entry.address.row - master.address.row,
+      entry.address.column - master.address.column,
+      sourceLabel,
+      entry.reference,
+    );
+    imported.set(entry.reference, expression);
+  }
+  return imported;
+}
+
+function recoverSheetText(
+  xml: string | undefined,
+  worksheet: XLSX.WorkSheet,
+  range: ParsedRange,
+): void {
+  if (!xml || !/\st="(?:str|inlineStr)"/u.test(xml)) return;
+  const start = xml.indexOf('<sheetData>');
+  const end = xml.indexOf('</sheetData>', start);
+  if (start < 0 || end < 0) return;
+  const data = xml.slice(start, end);
+  // Only handle ordinary scalar cells. Never interpret embedded markup,
+  // cached formula values, phonetics or unsupported extensions as plain text.
+  if (data.includes('<!') || data.includes('<?')) return;
+  const cells = /<c\s[^<>]*>/gu;
+  let match;
+  while ((match = cells.exec(data))) {
+    const tag = match[0];
+    const type = /\st="(str|inlineStr)"/u.exec(tag)?.[1];
+    if (!type || tag.endsWith('/>')) continue;
+    const close = data.indexOf('</c>', cells.lastIndex);
+    if (close < 0) break;
+    const body = data.slice(cells.lastIndex, close).trim();
+    cells.lastIndex = close + 4;
+    if (!/[\r&_]/u.test(body)) continue;
+    const ref = /\sr="([A-Z]{1,3}[1-9]\d*)"/u.exec(tag)?.[1];
+    if (!ref) continue;
+    const address = parseCellAddress(ref);
+    if (
+      !address ||
+      address.row < range.start.row ||
+      address.row > range.end.row ||
+      address.column < range.start.column ||
+      address.column > range.end.column
+    )
+      continue;
+    const cell = worksheet[ref];
+    if (
+      cell?.t !== 's' ||
+      cell.f !== undefined ||
+      cell.F !== undefined ||
+      cell.r !== undefined ||
+      typeof cell.v !== 'string'
+    )
+      continue;
+    if (type === 'str' && body.startsWith('<v')) cell.v = spreadsheetText(body, cell.v);
+    if (type === 'inlineStr' && body.startsWith('<is>') && body.endsWith('</is>')) {
+      cell.v = spreadsheetText(body.slice(4, -5), cell.v);
+    }
+  }
+}
+
+interface SheetInput {
+  readonly worksheet: XLSX.WorkSheet;
+  readonly date1904: boolean;
+  readonly typedSheet?: XLSX.WorkSheet;
+  readonly sharedFormulas?: ReadonlyMap<string, string>;
+}
+
+const millisecondsPerDay = 86_400_000;
+const excelDateEpoch = Date.UTC(1899, 11, 30);
+
+function numericDate(serial: number, date1904: boolean, typed?: XLSX.CellObject): Date | undefined {
+  // Round the fractional day before adding the epoch. SheetJS's conversion
+  // to Date clips sub-millisecond error even on a whole second saved by Excel.
+  const whole = Math.floor(serial);
+  const milliseconds = Math.round((serial - whole) * millisecondsPerDay);
+  const day = whole + (date1904 ? 1462 : 0);
+  // Only a real ISO date (1900-02-28) can have a typed Date at serial 60.
+  // A numeric value on the fictitious day, or rounding into it, is ambiguous.
+  if (day === 60) return typed?.v instanceof Date ? typed.v : undefined;
+  if (day === 59 && milliseconds === millisecondsPerDay) return;
+  return new Date(excelDateEpoch + (day < 60 ? day + 1 : day) * millisecondsPerDay + milliseconds);
+}
+
+function cellValue(input: SheetInput, address: ParsedAddress, sourceLabel: string): SheetCellValue {
+  const ref = XLSX.utils.encode_cell({ r: address.row - 1, c: address.column - 1 });
+  const cell = input.worksheet[ref];
+  if (cell?.t === 'e') {
+    throw new TypeError(
+      `文件“${sourceLabel}”单元格 ${ref} 含 Excel 错误值，无法安全导入。请先检查原表后重试。`,
+    );
+  }
+  // SheetJS can expose a formula without a cached value as a stub (t = 'z').
+  const sharedFormula = input.sharedFormulas?.get(ref);
+  if (sharedFormula !== undefined) return `=${sharedFormula}`;
+  if (!cell) return undefined;
+  if (cell.f !== undefined) return `=${cell.f}`;
+  if (cell.F !== undefined) {
+    throw new TypeError(
+      `文件“${sourceLabel}”单元格 ${ref} 属于数组公式 ${cell.F}，没有独立公式，无法按表达式导入。请调整范围或在工作簿副本中转为值。`,
+    );
+  }
+  if (cell.t === 'z') return undefined;
+  if (cell.t === 'n' && typeof cell.v === 'number') {
+    const typed = input.typedSheet?.[ref];
+    if (typed?.t === 'd' || (typeof cell.z === 'string' && XLSX.SSF.is_date(cell.z))) {
+      const date = numericDate(cell.v, input.date1904, typed);
+      if (date === undefined) {
+        throw new TypeError(
+          `文件“${sourceLabel}”单元格 ${ref} 的日期或时间序列无法还原，请检查原表。`,
+        );
+      }
+      if (Number.isFinite(date.getTime())) return date;
+      throw new TypeError(`文件“${sourceLabel}”单元格 ${ref} 的日期无法读取。`);
+    }
   }
   if (cell.v === undefined || cell.v === null) return null;
-  if (typeof cell.v === 'string' || typeof cell.v === 'number' || typeof cell.v === 'boolean')
+  if (typeof cell.v === 'string') return spreadsheetText(cell.r, cell.v);
+  if ((typeof cell.v === 'number' && Number.isFinite(cell.v)) || typeof cell.v === 'boolean')
     return cell.v;
-  throw new TypeError(
-    `文件“${sourceLabel}”单元格 ${columnNumberToLetters(address.column)}${address.row} 含不支持的值类型。`,
-  );
+  throw new TypeError(`文件“${sourceLabel}”单元格 ${ref} 含不支持的值类型。`);
 }
 
 function arrayBufferFrom(value: unknown): ArrayBuffer {
@@ -338,62 +630,106 @@ function arrayBufferFrom(value: unknown): ArrayBuffer {
   throw new TypeError('XLSX 库没有返回可下载的工作簿内容。');
 }
 
+// In an Excel Calibri 12 printout, runs of wide Latin letters overrun the
+// width that fits 30 digits. Allow isolated wide letters a unit of padding.
+function printedLineWidth(line: string): number {
+  let width = 0;
+  let latinExtra = 0;
+  for (const character of line) {
+    if (/\p{Mark}/u.test(character) || character === '\u200d') continue;
+    if (character === '\t') width += 4;
+    else if (character.codePointAt(0)! > 0xff) width += 2;
+    else {
+      width += 1;
+      if (/[MW@]/u.test(character)) latinExtra += 1;
+      else if (/[mw%]/u.test(character)) latinExtra += 0.5;
+      else if (/[DGHNOQU]/u.test(character)) latinExtra += 0.375;
+      else if (/[AV]/u.test(character)) latinExtra += 0.125;
+    }
+  }
+  return width + Math.max(0, latinExtra - 1);
+}
+
 function outputColumnWidths(
   columns: readonly string[],
   rows: readonly (readonly SheetCellValue[])[],
+  compact: boolean,
 ): { wch: number }[] {
+  function contentWidth(text: string) {
+    if (!compact || !/[\r\n]/u.test(text)) return [...text].length;
+    // Hard breaks add height, not width. Counting all lines as one can push
+    // the adjacent change-log columns onto another printed page.
+    return text
+      .split(/\r\n|\r|\n/u)
+      .reduce((width, line) => Math.max(width, Math.ceil(printedLineWidth(line))), 0);
+  }
   return columns.map((header, columnIndex) => {
-    const longest = rows.reduce(
-      (width, row) => {
-        const value = row[columnIndex];
-        if (value === null || value === undefined) return width;
-        const text = value instanceof Date ? value.toISOString() : String(value);
-        return Math.max(width, [...text].length);
-      },
-      [...header].length,
-    );
+    const longest = rows.reduce((width, row) => {
+      const value = row[columnIndex];
+      if (value === null || value === undefined) return width;
+      const text = value instanceof Date ? value.toISOString() : String(value);
+      return Math.max(width, contentWidth(text));
+    }, contentWidth(header));
     // Keep exported sheets readable without allowing an unusually long note to
     // consume the whole window. Excel's width unit is approximately one glyph.
     return { wch: Math.min(32, Math.max(10, longest + 2)) };
   });
 }
 
+export interface XlsxLongTextCell {
+  readonly address: string;
+  readonly text: string;
+}
+
+export type XlsxA4Print = boolean | 'compact';
+
+const maximumRowHeight = 409.5;
+
+function textRowHeight(lines: number): number {
+  return lines * 18 + 3;
+}
+
 function outputTextLayout(
   matrix: readonly (readonly SheetCellValue[])[],
   widths: readonly { wch: number }[],
-): { wrappedCells: ReadonlySet<string>; rowHeights: XLSX.RowInfo[] } {
+  compact: boolean,
+) {
   const wrappedCells = new Set<string>();
+  const compactCells = new Set<string>();
   const rowHeights: XLSX.RowInfo[] = [];
+  const longTextCells: XlsxLongTextCell[] = [];
   matrix.forEach((row, rowIndex) => {
     let rowLines = 1;
     row.forEach((value, columnIndex) => {
       if (typeof value !== 'string') return;
-      // This is a conservative layout estimate, not a font measurement. Count
-      // CJK/full-width glyphs as two units and tabs as four; never alter the value.
       const lines = value.split(/\r\n|\r|\n/u);
       const capacity = Math.max(1, widths[columnIndex]!.wch - 2);
-      const estimatedLines = lines.reduce((total, line) => {
-        let width = 0;
-        for (const character of line) {
-          if (/\p{Mark}/u.test(character) || character === '\u200d') continue;
-          width += character === '\t' ? 4 : character.codePointAt(0)! > 0xff ? 2 : 1;
-        }
-        return total + Math.max(1, Math.ceil(width / capacity));
-      }, 0);
+      const estimatedLines = lines.reduce(
+        (total, line) => total + Math.max(1, Math.ceil(printedLineWidth(line) / capacity)),
+        0,
+      );
       if (estimatedLines < 2) return;
-      wrappedCells.add(XLSX.utils.encode_cell({ r: rowIndex, c: columnIndex }));
+      const address = XLSX.utils.encode_cell({ r: rowIndex, c: columnIndex });
+      wrappedCells.add(address);
+      if (textRowHeight(estimatedLines) > maximumRowHeight) {
+        longTextCells.push({ address, text: value });
+        // Calibri 9.5 prints at about 12.5 pt per line in desktop Excel.
+        // Keep the warning even when the estimate fits, as fonts can vary.
+        if (compact && estimatedLines * 12.5 + 3 <= maximumRowHeight) compactCells.add(address);
+      }
       rowLines = Math.max(rowLines, estimatedLines);
     });
-    if (rowLines > 1) {
+    if (compact && rowLines === 1) {
+      rowHeights[rowIndex] = { hpt: 18 };
+    } else if (rowLines > 1) {
       // Calibri 12 uses a generous 18 pt line box plus padding. Excel's 409.5 pt
       // row limit means arbitrarily long text still needs native/manual review.
-      rowHeights[rowIndex] = { hpt: Math.min(409.5, rowLines * 18 + 3) };
+      rowHeights[rowIndex] = { hpt: Math.min(maximumRowHeight, textRowHeight(rowLines)) };
     }
   });
-  return { wrappedCells, rowHeights };
+  return { wrappedCells, compactCells, rowHeights, longTextCells };
 }
 
-const excelDateEpoch = Date.UTC(1899, 11, 30);
 const firstExcelDate = Date.UTC(1900, 0, 1);
 const firstExcelMarchDate = Date.UTC(1900, 2, 1);
 const lastExcelDate = Date.UTC(9999, 11, 31, 23, 59, 59, 999);
@@ -429,6 +765,7 @@ function portableDateSerial(
       candidate >= 1 &&
       !(candidate >= 60 && candidate < 61) &&
       restoredDateTime(candidate) === time &&
+      numericDate(candidate, false)?.getTime() === time &&
       XLSX.SSF.format(format, candidate) === display
     )
       return candidate;
@@ -444,7 +781,8 @@ function xlsxDateSerial(value: Date, rowNumber: number, columnNumber: number): n
   if (time >= firstExcelDate && time <= lastExcelDate) {
     // Excel's 1900 calendar includes a fictitious February 29; real February dates
     // must stay below serial 60, including times late on February 28.
-    let serial = (time - excelDateEpoch) / 86_400_000 - (time < firstExcelMarchDate ? 1 : 0);
+    let serial =
+      (time - excelDateEpoch) / millisecondsPerDay - (time < firstExcelMarchDate ? 1 : 0);
     const bits = new DataView(new ArrayBuffer(8));
     for (let adjustment = 0; adjustment <= 4; adjustment += 1) {
       if (serial >= 60 && serial < 61) break;
@@ -605,11 +943,13 @@ function wrapScalarText(
   stylesXml: string,
   worksheetXml: string,
   wrappedCells: ReadonlySet<string>,
+  compactCells: ReadonlySet<string>,
 ): { stylesXml: string; worksheetXml: string } {
   if (wrappedCells.size === 0) return { stylesXml, worksheetXml };
   const invalidLayout = () => new TypeError('XLSX 输出文本布局与预期不符，无法安全设置换行。');
   // Called only AFTER the complete original fresh-writer validation. @e965/xlsx
-  // 0.20.3 ignores cell.s alignment on write, so append one controlled font0 XF.
+  // 0.20.3 ignores cell.s alignment on write. Add our own wrapped styles only
+  // to the verified text cells and leave all date/number XFs in place.
   const xfs = /<cellXfs count="([1-9]\d*)">([\s\S]*?)<\/cellXfs>/u.exec(stylesXml)!;
   const wrappedStyle = Number(xfs[1]);
   const seen = new Set<string>();
@@ -618,24 +958,132 @@ function wrapScalarText(
     if (!wrappedCells.has(address)) return tag;
     if (seen.has(address) || /\ss=/u.test(tag) || !/\st="str"/u.test(tag)) throw invalidLayout();
     seen.add(address);
-    return tag.replace(`r="${address}"`, `r="${address}" s="${wrappedStyle}"`);
+    const style = compactCells.has(address) ? wrappedStyle + 1 : wrappedStyle;
+    return tag.replace(`r="${address}"`, `r="${address}" s="${style}"`);
   });
   if (seen.size !== wrappedCells.size) throw invalidLayout();
-  const wrappedXf =
+  let wrappedXf =
     '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1">' +
     '<alignment vertical="top" wrapText="1"/></xf>';
+  let count = wrappedStyle + 1;
+  if (compactCells.size) {
+    const fonts = generatedDefaultFontsXml.replace('<scheme val="minor"/>', '');
+    const compactFont =
+      '<font><sz val="9.5"/><color theme="1"/><name val="Calibri"/><family val="2"/></font>';
+    stylesXml = stylesXml.replace(
+      fonts,
+      fonts.replace('count="1"', 'count="2"').replace('</fonts>', `${compactFont}</fonts>`),
+    );
+    wrappedXf += wrappedXf.replace('fontId="0"', 'fontId="1" applyFont="1"');
+    count++;
+  }
   return {
     stylesXml: stylesXml.replace(
       xfs[0],
-      `<cellXfs count="${wrappedStyle + 1}">${xfs[2]}${wrappedXf}</cellXfs>`,
+      `<cellXfs count="${count}">${xfs[2]}${wrappedXf}</cellXfs>`,
     ),
     worksheetXml: wrappedWorksheet,
   };
 }
 
+// A4 with Excel's usual margins leaves about 495 pt portrait or 740 pt landscape.
+// The measured Calibri 12 sample uses about 6 pt per width unit including padding.
+// Above ~155 units the one-page setting would shrink 12 pt below about 9.5 pt.
+function a4Worksheet(xml: string, width: number, compact: boolean, reducedFont: boolean): string {
+  const portrait = width <= 80;
+  // Do not shrink 9.5 pt cells a second time to fit an entire wide sheet.
+  const fit = !reducedFont && width <= 155;
+  if (
+    !xml.includes('<dimension ') ||
+    !xml.includes('</sheetData>') ||
+    /<(?:sheetPr|pageSetup|pageMargins)\b/u.test(xml)
+  )
+    throw new TypeError('无法为此工作表设置 A4 打印排版。');
+  const settings = fit ? ' fitToWidth="1" fitToHeight="0"' : '';
+  const orientation = portrait ? 'portrait' : 'landscape';
+  const margins = compact
+    ? '<pageMargins left="0.25" right="0.25" top="0.5" bottom="0.5" header="0.25" footer="0.25"/>'
+    : '';
+  const page = `${margins}<pageSetup paperSize="9" orientation="${orientation}"${settings}/>`;
+  const sheet = fit
+    ? xml.replace('<dimension ', '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ')
+    : xml;
+  return sheet.replace('</sheetData>', `</sheetData>${page}`);
+}
+
+// The writer uses t="str", which @e965/xlsx decodes twice. A literal entity or
+// CDATA opener can consequently be interpreted on the second pass. In addition,
+// SpreadsheetML itself decodes _xHHHH_ once, including when an escaped control
+// character supplies the final underscore. Protect only ambiguous text cells.
+const ambiguousText =
+  /_x[\da-f]{4}[_\u0000-\u0008\u000b-\u001f\ufffe\uffff]|&(?:quot|apos|gt|lt|amp|#x?[\da-f]+);|<!\[CDATA\[/iu;
+
+function literalString(original: string, compact: boolean): string {
+  // Escape literal underscores before encoding actual controls. Two escapes
+  // can share an underscore. Keep the length check and layout on the raw value.
+  const protectedText = original.replace(
+    /_(?=x[\da-f]{4}[_\u0000-\u0008\u000b-\u001f\ufffe\uffff])/giu,
+    '_x005F_',
+  );
+  const text = (part: string) =>
+    '<t xml:space="preserve">' +
+    part
+      .replace(/&/gu, '&amp;')
+      .replace(/</gu, '&lt;')
+      .replace(/>/gu, '&gt;')
+      .replace(
+        /[\u0000-\u0008\u000b-\u001f\ufffe\uffff]/gu,
+        (ch) => `_x${ch.charCodeAt(0).toString(16).padStart(4, '0').toUpperCase()}_`,
+      ) +
+    '</t>';
+  // On Save As, Excel joins a partial escape and the next control into
+  // e.g. _x0041_x000D_. A run boundary with an explicit matching font keeps
+  // the control distinct even after Excel removes the protective _x005F_.
+  const parts: string[] = [];
+  let start = 0;
+  for (const match of protectedText.matchAll(
+    /_x[\da-f]{4}(?=[\u0000-\u0008\u000b-\u001f\ufffe\uffff])/giu,
+  )) {
+    const end = match.index + match[0].length;
+    parts.push(protectedText.slice(start, end));
+    start = end;
+  }
+  if (!parts.length) return text(protectedText);
+  parts.push(protectedText.slice(start));
+  // Later runs without rPr fall back to the host default (e.g. SimSun 10),
+  // even when the cell itself has the compact font.
+  const font = `<rPr><rFont val="Calibri"/><sz val="${compact ? 9.5 : 12}"/></rPr>`;
+  return parts.map((part) => `<r>${font}${text(part)}</r>`).join('');
+}
+
+function inlineLiteralCells(
+  xml: string,
+  literals: ReadonlyMap<string, string>,
+  compactCells: ReadonlySet<string>,
+): string {
+  if (!literals.size) return xml;
+  const invalid = () => new TypeError('XLSX 输出的文本单元格与预期不符，无法安全保留原文。');
+  const seen = new Set<string>();
+  const result = xml.replace(
+    /<c r="([A-Z]+[1-9]\d*)"( s="[1-9]\d*")? t="str"(?: xml:space="preserve")?><v(?: xml:space="preserve")?>[^<]*<\/v><\/c>/gu,
+    (cell, address: string, style: string | undefined) => {
+      const original = literals.get(address);
+      if (original === undefined) return cell;
+      if (seen.has(address)) throw invalid();
+      seen.add(address);
+      const text = literalString(original, compactCells.has(address));
+      return `<c r="${address}"${style ?? ''} t="inlineStr"><is>${text}</is></c>`;
+    },
+  );
+  if (seen.size !== literals.size) throw invalid();
+  return result;
+}
+
 function serializeScalarWorkbook(
   workbook: XLSX.WorkBook,
-  wrappedCells: ReadonlySet<string>,
+  layout: ReturnType<typeof outputTextLayout>,
+  literals: ReadonlyMap<string, string>,
+  print?: { width: number; compact: boolean },
 ): ArrayBuffer {
   const bytes = arrayBufferFrom(
     XLSX.write(workbook, {
@@ -706,13 +1154,22 @@ function serializeScalarWorkbook(
   // A minor-scheme default was substituted on native WPS save in the controlled
   // sample. Remove only that binding; retain every other font/theme declaration.
   const explicitStyles = explicitScalarDefaultFont(text('xl/styles.xml'), worksheetXml);
-  const readable = wrapScalarText(explicitStyles, worksheetXml, wrappedCells);
+  const readable = wrapScalarText(
+    explicitStyles,
+    worksheetXml,
+    layout.wrappedCells,
+    layout.compactCells,
+  );
+  const literalSheet = inlineLiteralCells(readable.worksheetXml, literals, layout.compactCells);
+  const outputSheet = print
+    ? a4Worksheet(literalSheet, print.width, print.compact, layout.compactCells.size > 0)
+    : literalSheet;
   const encoder = new TextEncoder();
   for (const [name, value] of [
     ['xl/_rels/workbook.xml.rels', withoutRelationship],
     ['[Content_Types].xml', withoutContentType],
     ['xl/styles.xml', readable.stylesXml],
-    ['xl/worksheets/sheet1.xml', readable.worksheetXml],
+    ['xl/worksheets/sheet1.xml', outputSheet],
   ] as const) {
     const entry = parts.get(name)!;
     entry.content = encoder.encode(value);
@@ -732,8 +1189,18 @@ function serializeScalarWorkbook(
 export function serializeSheetBatchXlsx(
   columns: readonly string[],
   rows: readonly (readonly SheetCellValue[])[],
-  sheetName = '合并结果',
+  optionsOrName?: string | { a4Print?: XlsxA4Print; sheetName?: string },
 ): ArrayBuffer {
+  const options = typeof optionsOrName === 'string' ? { sheetName: optionsOrName } : optionsOrName;
+  return prepareSheetBatchXlsx(columns, rows, options).bytes;
+}
+
+/** Keep any print limitations bound to the exact matrix used for this download. */
+export function prepareSheetBatchXlsx(
+  columns: readonly string[],
+  rows: readonly (readonly SheetCellValue[])[],
+  options?: { a4Print?: XlsxA4Print; sheetName?: string },
+): { bytes: ArrayBuffer; longTextCells: readonly XlsxLongTextCell[]; compactedCount: number } {
   validateSheetBatchXlsxOutputSize(rows.length, columns.length);
 
   // The writer otherwise copies its module-global SSF table, which reads of
@@ -742,6 +1209,7 @@ export function serializeSheetBatchXlsx(
   const workbook = Object.assign(XLSX.utils.book_new(), { SSF: { 0: 'General' } });
   workbook.Workbook = { WBProps: { date1904: false } };
   const worksheet: XLSX.WorkSheet = {};
+  const literals = new Map<string, string>();
   const matrix: readonly (readonly SheetCellValue[])[] = [columns, ...rows];
   matrix.forEach((row, rowIndex) => {
     if (row.length > columns.length)
@@ -756,7 +1224,8 @@ export function serializeSheetBatchXlsx(
           z: xlsxDateFormat(value),
         };
       } else if (typeof value === 'string') {
-        worksheet[address] = { t: 's', v: encodeSpreadsheetLiteralEscapes(value) };
+        worksheet[address] = { t: 's', v: value };
+        if (ambiguousText.test(value)) literals.set(address, value);
       } else if (typeof value === 'boolean') {
         worksheet[address] = { t: 'b', v: value };
       } else if (typeof value === 'number' && Number.isFinite(value)) {
@@ -770,12 +1239,31 @@ export function serializeSheetBatchXlsx(
     s: { r: 0, c: 0 },
     e: { r: rows.length, c: columns.length - 1 },
   });
-  const widths = outputColumnWidths(columns, rows);
-  const layout = outputTextLayout(matrix, widths);
-  worksheet['!cols'] = widths;
+  const compact = options?.a4Print === 'compact';
+  const widths = outputColumnWidths(columns, rows, compact);
+  const layout = outputTextLayout(matrix, widths, compact);
+  // Whole Excel width units include padding and avoid a host-specific rounding
+  // of the library's fractional wch conversion on a subsequent native save.
+  worksheet['!cols'] = compact ? widths.map(({ wch }) => ({ width: wch + 1 })) : widths;
   if (layout.rowHeights.length > 0) worksheet['!rows'] = layout.rowHeights;
+  const sheetName = options?.sheetName ?? '合并结果';
   XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
-  return serializeScalarWorkbook(workbook, layout.wrappedCells);
+  let print: { width: number; compact: boolean } | undefined;
+  if (options?.a4Print) {
+    print = { width: widths.reduce((total, column) => total + column.wch + 1, 0), compact };
+    workbook.Workbook.Names = [
+      {
+        Name: '_xlnm.Print_Titles',
+        Sheet: 0,
+        Ref: "'" + sheetName.replaceAll("'", "''") + "'!$1:$1",
+      },
+    ];
+  }
+  return {
+    bytes: serializeScalarWorkbook(workbook, layout, literals, print),
+    longTextCells: layout.longTextCells,
+    compactedCount: layout.compactCells.size,
+  };
 }
 
 function toHeader(value: SheetCellValue, index: number): string {
@@ -821,17 +1309,31 @@ export function readXlsxRange(
     throw new TypeError(`选定范围超过 ${resolved.maximumCells.toLocaleString()} 个单元格。`);
   }
 
-  const workbook = readWorkbook(bytes, sourceFile, resolved.maximumBytes);
+  const workbook = readWorkbook(bytes, sourceFile, resolved.maximumBytes, sheetName);
   const worksheet = getWorksheet(workbook, sheetName);
   const sourceLabel = `${sourceFile} · ${sheetName}!${range.canonical}`;
   rejectExcelErrorsInRange(worksheet, range, sourceLabel);
+  const xml = worksheetXml(workbook, sheetName, sourceLabel);
+  const sharedFormulas = readSharedFormulas(xml, worksheet, range, sourceLabel);
+  recoverSheetText(xml, worksheet, range);
+  // Numeric mode preserves serials but erases the type of ISO (t="d") cells
+  // without a date style. Ask SheetJS for types only on sheets that may use it.
+  const input: SheetInput = {
+    worksheet,
+    date1904: workbook.Workbook?.WBProps?.date1904 === true,
+    sharedFormulas,
+    ...(!xml || /\st\s*=\s*["']d["']/u.test(xml)
+      ? {
+          typedSheet: getWorksheet(
+            readWorkbook(bytes, sourceFile, resolved.maximumBytes, sheetName, true),
+            sheetName,
+          ),
+        }
+      : {}),
+  };
   const sourceHeaders = Array.from({ length: columnCount }, (_, index) =>
     toHeader(
-      cellValue(
-        worksheet,
-        { row: range.start.row, column: range.start.column + index },
-        sourceLabel,
-      ),
+      cellValue(input, { row: range.start.row, column: range.start.column + index }, sourceLabel),
       index,
     ),
   );
@@ -839,7 +1341,7 @@ export function readXlsxRange(
   for (let row = range.start.row + 1; row <= range.end.row; row += 1) {
     rows.push(
       Array.from({ length: columnCount }, (_, index) =>
-        cellValue(worksheet, { row, column: range.start.column + index }, sourceLabel),
+        cellValue(input, { row, column: range.start.column + index }, sourceLabel),
       ),
     );
   }

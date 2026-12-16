@@ -4,6 +4,7 @@ import {
   parseDocumentTemplateReadView,
   type DocumentTemplateReadView,
   type NativeTemplatePropertyObservation,
+  type TemplateEastAsiaOrigins,
 } from './template-native-contract';
 import {
   parseDocumentTemplateSpec,
@@ -75,6 +76,7 @@ export interface TemplatePreflightItem {
   readonly property: TemplatePropertyName;
   readonly target: Readonly<TemplatePropertyValue>;
   readonly before: NativeTemplatePropertyObservation | null;
+  readonly eastAsiaOrigins?: TemplateEastAsiaOrigins;
   /** Value comparison only, never feasibility, write approval, or a native plan. */
   readonly comparison: 'unchanged' | 'different' | 'unavailable';
 }
@@ -389,6 +391,9 @@ export async function inspectDocumentTemplatePreflight(
           property,
           target,
           before,
+          ...(property === 'fontEastAsia' && observed?.eastAsiaOrigins
+            ? { eastAsiaOrigins: observed.eastAsiaOrigins }
+            : {}),
           comparison,
         });
       }

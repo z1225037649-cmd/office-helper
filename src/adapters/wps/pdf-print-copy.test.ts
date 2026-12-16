@@ -3,10 +3,20 @@ import type { ExtendedActionPlan, SelectionSnapshot } from '../../core/contracts
 import type { WpsApplication, WpsSelection, WpsWindow, WpsWorkbook, WpsWorksheet } from './bridge';
 import { exportPdfPrintCopy, type PdfPrintCopyContext } from './pdf-print-copy';
 import { WpsTasks } from './tasks';
+import { etCells, etPdf } from './sheet-pdf-clipping.test-support';
 
 type Scalar = string | number | boolean | null;
 type Point =
-  'save' | 'open' | 'wrap' | 'fit' | 'export' | 'beforeClose' | 'afterClose' | 'activate';
+  | 'save'
+  | 'open'
+  | 'wrap'
+  | 'fit'
+  | 'saveLayout'
+  | 'reopen'
+  | 'export'
+  | 'beforeClose'
+  | 'afterClose'
+  | 'activate';
 interface TabState {
   values: Scalar[][];
   formulas: Scalar[][];
@@ -33,9 +43,13 @@ const snapshot: SelectionSnapshot = {
   values: [['文本']],
 };
 
-function fixture() {
+function fixture(pdf = '%PDF-1.7\ncopy-content\n%%EOF\n') {
   const files = new Map<string, string>([['C:\\work\\原稿.xlsx', 'PK\u0003\u0004source-package']]);
-  const calls: { target: 'source' | 'copy' | 'global'; action: string; address?: string }[] = [];
+  const calls: {
+    target: 'source' | 'copy' | 'print' | 'global';
+    action: string;
+    address?: string;
+  }[] = [];
   const hooks: Partial<Record<Point, () => unknown>> = {};
   let openedBooks: WpsWorkbook[] = [];
   const app: WpsApplication = {
@@ -84,7 +98,7 @@ function fixture() {
     };
   });
   const makeBook = (
-    target: 'source' | 'copy',
+    target: 'source' | 'copy' | 'print',
     fullName: string,
     tabs: TabState[],
     hwnd: number,
@@ -93,7 +107,7 @@ function fixture() {
       fullName,
       name: fullName.slice(fullName.lastIndexOf('\\') + 1),
       saved: true,
-      readOnly: false,
+      readOnly: target === 'print',
       windowCount: 1,
       closeNoEffect: false,
       visible: 47,
@@ -182,7 +196,7 @@ function fixture() {
             },
             AutoFit: vi.fn(() => {
               calls.push({ target, action: 'AutoFit', address: `${sheet.Name}!${address}` });
-              if (target === 'source') throw new Error('source AutoFit forbidden');
+              if (target !== 'copy') throw new Error('AutoFit forbidden');
               data.heights[row] = 66;
               hooks.fit?.();
             }),
@@ -213,7 +227,7 @@ function fixture() {
           },
           set WrapText(value) {
             calls.push({ target, action: 'WrapText', address: `${sheet.Name}!${address}` });
-            if (target === 'source') throw new Error('source WrapText forbidden');
+            if (target !== 'copy') throw new Error('WrapText forbidden');
             data.wraps[row]![column] = value === true;
             hooks.wrap?.();
           },
@@ -263,12 +277,14 @@ function fixture() {
         false,
       ]);
       hooks.export?.();
-      files.set(args[1], '%PDF-1.7\ncopy-content\n%%EOF\n');
+      files.set(args[1], pdf);
     });
     return { book, window, sheets, state };
   };
   const original = makeBook('source', 'C:\\work\\原稿.xlsx', originalTabs, 9);
   let copied: ReturnType<typeof makeBook> | undefined;
+  let printed: ReturnType<typeof makeBook> | undefined;
+  let savedLayout: TabState[] | undefined;
   app.ActiveWorkbook = original.book;
   app.ActiveWindow = original.window;
   app.ActiveSheet = original.sheets[0];
@@ -285,13 +301,25 @@ function fixture() {
     Item: (index) => openedBooks[index - 1]!,
     Open: vi.fn((path, updateLinks, readOnly) => {
       expect(updateLinks).toBe(0);
-      expect(readOnly).toBe(false);
-      copied = makeBook('copy', path, structuredClone(originalTabs), 19);
-      openedBooks.push(copied.book);
-      app.ActiveWorkbook = copied.book;
-      app.ActiveWindow = copied.window;
-      app.ActiveSheet = copied.sheets[0];
-      return (hooks.open?.() as WpsWorkbook | undefined) ?? copied.book;
+      if (readOnly) {
+        expect(savedLayout).toBeDefined();
+        printed = makeBook('print', path, structuredClone(savedLayout!), 20);
+      } else {
+        copied = makeBook('copy', path, structuredClone(originalTabs), 19);
+        copied.book.SaveCopyAs = vi.fn(function (this: WpsWorkbook, dest) {
+          expect(this).toBe(copied!.book);
+          calls.push({ target: 'copy', action: 'SaveCopyAs' });
+          savedLayout = structuredClone(copied!.state.tabs);
+          files.set(dest, 'PK\u0003\u0004print-package');
+          hooks.saveLayout?.();
+        });
+      }
+      const active = readOnly ? printed! : copied!;
+      openedBooks.push(active.book);
+      app.ActiveWorkbook = active.book;
+      app.ActiveWindow = active.window;
+      app.ActiveSheet = active.sheets[0];
+      return (hooks[readOnly ? 'reopen' : 'open']?.() as WpsWorkbook | undefined) ?? active.book;
     }),
   };
   app.Workbooks = workbooks;
@@ -339,6 +367,9 @@ function fixture() {
     get copied() {
       return copied!;
     },
+    get printed() {
+      return printed!;
+    },
     get openedBooks() {
       return openedBooks;
     },
@@ -349,7 +380,24 @@ function fixture() {
 afterEach(() => vi.restoreAllMocks());
 
 describe('独立打印副本的所有权与生命周期', () => {
-  it('只在唯一副本中处理可见文本，源零setter、内容公式列宽与隐藏行不写', async () => {
+  it('副本 PDF 疑似裁字时仍关闭副本、返回原窗口和保留首份文件', async () => {
+    const raw = etPdf(etCells([7.8, 7.8, 7.8, 7.8]));
+    const f = fixture(raw);
+    const result = await exportPdfPrintCopy(f.context, plan);
+    expect(result).toMatchObject({
+      outcome: 'guidance',
+      message: expect.stringMatching(
+        /第 1 页.*裁切.*结果\.pdf.*逐页核对分页、表头、正文和末行。页数相同也可能缺字。/u,
+      ),
+    });
+    expect(f.printed.book.ExportAsFixedFormat).toHaveBeenCalledOnce();
+    expect(f.copied.book.Close).toHaveBeenCalledOnce();
+    expect(f.printed.book.Close).toHaveBeenCalledOnce();
+    expect(f.original.window.Activate).toHaveBeenCalledTimes(2);
+    expect(f.files.get('C:\\out\\结果.pdf')).toBe(raw);
+    expect(f.openedBooks).toEqual([f.original.book]);
+  });
+  it('只在工作副本中处理可见文本，只读复开打印副本导出，原稿及隐藏行不写', async () => {
     const f = fixture();
     const before = structuredClone(f.originalTabs);
     const result = await exportPdfPrintCopy(f.context, plan);
@@ -358,6 +406,7 @@ describe('独立打印副本的所有权与生命周期', () => {
     expect(f.originalTabs).toEqual(before);
     expect(f.calls.filter((call) => call.target === 'source')).toEqual([
       { target: 'source', action: 'SaveCopyAs' },
+      { target: 'source', action: 'Activate' },
       { target: 'source', action: 'Activate' },
     ]);
     expect(
@@ -381,11 +430,16 @@ describe('独立打印副本的所有权与生命周期', () => {
     expect(f.copied.state.tabs.map((tab) => tab.widths)).toEqual(before.map((tab) => tab.widths));
     expect(f.original.book.Close).not.toHaveBeenCalled();
     expect(f.copied.book.Close).toHaveBeenCalledOnce();
-    expect(f.original.window.Activate).toHaveBeenCalledOnce();
+    expect(f.copied.book.ExportAsFixedFormat).not.toHaveBeenCalled();
+    expect(f.printed.book.ExportAsFixedFormat).toHaveBeenCalledOnce();
+    expect(f.printed.book.Close).toHaveBeenCalledOnce();
+    expect(f.printed.state.tabs).toEqual(f.copied.state.tabs);
+    expect(f.original.window.Activate).toHaveBeenCalledTimes(2);
     expect(f.openedBooks).toEqual([f.original.book]);
-    expect(f.files.size).toBe(3);
-    expect(result.message).toContain('没有可靠删除接口');
-    expect(result.message).toContain('排版改动没有另存');
+    expect(f.files.size).toBe(4);
+    expect(result.message).toContain(f.copied.state.fullName);
+    expect(result.message).toContain(f.printed.state.fullName);
+    expect(result.message).toContain('只读复开');
   });
   it('实际 SaveCopyAs getter 切到第三簿时，最终守卫在创建文件前拒绝', async () => {
     const f = fixture();
@@ -421,6 +475,29 @@ describe('独立打印副本的所有权与生命周期', () => {
     expect(f.calls).toEqual([]);
     expect(f.workbooks.Open).not.toHaveBeenCalled();
   });
+  it('原生目录返回不同的包装对象时，即使路径、句柄和内容都相同，也只提示手工导出', async () => {
+    const f = fixture();
+    f.workbooks.Item = () => new Proxy(f.original.book, {});
+    f.original.book.Windows!.Item = () => new Proxy(f.original.window, {});
+    const result = await exportPdfPrintCopy(f.context, { ...plan, folder: undefined });
+    expect(result.outcome).toBe('guidance');
+    expect(result.message).toContain('无法确认当前窗口和原稿');
+    expect(f.dialog.Show).not.toHaveBeenCalled();
+    expect(f.files.size).toBe(1);
+    expect(f.calls).toEqual([]);
+  });
+  it.each(['工作簿', '窗口'] as const)('独立打印副本提示无法核对的%s，创建前停止', async (kind) => {
+    const f = fixture();
+    if (kind === '工作簿') f.workbooks.Item = () => new Proxy(f.original.book, {});
+    else f.original.book.Windows!.Item = () => new Proxy(f.original.window, {});
+    const result = await exportPdfPrintCopy(f.context, plan);
+    expect(result.outcome).toBe('guidance');
+    expect(result.message).toContain(`无法核对当前${kind}的对象引用`);
+    expect(result.message).toContain('手动另存工作簿');
+    expect(result.message).toContain('未请求创建副本或 PDF');
+    expect(f.files.size).toBe(1);
+    expect(f.calls).toEqual([]);
+  });
   it('已存在的 PDF 不覆盖，且不创建中间副本', async () => {
     const f = fixture();
     f.files.set('C:\\out\\结果.pdf', 'original');
@@ -443,12 +520,133 @@ describe('独立打印副本的所有权与生命周期', () => {
     const f = fixture();
     await exportPdfPrintCopy(f.context, plan);
     const path = vi.mocked(f.original.book.SaveCopyAs!).mock.calls[0]![0];
-    expect(path).toMatch(/^C:\\out\\OfficeHelper_打印副本_[\da-f-]+\.xlsx$/u);
-    expect(f.workbooks.Open).toHaveBeenCalledWith(path, 0, false);
+    expect(path).toMatch(/^C:\\out\\OfficeHelper_工作副本_[\da-f-]+\.xlsx$/u);
+    const printPath = path.replace('工作副本', '打印副本');
+    expect(f.copied.book.SaveCopyAs).toHaveBeenCalledWith(printPath);
+    expect(f.workbooks.Open).toHaveBeenNthCalledWith(1, path, 0, false);
+    expect(f.workbooks.Open).toHaveBeenNthCalledWith(2, printPath, 0, true);
     expect(f.files.get('C:\\work\\原稿.xlsx')).toBe('PK\u0003\u0004source-package');
   });
+  it.each(['occupied', 'changed-work', 'third', 'handle'] as const)(
+    '读取工作副本另存方法时发生 %s，不能继续创建打印副本',
+    async (change) => {
+      const f = fixture();
+      const save = vi.fn();
+      f.hooks.fit = () => {
+        Object.defineProperty(f.copied.book, 'SaveCopyAs', {
+          get() {
+            const path = f.copied.state.fullName;
+            if (change === 'occupied') f.files.set(path.replace('工作副本', '打印副本'), 'other');
+            if (change === 'changed-work') f.files.set(path, 'PK\u0003\u0004other');
+            if (change === 'third') f.intervene();
+            if (change === 'handle') f.copied.window.Hwnd = 99;
+            return save;
+          },
+        });
+        f.hooks.fit = undefined;
+      };
+      const result = await exportPdfPrintCopy(f.context, plan);
+      expect(result.outcome).toBe('guidance');
+      expect(save).not.toHaveBeenCalled();
+      expect(f.workbooks.Open).toHaveBeenCalledOnce();
+      expect(f.files.has('C:\\out\\结果.pdf')).toBe(false);
+      if (change === 'occupied') expect([...f.files.values()]).toContain('other');
+      if (change === 'third' || change === 'handle') {
+        expect(f.copied.book.Close).not.toHaveBeenCalled();
+        expect(f.original.window.Activate).not.toHaveBeenCalled();
+      }
+    },
+  );
+  it.each(['missing', 'corrupt', 'changed-before-reopen', 'copy-recalculated'] as const)(
+    '打印副本另存后 %s 不复开或导出，告知可能残留的两个路径',
+    async (change) => {
+      const f = fixture();
+      f.hooks.saveLayout = () => {
+        const path = f.copied.state.fullName.replace('工作副本', '打印副本');
+        if (change === 'missing') f.files.delete(path);
+        if (change === 'corrupt') f.files.set(path, 'bad');
+        if (change === 'changed-before-reopen')
+          f.hooks.afterClose = () => f.files.set(path, 'PK\u0003\u0004other');
+        if (change === 'copy-recalculated') f.copied.state.tabs[0]!.values[1]![1] = 31;
+      };
+      const result = await exportPdfPrintCopy(f.context, plan);
+      expect(result.outcome).toBe('guidance');
+      expect(result.message).toContain(f.copied.state.fullName);
+      expect(result.message).toContain(f.copied.state.fullName.replace('工作副本', '打印副本'));
+      expect(result.message).toContain('尚未确认排版已保存');
+      expect(f.copied.book.Close).toHaveBeenCalledOnce();
+      expect(f.workbooks.Open).toHaveBeenCalledOnce();
+      expect(f.files.has('C:\\out\\结果.pdf')).toBe(false);
+    },
+  );
+  it.each([
+    'wrap',
+    'height',
+    'hidden',
+    'width',
+    'formula',
+    'value',
+    'changed-disk',
+    'wrong-path',
+    'writable',
+    'reuse-work',
+    'pdf-exists',
+  ] as const)('只读复开打印副本后发现 %s，停止导出', async (change) => {
+    const f = fixture();
+    f.hooks.reopen = () => {
+      const state = f.printed.state;
+      const tab = state.tabs[1]!;
+      if (change === 'wrap') tab.wraps[0]![0] = false;
+      if (change === 'height') tab.heights[0] = 20;
+      if (change === 'hidden') tab.hiddenRows[2] = false;
+      if (change === 'width') tab.widths[1] = 9;
+      if (change === 'formula') tab.formulas[1]![1] = '=30';
+      if (change === 'value') tab.values[1]![1] = '30';
+      if (change === 'changed-disk') f.files.set(state.fullName, 'PK\u0003\u0004changed');
+      if (change === 'wrong-path') state.fullName = f.copied.state.fullName;
+      if (change === 'writable') state.readOnly = false;
+      if (change === 'reuse-work') return f.copied.book;
+      if (change === 'pdf-exists') f.files.set('C:\\out\\结果.pdf', 'other');
+    };
+    const result = await exportPdfPrintCopy(f.context, plan);
+    expect(result.outcome).toBe('guidance');
+    expect(f.copied.book.Close).toHaveBeenCalledOnce();
+    expect(f.printed.book.ExportAsFixedFormat).not.toHaveBeenCalled();
+    expect(f.files.get('C:\\out\\结果.pdf')).toBe(change === 'pdf-exists' ? 'other' : undefined);
+    const owned = !['wrong-path', 'writable', 'reuse-work'].includes(change);
+    expect(f.printed.book.Close).toHaveBeenCalledTimes(owned ? 1 : 0);
+    if (owned) expect(f.openedBooks).toEqual([f.original.book]);
+  });
+  it.each(['close', 'selection', 'work', 'print', 'pdf'] as const)(
+    '打印副本关闭阶段发生 %s 异常，不能再次关闭或报告完成',
+    async (change) => {
+      const f = fixture();
+      f.hooks.export = () => {
+        if (change === 'close')
+          f.hooks.beforeClose = () => {
+            throw new Error('close failed');
+          };
+        if (change === 'selection')
+          f.context.verifySelection = async () => {
+            throw new Error('selection changed');
+          };
+        f.hooks.afterClose = () => {
+          if (change === 'work') f.files.set(f.copied.state.fullName, 'PK\u0003\u0004other');
+          if (change === 'print') f.files.set(f.printed.state.fullName, 'PK\u0003\u0004other');
+          if (change === 'pdf') f.files.set('C:\\out\\结果.pdf', '%PDF-other\n%%EOF');
+        };
+      };
+      const result = await exportPdfPrintCopy(f.context, plan);
+      expect(result.outcome).toBe('guidance');
+      expect(result.message).toContain('结果.pdf');
+      expect(f.printed.book.Close).toHaveBeenCalledOnce();
+      expect(f.original.window.Activate).toHaveBeenCalledTimes(change === 'close' ? 1 : 2);
+      expect(f.original.book.Close).not.toHaveBeenCalled();
+    },
+  );
   it.each([
     'missing-workbooks',
+    'unsaved',
     'missing-windows',
     'hidden-sheet',
     'protected-sheet',
@@ -459,6 +657,7 @@ describe('独立打印副本的所有权与生命周期', () => {
   ])('%s 预检失配零产物', async (variant) => {
     const f = fixture();
     if (variant === 'missing-workbooks') f.app.Workbooks = undefined;
+    if (variant === 'unsaved') f.original.state.saved = false;
     if (variant === 'missing-windows') f.original.book.Windows = undefined;
     if (variant === 'hidden-sheet') f.original.state.visible = 0;
     if (variant === 'protected-sheet') f.original.state.protected = true;
@@ -513,7 +712,7 @@ describe('独立打印副本的所有权与生命周期', () => {
       ),
     ).toBe(false);
   });
-  it.each(['save', 'open', 'wrap', 'fit', 'export'] as const)(
+  it.each(['save', 'open', 'wrap', 'fit', 'saveLayout', 'reopen', 'export'] as const)(
     '%s 抛错仍明确保留状态，不报告完成',
     async (point) => {
       const f = fixture();
@@ -524,21 +723,23 @@ describe('独立打印副本的所有权与生命周期', () => {
       expect(result.outcome).toBe('guidance');
       expect(result.message).toContain(`native failure ${point}`);
       expect(result.message).toContain('副本');
-      if (['wrap', 'fit', 'export'].includes(point))
+      if (['wrap', 'fit', 'saveLayout', 'reopen', 'export'].includes(point))
         expect(f.copied.book.Close).toHaveBeenCalledOnce();
       expect(f.original.book.Close).not.toHaveBeenCalled();
     },
   );
-  it.each(['save', 'open', 'wrap', 'fit', 'export'] as const)(
+  it.each(['save', 'open', 'wrap', 'fit', 'saveLayout', 'reopen', 'export'] as const)(
     '%s 期间第三文档介入，不关闭或抢焦点',
     async (point) => {
       const f = fixture();
       f.hooks[point] = f.intervene;
       const result = await exportPdfPrintCopy(f.context, plan);
       expect(result.outcome).toBe('guidance');
-      expect(f.original.window.Activate).not.toHaveBeenCalled();
+      const second = point === 'reopen' || point === 'export';
+      expect(f.original.window.Activate).toHaveBeenCalledTimes(second ? 1 : 0);
+      if (second) expect(f.printed.book.Close).not.toHaveBeenCalled();
       expect(f.original.book.Close).not.toHaveBeenCalled();
-      if (point !== 'save') expect(f.copied.book.Close).not.toHaveBeenCalled();
+      if (point !== 'save') expect(f.copied.book.Close).toHaveBeenCalledTimes(second ? 1 : 0);
     },
   );
   it('关闭无效果必须读回发现，不激活原窗口', async () => {
@@ -569,6 +770,70 @@ describe('独立打印副本的所有权与生命周期', () => {
     expect(result.outcome).toBe('guidance');
     expect(f.original.window.Activate).not.toHaveBeenCalled();
   });
+  it('两次正常关闭后旧句柄均为空且已回原窗，直接核对选区，不激活窗口', async () => {
+    const f = fixture();
+    const activate = f.original.window.Activate;
+    f.hooks.afterClose = () => {
+      Object.defineProperty((f.printed ?? f.copied).window, 'Hwnd', { get: () => null });
+      Object.defineProperty(f.original.window, 'Activate', {
+        configurable: true,
+        get: () => {
+          throw new Error('已回原窗，无需获取激活方法');
+        },
+      });
+    };
+    const result = await exportPdfPrintCopy(f.context, plan);
+    expect(result.outcome).toBe('completed');
+    expect(activate).not.toHaveBeenCalled();
+    expect(f.context.verifySelection).toHaveBeenCalledTimes(3);
+    expect(f.printed.book.ExportAsFixedFormat).toHaveBeenCalledOnce();
+    expect(f.openedBooks).toEqual([f.original.book]);
+  });
+  it.each(['同簿异窗', '第三簿', '选区改变', '原稿字节变化', '旧句柄恢复'] as const)(
+    '关闭后旧句柄为空但%s，不激活也不复开打印件',
+    async (change) => {
+      const f = fixture();
+      const other: WpsWindow = { Hwnd: 10, Activate: vi.fn() };
+      f.original.book.Windows = { Count: 2, Item: (i) => (i === 1 ? f.original.window : other) };
+      f.hooks.afterClose = () => {
+        let reads = 0;
+        Object.defineProperty(f.copied.window, 'Hwnd', {
+          get: () => (change === '旧句柄恢复' && reads++ > 0 ? 19 : null),
+        });
+        if (change === '同簿异窗') f.app.ActiveWindow = other;
+        if (change === '第三簿') f.intervene();
+        if (change === '原稿字节变化') f.files.set(f.original.state.fullName, 'changed');
+        if (change === '选区改变')
+          vi.mocked(f.context.verifySelection).mockRejectedValueOnce(new Error('选区改变'));
+      };
+      const result = await exportPdfPrintCopy(f.context, plan);
+      expect(result.outcome).toBe('guidance');
+      if (change === '选区改变') expect(result.message).toContain('选区改变');
+      expect(f.original.window.Activate).not.toHaveBeenCalled();
+      expect(other.Activate).not.toHaveBeenCalled();
+      expect(f.workbooks.Open).toHaveBeenCalledOnce();
+    },
+  );
+  it.each(['关闭前为空', '抛错', '未定义', '零'] as const)(
+    '%s 仍拒绝副本句柄异常',
+    async (change) => {
+      const f = fixture();
+      f.hooks[change === '关闭前为空' ? 'saveLayout' : 'afterClose'] = () => {
+        Object.defineProperty(f.copied.window, 'Hwnd', {
+          get: () => {
+            if (change === '抛错') throw new Error('不可读');
+            return change === '零' ? 0 : change === '未定义' ? undefined : null;
+          },
+        });
+      };
+      const result = await exportPdfPrintCopy(f.context, plan);
+      expect(result.outcome).toBe('guidance');
+      expect(result.message).toContain('句柄');
+      expect(f.copied.book.Close).toHaveBeenCalledTimes(change === '关闭前为空' ? 0 : 1);
+      expect(f.original.window.Activate).not.toHaveBeenCalled();
+      expect(f.workbooks.Open).toHaveBeenCalledOnce();
+    },
+  );
   it('原窗口 Activate 失配不报告完成，且只尝试捕获的窗口一次', async () => {
     const f = fixture();
     f.hooks.activate = f.intervene;
@@ -584,7 +849,8 @@ describe('独立打印副本的所有权与生命周期', () => {
     expect(result.outcome).toBe('guidance');
     expect(result.message).toContain('EOF');
     expect(f.copied.book.Close).toHaveBeenCalledOnce();
-    expect(f.original.window.Activate).toHaveBeenCalledOnce();
+    expect(f.printed.book.Close).toHaveBeenCalledOnce();
+    expect(f.original.window.Activate).toHaveBeenCalledTimes(2);
   });
   it('源内容或隐藏行在副本运行时变化，即使导出返回也不报完成', async () => {
     const f = fixture();
@@ -607,7 +873,7 @@ describe('独立打印副本的所有权与生命周期', () => {
     });
     const result = await tasks.apply(plan, snapshot);
     expect(result.outcome).toBe('completed');
-    expect(f.workbooks.Open).toHaveBeenCalledOnce();
+    expect(f.workbooks.Open).toHaveBeenCalledTimes(2);
     expect(
       f.calls.filter((call) => call.target === 'source' && call.action === 'WrapText'),
     ).toEqual([]);
@@ -632,7 +898,7 @@ describe('独立打印副本的所有权与生命周期', () => {
     });
     const result = await exportPdfPrintCopy(f.context, plan);
     expect(result.outcome).toBe('completed');
-    expect(captured.Activate).toHaveBeenCalledOnce();
+    expect(captured.Activate).toHaveBeenCalledTimes(2);
     expect(f.original.window.Activate).not.toHaveBeenCalled();
   });
   it('已有第三文档在换行期间取得焦点，不激活原稿或关闭副本', async () => {
@@ -703,18 +969,22 @@ describe('独立打印副本的所有权与生命周期', () => {
     async (point) => {
       const f = fixture();
       f.hooks[point] = () => {
-        f.copied.window.Hwnd = 39;
+        (point === 'export' ? f.printed : f.copied).window.Hwnd = 39;
       };
       const result = await exportPdfPrintCopy(f.context, plan);
       expect(result.outcome).toBe('guidance');
       expect(result.message).toContain('句柄');
-      expect(f.copied.book.ExportAsFixedFormat).toHaveBeenCalledTimes(
+      expect(f.copied.book.ExportAsFixedFormat).not.toHaveBeenCalled();
+      if (point === 'export') {
+        expect(f.printed.book.ExportAsFixedFormat).toHaveBeenCalledOnce();
+        expect(f.printed.book.Close).not.toHaveBeenCalled();
+      }
+      expect(f.copied.book.Close).toHaveBeenCalledTimes(
         ['export', 'afterClose', 'activate'].includes(point) ? 1 : 0,
       );
-      expect(f.copied.book.Close).toHaveBeenCalledTimes(
-        ['afterClose', 'activate'].includes(point) ? 1 : 0,
+      expect(f.original.window.Activate).toHaveBeenCalledTimes(
+        ['export', 'activate'].includes(point) ? 1 : 0,
       );
-      expect(f.original.window.Activate).toHaveBeenCalledTimes(point === 'activate' ? 1 : 0);
       if (point === 'wrap') {
         expect(f.calls.filter((call) => call.action === 'WrapText')).toHaveLength(1);
         expect(f.calls.filter((call) => call.action === 'AutoFit')).toHaveLength(0);
@@ -850,24 +1120,23 @@ describe('独立打印副本的所有权与生命周期', () => {
     const f = fixture();
     const exists = f.context.exists;
     f.context.exists = (fs, path) => {
-      if (path.endsWith('.pdf') && f.calls.filter((call) => call.action === 'AutoFit').length === 6)
-        f.copied.window.Hwnd = 39;
+      if (path.endsWith('.pdf') && f.printed) f.printed.window.Hwnd = 39;
       return exists(fs, path);
     };
     const result = await exportPdfPrintCopy(f.context, plan);
     expect(result.outcome).toBe('guidance');
-    expect(f.copied.book.ExportAsFixedFormat).not.toHaveBeenCalled();
-    expect(f.copied.book.Close).not.toHaveBeenCalled();
-    expect(f.original.window.Activate).not.toHaveBeenCalled();
+    expect(f.printed.book.ExportAsFixedFormat).not.toHaveBeenCalled();
+    expect(f.printed.book.Close).not.toHaveBeenCalled();
+    expect(f.original.window.Activate).toHaveBeenCalledOnce();
   });
   it('读取 Close 方法时句柄漂移，不能调用已取得的方法', async () => {
     const f = fixture();
     let close: WpsWorkbook['Close'];
     f.hooks.export = () => {
-      close = f.copied.book.Close;
-      Object.defineProperty(f.copied.book, 'Close', {
+      close = f.printed.book.Close;
+      Object.defineProperty(f.printed.book, 'Close', {
         get: () => {
-          f.copied.window.Hwnd = 39;
+          f.printed.window.Hwnd = 39;
           return close;
         },
       });
@@ -875,7 +1144,7 @@ describe('独立打印副本的所有权与生命周期', () => {
     const result = await exportPdfPrintCopy(f.context, plan);
     expect(result.outcome).toBe('guidance');
     expect(close).not.toHaveBeenCalled();
-    expect(f.original.window.Activate).not.toHaveBeenCalled();
+    expect(f.original.window.Activate).toHaveBeenCalledOnce();
   });
   it('关闭后读取原稿字节期间句柄漂移，不能抢回原窗口', async () => {
     const f = fixture();
@@ -1011,7 +1280,7 @@ describe('独立打印副本的所有权与生命周期', () => {
                     return 19;
                   },
                 });
-              return 20;
+              return f.copied.state.tabs[0]!.heights[0];
             },
           });
         }
@@ -1066,8 +1335,8 @@ describe('独立打印副本的所有权与生命周期', () => {
     const receivers: WpsWorkbook[] = [];
     let exportCopy: WpsWorkbook['ExportAsFixedFormat'];
     let callGetterReads = 0;
-    f.hooks.open = () => {
-      exportCopy = f.copied.book.ExportAsFixedFormat;
+    f.hooks.reopen = () => {
+      exportCopy = f.printed.book.ExportAsFixedFormat;
       const captured = function (
         this: WpsWorkbook,
         ...args: Parameters<NonNullable<WpsWorkbook['ExportAsFixedFormat']>>
@@ -1078,20 +1347,20 @@ describe('独立打印副本的所有权与生命周期', () => {
       Object.defineProperty(captured, 'call', {
         get: () => {
           callGetterReads++;
-          f.copied.window.Hwnd = 39;
+          f.printed.window.Hwnd = 39;
           return Function.prototype.call;
         },
       });
-      f.copied.book.ExportAsFixedFormat = captured;
+      f.printed.book.ExportAsFixedFormat = captured;
     };
     const result = await exportPdfPrintCopy(f.context, plan);
     expect(result.outcome).toBe('completed');
     expect(callGetterReads).toBe(0);
     expect(receivers).toHaveLength(1);
-    expect(receivers[0]).toBe(f.copied.book);
+    expect(receivers[0]).toBe(f.printed.book);
     expect(exportCopy).toHaveBeenCalledOnce();
     expect(f.originalTabs).toEqual(before);
-    expect(f.copied.state.tabs.map((tab) => tab.heights[2])).toEqual([24, 24]);
+    expect(f.printed.state.tabs.map((tab) => tab.heights[2])).toEqual([24, 24]);
   });
   it('直接调用捕获的 Close，不读取函数自身可漂移副本句柄的 call getter', async () => {
     const f = fixture();
@@ -1147,9 +1416,10 @@ describe('独立打印副本的所有权与生命周期', () => {
     const result = await exportPdfPrintCopy(f.context, plan);
     expect(result.outcome).toBe('completed');
     expect(callGetterReads).toBe(0);
-    expect(receivers).toHaveLength(1);
+    expect(receivers).toHaveLength(2);
+    expect(receivers[1]).toBe(f.original.window);
     expect(receivers[0]).toBe(f.original.window);
-    expect(activateSource).toHaveBeenCalledOnce();
+    expect(activateSource).toHaveBeenCalledTimes(2);
     expect(f.originalTabs).toEqual(before);
     expect(f.copied.state.tabs.map((tab) => tab.heights[2])).toEqual([24, 24]);
     expect(f.openedBooks).toEqual([f.original.book]);
@@ -1212,8 +1482,10 @@ describe('独立打印副本的所有权与生命周期', () => {
       true,
     );
     expect(read.mock.calls.some(([path]) => path === 'C:\\out\\结果.pdf')).toBe(true);
-    expect(f.copied.book.ExportAsFixedFormat).toHaveBeenCalledOnce();
+    expect(read.mock.calls.some(([path]) => path.includes('OfficeHelper_工作副本_'))).toBe(true);
+    expect(f.printed.book.ExportAsFixedFormat).toHaveBeenCalledOnce();
+    expect(f.printed.book.Close).toHaveBeenCalledOnce();
     expect(f.copied.book.Close).toHaveBeenCalledOnce();
-    expect(f.original.window.Activate).toHaveBeenCalledOnce();
+    expect(f.original.window.Activate).toHaveBeenCalledTimes(2);
   });
 });

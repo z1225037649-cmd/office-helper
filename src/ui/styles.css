@@ -437,6 +437,7 @@ p {
 .file-context span {
   font-size: 11px;
   display: block;
+  overflow-wrap: anywhere;
   margin-top: 2px;
   color: #7c8f72;
 }
@@ -445,6 +446,21 @@ p {
   padding: 2px 5px;
   font-size: 10px;
   margin: 0;
+}
+.refresh-selection {
+  flex-shrink: 0;
+  padding: 6px 8px;
+  font-size: 12px;
+  color: #446238;
+  background: white;
+  border: 1px solid #ceddc5;
+  border-radius: 5px;
+}
+.refresh-selection:hover:not(:disabled) {
+  border-color: #6b9569;
+}
+.large-text .refresh-selection {
+  font-size: 14px;
 }
 .request-form label {
   display: block;
@@ -1459,7 +1475,16 @@ p {
 }
 .finding-list button {
   flex-shrink: 0;
+  min-width: calc(3em + 18px);
   padding: 6px 9px;
+  color: #355630;
+}
+.finding-list button[aria-disabled='true'] {
+  cursor: progress;
+}
+.finding-list button[aria-current='true'] {
+  background: var(--green);
+  color: white;
 }
 .large-text .feature-form {
   font-size: 20px;
@@ -1600,6 +1625,45 @@ p {
 .sheet-batch-sources p {
   margin: 4px 0;
 }
+.sheet-batch-sources article {
+  font-size: 1.0833em;
+  color: var(--ink);
+}
+.large-text .sheet-batch-sources article {
+  font-size: 16px;
+}
+.sheet-batch-sources fieldset {
+  min-width: 0;
+  margin: 10px 0;
+  padding: 0 10px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.sheet-batch-sources legend {
+  color: var(--green);
+  font-weight: 600;
+}
+.sheet-batch-column-mapping {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0;
+}
+.sheet-batch-column-mapping .form-field {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: center;
+  margin: 0;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.sheet-batch-column-mapping input {
+  padding: 6px 8px;
+}
+@media (max-width: 320px) {
+  .sheet-batch-column-mapping .form-field {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
+  }
+}
 .sheet-batch-table-wrap {
   max-width: 100%;
   max-height: 240px;
@@ -1628,6 +1692,10 @@ p {
   top: 0;
   background: #eff4ef;
 }
+.sheet-batch-tool .sheet-batch-table-wrap td {
+  white-space: pre-wrap;
+  tab-size: 4;
+}
 .sheet-batch-provenance {
   min-width: 115px;
   color: #5f7565;
@@ -1644,10 +1712,14 @@ p {
 }
 .sheet-batch-findings li {
   display: grid;
+  overflow-wrap: anywhere;
   gap: 2px;
   padding: 6px 0;
   border-top: 1px solid #e5ebe6;
   font-size: 12px;
+}
+.sheet-batch-findings li code {
+  white-space: pre-wrap;
 }
 .sheet-batch-findings li span,
 .sheet-batch-findings > p {
@@ -1663,6 +1735,51 @@ p {
 }
 .sheet-batch-status {
   color: #316a4b;
+}
+.sheet-download {
+  margin: 10px 0;
+  padding: 10px;
+  border: 1px solid #d3e2d9;
+  border-radius: 8px;
+  background: #f6faf7;
+  overflow-wrap: anywhere;
+}
+.sheet-download > p {
+  margin: 0 0 8px;
+}
+.sheet-download > p:last-child {
+  margin: 8px 0 0;
+}
+.sheet-download .preview-buttons {
+  align-items: center;
+}
+.sheet-download a {
+  color: #174c3b;
+  text-underline-offset: 3px;
+}
+.sheet-long-text {
+  border-color: #ead6a1;
+  background: #fffaed;
+}
+.sheet-long-text .sheet-batch-status {
+  color: #704e10;
+}
+.sheet-long-text summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.sheet-long-text .sheet-edge-space {
+  display: block;
+  margin-top: 4px;
+}
+.sheet-long-text pre {
+  max-height: 16em;
+  overflow: auto;
+  padding: 8px;
+  background: white;
+  font: inherit;
+  white-space: break-spaces;
+  overflow-wrap: anywhere;
 }
 .large-text .sheet-batch-tool {
   font-size: 16px;

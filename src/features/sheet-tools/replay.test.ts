@@ -1,5 +1,6 @@
 import * as XLSX from '@e965/xlsx';
-import { describe, expect, it } from 'vitest';
+import { DOMParser } from '@xmldom/xmldom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseDelimitedText } from '../sheet-batch/delimited';
 import { inspectXlsxWorkbook, readXlsxRange } from '../sheet-batch/xlsx';
 import { mapXlsxRangeColumns } from '../sheet-batch/xlsx-mapping';
@@ -12,6 +13,9 @@ import {
 } from './replay';
 import { serializeToolResult } from './workbooks';
 import type { WorkflowSettings } from './workflow';
+
+beforeEach(() => vi.stubGlobal('DOMParser', DOMParser));
+afterEach(() => vi.unstubAllGlobals());
 
 const settings: WorkflowSettings = {
   key: '编号',

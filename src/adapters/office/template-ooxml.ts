@@ -480,7 +480,7 @@ function validateProperties(element: Element, runProperties: boolean): void {
   }
 }
 
-function parse(xml: string): ParsedParagraph {
+function parse(xml: string, mode: 'plain' | 'observe' = 'plain'): ParsedParagraph {
   if (
     typeof xml !== 'string' ||
     !xml ||
@@ -541,11 +541,40 @@ function parse(xml: string): ParsedParagraph {
   }
   const runs: Element[] = [];
   let propertiesSeen = false;
+  const ids = new Set<string>();
+  const names = new Set<string>();
+  let bookmark: { id: string; start: number } | undefined;
   for (const child of children(paragraph)) {
     if (child.namespaceURI !== word) unsupported('Foreign paragraph content is unsupported.');
-    if (child.localName === 'pPr' && !propertiesSeen && !runs.length) {
+    if (child.localName === 'pPr' && !propertiesSeen && !runs.length && !ids.size) {
       propertiesSeen = true;
       validateProperties(child, false);
+    } else if (mode === 'observe' && child.localName === 'bookmarkStart') {
+      attributes(
+        child,
+        {
+          id: integer(0, 2147483647),
+          name: (value) => /^[A-Za-z_][A-Za-z0-9_]{0,39}$/u.test(value),
+        },
+        ['id', 'name'],
+      );
+      const id = attribute(child, 'id')!;
+      const name = attribute(child, 'name')!.toLowerCase();
+      if (child.childNodes.length || bookmark || ids.has(id) || names.has(name))
+        unsupported('A bookmark must have a unique, non-overlapping range.');
+      ids.add(id);
+      names.add(name);
+      bookmark = { id, start: runs.length };
+    } else if (mode === 'observe' && child.localName === 'bookmarkEnd') {
+      attributes(child, { id: integer(0, 2147483647) }, ['id']);
+      if (
+        child.childNodes.length ||
+        !bookmark ||
+        bookmark.id !== attribute(child, 'id') ||
+        !runs.slice(bookmark.start).some((run) => run.textContent?.trim())
+      )
+        unsupported('Expected a matching end after the bookmarked text.');
+      bookmark = undefined;
     } else if (child.localName === 'r') {
       runs.push(child);
       for (const attr of Array.from(child.attributes)) {
@@ -594,6 +623,7 @@ function parse(xml: string): ParsedParagraph {
       }
     } else unsupported('Complex or misplaced paragraph content is unsupported.');
   }
+  if (bookmark) unsupported('An open bookmark cannot be observed in a single paragraph.');
   return { document: document!, paragraph, runs, prefix };
 }
 
@@ -826,6 +856,11 @@ function applyPatch(parsed: ParsedParagraph, patch: Patch): Origins {
 
 export function fingerprintTemplateParagraphOoxml(xml: string): string {
   return fingerprint(parse(xml));
+}
+
+/** Read-only witness. Boundaries, IDs, names and every intervening run stay in the comparison. */
+export function fingerprintTemplateParagraphObservation(xml: string): string {
+  return fingerprint(parse(xml, 'observe'));
 }
 
 /**

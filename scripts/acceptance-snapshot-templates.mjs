@@ -26,7 +26,22 @@ document.body.insertBefore(info, document.getElementById('root'));
 `;
 }
 
-export function renderIndexHtml({ buildId, script, styles }) {
+// Only already-built snapshots from the old template had an empty root. Match the
+// exact source digest (LF or CRLF) when verifying, never infer it from the HTML.
+const emptyRootTemplates = new Set([
+  'bdbeae2d7c082821d28bca68d3b320ad4d4898df651fb3b924fb8658cd0dcdfc',
+  '697323c15e49142291a11b7355f0c254cd927423cc808a54a3cbcb49838b760a',
+]);
+
+export function renderIndexHtml({ buildId, script, styles, templateSha256 }) {
+  const loading = emptyRootTemplates.has(templateSha256)
+    ? ''
+    : `
+      <div role="status" style="padding: 20px; font: 15px/1.6 system-ui; color: #254f43">
+        <strong>正在打开小帮手…</strong>
+        <p>如果一直停在这里，请确认小帮手服务正在运行，再重新加载窗格。</p>
+      </div>
+    `;
   const links = styles
     .map(
       ({ path, integrity }) =>
@@ -43,7 +58,7 @@ export function renderIndexHtml({ buildId, script, styles }) {
     <title>小帮手 · 验收生产快照</title>
 ${links ? links + '\n' : ''}  </head>
   <body>
-    <div id="root"></div>
+    <div id="root">${loading}</div>
     <script type="module" src="./${script.path}" integrity="${script.integrity}" crossorigin="anonymous"></script>
   </body>
 </html>

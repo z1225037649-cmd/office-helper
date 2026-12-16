@@ -1,6 +1,7 @@
 import type { TemplateSectionProperties } from '../../features/document-styles/template-spec';
 
 const word = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const officeRelationships = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const xmlns = 'http://www.w3.org/2000/xmlns/';
 const xmlNamespace = 'http://www.w3.org/XML/1998/namespace';
 const maximumXmlLength = 20_000;
@@ -69,10 +70,16 @@ interface XmlElement {
   attributes: XmlAttribute[];
   children: Array<XmlElement | string>;
 }
+interface SectionReference {
+  readonly kind: 'header' | 'footer';
+  readonly role: 'default' | 'even' | 'first';
+  readonly id: string;
+}
 interface ParsedSection {
   xml: string;
   root: XmlElement;
   margin: XmlElement;
+  references: readonly SectionReference[];
   leading: string;
   trailing: string;
 }
@@ -136,7 +143,7 @@ function attributeValue(raw: string): string {
  * literal formatting whitespace are accepted. No DTD, PI, comment, CDATA or text.
  * The grammar validates every token before schema validation; it never repairs XML.
  */
-function parseSyntax(xml: string): Omit<ParsedSection, 'margin'> {
+function parseSyntax(xml: string): Omit<ParsedSection, 'margin' | 'references'> {
   if (typeof xml !== 'string' || !xml || xml.length > maximumXmlLength || !validCharacters(xml))
     unsupported('Expected a bounded, valid XML section fragment.');
   let cursor = 0;
@@ -304,6 +311,9 @@ const sectionRules: Readonly<Record<string, ElementRules>> = {
     },
     required: Object.values(marginNames),
   },
+  pgNumType: {
+    attributes: { fmt: values('numberInDash', 'decimal'), start: integer(0, 32767) },
+  },
   cols: {
     attributes: {
       num: values('1'),
@@ -349,6 +359,21 @@ function validateAttributes(element: XmlElement, rules: ElementRules): void {
   )
     unsupported('An explicit section attribute is missing.');
 }
+function readReference(element: XmlElement, kind: SectionReference['kind']): SectionReference {
+  const attributes = element.attributes.filter((attr) => attr.namespace !== xmlns);
+  const role = attributes.find((a) => a.namespace === word && a.localName === 'type')?.value;
+  const id = attributes.find(
+    (a) => a.namespace === officeRelationships && a.localName === 'id',
+  )?.value;
+  if (
+    attributes.length !== 2 ||
+    (role !== 'default' && role !== 'even' && role !== 'first') ||
+    !id ||
+    !/^[A-Za-z_][A-Za-z0-9_.-]{0,127}$/u.test(id)
+  )
+    unsupported('Invalid header or footer reference.');
+  return Object.freeze({ kind, role, id });
+}
 function parse(xml: string): ParsedSection {
   const parsed = parseSyntax(xml);
   const { root } = parsed;
@@ -360,19 +385,37 @@ function parse(xml: string): ParsedSection {
   });
   let previous = -1;
   let margin: XmlElement | undefined;
+  const references: SectionReference[] = [];
   for (const child of root.children) {
     if (typeof child === 'string') continue;
+    if (
+      child.namespace !== word ||
+      !child.prefix ||
+      child.children.some((n) => typeof n !== 'string')
+    )
+      unsupported('Expected a prefixed Word section property without nested elements.');
+    // Word can interleave the two kinds in one leading reference group.
+    if (child.localName === 'headerReference' || child.localName === 'footerReference') {
+      const ref = readReference(child, child.localName === 'headerReference' ? 'header' : 'footer');
+      if (
+        previous !== -1 ||
+        references.some(
+          (other) => other.id === ref.id || (other.kind === ref.kind && other.role === ref.role),
+        )
+      )
+        unsupported('Duplicate or misplaced header or footer reference.');
+      references.push(ref);
+      continue;
+    }
     const position = sectionOrder.indexOf(child.localName);
-    if (child.namespace !== word || !child.prefix || position <= previous)
+    if (position <= previous)
       unsupported('Unsupported, duplicate or out-of-order section property.');
     previous = position;
     validateAttributes(child, sectionRules[child.localName]!);
-    if (child.children.some((node) => typeof node !== 'string'))
-      unsupported('Nested section property content is unsupported.');
     if (child.localName === 'pgMar') margin = child;
   }
   if (!margin) unsupported('A unique pgMar with all six explicit values is required.');
-  return { ...parsed, margin };
+  return { ...parsed, margin, references: Object.freeze(references) };
 }
 function canonical(element: XmlElement): unknown {
   const attributes = element.attributes.map((attr) => [
@@ -543,6 +586,8 @@ export function fingerprintTemplateSectionOoxml(xml: string): string {
 }
 export function inspectTemplateSectionOoxml(xml: string): PureXmlProof & {
   readonly fingerprint: string;
+  /** Syntactic references only. The enclosing document must resolve each relationship. */
+  readonly references: readonly SectionReference[];
   readonly twips: Readonly<Record<SectionProperty, number>>;
 } {
   const parsed = parse(xml);
@@ -552,6 +597,7 @@ export function inspectTemplateSectionOoxml(xml: string): PureXmlProof & {
   return Object.freeze({
     ...templateSectionOoxmlScope,
     fingerprint: fingerprint(parsed),
+    references: parsed.references,
     twips: Object.freeze(twipValues),
   });
 }

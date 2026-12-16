@@ -2,6 +2,8 @@ import type { DocumentTextParagraphSnapshot } from '../../core/contracts';
 import { HelperError } from '../../core/errors';
 import { MAX_DOCUMENT_PARAGRAPHS, MAX_DOCUMENT_TEXT } from '../../core/selection';
 import type { WpsApplication, WpsDocument, WpsRange } from './bridge';
+import { absoluteWriterPath } from './writer-context';
+import { confirmedWriterRowEnd } from './writer-row-end';
 import type { BidBoundaryObserver, BoundaryRecord } from '../../dev/bid-boundary';
 
 type NativeObject = Record<string, unknown>;
@@ -39,12 +41,7 @@ function mainStoryEnum(app: WpsApplication): number {
 
 function documentPath(document: NativeObject): string | undefined {
   const fullName = document.FullName;
-  if (
-    typeof fullName === 'string' &&
-    /^(?:[a-z]:[\\/]|\\\\[^\\]+\\[^\\]+|\/|[a-z][a-z\d+.-]*:\/\/)/iu.test(fullName)
-  )
-    return fullName;
-  return undefined;
+  return absoluteWriterPath(fullName) ? fullName : undefined;
 }
 
 function assertDocument(value: unknown, expected: WpsDocument): BoundaryRecord | undefined {
@@ -174,10 +171,18 @@ function readDocumentText(
     if (length > MAX_DOCUMENT_TEXT)
       throw new HelperError('SELECTION_TOO_LARGE', '全文字符数超出本次安全检查上限。');
     nextStart = range.end;
+    const rowEnd = confirmedWriterRowEnd(
+      document,
+      mainStory,
+      range,
+      paragraphs.at(-1),
+      ranges.at(-1)?.[2],
+    );
     paragraphs.push({
       index: index - 1,
       text: range.text,
       inTable: range.tableCount > 0 || range.text.includes('\u0007'),
+      ...(rowEnd ? { tableRowEnd: true as const } : {}),
     });
     ranges.push([range.start, range.end, range.tableCount]);
     if (import.meta.env.DEV && observe) {
@@ -195,10 +200,10 @@ function readDocumentText(
         range: plainRange(source),
         duplicate: plainRange(range),
         independentDuplicate: true,
+        ...(rowEnd ? { confirmedRowEnd: true } : {}),
       });
     }
   }
-  const finalActiveOwner = assertDocument(app.ActiveDocument, document);
   let finalParagraphCount: unknown;
   let finalName: unknown;
   let finalFullName: unknown;
@@ -210,14 +215,15 @@ function readDocumentText(
     (finalParagraphCount = collection.Count) !== count ||
     nextStart !== position.end ||
     paragraphs.map((paragraph) => paragraph.text).join('') !== contentText ||
-    (finalName = document.Name) !== identity[0] ||
-    (finalFullName = document.FullName) !== identity[1] ||
     (finalContentStart = content.Start) !== position.start ||
     (finalContentEnd = content.End) !== position.end ||
     (finalContentStoryType = content.StoryType) !== mainStory ||
-    (finalText = text(content)) !== contentText
+    (finalText = text(content)) !== contentText ||
+    (finalName = document.Name) !== identity[0] ||
+    (finalFullName = document.FullName) !== identity[1]
   )
     throw new HelperError('STALE_SELECTION', '全文内容在读取时发生变化，请重新预览。');
+  const finalActiveOwner = assertDocument(app.ActiveDocument, document);
   try {
     if (import.meta.env.DEV)
       observe?.({
@@ -344,26 +350,34 @@ function readBusinessDocumentText(app: WpsApplication, document: WpsDocument): D
     if (length > MAX_DOCUMENT_TEXT)
       throw new HelperError('SELECTION_TOO_LARGE', '全文字符数超出本次安全检查上限。');
     nextStart = range.end;
+    const rowEnd = confirmedWriterRowEnd(
+      document,
+      mainStory,
+      range,
+      paragraphs.at(-1),
+      ranges.at(-1)?.[2],
+    );
     paragraphs.push({
       index: index - 1,
       text: range.text,
       inTable: range.tableCount > 0 || range.text.includes('\u0007'),
+      ...(rowEnd ? { tableRowEnd: true as const } : {}),
     });
     ranges.push([range.start, range.end, range.tableCount]);
   }
-  assertBusinessDocument(app.ActiveDocument, document);
   if (
     collection.Count !== count ||
     nextStart !== position.end ||
     paragraphs.map((paragraph) => paragraph.text).join('') !== contentText ||
-    document.Name !== identity[0] ||
-    document.FullName !== identity[1] ||
     content.Start !== position.start ||
     content.End !== position.end ||
     content.StoryType !== mainStory ||
-    text(content) !== contentText
+    text(content) !== contentText ||
+    document.Name !== identity[0] ||
+    document.FullName !== identity[1]
   )
     throw new HelperError('STALE_SELECTION', '全文内容在读取时发生变化，请重新预览。');
+  assertBusinessDocument(app.ActiveDocument, document);
   return {
     paragraphs,
     revision: JSON.stringify([position.start, position.end, ranges, paragraphs]),

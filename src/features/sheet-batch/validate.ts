@@ -1,5 +1,14 @@
 import type { SheetBatchSource } from './types';
 
+export class DuplicateHeaderError extends TypeError {
+  readonly userMessage: string;
+
+  constructor(source: string, header: string, first: number, second: number) {
+    super(`Source "${source}" has a duplicate header: ${header}`);
+    this.userMessage = `来源“${source}”第 ${first} 列和第 ${second} 列的表头重复，均为“${header}”。请为这两列设置不同的名称。`;
+  }
+}
+
 /** Validate the structural information needed to map values by exact header name. */
 export function validateSources(sources: readonly SheetBatchSource[]): void {
   if (!Array.isArray(sources) || sources.length === 0) {
@@ -30,17 +39,18 @@ export function validateSources(sources: readonly SheetBatchSource[]): void {
     }
 
     if (!Array.isArray(source.headers) || source.headers.length === 0) {
-      throw new TypeError(`Source "${source.sourceLabel}" must have at least one header.`);
+      throw new TypeError(`来源“${source.sourceLabel}”缺少表头。`);
     }
-    const headers = new Set<string>();
-    for (const header of source.headers) {
+    const headers = new Map<string, number>();
+    for (const [index, header] of source.headers.entries()) {
       if (typeof header !== 'string' || header.trim() === '') {
-        throw new TypeError(`Source "${source.sourceLabel}" has a blank or invalid header.`);
+        throw new TypeError(`来源“${source.sourceLabel}”第 ${index + 1} 列的表头为空或无效。`);
       }
-      if (headers.has(header)) {
-        throw new TypeError(`Source "${source.sourceLabel}" has a duplicate header: ${header}`);
+      const firstColumn = headers.get(header);
+      if (firstColumn !== undefined) {
+        throw new DuplicateHeaderError(source.sourceLabel, header, firstColumn, index + 1);
       }
-      headers.add(header);
+      headers.set(header, index + 1);
     }
 
     if (!Array.isArray(source.rows)) {

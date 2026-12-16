@@ -140,8 +140,26 @@ export interface WpsDocument {
   Name: string;
   SaveCopyAs?(fileName: string): unknown;
   FullName?: string;
+  /** Optional desktop bridge getter, checked only by explicit development diagnostics. */
+  readonly WordOpenXML?: unknown;
+  readonly TrackRevisions?: boolean;
+  readonly Revisions?: { readonly Count?: number };
+  readonly Styles?: {
+    Item(id: number): {
+      readonly Parent?: WpsDocument;
+      readonly NameLocal?: string;
+      readonly BuiltIn?: boolean;
+      readonly AutomaticallyUpdate?: boolean;
+      readonly Locked?: boolean;
+      readonly Visibility?: boolean;
+      readonly UnhideWhenUsed?: boolean;
+      readonly Hidden?: boolean;
+    };
+  };
   ReadOnly?: boolean;
   ProtectionType?: number;
+  /** A collapsed native range can have null Text, unlike a full paragraph. */
+  Range?(start: number, end: number): WpsPointRange;
   Content?: {
     Text: string;
     Document?: WpsDocument;
@@ -156,6 +174,16 @@ export interface WpsDocument {
   ExportAsFixedFormat?(fileName: string, exportFormat: number, openAfterExport: boolean): unknown;
 }
 
+interface WpsPointRange {
+  Document: WpsDocument;
+  Start: number;
+  End: number;
+  StoryType?: number;
+  Text: string | null;
+  IsEndOfRowMark?: boolean;
+  Duplicate: WpsPointRange;
+}
+
 export interface WpsRange {
   Text: string;
   Start: number;
@@ -167,6 +195,8 @@ export interface WpsRange {
   Tables?: { Count: number };
   Paragraphs?: { Count: number; Item(index: number): { Range: WpsRange } };
   ParagraphFormat?: {
+    PageBreakBefore?: number | boolean;
+    SpaceAfter?: number;
     Alignment?: number;
     LineSpacing?: number;
     LineSpacingRule?: number;
@@ -198,6 +228,7 @@ export interface WpsApplication {
     wdStyleHeading1?: number;
     wdStyleHeading2?: number;
     wdStyleHeading3?: number;
+    WdBuiltinStyle?: Record<string, number>;
     WdLineSpacing?: Record<string, number>;
     xlLandscape?: number;
     xlPortrait?: number;
@@ -212,6 +243,7 @@ export interface WpsApplication {
     WdExportFormat?: Record<string, number>;
   };
   ActiveDocument?: WpsDocument;
+  readonly FontNames?: { readonly Count: number; Item(index: number): unknown };
   ActiveWorkbook?: WpsWorkbook;
   Workbooks?: {
     Count: number;

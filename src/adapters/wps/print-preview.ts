@@ -130,6 +130,7 @@ export function withWpsPrintPreview(
         return host.captureFileBackup!(expected);
       },
     }),
+    readSelectionSummary: host.readSelectionSummary?.bind(host),
     readSelection: (options) => host.readSelection(options),
     ...(host.retainUndo && { retainUndo: (tokens: readonly string[]) => host.retainUndo!(tokens) }),
     async apply(plan, expected) {

@@ -1,6 +1,15 @@
 import { createHash, webcrypto } from 'node:crypto';
+import {
+  boundary,
+  headingPackage,
+  installXmlDom,
+  part,
+  section as terminalSection,
+  StrictXmlParser,
+} from './heading-ooxml.test-support';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { documentTemplateReadContentKey } from '../../features/document-styles/template-native-contract';
+import { WordTemplateDiagnosticSession } from './template-diagnostic-session';
 import {
   collectWordTemplateRead,
   wordTemplateCollectorLimits,
@@ -8,6 +17,7 @@ import {
   type WordTemplateCollectorOptions,
   type WordTemplateCollectorPort,
   type WordTemplateCollectorResult,
+  type WordTemplateProofDigests,
 } from './template-native-collector';
 
 const binding: WordTemplateCollectorOptions = {
@@ -70,6 +80,8 @@ function fixture(
     tables?: unknown[];
     bodyXml?: unknown;
     revision?: unknown;
+    readBody?: (syncIndex: number) => unknown;
+    readRevision?: (syncIndex: number) => unknown;
     supports?: WordTemplateCollectorPort['isSetSupported'];
     onSync?: (index: number) => Promise<void> | void;
     afterRun?: () => Promise<void> | void;
@@ -84,6 +96,7 @@ function fixture(
   const sectionSources = input.sections ?? [section()];
   const bodyXml = input.bodyXml ?? '<pkg:package>body package</pkg:package>';
   let syncIndex = 0;
+  let revision: unknown = input.revision ?? 'Off';
   function loaded<T extends Record<string, unknown>>(name: string, values: T) {
     const keys = new Set<string>();
     const result: Record<string, unknown> = {
@@ -91,6 +104,7 @@ function fixture(
         trace.push(`${name}.load:${JSON.stringify(properties)}`);
         input.onLoad?.(name, properties);
         pending.push(() => {
+          if (name === 'document' && input.readRevision) revision = input.readRevision(syncIndex);
           for (const key of typeof properties === 'string' ? [properties] : properties)
             keys.add(key);
         });
@@ -162,7 +176,11 @@ function fixture(
   const paragraphs = loaded('paragraphs', { items: paragraphObjects });
   const tables = loaded('tables', { items: input.tables ?? [] });
   const sections = loaded('sections', { items: nativeSections });
-  const document = loaded('document', { changeTrackingMode: input.revision ?? 'Off' });
+  const document = loaded('document', {
+    get changeTrackingMode() {
+      return revision;
+    },
+  });
   Object.defineProperties(document, {
     body: {
       value: {
@@ -170,8 +188,12 @@ function fixture(
         tables,
         getOoxml() {
           trace.push('body.getOoxml');
-          proofFrames.push(String(bodyXml));
-          return { value: bodyXml };
+          const result: { value?: unknown } = {};
+          pending.push(() => {
+            result.value = input.readBody ? input.readBody(syncIndex) : bodyXml;
+            proofFrames.push(String(result.value));
+          });
+          return result;
         },
       },
     },
@@ -232,9 +254,45 @@ afterEach(() => {
 });
 
 describe('isolated Word template collector', () => {
+  it.each([
+    ['paragraphText', { paragraphs: [paragraph({ text: 'Changed' })] }],
+    ['paragraphXml', { paragraphs: [paragraph({ xml: '<p/>' })] }],
+    ['paragraphFormat', { paragraphs: [paragraph({ nameOther: 'Other' })] }],
+    ['structure', { paragraphs: [paragraph({ isListItem: true })] }],
+    ['pageSetup', { sections: [section({ topMargin: 55 })] }],
+  ] as const)(
+    'isolates %s differences without changing the original digest or SDK reads',
+    async (group, change) => {
+      const groups = new WeakMap<object, WordTemplateProofDigests>();
+      const first = fixture();
+      const baseline = successful(await collectWordTemplateRead(binding, first.port, groups));
+      expect(baseline.read.contentProofKey).toBe(
+        'sha256:ce6f892f2a7965b2adb5d398ccbd6778256345b6a405894f3b827016c57ed2a8',
+      );
+      const second = fixture(
+        'paragraphs' in change
+          ? { paragraphs: [...change.paragraphs] }
+          : { sections: [...change.sections] },
+      );
+      const fresh = successful(await collectWordTemplateRead(binding, second.port, groups));
+      const a = groups.get(baseline.read)!;
+      const b = groups.get(fresh.read)!;
+      expect((Object.keys(a) as (keyof typeof a)[]).filter((key) => a[key] !== b[key])).toEqual([
+        group,
+      ]);
+      expect(fresh.read.contentProofKey).not.toEqual(baseline.read.contentProofKey);
+      expect(second.trace).toEqual(first.trace);
+      expect(JSON.stringify(fresh)).not.toContain(b[group]);
+    },
+  );
+
   it('uses only explicit SDK read calls in order and detaches a deeply frozen A view', async () => {
     const native = fixture();
     const result = successful(await collectWordTemplateRead(binding, native.port));
+    // Frozen from the one-read collector. The closing check adds no proof bytes.
+    expect(result.read.contentProofKey).toBe(
+      'sha256:ce6f892f2a7965b2adb5d398ccbd6778256345b6a405894f3b827016c57ed2a8',
+    );
     expect(native.trace).toEqual([
       'requirements:WordApi:1.3',
       'requirements:WordApi:1.4',
@@ -265,6 +323,8 @@ describe('isolated Word template collector', () => {
       'p0.lineSpacing',
       'p0.alignment',
       's0.pageSetup.load:["topMargin","rightMargin","bottomMargin","leftMargin","headerDistance","footerDistance"]',
+      'document.load:"changeTrackingMode"',
+      'body.getOoxml',
       'sync:3',
       's0.pageSetup.topMargin',
       's0.pageSetup.rightMargin',
@@ -272,6 +332,7 @@ describe('isolated Word template collector', () => {
       's0.pageSetup.leftMargin',
       's0.pageSetup.headerDistance',
       's0.pageSetup.footerDistance',
+      'document.changeTrackingMode',
       'run:end',
     ]);
     expect(result.requirementsSummary).toEqual({
@@ -375,6 +436,136 @@ describe('isolated Word template collector', () => {
     },
   );
 
+  describe('consistency across native batches', () => {
+    it.each([
+      [0, 0, 2],
+      [0, 21, 3],
+      [21, 0, 3],
+      [40, 20, 4],
+      [21, 21, 5],
+    ] as const)(
+      'checks the final native batch for %i paragraphs and %i sections',
+      async (paragraphCount, sectionCount, finalSync) => {
+        const readBody = vi.fn((index: number) => (index === finalSync ? '<B/>' : '<A/>'));
+        const readRevision = vi.fn((_index: number) => 'Off');
+        const native = fixture({
+          paragraphs: Array.from({ length: paragraphCount }, () => paragraph()),
+          sections: Array.from({ length: sectionCount }, () => section()),
+          readBody,
+          readRevision,
+        });
+        failed(await collectWordTemplateRead(binding, native.port), 'invalidated', 'body-ooxml');
+        expect(readBody.mock.calls).toEqual([[1], [finalSync]]);
+        expect(readRevision.mock.calls).toEqual([[1], [finalSync]]);
+        expect(native.trace.filter((call) => call.startsWith('sync:'))).toHaveLength(finalSync);
+      },
+    );
+
+    it.each([
+      ['same-length replacement', 'B', 12],
+      ['font-only change', 'A', 14],
+    ] as const)('refuses a %s before hashing or publishing', async (_name, text, size) => {
+      const digest = vi.fn(async () => new ArrayBuffer(32));
+      vi.stubGlobal('crypto', { subtle: { digest } });
+      const original = '<p size="12">A</p>';
+      const changed = `<p size="${size}">${text}</p>`;
+      const native = fixture({
+        readBody: (index) => (index === 1 ? original : changed),
+        paragraphs: [paragraph({ text, size, xml: changed })],
+      });
+      failed(await collectWordTemplateRead(binding, native.port), 'invalidated', 'body-ooxml');
+      expect(digest).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['Off', 'TrackAll'],
+      ['TrackAll', 'TrackMineOnly'],
+      ['TrackMineOnly', 'Off'],
+    ])('rejects tracking mode changes from %s to %s with the same body', async (before, after) => {
+      const native = fixture({ readRevision: (index) => (index === 1 ? before : after) });
+      failed(await collectWordTemplateRead(binding, native.port), 'invalidated', 'revisions');
+    });
+
+    it('rejects unavailable, malformed and oversized final readings', async () => {
+      for (const value of [undefined, null, 1, '  ', 'x'.repeat(1_000_001)]) {
+        const native = fixture({ readBody: (index) => (index === 1 ? '<A/>' : value) });
+        failed(
+          await collectWordTemplateRead(binding, native.port),
+          typeof value === 'string' && value.length > 1_000_000
+            ? 'budget-exceeded'
+            : 'invalid-native-return',
+          'body-ooxml',
+        );
+      }
+      for (const value of [null, undefined, 'Unknown']) {
+        const native = fixture({ readRevision: (index) => (index === 1 ? 'Off' : value) });
+        failed(
+          await collectWordTemplateRead(binding, native.port),
+          'invalid-native-return',
+          'revisions',
+        );
+      }
+    });
+
+    it('retains cancellation priority on the empty-body sync even if Word rejects', async () => {
+      for (const rejects of [false, true]) {
+        const control = new AbortController();
+        const native = fixture({
+          paragraphs: [],
+          sections: [],
+          onSync(index) {
+            if (index !== 2) return;
+            control.abort();
+            if (rejects) throw new Error('PRIVATE');
+          },
+        });
+        failed(
+          await collectWordTemplateRead({ ...binding, signal: control.signal }, native.port),
+          'cancelled',
+          'body-ooxml',
+        );
+      }
+    });
+
+    it('retires a paired anchor after drift even when Word still reports Equal', async () => {
+      let reads = 0;
+      const native = fixture({ readBody: () => (++reads === 4 ? '<B/>' : '<A/>') });
+      const range = { untrack: vi.fn() };
+      const compareLocationWith = vi.fn(() => ({ value: 'Equal' }));
+      Object.defineProperty(native.context.document.body, 'getRange', {
+        value: () => ({ track: () => range, compareLocationWith }),
+      });
+      type Callback = (context: WordTemplateCollectorContext) => Promise<unknown>;
+      const run = vi.fn(async (first: typeof range | Callback, second?: Callback) =>
+        (typeof first === 'function' ? first : second!)(native.context),
+      );
+      vi.stubGlobal('Office', {
+        context: { requirements: { isSetSupported: native.port.isSetSupported } },
+      });
+      vi.stubGlobal('Word', { run });
+      const session = new WordTemplateDiagnosticSession('adapter', () => 'document');
+      const lifetime = new AbortController().signal;
+      const baseline = await session.capture(undefined, { phase: 'baseline', lifetime });
+      expect(baseline.result.ok).toBe(true);
+      const fresh = await session.capture(undefined, { phase: 'fresh', lifetime });
+      failed(fresh.result, 'invalidated', 'body-ooxml');
+      expect(fresh).toMatchObject({
+        atomicSnapshotVerified: false,
+        nativeIdentityVerified: false,
+        writePermission: false,
+        restorePermission: false,
+      });
+      expect(compareLocationWith).toHaveBeenCalledTimes(3);
+      expect(range.untrack).toHaveBeenCalledOnce();
+      const calls = run.mock.calls.length;
+      const retry = await session.capture(undefined, { phase: 'fresh', lifetime });
+      expect(retry.bodyRange).toBe('expired');
+      expect(retry.result.ok).toBe(false);
+      expect(run).toHaveBeenCalledTimes(calls);
+      session.dispose();
+    });
+  });
+
   it.each([
     ['Left', 'left'],
     ['Centered', 'center'],
@@ -434,6 +625,427 @@ describe('isolated Word template collector', () => {
       status: 'unavailable',
       reason: 'unproven',
       directOrigin: 'unproven',
+    });
+  });
+
+  describe('corroborated direct fixed spacing', () => {
+    const p =
+      '<w:p w14:paraId="12345678"><w:pPr><w:spacing w:line="520" w:lineRule="exact"/></w:pPr><w:r><w:t>Body text</w:t></w:r></w:p>';
+    const bodyXml = headingPackage(p, { suffix: terminalSection });
+    const xml = headingPackage(p, { suffix: boundary + terminalSection });
+    const unavailable = { status: 'unavailable', reason: 'unproven', directOrigin: 'unproven' };
+    it('uses the same raw SDK calls and proof frames with or without optional XML corroboration', async () => {
+      installXmlDom();
+      const input = { bodyXml, paragraphs: [paragraph({ xml, lineSpacing: 26 })] };
+      const native = fixture(input);
+      const result = successful(await collectWordTemplateRead(binding, native.port));
+      const location = result.read.locations[0]!;
+      expect(location).toMatchObject({
+        pureSupport: 'unknown',
+        carrier: 'unknown',
+        properties: {
+          lineSpacing: {
+            status: 'known',
+            value: { mode: 'exact', unit: 'pt', value: 26 },
+            directOrigin: 'captured',
+          },
+        },
+      });
+      expect(result.read.identity).toEqual({ status: 'known', value: 'unproven' });
+      for (const observation of [result, result.read])
+        expect(observation).toMatchObject({
+          nativeVerified: false,
+          writePermission: false,
+          restorePermission: false,
+        });
+      expect(JSON.stringify(result)).not.toMatch(/Body text|12345678|pkg:package|w:lineRule/u);
+      vi.stubGlobal('DOMParser', undefined);
+      const fallback = fixture(input);
+      const original = successful(await collectWordTemplateRead(binding, fallback.port));
+      expect(original.read.locations[0]!.properties.lineSpacing).toEqual(unavailable);
+      expect(result.read.contentProofKey).toEqual(original.read.contentProofKey);
+      expect(native.trace).toEqual(fallback.trace);
+      expect(native.trace.filter((call) => call === 'p0.lineSpacing')).toHaveLength(1);
+      expect(native.trace.filter((call) => call === 'body.getOoxml')).toHaveLength(2);
+    });
+    it.each([
+      { revision: 'TrackAll' },
+      { revision: 'TrackMineOnly' },
+      { tables: [{}] },
+      { sections: [] },
+      { sections: [section(), section()] },
+      { paragraphs: [paragraph({ xml, lineSpacing: 26, isListItem: true })] },
+      { paragraphs: [paragraph({ xml, lineSpacing: 26, tableNestingLevel: 1 })] },
+      { paragraphs: [paragraph({ xml, lineSpacing: 26, text: 'Different' })] },
+      { paragraphs: [paragraph({ xml: xml.slice(0, -2), lineSpacing: 26 })] },
+      { paragraphs: [paragraph({ xml, lineSpacing: 26.0001 })] },
+      { paragraphs: [paragraph({ xml, lineSpacing: null })] },
+      { paragraphs: [paragraph({ xml, lineSpacing: -0 })] },
+    ])('preserves unknown direct origin for inconclusive reads (case %#)', async (overrides) => {
+      installXmlDom();
+      const native = fixture({
+        bodyXml,
+        paragraphs: [paragraph({ xml, lineSpacing: 26 })],
+        ...overrides,
+      });
+      const result = successful(await collectWordTemplateRead(binding, native.port));
+      expect(result.read.locations[0]!.properties.lineSpacing).toEqual(unavailable);
+    });
+    it('does not let XML override a malformed or throwing native getter', async () => {
+      installXmlDom();
+      const malformed = fixture({ bodyXml, paragraphs: [paragraph({ xml, lineSpacing: '26' })] });
+      failed(
+        await collectWordTemplateRead(binding, malformed.port),
+        'invalid-native-return',
+        'paragraph-line-spacing',
+      );
+      const throwing = fixture({
+        bodyXml,
+        paragraphs: [paragraph({ xml, lineSpacing: 26 })],
+        onGet(_, key) {
+          if (key === 'lineSpacing') throw new Error('private native error');
+        },
+      });
+      failed(
+        await collectWordTemplateRead(binding, throwing.port),
+        'native-read-failed',
+        'paragraph-line-spacing',
+      );
+    });
+  });
+
+  describe('corroborating direct paragraph properties', () => {
+    const fields =
+      '<w:rPr><w:rFonts w:eastAsia="宋体"/><w:sz w:val="25"/><w:szCs w:val="25"/></w:rPr>';
+    const p = `<w:p><w:pPr><w:jc w:val="center"/>${fields}</w:pPr><w:r>${fields}<w:t>甲</w:t></w:r><w:r>${fields}<w:t>乙😀</w:t></w:r></w:p>`;
+    const whole = (xml: string) => headingPackage(xml, { suffix: boundary + terminalSection });
+    const collectLocation = async (
+      body = p,
+      values: Partial<ParagraphValues> = {},
+      range = body,
+    ) => {
+      const native = fixture({
+        bodyXml: headingPackage(body, { suffix: terminalSection }),
+        paragraphs: [
+          paragraph({
+            xml: whole(range),
+            alignment: 'Centered',
+            text: '甲乙😀\r',
+            nameFarEast: '宋体',
+            size: 12.5,
+            ...values,
+          }),
+        ],
+      });
+      return successful(await collectWordTemplateRead(binding, native.port)).read.locations[0]!;
+    };
+    const collect = async (...args: Parameters<typeof collectLocation>) =>
+      (await collectLocation(...args)).properties;
+    it('checks the paragraph mark and all runs, parsing a matching Whole only once for all four properties', async () => {
+      installXmlDom();
+      const parse = vi.spyOn(StrictXmlParser.prototype, 'parseFromString');
+      const spaced = p.replace('<w:pPr>', '<w:pPr><w:spacing w:lineRule="exact" w:line="660"/>');
+      for (const xml of [p, spaced]) {
+        const data = await collect(xml);
+        expect(data.fontEastAsia).toEqual({
+          status: 'known',
+          value: '宋体',
+          directOrigin: 'captured',
+        });
+        expect(data.fontSize).toEqual({
+          status: 'known',
+          value: { unit: 'pt', value: 12.5 },
+          directOrigin: 'captured',
+        });
+        expect(data.alignment).toEqual({
+          status: 'known',
+          value: 'center',
+          directOrigin: 'captured',
+        });
+        expect(data.fontLatin?.directOrigin).toBe('unproven');
+        expect(data.lineSpacing?.directOrigin).toBe(xml === p ? 'unproven' : 'captured');
+        expect(parse.mock.calls.filter(([source]) => source === whole(xml))).toHaveLength(1);
+      }
+    });
+    it.each([
+      [p.replace(fields, ''), false, false],
+      [p.replace(`${fields}<w:t>乙`, '<w:t>乙'), false, false],
+      [p.replace('</w:p>', '<w:r/></w:p>'), false, false],
+      [p.replace('宋体', '黑体'), false, true],
+      [p.replace(`${fields}<w:t>乙`, `${fields.replace('宋体', '黑体')}<w:t>乙`), false, true],
+      [
+        p.replace('w:eastAsia="宋体"', 'w:eastAsia="宋体" w:eastAsiaTheme="minorEastAsia"'),
+        false,
+        true,
+      ],
+      [p.replace('<w:sz w:val="25"/>', ''), true, false],
+      [p.replace('<w:szCs w:val="25"/>', ''), true, false],
+      [p.replace('<w:szCs w:val="25"/>', '<w:szCs w:val="26"/>'), true, false],
+    ] as const)(
+      'keeps unrelated properties independent when a run or mark differs %#',
+      async (xml, font, size) => {
+        installXmlDom();
+        const data = await collect(xml);
+        expect(data.fontEastAsia?.directOrigin).toBe(font ? 'captured' : 'unproven');
+        expect(data.fontSize?.directOrigin).toBe(size ? 'captured' : 'unproven');
+        expect(data.alignment?.directOrigin).toBe('captured');
+      },
+    );
+    it.each([
+      { nameFarEast: null, size: null, alignment: 'Mixed' },
+      { nameFarEast: '宋体 ', size: 12.50001, alignment: 'Left' },
+      { nameFarEast: '', size: 12, alignment: 'Unknown' },
+      { text: '甲乙' },
+      { isListItem: true },
+      { tableNestingLevel: 1 },
+      { xml: whole(p.replace('宋体', '黑体')) },
+      { xml: whole(p.replace('乙😀', '丙😀')) },
+    ])('does not promote missing, mixed, mismatching or unsafe data %#', async (values) => {
+      installXmlDom();
+      const data = await collect(p, values);
+      for (const observation of Object.values(data))
+        expect(observation.directOrigin).toBe('unproven');
+    });
+    it('does not override normalized native observations with an inherited alignment', async () => {
+      installXmlDom();
+      const data = await collect(p.replace('<w:jc w:val="center"/>', ''));
+      expect(data.alignment).toEqual({
+        status: 'known',
+        value: 'center',
+        directOrigin: 'unproven',
+      });
+      expect(data.fontSize?.directOrigin).toBe('captured');
+    });
+    it('keeps a matching text font from hiding a different paragraph mark in a bookmarked heading', async () => {
+      installXmlDom();
+      const marked = p
+        .replace('宋体', '仿宋_GB2312')
+        .replace('</w:pPr>', '</w:pPr><w:bookmarkStart w:id="2" w:name="_Hlk85444047"/>')
+        .replace('</w:p>', '<w:bookmarkEnd w:id="2"/></w:p>');
+      const { properties: data, eastAsiaOrigins } = await collectLocation(marked);
+      expect(eastAsiaOrigins).toEqual({ mark: '仿宋_GB2312', text: '宋体', runCount: 2 });
+      expect(data.fontEastAsia).toEqual({ status: 'mixed', directOrigin: 'unproven' });
+      expect((await collect(marked, { nameFarEast: null })).fontEastAsia).toEqual(
+        data.fontEastAsia,
+      );
+      expect(data.fontSize?.directOrigin).toBe('captured');
+      expect(data.alignment?.directOrigin).toBe('captured');
+      for (const range of [
+        p,
+        marked.replace('_Hlk85444047', 'renamed'),
+        marked.replace('仿宋_GB2312', '黑体'),
+      ]) {
+        const { properties: different, eastAsiaOrigins: missing } = await collectLocation(
+          marked,
+          {},
+          range,
+        );
+        expect(missing).toBeUndefined();
+        expect(different.fontEastAsia).toEqual({
+          status: 'known',
+          value: '宋体',
+          directOrigin: 'unproven',
+        });
+      }
+    });
+    it('distinguishes a differing run or empty run from an absent or theme-controlled font', async () => {
+      installXmlDom();
+      const other = fields.replace('宋体', '黑体');
+      for (const body of [
+        p.replace(`${fields}<w:t>乙`, `${other}<w:t>乙`),
+        p.replace('</w:p>', `<w:r>${other}</w:r></w:p>`),
+        p.replace(fields, other).replace('</w:p>', `<w:r>${fields}</w:r></w:p>`),
+      ]) {
+        const location = await collectLocation(body);
+        expect(location.eastAsiaOrigins).toBeUndefined();
+        expect(location.properties.fontEastAsia).toEqual({
+          status: 'mixed',
+          directOrigin: 'unproven',
+        });
+      }
+      for (const body of [
+        p.replace(fields, ''),
+        p.replace('w:eastAsia="宋体"', 'w:eastAsia="黑体" w:eastAsiaTheme="minorEastAsia"'),
+        p.replace(fields, other).replace(`${fields}<w:t>乙`, '<w:t>乙'),
+      ]) {
+        expect((await collect(body)).fontEastAsia).toEqual({
+          status: 'known',
+          value: '宋体',
+          directOrigin: 'unproven',
+        });
+      }
+    });
+    it('requires direct evidence of multiple sizes before suppressing the scalar comparison', async () => {
+      installXmlDom();
+      const uneven = p.replace('<w:szCs w:val="25"/>', '<w:szCs w:val="26"/>');
+      const data = await collect(uneven);
+      expect(data.fontSize).toEqual({ status: 'mixed', directOrigin: 'unproven' });
+      expect((await collect(uneven, { size: null })).fontSize).toEqual(data.fontSize);
+      expect(data.fontEastAsia?.directOrigin).toBe('captured');
+      for (const body of [p, uneven.replace('<w:sz w:val="25"/>', '')]) {
+        const missing = await collect(body, { size: null });
+        expect(missing.fontSize?.status).toBe('unavailable');
+      }
+    });
+  });
+
+  describe('explicit page settings from the same single-section body', () => {
+    const p = '<w:p><w:r><w:t>Body text</w:t></w:r></w:p>';
+    const margins =
+      '<w:pgMar w:top="1440" w:right="1460" w:bottom="1480" w:left="1500" w:header="720" w:footer="740" w:gutter="0"/>';
+    const end = `<w:sectPr>${margins}</w:sectPr>`;
+    const bodyXml = headingPackage(p, { suffix: end });
+    const paragraphs = [paragraph({ xml: headingPackage(p, { suffix: boundary + end }) })];
+    async function capture(overrides: Parameters<typeof fixture>[0] = {}) {
+      const native = fixture({ bodyXml, paragraphs, ...overrides });
+      return successful(await collectWordTemplateRead(binding, native.port));
+    }
+    function origins(result: Awaited<ReturnType<typeof capture>>) {
+      return result.read.locations
+        .filter(({ kind }) => kind === 'section')
+        .flatMap(({ properties }) => Object.values(properties).map((item) => item.directOrigin));
+    }
+    it('corroborates six different values without fixed spacing, extra native calls or proof changes', async () => {
+      installXmlDom();
+      const parse = vi.spyOn(StrictXmlParser.prototype, 'parseFromString');
+      const native = fixture({ bodyXml, paragraphs });
+      const result = successful(await collectWordTemplateRead(binding, native.port));
+      expect(parse.mock.calls.filter(([xml]) => xml === bodyXml)).toHaveLength(1);
+      expect(result.read.locations[1]).toMatchObject({
+        pureSupport: 'unknown',
+        carrier: 'not-applicable',
+        properties: {
+          marginTop: { value: { value: 72 } },
+          marginRight: { value: { value: 73 } },
+          marginBottom: { value: { value: 74 } },
+          marginLeft: { value: { value: 75 } },
+          headerDistance: { value: { value: 36 } },
+          footerDistance: { value: { value: 37 } },
+        },
+      });
+      expect(origins(result)).toEqual(Array(6).fill('captured'));
+      expect(result.read.identity).toEqual({ status: 'known', value: 'unproven' });
+      for (const view of [result, result.read])
+        expect(view).toMatchObject({
+          nativeVerified: false,
+          writePermission: false,
+          restorePermission: false,
+        });
+      expect(JSON.stringify(result)).not.toMatch(/pgMar|sectPr|Body text|pkg:package/u);
+      vi.stubGlobal('DOMParser', undefined);
+      const fallback = fixture({ bodyXml, paragraphs });
+      const original = successful(await collectWordTemplateRead(binding, fallback.port));
+      expect(origins(original)).toEqual(Array(6).fill('unproven'));
+      expect(original.read.contentProofKey).toEqual(result.read.contentProofKey);
+      expect(native.trace).toEqual(fallback.trace);
+      expect(
+        native.trace.filter((entry) => /^s0\.pageSetup\.[a-zA-Z]+$/u.test(entry)),
+      ).toHaveLength(6);
+    });
+    it('takes the page settings only from the body, even when Whole has a different valid section', async () => {
+      installXmlDom();
+      const different = end.replace('1440', '1460');
+      const range = headingPackage(p, { suffix: boundary + different });
+      expect(origins(await capture({ paragraphs: [paragraph({ xml: range })] }))).toEqual(
+        Array(6).fill('captured'),
+      );
+      expect(origins(await capture({ bodyXml: headingPackage(p, { suffix: different }) }))).toEqual(
+        Array(6).fill('unproven'),
+      );
+    });
+    it.each(Object.keys(section()) as (keyof SectionValues)[])(
+      'drops the entire set when only %s differs by one twip',
+      async (name) => {
+        installXmlDom();
+        const changed = Number(section()[name]) + 0.05;
+        const result = await capture({ sections: [section({ [name]: changed })] });
+        expect(origins(result)).toEqual(Array(6).fill('unproven'));
+        expect(JSON.stringify(result.read.locations[1])).toContain(`"value":${changed}`);
+      },
+    );
+    it('accepts exact boundary values, rejecting negative zero and near matches', async () => {
+      installXmlDom();
+      const xml = bodyXml.replace('1440', '0').replace('1460', '31680').replace('1480', '1');
+      const read = (topMargin: number, bottomMargin: number) =>
+        capture({
+          bodyXml: xml,
+          sections: [section({ topMargin, rightMargin: 1584, bottomMargin })],
+        });
+      const exact = await read(0, 0.05);
+      const negative = await read(-0, 0.05);
+      expect(origins(exact)).toEqual(Array(6).fill('captured'));
+      expect(origins(negative)).toEqual(Array(6).fill('unproven'));
+      expect(exact.read.contentProofKey).not.toBe(negative.read.contentProofKey);
+      expect(origins(await read(0, 0.05000000001))).toEqual(Array(6).fill('unproven'));
+    });
+    it.each([
+      { revision: 'TrackAll' },
+      { revision: 'TrackMineOnly' },
+      { tables: [{}] },
+      { sections: [section(), section()] },
+      { paragraphs: [paragraph({ tableNestingLevel: 1 })] },
+      {
+        bodyXml: headingPackage(p, {
+          suffix: terminalSection,
+          extraParts: part('/word/header1.xml', `<w:hdr>${end}</w:hdr>`),
+          styles: `<w:styles>${end}</w:styles>`,
+        }),
+      },
+      { bodyXml: headingPackage(p) },
+      { bodyXml: headingPackage(end + p) },
+      { bodyXml: headingPackage(p + p, { suffix: end }) },
+      { bodyXml: headingPackage(p, { suffix: end + end }) },
+      { bodyXml: bodyXml.replace('<w:p>', '<w:p><w:pPr><w:sectPr/></w:pPr>') },
+      { bodyXml: bodyXml.replace('w:footer="740"', '') },
+      { bodyXml: bodyXml.replace(margins, margins + margins) },
+      { bodyXml: bodyXml.replace(margins, `<w:headerReference/>${margins}`) },
+      { bodyXml: bodyXml.replace('w:top="1440"', 'w14:top="1440"') },
+      { bodyXml: bodyXml.replace('w:top="1440"', 'w:top="01440"') },
+      { bodyXml: bodyXml.replace('Target="word/document.xml"', 'Target="word/styles.xml"') },
+    ])(
+      'never borrows a matching Whole section for ambiguous body or context %#',
+      async (overrides) => {
+        installXmlDom();
+        expect(origins(await capture(overrides))).toEqual(
+          Array((overrides.sections?.length ?? 1) * 6).fill('unproven'),
+        );
+      },
+    );
+    it('shares one body parse with fixed spacing and isolates unsupported section markup', async () => {
+      installXmlDom();
+      const parse = vi.spyOn(StrictXmlParser.prototype, 'parseFromString');
+      const exact = p.replace(
+        '<w:p>',
+        '<w:p><w:pPr><w:spacing w:line="660" w:lineRule="exact"/></w:pPr>',
+      );
+      const whole = headingPackage(exact, { suffix: boundary + end });
+      for (const suffix of [end, terminalSection]) {
+        const body = headingPackage(exact, { suffix });
+        const result = await capture({ bodyXml: body, paragraphs: [paragraph({ xml: whole })] });
+        expect(parse.mock.calls.filter(([source]) => source === body)).toHaveLength(1);
+        expect(result.read.locations[0]!.properties.lineSpacing?.directOrigin).toBe('captured');
+        expect(origins(result)).toEqual(Array(6).fill(suffix === end ? 'captured' : 'unproven'));
+      }
+    });
+    it('preserves malformed and throwing getter failures even with valid pgMar', async () => {
+      installXmlDom();
+      const malformed = fixture({ bodyXml, sections: [section({ footerDistance: '37' })] });
+      failed(
+        await collectWordTemplateRead(binding, malformed.port),
+        'invalid-native-return',
+        'section-page-setup',
+      );
+      const throwing = fixture({
+        bodyXml,
+        onGet(_, key) {
+          if (key === 'headerDistance') throw new Error('private native error');
+        },
+      });
+      failed(
+        await collectWordTemplateRead(binding, throwing.port),
+        'native-read-failed',
+        'section-page-setup',
+      );
     });
   });
 

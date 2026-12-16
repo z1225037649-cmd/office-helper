@@ -43,6 +43,63 @@ function Get-FileDigest([string]$Path) {
   try { return [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-','').ToLowerInvariant() }
   finally { $sha.Dispose(); $stream.Dispose() }
 }
+function Read-SampleSource([string]$Path) {
+  $marker = $Path + '.source'
+  foreach ($item in @($Path,$marker)) {
+    Assert-NotReparsePoint $item
+    if ([IO.Directory]::Exists($item)) { throw 'SAMPLE_CONFLICT' }
+  }
+  if (-not [IO.File]::Exists($marker)) { return $null }
+  $saved = [IO.File]::ReadAllText($marker)
+  if ($saved -cnotmatch '\A[0-9a-f]{64}\z') { throw 'SAMPLE_CONFLICT' }
+  return $saved
+}
+function Resolve-PortableSample([ValidateSet('docx','xlsx')][string]$Extension, [switch]$Prepare) {
+  $directory = Join-Path $StateDirectory 'samples'
+  $packageSamples = Join-Path $PackageRoot 'samples'
+  foreach ($folder in @($StateDirectory,$directory,$packageSamples)) { Assert-NotReparsePoint $folder }
+  $file = "OfficeHelper-Sample.$Extension"
+  $source = Join-Path $packageSamples $file
+  if (-not [IO.File]::Exists($source)) { throw 'PACKAGE_INCOMPLETE' }
+  $digest = Get-FileDigest $source
+  $original = Join-Path $directory $file
+  $alternate = Join-Path $directory ("OfficeHelper-Sample-" + $digest.Substring(0,16) + ".$Extension")
+
+  # The marker describes the original package bytes, never the editable copy.
+  # Look up a previous upgrade first, even if the legacy file has since moved.
+  $path = $alternate
+  $bound = Read-SampleSource $alternate
+  if ($bound -and $bound -cne $digest) { throw 'SAMPLE_CONFLICT' }
+  if (-not $bound) {
+    $firstSource = Read-SampleSource $original
+    $useOriginal = $firstSource -ceq $digest
+    if ($Prepare -and -not $firstSource -and -not [IO.File]::Exists($alternate)) {
+      $useOriginal = -not [IO.File]::Exists($original) -or (Get-FileDigest $original) -ceq $digest
+    }
+    if ($useOriginal) {
+      $path = $original
+      $bound = $firstSource
+    }
+  }
+  if ($bound -and [IO.File]::Exists($path)) { return $path }
+  if (-not $Prepare) { throw 'START_HELPER_FIRST' }
+  $temp = Join-Path $directory ([Guid]::NewGuid().ToString('N') + '.tmp')
+  try {
+    if ([IO.File]::Exists($path)) {
+      # Only an exact orphaned copy may be adopted after an interrupted write.
+      if ((Get-FileDigest $path) -cne $digest) { throw 'SAMPLE_CONFLICT' }
+    } else {
+      [IO.File]::Copy($source,$temp,$false)
+      if ((Get-FileDigest $temp) -cne $digest) { throw 'SAMPLE_CONFLICT' }
+      [IO.File]::Move($temp,$path)
+    }
+    if (-not $bound) {
+      [IO.File]::WriteAllText($temp,$digest,[Text.Encoding]::ASCII)
+      [IO.File]::Move($temp,($path + '.source'))
+    }
+  } finally { if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) } }
+  return $path
+}
 function New-WpsEntry($Document,[string]$Name) {
   $i = [Array]::IndexOf($wpsNames,$Name)
   if ($i -lt 0) { throw 'OWNERSHIP_INVALID: Unexpected WPS entry.' }
@@ -372,10 +429,9 @@ try {
     }
     if ($useWps) { Prepare-Wps $previous $owned }
     $sampleDirectory = Join-Path $StateDirectory 'samples'
+    Assert-NotReparsePoint $sampleDirectory
     New-Item -ItemType Directory -Path $sampleDirectory -Force | Out-Null
-    foreach ($file in @('OfficeHelper-Sample.docx','OfficeHelper-Sample.xlsx')) {
-      if (-not (Test-Path -LiteralPath (Join-Path $sampleDirectory $file))) { Copy-Item -LiteralPath (Join-Path $PackageRoot "samples\$file") -Destination $sampleDirectory }
-    }
+    foreach ($extension in 'docx','xlsx') { Resolve-PortableSample $extension -Prepare | Out-Null }
     Write-Json $settingsPath @{ allowCertificateMaintenance=([bool]$settings.allowCertificateMaintenance -or [bool]$AllowTrust); hosts=$Hosts }
     $config = @{ siteDirectory=(Join-Path $PackageRoot 'site'); httpPort=18765; httpsPort=18766; office=$useOffice; certificatePath=$null; privateKeyPath=$null }
     if ($useOffice) { $config.certificatePath=$cert.certificatePath; $config.privateKeyPath=$cert.privateKeyPath }
@@ -413,8 +469,7 @@ try {
     if ($name -eq 'wps') { Start-Process -FilePath $executable -WindowStyle Normal }
     else {
       $extension = if ($name -eq 'word') { 'docx' } else { 'xlsx' }
-      $sample = Join-Path $StateDirectory "samples\OfficeHelper-Sample.$extension"
-      if (-not (Test-Path -LiteralPath $sample)) { throw 'START_HELPER_FIRST' }
+      $sample = Resolve-PortableSample $extension
       # /x limits Word's DDE startup and creates a separate Excel instance.
       # Keep the sample visible without touching existing Office processes.
       Start-Process -FilePath $executable -ArgumentList @('/x', ('"' + $sample + '"')) -WindowStyle Normal

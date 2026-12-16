@@ -13,6 +13,14 @@ import type {
 import type { TemplatePropertyValue } from '../features/document-styles/template-spec';
 
 const pageSize = 20;
+const groupLabels = {
+  structure: '修订状态或文档结构',
+  bodyXml: '正文 XML',
+  paragraphXml: '段落 XML',
+  paragraphText: '段落文本',
+  paragraphFormat: '字体或段落格式',
+  pageSetup: '节页面设置',
+};
 const roleLabels: Readonly<Record<string, string>> = {
   preserve: '保留原样',
   title: '标题',
@@ -221,6 +229,12 @@ export function WordTemplatePreflightPreview({
       {report && (
         <section aria-label="模板逐属性比较结果">
           <h3>只读比较结果</h3>
+          {!!view.fresh?.changedGroups?.length && (
+            <p>
+              与基线相比，{view.fresh.changedGroups.map((key) => groupLabels[key]).join('、')}
+              的读取结果有变化。XML 差异不一定代表文字改动。
+            </p>
+          )}
           <p>
             {report.templateId} v{report.templateVersion}；基线序号 {read.readSequence}，复核序号{' '}
             {view.fresh?.result.ok ? view.fresh.result.read.readSequence : '不可用'}；
@@ -264,7 +278,16 @@ export function WordTemplatePreflightPreview({
                           {position(item.location)}／{roleLabels[item.role] ?? item.role}
                         </td>
                         <td>{propertyLabels[item.property] ?? item.property}</td>
-                        <td>{formatBefore(item.before)}</td>
+                        <td>
+                          {formatBefore(item.before)}
+                          {item.eastAsiaOrigins && (
+                            <p>
+                              段落标记为「{item.eastAsiaOrigins.mark}」，
+                              {item.eastAsiaOrigins.runCount} 处文字均为「
+                              {item.eastAsiaOrigins.text}」。
+                            </p>
+                          )}
+                        </td>
                         <td>{formatValue(item.target)}</td>
                         <td>
                           {
@@ -272,6 +295,15 @@ export function WordTemplatePreflightPreview({
                               item.comparison
                             ]
                           }
+                          {item.eastAsiaOrigins && (
+                            <p>
+                              {item.eastAsiaOrigins.text === item.target
+                                ? '文字已符合，仅段落标记不同。'
+                                : item.eastAsiaOrigins.mark === item.target
+                                  ? '段落标记已符合，文字不同。'
+                                  : '段落标记和文字均与目标不同。'}
+                            </p>
+                          )}
                         </td>
                       </tr>
                     ))}

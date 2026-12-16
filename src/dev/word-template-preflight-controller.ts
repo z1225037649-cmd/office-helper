@@ -90,6 +90,12 @@ function snapshotCapture(input: WordTemplateDiagnosticCapture): WordTemplateDiag
     capture.atomicSnapshotVerified !== false ||
     capture.nativeIdentityVerified !== false ||
     capture.sameUrlReplacementDetection !== false ||
+    (capture.bodyRange !== 'equal-before-and-after' &&
+      (capture.result.ok ||
+        (capture.bodyRange !== undefined &&
+          !['different-before', 'different-after', 'expired', 'incomplete'].includes(
+            capture.bodyRange,
+          )))) ||
     capture.nativeVerified !== false ||
     capture.writePermission !== false ||
     capture.restorePermission !== false ||
@@ -101,6 +107,14 @@ function snapshotCapture(input: WordTemplateDiagnosticCapture): WordTemplateDiag
     throw new TypeError('Unexpected template diagnostic scope.');
   if (capture.result.ok) parseDocumentTemplateReadView(capture.result.read);
   return freezeData(capture);
+}
+
+function readDriftMessage({ result }: WordTemplateDiagnosticCapture): string | undefined {
+  if (result.ok || result.failure.code !== 'invalidated') return;
+  if (result.failure.stage === 'revisions')
+    return '采集前后的修订状态不一致。请保持修订设置不变，重新采集基线。';
+  if (result.failure.stage === 'body-ooxml')
+    return '采集前后读取的正文或格式不一致。请暂停编辑，重新采集基线。';
 }
 
 /** Encode detached finite data without JSON.stringify's -0 to 0 conversion. */
@@ -135,6 +149,7 @@ export class WordTemplatePreflightController {
   private generation = 0;
   private disposed = false;
   private request?: Request;
+  private baselineLifetime?: AbortController;
   private evidenceJson?: string;
   private readonly listeners = new Set<(view: WordTemplatePreflightView) => void>();
 
@@ -206,11 +221,18 @@ export class WordTemplatePreflightController {
       this.publish({ busy: false, operation: undefined });
   }
 
+  private releaseBaseline(): void {
+    const lifetime = this.baselineLifetime;
+    this.baselineLifetime = undefined;
+    lifetime?.abort();
+  }
+
   /** Changing adapters invalidates even same-name/same-URL outstanding reads. */
   setHost(host: HostAdapter): void {
     if (this.disposed || this.host === host) return;
     this.generation++;
     this.request?.controller.abort();
+    this.releaseBaseline();
     this.request = undefined;
     this.host = host;
     this.evidenceJson = undefined;
@@ -221,18 +243,25 @@ export class WordTemplatePreflightController {
   async collectBaseline(): Promise<boolean> {
     if (this.disposed || this.request || !isWordTemplateDiagnosticHost(this.host)) return false;
     this.generation++;
+    this.releaseBaseline();
+    const lifetime = new AbortController();
+    this.baselineLifetime = lifetime;
     const request = this.start('baseline');
     if (!request) return false;
     try {
       if (!this.current(request)) return false;
       const returned = await request.host.captureWordTemplateReadDiagnostic(
         request.controller.signal,
+        { phase: 'baseline', lifetime: lifetime.signal },
       );
       if (!this.current(request)) return false;
       const capture = snapshotCapture(returned);
       if (!this.current(request)) return false;
       if (!capture.result.ok) {
-        this.publish({ capture, error: '基线采集未成功，请查看只读诊断后重新采集。' });
+        this.publish({
+          capture,
+          error: readDriftMessage(capture) ?? '基线采集未成功，请查看只读诊断后重新采集。',
+        });
         return false;
       }
       this.publish({ baseline: capture, capture });
@@ -241,6 +270,7 @@ export class WordTemplatePreflightController {
       if (this.current(request)) this.publish({ error: '模板基线只读采集未完成，请重新采集。' });
       return false;
     } finally {
+      if (this.baselineLifetime === lifetime && !this.view.baseline) this.releaseBaseline();
       this.finish(request);
     }
   }
@@ -301,7 +331,8 @@ export class WordTemplatePreflightController {
   async preview(): Promise<boolean> {
     if (this.disposed || this.request || !isWordTemplateDiagnosticHost(this.host)) return false;
     const baseline = this.view.baseline?.result;
-    if (!baseline?.ok) return false;
+    const lifetime = this.baselineLifetime;
+    if (!baseline?.ok || !lifetime || lifetime.signal.aborted) return false;
     let bindings: DocumentTemplatePreflightBindings;
     try {
       // Finish coverage validation before issuing the second native read.
@@ -316,12 +347,28 @@ export class WordTemplatePreflightController {
       if (!this.current(request)) return false;
       const returned = await request.host.captureWordTemplateReadDiagnostic(
         request.controller.signal,
+        { phase: 'fresh', lifetime: lifetime.signal },
       );
       if (!this.current(request)) return false;
       const capture = snapshotCapture(returned);
       if (!this.current(request)) return false;
       if (!capture.result.ok) {
-        this.publish({ fresh: capture, capture, error: '复核采集未成功，没有生成逐属性预览。' });
+        const drift = readDriftMessage(capture);
+        if (capture.bodyRange || drift) {
+          this.releaseBaseline();
+          this.publish({
+            baseline: undefined,
+            choices: Object.freeze({}),
+            fresh: capture,
+            capture,
+            error:
+              drift ??
+              (capture.bodyRange === 'equal-before-and-after'
+                ? '复核采集未成功，请重新采集基线。'
+                : '无法核对原来的正文范围，请重新采集基线。'),
+          });
+        } else
+          this.publish({ fresh: capture, capture, error: '复核采集未成功，没有生成逐属性预览。' });
         return false;
       }
       const report = await inspectDocumentTemplatePreflight(
@@ -352,8 +399,15 @@ export class WordTemplatePreflightController {
       this.publish({ fresh: capture, capture, report });
       return true;
     } catch {
-      if (this.current(request))
-        this.publish({ error: '只读预检未完成；请重新采集基线并核对全部位置。' });
+      if (this.current(request)) {
+        this.releaseBaseline();
+        this.evidenceJson = undefined;
+        this.publish({
+          baseline: undefined,
+          choices: Object.freeze({}),
+          error: '只读预检未完成，请重新采集基线并核对全部位置。',
+        });
+      }
       return false;
     } finally {
       this.finish(request);
@@ -364,6 +418,7 @@ export class WordTemplatePreflightController {
     if (this.disposed) return;
     this.generation++;
     this.request?.controller.abort();
+    this.releaseBaseline();
     this.evidenceJson = undefined;
     this.publish({
       baseline: undefined,
@@ -381,6 +436,7 @@ export class WordTemplatePreflightController {
     this.disposed = true;
     this.generation++;
     this.request?.controller.abort();
+    this.releaseBaseline();
     this.request = undefined;
     this.evidenceJson = undefined;
     this.view = emptyWordTemplatePreflightView();

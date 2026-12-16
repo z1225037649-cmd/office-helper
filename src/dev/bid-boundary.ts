@@ -339,6 +339,8 @@ function cloneBusinessValue(
       const descriptor = Object.getOwnPropertyDescriptor(value, key);
       if (!descriptor?.enumerable) continue;
       if (!('value' in descriptor)) throw new TypeError();
+      // Only keys present in the exported JSON contribute to its UTF-16 usage.
+      if (descriptor.value === undefined) continue;
       budget.utf16CodeUnits += key.length;
       if (budget.utf16CodeUnits > budget.maxUtf16CodeUnits) throw BUSINESS_BUDGET_EXCEEDED;
       const cloned = cloneBusinessValue(descriptor.value, budget, ancestors);

@@ -194,6 +194,16 @@ describe('CSV / TSV 批量导入与导出', () => {
     expect(() => parseDelimitedText('A,B\n1,2,3', 'bad.csv')).toThrow('多出单元格');
     expect(() => parseDelimitedText('', 'empty.csv')).toThrow('没有内容');
     expect(() => parseDelimitedText('A,A\n1,2', 'duplicate.csv')).toThrow('duplicate header');
+    expect(() => parseDelimitedText('A,B,A\n1,2,3', 'duplicate.csv')).toThrow(
+      expect.objectContaining({
+        userMessage: expect.stringContaining(
+          '来源“duplicate.csv”第 1 列和第 3 列的表头重复，均为“A”',
+        ),
+      }),
+    );
+    expect(() => parseDelimitedText('A, ,C\n1,2,3', 'blank.csv')).toThrow(
+      '来源“blank.csv”第 2 列的表头为空或无效',
+    );
   });
 
   it('按记录编号处理带换行字段，并保留包含空值及尾部空字段的原始记录', () => {

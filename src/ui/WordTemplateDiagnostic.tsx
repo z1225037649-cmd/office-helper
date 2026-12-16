@@ -87,8 +87,8 @@ export function WordTemplateDiagnostic({
     <details className="activity">
       <summary>开发验收：模板原生只读观察</summary>
       <p>
-        手动读取主正文段落、节和页面设置，并计算原始读取摘要。多次同步不构成原子快照；
-        当前仍未证明原生文档身份、直接格式来源或写入载体，不能据此写入或恢复格式。
+        采集时请暂停编辑。助手会读取主正文段落、节和页面设置，核对前后的正文范围、正文内容和修订状态。
+        多次同步不构成原子快照。范围相同仍无法证明文档身份，不能据此写入或恢复格式。
         结果只存于本页内存，点击下载后才保存到本地。
       </p>
       <button
@@ -146,6 +146,19 @@ export function WordTemplateDiagnostic({
       />
       {capture && (
         <div role="status">
+          {capture.bodyRange && (
+            <p>
+              {
+                {
+                  'equal-before-and-after': '本次读取前后，正文范围都与基线位置一致。',
+                  'different-before': '读取前正文范围与基线不一致，本次结果已丢弃。',
+                  'different-after': '读取后正文范围与基线不一致，本次结果已丢弃。',
+                  expired: '原来的正文范围已失效，请重新采集。',
+                  incomplete: '未能完成正文范围核对。',
+                }[capture.bodyRange]
+              }
+            </p>
+          )}
           <p>
             {capture.result.ok
               ? `读取完成：${capture.result.read.locations.filter((item) => item.kind === 'paragraph').length} 个段落，${capture.result.read.locations.filter((item) => item.kind === 'section').length} 个节。原生身份和写入资格仍未证明。`

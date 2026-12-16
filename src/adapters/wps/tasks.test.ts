@@ -11,6 +11,7 @@ import { noticeText } from '../../core/extended-actions';
 import { autofitColumns, emphasizeHeader } from '../../features/sheet-layout/feature';
 import { WpsAdapter } from './adapter';
 import { withWpsPrintPreview } from './print-preview';
+import { etCells, etPdf } from './sheet-pdf-clipping.test-support';
 import { readWpsPrintDiagnostic, WpsTasks } from './tasks';
 import type {
   WpsApplication,
@@ -555,6 +556,119 @@ describe('WPS 扩展格式和逐属性安全恢复', () => {
     },
   );
 
+  it.each(['sheet.autofit', 'sheet.header', 'sheet.print'] as const)(
+    '%s 恢复时读取原值期间切换工作簿，必须在首写前拒绝且可回原簿重试',
+    async (type) => {
+      const f = sheetFixture();
+      const before = type === 'sheet.print' ? await f.printPreview() : await f.preview();
+      const receipt = await f.host.apply({ type }, before);
+      const applied = { ...f.page };
+      f.state.writes = [];
+      vi.spyOn(f.range, 'Value2', 'get').mockImplementationOnce(() => {
+        f.app.ActiveWorkbook = { ...f.book, FullName: 'C:\\other\\费用.xlsx' };
+        return structuredClone(f.state.values);
+      });
+      const error = await f.host.undo(receipt).catch((cause: unknown) => cause);
+      expect({ writes: f.state.writes, page: f.page }).toEqual({ writes: [], page: applied });
+      expect(error).toMatchObject({ code: 'STALE_SELECTION' });
+      f.app.ActiveWorkbook = f.book;
+      await f.host.undo(receipt);
+      expect(await (type === 'sheet.print' ? f.printPreview() : f.preview())).toEqual(before);
+    },
+  );
+
+  it.each(['sheet', 'address', 'parent', 'rows', 'protected'] as const)(
+    '恢复读取原值时 %s 发生变化，不写入原范围',
+    async (what) => {
+      const f = sheetFixture();
+      const receipt = await f.host.apply({ type: 'sheet.header' }, await f.preview());
+      f.state.writes = [];
+      vi.spyOn(f.range, 'Value2', 'get').mockImplementationOnce(() => {
+        if (what === 'sheet') f.app.ActiveSheet = { ...f.sheet, Name: '其他' };
+        if (what === 'address') f.range.Address = '$F$2:$G$4';
+        if (what === 'parent') f.range.Parent = { ...f.sheet, Name: '其他' };
+        if (what === 'rows') f.range.Rows!.Count = 2;
+        if (what === 'protected') f.sheet.ProtectContents = true;
+        return structuredClone(f.state.values);
+      });
+      const error = await f.host.undo(receipt).catch((cause: unknown) => cause);
+      expect(f.state.writes).toEqual([]);
+      expect(error).toMatchObject({ code: 'STALE_SELECTION' });
+    },
+  );
+
+  it('恢复读取页面设置时切换窗口，保留本次设置与可重试凭据', async () => {
+    const f = sheetFixture();
+    const before = await f.printPreview();
+    const receipt = await f.host.apply({ type: 'sheet.print' }, before);
+    const applied = { ...f.page };
+    let tall = f.page.FitToPagesTall;
+    Object.defineProperty(f.page, 'FitToPagesTall', {
+      configurable: true,
+      get() {
+        f.app.ActiveWindow = { Hwnd: 12 };
+        return tall;
+      },
+      set(value) {
+        tall = value;
+      },
+    });
+    const error = await f.host.undo(receipt).catch((cause: unknown) => cause);
+    expect(f.page).toEqual(applied);
+    expect(error).toMatchObject({ code: 'STALE_SELECTION' });
+    Object.defineProperty(f.page, 'FitToPagesTall', { value: tall, writable: true });
+    f.app.ActiveWindow = { Hwnd: 9 };
+    await f.host.undo(receipt);
+    expect(await f.printPreview()).toEqual(before);
+  });
+
+  it.each(['sheet', 'book', 'selection'] as const)(
+    '执行前检查自适应能力时 %s 改变，拒绝写入',
+    async (what) => {
+      const f = sheetFixture();
+      const before = await f.preview();
+      const fit = f.range.Columns!.AutoFit;
+      Object.defineProperty(f.range.Columns!, 'AutoFit', {
+        get() {
+          if (what === 'book')
+            f.app.ActiveWorkbook = { ...f.book, FullName: 'C:\\other\\费用.xlsx' };
+          if (what === 'sheet') f.app.ActiveSheet = { ...f.sheet, Name: '其他' };
+          if (what === 'selection') f.app.Selection = { ...f.range, Address: '$F$2:$G$4' };
+          return fit;
+        },
+      });
+      const error = await f.host
+        .apply({ type: 'sheet.autofit' }, before)
+        .catch((cause: unknown) => cause);
+      expect(f.state.writes).toEqual([]);
+      expect(error).toMatchObject({ code: 'STALE_SELECTION' });
+    },
+  );
+
+  it('列宽自适应只调用执行前核对过的列对象和方法', async () => {
+    const f = sheetFixture();
+    const before = await f.preview();
+    const columns = f.range.Columns!;
+    const fit = columns.AutoFit!;
+    const other = { Count: 2, AutoFit: vi.fn() };
+    const checked = vi.fn(function (this: typeof columns) {
+      expect(this).toBe(columns);
+      fit();
+    });
+    Object.defineProperty(columns, 'AutoFit', {
+      get() {
+        f.range.Columns = other;
+        return checked;
+      },
+    });
+    const receipt = await f.host.apply({ type: 'sheet.autofit' }, before);
+    expect(other.AutoFit).not.toHaveBeenCalled();
+    expect(checked).toHaveBeenCalledOnce();
+    expect(f.state.widths).toEqual([20, 18]);
+    await f.host.undo(receipt);
+    expect(f.state.widths).toEqual([10, 18]);
+  });
+
   it('恢复不写入本次原本未改变的列、单元格或表头', async () => {
     for (const type of ['sheet.autofit', 'sheet.header'] as const) {
       const f = sheetFixture();
@@ -872,11 +986,13 @@ describe('WPS 页面设置与原生打印预览指引', () => {
     expect(read).toHaveBeenCalledWith({ includePrintSettings: true });
     expect(task.changesDocument).toBe(true);
     expect(f.page).toEqual(original);
-    expect(await runner.execute(task.id)).toMatchObject({
+    const result = await runner.execute(task.id);
+    expect(result).toMatchObject({
       outcome: 'completed',
       canUndo: true,
       message: expect.stringContaining('Ctrl+P'),
     });
+    expect(result.message).toContain('末字');
     expect(f.page).toEqual({
       PrintArea: '$B$2:$C$4',
       Orientation: 2,
@@ -1354,6 +1470,97 @@ describe('WPS 打印失败的有界脱敏诊断', () => {
 });
 
 describe('WPS 保存副本、PDF与opaque结果动作', () => {
+  it.each(['应用', '文件系统', '工作簿'] as const)(
+    '指定目录另存时%s返回新包装器，区分连接与选区变化并指引手动保存',
+    async (connection) => {
+      const f = sheetFixture();
+      const v = files(f.app);
+      const save = vi.fn();
+      f.book.SaveCopyAs = save;
+      const host = new WpsAdapter('sheet', () =>
+        connection === '应用' ? new Proxy(f.app, {}) : f.app,
+      );
+      if (connection === '文件系统')
+        Object.defineProperty(f.app, 'FileSystem', { get: () => new Proxy(v.fs, {}) });
+      if (connection === '工作簿')
+        Object.defineProperty(f.app, 'ActiveWorkbook', { get: () => new Proxy(f.book, {}) });
+      const { runner } = createRuntime(host);
+      const task = await runner.prepare('document.saveCopy', {
+        fileName: '副本.xlsx',
+        folder: 'C:\\out',
+      });
+      const error = await runner.execute(task.id).catch((reason: Error) => reason);
+      expect(error).toMatchObject({
+        code: 'STALE_SELECTION',
+        message: expect.stringContaining(`核对保存位置前，无法确认${connection}连接`),
+      });
+      expect(error.message).toContain('另存为／保存副本');
+      expect(error.message).not.toMatch(/费用|C:\\|范围或内容已改变/u);
+      expect(v.fs.Exists).not.toHaveBeenCalled();
+      expect(save).not.toHaveBeenCalled();
+      expect(v.data.size).toBe(1);
+      expect(runner.history).toHaveLength(0);
+    },
+  );
+
+  it.each(['selection', 'activeSheet', 'document'] as const)(
+    '导出 %s 时文件系统连接变化，提示核对对应的原生 PDF 范围',
+    async (scope) => {
+      const f = pdfFixture();
+      const partial = vi.fn();
+      f.sheet.ExportAsFixedFormat = partial;
+      (f.range as WpsSelection & WpsSheetPdfSource).ExportAsFixedFormat = partial;
+      Object.defineProperty(f.app, 'FileSystem', { get: () => new Proxy(f.fs, {}) });
+      const plan = {
+        type: 'document.exportPdf',
+        fileName: '输出.pdf',
+        folder: 'C:\\out',
+        scope,
+      } as const;
+      const error = await f.host
+        .apply(plan, await f.host.readSelection())
+        .catch((reason: Error) => reason);
+      expect(error).toMatchObject({ code: 'STALE_SELECTION' });
+      expect(error.message).toContain('无法确认文件系统连接');
+      expect(error.message).toContain('输出为 PDF');
+      expect(error.message).toContain(
+        { selection: '仅当前选区', activeSheet: '仅当前工作表', document: '整个工作簿' }[scope],
+      );
+      expect(f.show).not.toHaveBeenCalled();
+      expect(f.exportPdf).not.toHaveBeenCalled();
+      expect(partial).not.toHaveBeenCalled();
+      expect(f.data.size).toBe(1);
+    },
+  );
+
+  it('整簿 PDF 在取得导出对象时切簿，不能用当前原稿的检查结果放行另一工作簿', async () => {
+    const f = pdfFixture();
+    const expected = await f.host.readSelection();
+    const other = pdfFixture();
+    other.book.FullName = 'C:\\work\\另一份.xlsx';
+    const tasks = new WpsTasks({
+      kind: 'sheet',
+      application: () => f.app,
+      documentId: () => expected.documentId,
+      readSelection: async () => expected,
+      invalidateText: vi.fn(),
+    });
+    let first = true;
+    Object.defineProperty(f.app, 'ActiveWorkbook', {
+      get() {
+        if (!first) return f.book;
+        first = false;
+        return other.book;
+      },
+    });
+    await expect(
+      tasks.apply({ type: 'document.exportPdf', fileName: '输出.pdf' }, expected),
+    ).rejects.toMatchObject({ code: 'STALE_SELECTION' });
+    expect(f.show).not.toHaveBeenCalled();
+    expect(other.exportPdf).not.toHaveBeenCalled();
+    expect(f.exportPdf).not.toHaveBeenCalled();
+  });
+
   it('稳定原稿调用已捕获的方法和receiver，不访问函数自己的call属性', async () => {
     const f = sheetFixture();
     const v = files(f.app);
@@ -1394,7 +1601,10 @@ describe('WPS 保存副本、PDF与opaque结果动作', () => {
         { type: 'document.saveCopy', fileName: '副本.xlsx', folder: 'C:\\out' },
         await f.host.readSelection(),
       ),
-    ).rejects.toMatchObject({ code: 'STALE_SELECTION' });
+    ).rejects.toMatchObject({
+      code: 'STALE_SELECTION',
+      message: expect.stringContaining('复查目标文件时，无法确认工作簿连接'),
+    });
     expect(originalSave).not.toHaveBeenCalled();
     expect(replacementSave).not.toHaveBeenCalled();
     expect(v.data.has('C:\\out\\副本.xlsx')).toBe(false);
@@ -1418,10 +1628,35 @@ describe('WPS 保存副本、PDF与opaque结果动作', () => {
         { type: 'document.exportPdf', fileName: '输出.pdf', folder: 'C:\\out' },
         await f.host.readSelection(),
       ),
-    ).rejects.toMatchObject({ code: 'STALE_SELECTION' });
+    ).rejects.toMatchObject({
+      code: 'STALE_SELECTION',
+      message: expect.stringContaining('复查目标文件时，无法确认文档连接'),
+    });
     expect(originalExport).not.toHaveBeenCalled();
     expect(replacementExport).not.toHaveBeenCalled();
     expect(v.data.has('C:\\out\\输出.pdf')).toBe(false);
+  });
+
+  it('读取副本保存方法时目标文件出现，保留新文件并拒绝调用保存方法', async () => {
+    const f = sheetFixture();
+    const v = files(f.app);
+    const target = 'C:\\out\\副本.xlsx';
+    const save = vi.fn((path: string) => v.data.set(path, 'PK\u0003\u0004copy'));
+    Object.defineProperty(f.book, 'SaveCopyAs', {
+      get: () => {
+        if (v.fs.Exists.mock.calls.some(([path]) => path === target))
+          v.data.set(target, '已有文件');
+        return save;
+      },
+    });
+    await expect(
+      f.host.apply(
+        { type: 'document.saveCopy', fileName: '副本.xlsx', folder: 'C:\\out' },
+        await f.host.readSelection(),
+      ),
+    ).rejects.toMatchObject({ code: 'INVALID_PLAN' });
+    expect(save).not.toHaveBeenCalled();
+    expect(v.data.get(target)).toBe('已有文件');
   });
 
   it('读取实际SaveCopyAs方法时同路径替换源对象，最终守卫必须先于方法调用', async () => {
@@ -1582,6 +1817,34 @@ describe('WPS 保存副本、PDF与opaque结果动作', () => {
     expect(f.app.ActiveWindow!.SelectedSheets!.Count).toBe(2);
   });
 
+  it.each(['document', 'activeSheet', 'selection'] as const)(
+    '最后检查目标时 %s 导出范围改变，停止调用原生导出',
+    async (scope) => {
+      const f = pdfFixture();
+      const partial = vi.fn();
+      f.sheet.ExportAsFixedFormat = partial;
+      (f.range as WpsSheetPdfSource).ExportAsFixedFormat = partial;
+      const exists = f.fs.Exists.getMockImplementation()!;
+      let probes = 0;
+      f.fs.Exists.mockImplementation((path) => {
+        if (path === 'C:\\out\\输出.pdf' && ++probes === 2) {
+          if (scope === 'document') f.sheets[1]!.Visible = 48;
+          else f.app.ActiveWindow!.SelectedSheets!.Count = 2;
+        }
+        return exists(path);
+      });
+      const receipt = await f.host.apply(
+        { type: 'document.exportPdf', fileName: '输出.pdf', folder: 'C:\\out', scope },
+        await f.host.readSelection(),
+      );
+      expect(probes).toBeGreaterThanOrEqual(2);
+      expect(partial).not.toHaveBeenCalled();
+      expect(f.exportPdf).not.toHaveBeenCalled();
+      expect(receipt.outcome).toBe('guidance');
+      expect(f.data.has('C:\\out\\输出.pdf')).toBe(false);
+    },
+  );
+
   it('导出期间工作表成组时提示核对残件，不报告成功', async () => {
     const f = pdfFixture();
     f.sheet.ExportAsFixedFormat = vi.fn((_type, path) => {
@@ -1674,6 +1937,81 @@ describe('WPS 保存副本、PDF与opaque结果动作', () => {
     expect(f.data.has('C:\\out\\输出.pdf')).toBe(false);
   });
 
+  it.each(['selection', 'activeSheet'] as const)(
+    '等待%s选区复核期间目标文件出现，拒绝导出并保留新文件',
+    async (scope) => {
+      const f = pdfFixture();
+      const target = 'C:\\out\\输出.pdf';
+      const partial = vi.fn((_type: number, path: string) =>
+        f.data.set(path, '%PDF-1.7\nnew\n%%EOF'),
+      );
+      const receiver = scope === 'selection' ? (f.range as WpsSheetPdfSource) : f.sheet;
+      receiver.ExportAsFixedFormat = partial;
+      const expected = await f.host.readSelection();
+      const read = f.host.readSelection.bind(f.host);
+      vi.spyOn(f.host, 'readSelection').mockImplementation(async (options) => {
+        const snapshot = await read(options);
+        if (f.fs.Exists.mock.calls.some(([path]) => path === target) && !f.data.has(target))
+          f.data.set(target, '已有文件');
+        return snapshot;
+      });
+      await expect(
+        f.host.apply(
+          { type: 'document.exportPdf', fileName: '输出.pdf', folder: 'C:\\out', scope },
+          expected,
+        ),
+      ).rejects.toMatchObject({ code: 'INVALID_PLAN' });
+      expect(partial).not.toHaveBeenCalled();
+      expect(f.exportPdf).not.toHaveBeenCalled();
+      expect(f.data.get(target)).toBe('已有文件');
+    },
+  );
+
+  it.each(['address', 'values', 'areas', 'during'] as const)(
+    '选区PDF实际导出范围变化（%s），当前选区未变也不能报告成功',
+    async (mode) => {
+      const f = pdfFixture();
+      const captured = { ...f.range };
+      const partial = vi.fn((_type: number, path: string) => {
+        f.data.set(path, '%PDF-1.7\nwrong range\n%%EOF');
+        if (mode === 'during') captured.Address = '$D$2:$E$4';
+      });
+      Object.assign(captured, { ExportAsFixedFormat: partial });
+      const lookup = f.sheet.Range!;
+      let dialogClosed = false;
+      f.sheet.Range = (address) => (dialogClosed ? lookup(address) : captured);
+      f.show.mockImplementation(() => {
+        dialogClosed = true;
+        if (mode === 'address') captured.Address = '$D$2:$E$4';
+        if (mode === 'values')
+          captured.Value2 = [
+            ['a', 'b'],
+            [1, 2],
+            [3, 4],
+          ];
+        if (mode === 'areas') captured.Areas = { Count: 2 };
+        return -1;
+      });
+      const { runner } = createRuntime(f.host);
+      const task = await runner.prepare('document.exportPdf', {
+        fileName: '输出.pdf',
+        exportScope: 'selection',
+      });
+      if (mode === 'during') {
+        const receipt = await runner.execute(task.id);
+        expect(receipt.outcome).toBe('guidance');
+        expect(receipt.actions).toBeUndefined();
+        expect(partial).toHaveBeenCalledOnce();
+      } else {
+        await expect(runner.execute(task.id)).rejects.toMatchObject({ code: 'STALE_SELECTION' });
+        expect(partial).not.toHaveBeenCalled();
+        expect(f.data.has('C:\\out\\输出.pdf')).toBe(false);
+      }
+      expect(f.exportPdf).not.toHaveBeenCalled();
+      expect(runner.history).toHaveLength(0);
+    },
+  );
+
   it('范围PDF导出后数据变化保留残件提醒，不报告完成、不提供可打开的成功结果', async () => {
     const f = pdfFixture();
     (f.range as WpsSelection & WpsSheetPdfSource).ExportAsFixedFormat = vi.fn((_type, path) => {
@@ -1711,6 +2049,81 @@ describe('WPS 保存副本、PDF与opaque结果动作', () => {
     ).toMatchObject({ outcome: 'guidance', message: expect.stringContaining('仅当前选区') });
     expect(f.source.ExportAsFixedFormat).not.toHaveBeenCalled();
     expect(v.fs.Exists).not.toHaveBeenCalled();
+  });
+
+  it('整簿 PDF 首页末字风险时仍提示逐页核对并保留未完成状态', async () => {
+    const f = pdfFixture();
+    const edge =
+      '\rq\r201.96 90.227 50.277 11.985 re\rW* n\r0.042 w\r2 M\r2 J\r2 j\r0 0 0 RG\rq\rBT\r0 0 0 rg\r/FT8 220 Tf\r/GS13 gs\r0.042 0 0 -0.042 203.532 99.875 Tm\r<253F>Tj 216 -0 TD<0E9B>Tj 216 -0 TD<3684>Tj 216 -0 TD<332B>Tj 216 -0 TD<1BE9>Tj 216 -0 TD<153F>Tj\nET\rQ\rQ';
+    const raw = etPdf(edge, etCells([39, 39, 39, 39]));
+    f.exportPdf.mockImplementation((_type, path) => {
+      f.data.set(path, raw);
+    });
+    const { runner } = createRuntime(f.host);
+    const task = await runner.prepare('document.exportPdf', {
+      fileName: '输出.pdf',
+      folder: 'C:\\out',
+      exportScope: 'document',
+    });
+    const result = await runner.execute(task.id);
+    expect(result).toMatchObject({
+      outcome: 'guidance',
+      message: expect.stringMatching(
+        /第 1 页.*末字.*裁切.*逐页核对分页、表头、正文和末行。页数相同也可能缺字。.*不报告完成/u,
+      ),
+    });
+    expect(result.actions).toBeUndefined();
+    expect(runner.history).toHaveLength(0);
+    expect(f.exportPdf).toHaveBeenCalledOnce();
+    expect(f.data.get('C:\\out\\输出.pdf')).toBe(raw);
+  });
+
+  it('工作表第二页疑似裁字时保留首份 PDF，并提示核对整份 PDF，不重试或记成功', async () => {
+    const f = pdfFixture();
+    const raw = etPdf(etCells([39, 39, 39, 39]), etCells([7.8, 7.8, 7.8, 7.8]));
+    const exportOnce = vi.fn((_type: number, path: string) => {
+      f.data.set(path, raw);
+    });
+    f.sheet.ExportAsFixedFormat = exportOnce;
+    const { runner } = createRuntime(f.host);
+    const task = await runner.prepare('document.exportPdf', {
+      fileName: '输出.pdf',
+      folder: 'C:\\out',
+      exportScope: 'activeSheet',
+    });
+    const result = await runner.execute(task.id);
+    expect(result).toMatchObject({
+      outcome: 'guidance',
+      message: expect.stringMatching(
+        /输出\.pdf.*第 2 页.*裁切.*保留首次导出件.*逐页核对分页、表头、正文和末行。页数相同也可能缺字。.*不报告完成/u,
+      ),
+    });
+    expect(result.actions).toBeUndefined();
+    expect(runner.history).toHaveLength(0);
+    expect(exportOnce).toHaveBeenCalledOnce();
+    expect(f.exportPdf).not.toHaveBeenCalled();
+    expect(f.data.get('C:\\out\\输出.pdf')).toBe(raw);
+  });
+
+  it('异步检查时 PDF 被替换，即使替换件有完整文件头尾也不能报告成功', async () => {
+    const f = pdfFixture();
+    f.exportPdf.mockImplementation((_type, path) => {
+      f.data.set(path, etPdf(etCells([39, 39, 39, 39])));
+    });
+    f.fs.readAsBinaryString.mockImplementationOnce((path) => {
+      const raw = f.data.get(path);
+      queueMicrotask(() => f.data.set(path, '%PDF-1.7\nother\n%%EOF'));
+      return raw;
+    });
+    const result = await f.host.apply(
+      { type: 'document.exportPdf', fileName: '输出.pdf', folder: 'C:\\out', scope: 'document' },
+      await f.host.readSelection(),
+    );
+    expect(result).toMatchObject({
+      outcome: 'guidance',
+      message: expect.stringContaining('PDF 已改变'),
+    });
+    expect(f.exportPdf).toHaveBeenCalledOnce();
   });
 
   it.each(['selection', 'activeSheet'] as const)(
@@ -1790,6 +2203,8 @@ describe('WPS 保存副本、PDF与opaque结果动作', () => {
       outcome: 'completed',
       message: expect.stringContaining('仅当前选区'),
     });
+    expect(receipt.message).toContain('选区首尾、字体、字号和换行');
+    expect(receipt.message).toContain('已核对 PDF 文件头和结束标记');
     expect(selected).toHaveBeenCalledExactlyOnceWith(
       'C:\\out\\输出.pdf',
       17,
@@ -2966,6 +3381,102 @@ describe('WPS新通知与原检查结果定位', () => {
     f.state.values[2]![1] = 999;
     await expect(f.host.locate(original, 1, 0)).rejects.toMatchObject({ code: 'STALE_SELECTION' });
     expect(f.state.selected).toEqual([3, 2]);
+  });
+
+  it.each(['workbook', 'sheet', 'rename'] as const)(
+    '逐格核对期间切换或重命名 %s，定位前拒绝',
+    async (change) => {
+      const f = sheetFixture();
+      const original = await f.host.readSelection({ includeCellTypes: true });
+      f.app.WorksheetFunction!.IsError = () => {
+        if (change === 'workbook')
+          f.app.ActiveWorkbook = { ...f.book, FullName: 'C:\\work\\另一份.xlsx' };
+        if (change === 'sheet') f.app.ActiveSheet = { ...f.sheet, Name: '另一表' };
+        if (change === 'rename') f.sheet.Name = '已改名';
+        return false;
+      };
+      await expect(f.host.locate(original, 1, 0)).rejects.toMatchObject({
+        code: 'STALE_SELECTION',
+      });
+      expect(f.state.selected).toEqual([]);
+    },
+  );
+
+  it.each(['move', 'row', 'column', 'size', 'sheet', 'owner'] as const)(
+    '逐格核对期间原区域发生 %s，即使值相同也不调用 Select',
+    async (change) => {
+      const f = sheetFixture();
+      const original = await f.host.readSelection({ includeCellTypes: true });
+      f.app.WorksheetFunction!.IsError = vi
+        .fn(() => false)
+        .mockImplementationOnce(() => {
+          if (change === 'move') Object.assign(f.range, { Address: '$B$3:$C$5', Row: 3 });
+          if (change === 'row') f.range.Row = 3;
+          if (change === 'column') f.range.Column = 3;
+          if (change === 'size') f.range.Rows!.Count = 4;
+          if (change === 'sheet') f.range.Worksheet = { ...f.sheet, Name: '同值另一表' };
+          if (change === 'owner') f.range.Worksheet = { ...f.sheet, Parent: { Name: '其他.xlsx' } };
+          return false;
+        });
+      await expect(f.host.locate(original, 1, 0)).rejects.toMatchObject({
+        code: 'STALE_SELECTION',
+      });
+      expect(f.state.selected).toEqual([]);
+    },
+  );
+
+  it('取定位目标时原值变化，选择前拒绝', async () => {
+    const f = sheetFixture();
+    const original = await f.host.readSelection();
+    const cells = f.range.Cells!;
+    const item = cells.Item;
+    cells.Item = (row, column) => {
+      f.state.values[2]![1] = 888;
+      return item(row, column);
+    };
+    await expect(f.host.locate(original, 1, 0)).rejects.toMatchObject({ code: 'STALE_SELECTION' });
+    expect(f.state.selected).toEqual([]);
+  });
+
+  it('定位后回读相同坐标但属于另一工作簿时不报告成功', async () => {
+    const f = sheetFixture();
+    const original = await f.host.readSelection();
+    f.range.Cells!.Item = () => ({
+      Select: () => {
+        f.app.Selection = {
+          Row: 3,
+          Column: 2,
+          Rows: { Count: 1 },
+          Columns: { Count: 1 },
+          Areas: { Count: 1 },
+          Worksheet: { ...f.sheet, Parent: { Name: '同名表.xlsx' } },
+        };
+      },
+    });
+    await expect(f.host.locate(original, 1, 0)).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+  });
+
+  it('工作表名含感叹号时按完整表名匹配，只将原地址传给 Range', async () => {
+    const f = sheetFixture();
+    f.sheet.Name = 'Sales!2025';
+    const original = await f.host.readSelection({ includeCellTypes: true });
+    f.sheet.Name = 'Sales';
+    await expect(f.host.locate(original, 1, 0)).rejects.toMatchObject({ code: 'STALE_SELECTION' });
+    expect(f.sheet.Range).not.toHaveBeenCalled();
+    expect(f.state.selected).toEqual([]);
+    f.sheet.Name = 'Sales!2025';
+    await f.host.locate(original, 1, 0);
+    expect(f.sheet.Range).toHaveBeenCalledWith('$B$2:$C$4');
+    expect(f.state.selected).toEqual([2, 1]);
+  });
+
+  it('区域标签本身含有表名时不向 Range 提交地址', async () => {
+    const f = sheetFixture();
+    f.range.Address = '别表!$B$2:$C$4';
+    const original = await f.host.readSelection();
+    await expect(f.host.locate(original, 1, 0)).rejects.toMatchObject({ code: 'STALE_SELECTION' });
+    expect(f.sheet.Range).not.toHaveBeenCalled();
+    expect(f.state.selected).toEqual([]);
   });
 
   it.each([

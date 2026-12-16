@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MockAdapter } from '../adapters/mock/adapter';
 import { features } from '../features';
-import { HelperError } from './errors';
+import { HelperError, UndoReadbackMismatch } from './errors';
 import { FeatureRegistry } from './registry';
 import { TaskRunner } from './runner';
 
@@ -95,17 +95,18 @@ describe('会话内多步恢复', () => {
     expect((await host.readSelection()).fontSize).toBe(18);
   });
 
-  it('恢复中途写后核对失败时整条历史作废', async () => {
+  it.each([
+    new HelperError('INVALID_PLAN', '需要核对原文件。'),
+    new UndoReadbackMismatch('恢复后读取的格式与原格式不符。'),
+  ])('恢复中途写后核对失败时整条历史作废（$code）', async (failure) => {
     const { host, runner, resize } = setup();
     const first = await resize(20);
     await resize(22);
     await resize(24);
     const undo = host.undo.bind(host);
-    vi.spyOn(host, 'undo')
-      .mockImplementationOnce(undo)
-      .mockRejectedValueOnce(new HelperError('INVALID_PLAN', '需要核对原文件。'));
+    vi.spyOn(host, 'undo').mockImplementationOnce(undo).mockRejectedValueOnce(failure);
     await expect(runner.undo(first.id)).rejects.toMatchObject({
-      code: 'INVALID_PLAN',
+      code: failure.code,
       message: expect.stringContaining('已恢复 1 / 3 步'),
     });
     expect(host.undo).toHaveBeenCalledTimes(2);

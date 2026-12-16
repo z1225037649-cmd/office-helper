@@ -116,6 +116,55 @@ function expectDeepFrozen(input: unknown): void {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('serializable document template native read view', () => {
+  it('binds the mark, text font and run count to a mixed observation and the content key', async () => {
+    const origins = { mark: '仿宋_GB2312', text: '黑体', runCount: 5 };
+    const mixed = {
+      ...paragraph(),
+      properties: { fontEastAsia: { status: 'mixed', directOrigin: 'unproven' } },
+      eastAsiaOrigins: origins,
+    };
+    const input = { ...specimen(), locations: [mixed] };
+    const parsed = parseDocumentTemplateReadView(input);
+    expectDeepFrozen(parsed);
+    const key = await documentTemplateReadContentKey(parsed);
+    for (const change of [{ mark: '仿宋' }, { text: '宋体' }, { runCount: 4 }]) {
+      const other = {
+        ...input,
+        locations: [{ ...mixed, eastAsiaOrigins: { ...origins, ...change } }],
+      };
+      expect(await documentTemplateReadContentKey(other)).not.toEqual(key);
+    }
+    for (const change of [
+      { mark: '黑体' },
+      { text: '  黑体' },
+      { text: '\ud800' },
+      { runCount: 0 },
+      { runCount: 2.5 },
+      { runCount: 25001 },
+      { field: 'extra' },
+    ]) {
+      expect(() =>
+        parseDocumentTemplateReadView({
+          ...input,
+          locations: [{ ...mixed, eastAsiaOrigins: { ...origins, ...change } }],
+        }),
+      ).toThrow();
+    }
+    for (const item of [
+      paragraph(),
+      section(),
+      { ...mixed, properties: { fontEastAsia: { status: 'mixed', directOrigin: 'captured' } } },
+    ]) {
+      expect(() =>
+        parseDocumentTemplateReadView({
+          ...input,
+          locations: [{ ...item, eastAsiaOrigins: origins }],
+        }),
+      ).toThrow();
+    }
+    origins.mark = '改动';
+    expect(parsed.locations[0]?.eastAsiaOrigins?.mark).toBe('仿宋_GB2312');
+  });
   it('detaches, deeply freezes and round-trips all explicit paragraph and section values', () => {
     const input = specimen();
     const parsed = parseDocumentTemplateReadView(input);

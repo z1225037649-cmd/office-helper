@@ -4,6 +4,7 @@ import type {
   BidAssociationStatus,
 } from '../../core/contracts';
 import type { BidChecklistCandidate } from './analyze';
+import { bidMaterialLabel, numberDuplicateBidMaterials } from './material-names';
 
 export interface BidRequirementEntry {
   paragraphIndex: number;
@@ -49,7 +50,8 @@ const statusLabels: Record<BidAssociationStatus, string> = {
 
 function shortText(value: string, maximum: number): string {
   const text = value.trim().replace(/\s+/gu, ' ');
-  return text.length > maximum ? `${sourceExcerpt(text, maximum)}…` : text;
+  if (text.length > maximum) return `${sourceExcerpt(text, maximum)}…`;
+  return /[。！？.!?…]$/u.test(text) ? text : `${text}。`;
 }
 
 function sourceExcerpt(value: string, maximum: number): string {
@@ -113,7 +115,9 @@ export function prepareBidAssociationFindings(
   )
     throw new TypeError('已导入的证明材料无效或超出 10 个文件上限。');
 
-  const materialById = new Map(materials.map((material) => [material.id, material]));
+  const materialById = new Map(
+    numberDuplicateBidMaterials(materials).map((material) => [material.id, material]),
+  );
   const associationById = new Map<string, BidRequirementAssociation>();
   for (const association of associations ?? []) {
     const checked = checkedAssociation(association, materialById);
@@ -131,16 +135,16 @@ export function prepareBidAssociationFindings(
     const status = association?.status ?? 'manual-review';
     const sourceNames = association?.materialIds.map((materialId) => {
       const material = materialById.get(materialId)!;
-      return material.fileName;
+      return bidMaterialLabel(material);
     });
     const evidence = sourceNames?.length
       ? `关联材料：${sourceNames.join('、')}。`
       : '未关联证明材料。';
     const response = association?.responseText
-      ? `响应摘录：${shortText(association.responseText, 500)}。`
+      ? `响应摘录：${shortText(association.responseText, 500)}`
       : '未填写响应摘录。';
     const note = association
-      ? `核对说明：${shortText(association.note, 300)}。`
+      ? `核对说明：${shortText(association.note, 300)}`
       : '尚未提交响应及证明材料关联。';
     return {
       id: `bid-requirement-${id}`,

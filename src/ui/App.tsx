@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Check,
@@ -18,18 +18,23 @@ import type { AppRuntime } from '../app/runtime';
 import type {
   DocumentKind,
   FeatureParameters,
+  HostAdapter,
   PreparedTask,
+  ReportFinding,
   SelectionSnapshot,
+  SelectionSummary,
   TaskResult,
   UndoEntry,
 } from '../core/contracts';
 import { HelperError, UnchangedFormatError, userMessage } from '../core/errors';
 import { selectionKey } from '../core/selection';
+import { reopenBidDraft } from '../features/bid-checklist/draft';
 import { DemoDocument } from './DemoDocument';
 import { FeatureBrowser } from './FeatureBrowser';
 import { FeatureForms, type FeatureFormContext } from './FeatureForms';
 import { MockAdapter } from '../adapters/mock/adapter';
 import { WordBodyDiagnostic } from './WordBodyDiagnostic';
+import { WpsHeadingDiagnostic } from './WpsHeadingDiagnostic';
 import { WordTemplateDiagnostic } from './WordTemplateDiagnostic';
 import { ExcelContextDiagnostic } from './ExcelContextDiagnostic';
 import { ExcelRunnerAcceptance } from './ExcelRunnerAcceptance';
@@ -59,7 +64,11 @@ function FilePanels({
   text,
   busy,
   setBusy,
+  fontHost,
+  checkFonts,
 }: {
+  fontHost?: 'Word' | 'WPS 文字';
+  checkFonts?: HostAdapter['checkTemplateFonts'];
   text: boolean;
   busy: boolean;
   setBusy: (busy: boolean) => void;
@@ -74,7 +83,12 @@ function FilePanels({
         </Suspense>
       )}
       <Suspense fallback={<p>正在加载模板工具…</p>}>
-        <DocumentTemplateTool busy={busy} onBusyChange={setBusy} />
+        <DocumentTemplateTool
+          busy={busy}
+          onBusyChange={setBusy}
+          fontHost={fontHost}
+          checkFonts={checkFonts}
+        />
       </Suspense>
       <details
         className="support-panel"
@@ -157,6 +171,12 @@ export function App({
 }) {
   const { host, registry, runner, intent } = runtime;
   const [selection, setSelection] = useState<SelectionSnapshot>();
+  const [selectionSummary, setSelectionSummary] = useState<SelectionSummary>();
+  const [selectionError, setSelectionError] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
+  const selectionRequest = useRef(0);
+  const summaryReadInFlight = useRef(false);
+  const panelRef = useRef<HTMLElement>(null);
   const [preview, setPreview] = useState<PreparedTask>();
   const [result, setResult] = useState<TaskResult>();
   const [formContext, setFormContext] = useState<FeatureFormContext>();
@@ -178,6 +198,10 @@ export function App({
   const [skipBackupId, setSkipBackupId] = useState<string>();
   const offerBackup = !!preview && runner.changesSource(preview.id) && runner.canBackupFile;
   const [hint, setHint] = useState('');
+  const [findingFeedback, setFindingFeedback] = useState<{
+    finding: ReportFinding;
+    status: 'locating' | 'located';
+  }>();
   const previewRef = useRef<HTMLHeadingElement>(null);
   const previewCardRef = useRef<HTMLElement>(null);
   const hintRef = useRef<HTMLParagraphElement>(null);
@@ -185,31 +209,98 @@ export function App({
   const errorRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLDivElement>(null);
   const isDemo = host.info.id === 'mock';
+  const wpsSheet = host.info.id === 'wps' && host.info.kind === 'sheet';
+  const displayedSelection = wpsSheet ? selectionSummary : selection;
   const visibleFeatures = registry
     .list()
     .filter((feature) => feature.kinds.includes(host.info.kind));
 
+  // The pane can outlive a workbook. A newer summary read supersedes the
+  // initial read without replacing the snapshot attached to a form or task.
+  const refreshSelection = useCallback(
+    async (source: 'initial' | 'manual' | 'task' | 'auto' = 'task') => {
+      if (source === 'auto' && summaryReadInFlight.current) return;
+      const request = ++selectionRequest.current;
+      summaryReadInFlight.current = source !== 'initial';
+      if (source === 'manual') setRefreshing(true);
+      try {
+        if (wpsSheet && host.readSelectionSummary) {
+          const summary = await host.readSelectionSummary();
+          if (request !== selectionRequest.current) return;
+          setSelectionSummary((previous) =>
+            previous?.documentName === summary.documentName &&
+            previous.targetId === summary.targetId
+              ? previous
+              : summary,
+          );
+        } else {
+          const value = await host.readSelection(
+            isDemo ? { includeSheetLayout: true, includePrintSettings: true } : undefined,
+          );
+          if (request !== selectionRequest.current) return;
+          setSelection(value);
+          if (wpsSheet) setSelectionSummary(value);
+        }
+        setSelectionError('');
+      } catch (reason) {
+        if (request !== selectionRequest.current) return;
+        if (wpsSheet) {
+          setSelectionSummary(undefined);
+          setSelectionError(userMessage(reason));
+        }
+        if (source === 'task') throw reason;
+        if (!wpsSheet) setError(userMessage(reason));
+      } finally {
+        if (request === selectionRequest.current) {
+          summaryReadInFlight.current = false;
+          setRefreshing(false);
+        }
+      }
+    },
+    [host, isDemo, wpsSheet],
+  );
+
   useEffect(() => {
-    let active = true;
-    host
-      .readSelection(
-        host.info.id === 'mock'
-          ? { includeSheetLayout: true, includePrintSettings: true }
-          : undefined,
-      )
-      .then((value) => {
-        if (active) setSelection(value);
-      })
-      .catch((reason) => {
-        if (active) setError(userMessage(reason));
-      });
+    void refreshSelection('initial');
     return () => {
-      active = false;
+      selectionRequest.current++;
     };
-  }, [host]);
+  }, [refreshSelection]);
+
+  useEffect(() => {
+    if (!wpsSheet || !host.readSelectionSummary || busy || refreshing) return;
+    let timer: number | undefined;
+    const refreshSummary = () => {
+      window.clearTimeout(timer);
+      if (document.visibilityState === 'visible') void refreshSelection('auto');
+    };
+    const schedule = () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      timer = window.setTimeout(refreshSummary, 250);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') schedule();
+    };
+    window.addEventListener('focus', schedule);
+    const panel = panelRef.current;
+    panel?.addEventListener('pointerenter', schedule);
+    document.addEventListener('visibilitychange', onVisibility);
+    // WPS may keep the pane mounted while the user changes workbooks in the main window.
+    // Poll only workbook, worksheet and address metadata while visible, never cell values.
+    const interval = window.setInterval(refreshSummary, 3000);
+    return () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      window.clearInterval(interval);
+      window.removeEventListener('focus', schedule);
+      panel?.removeEventListener('pointerenter', schedule);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [busy, host, refreshing, refreshSelection, wpsSheet]);
 
   useEffect(() => {
     if (busy) return;
+    // Keep the current row in view when stepping through a long report.
+    if (!error && findingFeedback && result?.findings?.includes(findingFeedback.finding)) return;
     const feedback = error
       ? errorRef.current
       : preview
@@ -227,15 +318,7 @@ export function App({
     if (formContext && !preview && !error)
       formRef.current?.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true });
     feedback?.scrollIntoView({ block: 'nearest' });
-  }, [busy, error, formContext, hint, preview, result, currentStep]);
-
-  async function refreshSelection() {
-    setSelection(
-      await host.readSelection(
-        isDemo ? { includeSheetLayout: true, includePrintSettings: true } : undefined,
-      ),
-    );
-  }
+  }, [busy, error, findingFeedback, formContext, hint, preview, result, currentStep]);
 
   useEffect(() => {
     if (batchToolOpen) batchRef.current?.scrollIntoView({ block: 'start' });
@@ -287,17 +370,32 @@ export function App({
     await refreshSelection();
   }
 
-  async function perform(action: () => Promise<void>) {
-    setBusy(true);
+  function beginAction() {
     setError('');
     setHint('');
+    setFindingFeedback(undefined);
+    setBusy(true);
+  }
+
+  async function perform(action: () => Promise<void>) {
+    beginAction();
     try {
       await action();
     } catch (reason) {
+      setFindingFeedback(undefined);
       setError(userMessage(reason));
     } finally {
       setBusy(false);
     }
+  }
+
+  function locateFinding(finding: ReportFinding) {
+    return perform(async () => {
+      setFindingFeedback({ finding, status: 'locating' });
+      await runner.locate(finding.id);
+      await refreshSelection();
+      setFindingFeedback({ finding, status: 'located' });
+    });
   }
 
   function prepare(id: string) {
@@ -378,7 +476,10 @@ export function App({
         draft.context.feature.readOptions,
       );
       const changed = selectionKey(current) !== selectionKey(draft.context.selection);
-      const parameters = structuredClone(draft.parameters);
+      const isBid = draft.context.feature.form === 'bid-associations';
+      const parameters = isBid
+        ? reopenBidDraft(draft.context.selection, current, draft.parameters)
+        : structuredClone(draft.parameters);
       if (changed && parameters.duplicates) {
         parameters.duplicates.keyColumns = [];
         parameters.duplicates.requiredColumns = [];
@@ -393,9 +494,11 @@ export function App({
       await refreshSelection();
       if (changed)
         setHint(
-          parameters.duplicates
-            ? '当前文件或范围已改变，请重新选择判重列和必填列，再核对预览。'
-            : '已保留填写内容，请核对当前文件和范围后重新预览。',
+          isBid
+            ? '正文已变化，已保留原材料和仍匹配的核对记录。请复核有变化的要求后重新预览。'
+            : parameters.duplicates
+              ? '当前文件或范围已改变，请重新选择判重列和必填列，再核对预览。'
+              : '已保留填写内容，请核对当前文件和范围后重新预览。',
         );
     });
   }
@@ -470,7 +573,8 @@ export function App({
       } catch (reason) {
         // A later conflict can leave earlier steps successfully restored.
         await refreshSelection().catch(() => setSelection(undefined));
-        throw reason;
+        setError(`恢复未完成。${userMessage(reason)}`);
+        return;
       }
       setResult({
         message: entry
@@ -478,7 +582,12 @@ export function App({
           : '已经恢复到上一次修改之前。',
         canUndo: runner.canUndo,
       });
-      await refreshSelection();
+      try {
+        await refreshSelection();
+      } catch {
+        setSelection(undefined);
+        setHint('已恢复修改。当前选区信息未能刷新，请重新选择要处理的内容。');
+      }
     });
   }
 
@@ -563,7 +672,7 @@ export function App({
             locatedCell={host instanceof MockAdapter ? host.locatedCell : undefined}
           />
         )}
-        <aside className="assistant-panel" aria-label="办公小帮手">
+        <aside className="assistant-panel" aria-label="办公小帮手" ref={panelRef}>
           <div className="assistant-top">
             <div>
               <span className="assistant-symbol">
@@ -589,11 +698,31 @@ export function App({
             </div>
             <div className="file-context">
               {host.info.kind === 'text' ? <FileText size={18} /> : <Table2 size={18} />}
-              <div>
-                <strong>{selection?.documentName ?? '正在读取文件…'}</strong>
-                <span>{selection?.targetLabel ?? host.info.label}</span>
+              <div aria-live={wpsSheet ? 'polite' : undefined}>
+                <strong>
+                  {displayedSelection?.documentName ??
+                    (selectionError || hint || error ? '选区信息不可用' : '正在读取文件…')}
+                </strong>
+                <span>
+                  {wpsSheet && displayedSelection && '已连接 · 上次读取 '}
+                  {selectionError ||
+                    (wpsSheet ? displayedSelection?.targetId : selection?.targetLabel) ||
+                    host.info.label}
+                </span>
               </div>
-              <span className="context-label">{isDemo ? '示例' : '已连接'}</span>
+              {wpsSheet ? (
+                <button
+                  type="button"
+                  className="refresh-selection"
+                  disabled={busy || refreshing}
+                  aria-busy={refreshing}
+                  onClick={() => void refreshSelection('manual')}
+                >
+                  刷新选区
+                </button>
+              ) : (
+                <span className="context-label">{isDemo ? '示例' : '已连接'}</span>
+              )}
             </div>
             {!isDemo && host.info.notice && <p className="host-notice">{host.info.notice}</p>}
             {import.meta.env.DEV &&
@@ -601,13 +730,16 @@ export function App({
               (host.info.id === 'office' || host.info.id === 'wps') && (
                 <BidBoundaryAcceptance
                   host={host}
-                  documentName={selection?.documentName}
+                  documentName={displayedSelection?.documentName}
                   busy={busy}
                   onBusyChange={setBusy}
                 />
               )}
             {import.meta.env.DEV && host.info.id === 'office' && host.info.kind === 'text' && (
               <WordBodyDiagnostic host={host} busy={busy} onBusyChange={setBusy} />
+            )}
+            {import.meta.env.DEV && host.info.id === 'wps' && host.info.kind === 'text' && (
+              <WpsHeadingDiagnostic host={host} busy={busy} onBusyChange={setBusy} />
             )}
             {import.meta.env.DEV && host.info.id === 'office' && host.info.kind === 'text' && (
               <WordTemplateDiagnostic host={host} busy={busy} onBusyChange={setBusy} />
@@ -622,13 +754,16 @@ export function App({
                 preview={preview}
                 findings={result?.findings}
                 busy={busy}
-                onBusyChange={setBusy}
+                onBusyChange={(active) => (active ? beginAction() : setBusy(false))}
                 onConsumePreview={() => setPreview(undefined)}
                 onExecuted={(outcome) => {
                   setFormReview(undefined);
                   setResult(outcome);
                 }}
-                onLocated={() => setHint('延时调用已定位，请核对原生位置。')}
+                onLocated={() => {
+                  setError('');
+                  setHint('延时调用已定位，请在 Excel 名称框核对实际工作簿和位置。');
+                }}
                 onUndone={() => {
                   setPreview(undefined);
                   setFormContext(undefined);
@@ -636,7 +771,10 @@ export function App({
                   setWorkflow(undefined);
                   setResult({ message: '已经恢复到上一次修改之前。', canUndo: runner.canUndo });
                 }}
-                onFailure={(reason) => setError(userMessage(reason))}
+                onFailure={(reason) => {
+                  setHint('');
+                  setError(userMessage(reason));
+                }}
               />
             )}
             <BeginnerGuide
@@ -747,7 +885,7 @@ export function App({
                 {hint}
               </p>
             )}
-            {busy && (
+            {busy && findingFeedback?.status !== 'locating' && (
               <div className="working" role="status">
                 <LoaderCircle className="spin" size={19} />
                 正在处理，请稍等…
@@ -819,7 +957,10 @@ export function App({
                 )}
                 {!!preview.previewDetails?.length && (
                   <details className="preview-detail-list">
-                    <summary>查看逐段变更（{preview.previewDetails.length}）</summary>
+                    <summary>
+                      {preview.changesDocument ? '查看逐段变更' : '查看逐段建议'}（
+                      {preview.previewDetails.length}）
+                    </summary>
                     <ol>
                       {preview.previewDetails.map((detail) => (
                         <li key={detail.id}>
@@ -842,6 +983,7 @@ export function App({
                       runner.cancel(preview.id, 'defer');
                       setWorkflow(undefined);
                       setPreview(undefined);
+                      setFormReview(undefined);
                     }}
                   >
                     先不做
@@ -920,16 +1062,23 @@ export function App({
                             <button
                               type="button"
                               className="secondary-button"
-                              disabled={busy}
-                              onClick={() =>
-                                void perform(async () => {
-                                  await runner.locate(finding.id);
-                                  setHint(`已定位：${finding.label}`);
-                                  await refreshSelection();
-                                })
+                              aria-current={
+                                findingFeedback?.finding === finding &&
+                                findingFeedback.status === 'located'
+                                  ? 'true'
+                                  : undefined
                               }
+                              aria-disabled={busy}
+                              onClick={() => {
+                                if (!busy) void locateFinding(finding);
+                              }}
                             >
-                              定位
+                              {findingFeedback?.finding === finding
+                                ? findingFeedback.status === 'located'
+                                  ? '已定位'
+                                  : '定位中'
+                                : '定位'}
+                              <span className="sr-only">{finding.label}</span>
                             </button>
                           )}
                         </li>
@@ -941,7 +1090,10 @@ export function App({
                   className="icon-button"
                   aria-label="收起结果"
                   disabled={busy}
-                  onClick={() => setResult(undefined)}
+                  onClick={() => {
+                    setFindingFeedback(undefined);
+                    setResult(undefined);
+                  }}
                 >
                   <X size={16} />
                 </button>
@@ -992,7 +1144,13 @@ export function App({
                 </Suspense>
               </div>
             )}
-            <FilePanels text={host.info.kind === 'text'} busy={busy} setBusy={setBusy} />
+            <FilePanels
+              text={host.info.kind === 'text'}
+              busy={busy}
+              setBusy={setBusy}
+              fontHost={host.info.id === 'wps' ? 'WPS 文字' : 'Word'}
+              checkFonts={host.checkTemplateFonts}
+            />
             <RecentFiles
               runner={runner}
               native={nativeFiles}
@@ -1007,7 +1165,7 @@ export function App({
                 setNativeFiles([]);
               }}
             />
-            <EnvironmentCheck host={host} connected={!!selection} busy={busy} />
+            <EnvironmentCheck host={host} connected={!!displayedSelection} busy={busy} />
             <button
               className="undo-button"
               disabled={busy || !runner.canUndo}

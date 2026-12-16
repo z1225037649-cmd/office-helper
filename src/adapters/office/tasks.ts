@@ -15,6 +15,7 @@ import { noticeText, validateExtendedPlan } from '../../core/extended-actions';
 import { assertSameSelection } from '../../core/selection';
 import { excelSelectionReadUnavailable } from '../../core/selection-read-failure';
 import { UndoStack } from '../shared/undo-stack';
+import { checkOfficeExport, type OfficeExtension } from './export-file';
 
 type Identity = Pick<SelectionSnapshot, 'documentId' | 'documentName'>;
 type SheetPlan = Extract<ExtendedActionPlan, { type: `sheet.${string}` }>;
@@ -176,9 +177,10 @@ export class OfficeTasks {
     if (!this.canBackupFile || this.kind !== expected.kind)
       unavailable('请先使用 Office 的“保存副本”备份当前文件，再重新预览。');
     const { documentName } = this.identity();
+    const extension = documentName.slice(-5).toLowerCase() as OfficeExtension;
     let bytes: Uint8Array;
     try {
-      bytes = await getOfficeFile(false);
+      bytes = await getOfficeFile(extension);
       const archive = await JSZip.loadAsync(bytes);
       const mainPart = this.kind === 'text' ? 'word/document.xml' : 'xl/workbook.xml';
       if (!archive.file('[Content_Types].xml') || !archive.file(mainPart))
@@ -187,7 +189,6 @@ export class OfficeTasks {
       unavailable('未能读取或核对操作前备份，本次尚未修改原件。请先保存副本，再重新预览。');
     }
     this.assertDocument(expected);
-    const extension = documentName.slice(-5).toLowerCase();
     const base = documentName
       .slice(0, -5)
       .replace(/[\p{Cc}<>:"/\\|?*]/gu, '_')
@@ -216,18 +217,21 @@ export class OfficeTasks {
     if (!change || change.token !== receipt.token)
       throw new HelperError('EXPIRED_TASK', '这次修改已无法从助手中恢复。');
     await this.run(change.origin, async (context, range) => {
-      const current = await this.state(context, range, change.origin, change.after);
-      this.checkData(change.after, current.snapshot);
-      this.guard(current.guard);
-      // Compare only the properties this operation wrote. Other user formatting survives.
-      if (
-        !equal(
-          this.property(current.snapshot, change.plan),
-          this.property(change.after, change.plan),
+      const checkOriginalRange = async () => {
+        const current = await this.state(context, range, change.origin, change.after);
+        this.checkData(change.after, current.snapshot);
+        this.guard(current.guard);
+        // Compare only the properties this operation wrote. Other user formatting survives.
+        if (
+          !equal(
+            this.property(current.snapshot, change.plan),
+            this.property(change.after, change.plan),
+          )
         )
-      )
-        stale('本次修改的属性已有后续编辑，未覆盖；请使用原生撤销或重新预览。');
-      if (change.plan.type === 'sheet.print' && !equal(current.zoom, change.afterZoom)) stale();
+          stale('本次修改的属性已有后续编辑，未覆盖；请使用原生撤销或重新预览。');
+        if (change.plan.type === 'sheet.print' && !equal(current.zoom, change.afterZoom)) stale();
+      };
+      await checkOriginalRange();
       try {
         // This read must settle before any restoration write is queued.
         // Success is not proof of a global foreground-workbook identity.
@@ -240,6 +244,11 @@ export class OfficeTasks {
         throw error;
       }
       this.assertDocument(change.after);
+      // Excel can accept edits while the selection read is pending.
+      await checkOriginalRange();
+      this.assertDocument(change.after);
+      if (this.changes.current !== change)
+        throw new HelperError('EXPIRED_TASK', '这次修改已无法从助手中恢复。');
       try {
         await this.write(context, range, change.plan, change.before, change.beforeZoom);
         const restored = await this.state(context, range, change.origin, change.before);
@@ -290,10 +299,48 @@ export class OfficeTasks {
           stale('当前选区无法核验，本次尚未定位。请回到原文件后重试。');
         throw error;
       }
+      // The selection read yields to Excel. Recheck the report's source after that
+      // wait, keeping source errors outside the InvalidSelection translation above.
+      const expected = origin.snapshot;
+      this.assertDocument(expected);
+      range.load(['rowIndex', 'columnIndex']);
+      const latest = await this.state(context, range, origin, expected, false);
+      this.checkData(expected, latest.snapshot);
+      this.assertDocument(expected);
+      if (
+        !Number.isInteger(range.rowIndex) ||
+        !Number.isInteger(range.columnIndex) ||
+        range.rowIndex < 0 ||
+        range.columnIndex < 0
+      )
+        unavailable('无法读取原检查范围的行列位置，未进行定位。');
+      const targetRow = range.rowIndex + row;
+      const targetColumn = range.columnIndex + column;
       range.worksheet.activate();
       range.getCell(row, column).select();
       await context.sync();
+      const selected = context.workbook.getSelectedRange();
+      const selectedSheet = selected.worksheet;
+      selected.load(['rowIndex', 'columnIndex', 'rowCount', 'columnCount']);
+      selectedSheet.load('id');
+      await context.sync();
+      this.assertDocument(expected);
+      if (
+        selectedSheet.id !== origin.sheetId ||
+        selected.rowIndex !== targetRow ||
+        selected.columnIndex !== targetColumn ||
+        selected.rowCount !== 1 ||
+        selected.columnCount !== 1
+      )
+        unavailable('Excel 未返回预期的定位结果，请在原检查范围中手动查看该单元格。');
     });
+    // The file card captures each newly selected cell. Keep the verified report
+    // newer than those reads without reviving a disposed or replaced handle.
+    const id = key(origin.snapshot);
+    if (this.origins.get(id) === origin) {
+      this.origins.delete(id);
+      this.origins.set(id, origin);
+    }
   }
 
   dispose(): void {
@@ -756,9 +803,22 @@ export class OfficeTasks {
         : scope === 'activeSheet'
           ? '活动工作表'
           : '整个工作簿（所有工作表）';
+    const beforeExport =
+      !pdf || this.kind !== 'sheet'
+        ? ''
+        : scope === 'document'
+          ? '先核对工作表列表。隐藏工作表可能不会导出，缺少任一工作表时请勿按整簿交付。'
+          : `先取消工作表成组，只选目标工作表。${scope === 'selection' ? `重新核对选区「${expected.targetLabel}」。` : ''}`;
+    const options = !pdf
+      ? '保留原文件类型，用新文件名保存副本'
+      : this.kind === 'sheet'
+        ? `在「选项 → ${nativeScope}」确认范围${scope === 'selection' ? '，核对选区四边' : '，勾选「忽略打印区域」，无需清除原稿的打印区域'}。逐页核对${scope === 'document' ? '每张表的' : ''}首末行列和长文字，确认无遗漏或截字后发布`
+        : scope === 'selection'
+          ? '在「选项 → 选定内容」确认仅导出当前选区，检查预览后发布'
+          : '检查导出页面后发布';
     const guidance = () =>
       result(
-        `${pdf ? '尚未验证 PDF 已保存' : '尚未验证副本已保存'}。请回到${this.kind === 'text' ? ' Word' : ' Excel'}，选择「文件 → ${pdf ? '导出 → 创建 PDF/XPS（或另存为 → PDF）' : '另存为/保存副本 → 浏览'}」，${plan.folder ? `目标文件夹选择「${plan.folder}」，` : '选择目标文件夹，'}文件名填写「${plan.fileName}」${pdf ? (this.kind === 'sheet' ? `，在「选项 → ${nativeScope}」确认范围、核对页面后发布` : scope === 'selection' ? '，在「选项 → 选定内容」确认仅导出当前选区，检查预览后发布' : '，检查导出页面后发布') : '，保留原文件类型并保存到不同于原件的位置'}。完成后在该位置重新打开文件核对；原件不要覆盖。`,
+        `${pdf ? '尚未验证 PDF 已保存' : '尚未验证副本已保存'}。请回到 ${this.kind === 'text' ? 'Word' : 'Excel'}。${beforeExport}选择「文件 → ${pdf ? '导出 → 创建 PDF/XPS（或另存为 → PDF）' : '另存为/保存副本 → 浏览'}」，${plan.folder ? `目标文件夹选择「${plan.folder}」，` : '选择目标文件夹，'}文件名填写「${plan.fileName}」。${options}。请勿覆盖原稿或已有文件。完成后重新打开文件核对。`,
       );
     // GetFileOptions has no PDF scope option, and the generic "entire document"
     // description does not specify Excel worksheet/print-area semantics. Do not
@@ -810,7 +870,7 @@ export class OfficeTasks {
           typeof URL.createObjectURL !== 'function'
         )
           return guidance();
-        const bytes = await getOfficeFile(pdf);
+        const bytes = await getOfficeFile(extension);
         this.assertDocument(expected);
         await this.verify(expected, false);
         this.assertDocument(expected);
@@ -852,7 +912,7 @@ export class OfficeTasks {
     let saveAttempted = false;
     try {
       this.assertDocument(expected);
-      const bytes = await getOfficeFile(pdf);
+      const bytes = await getOfficeFile(extension);
       this.assertDocument(expected);
       await this.verify(expected, false);
       this.assertDocument(expected);
@@ -860,6 +920,15 @@ export class OfficeTasks {
         return guidance();
       // A picker may return the source file. Reject known matching names conservatively.
       if (sourceNames.has(handle.name.toLowerCase())) return guidance();
+      // New picker files start empty. The browser cannot atomically distinguish
+      // a new placeholder from an existing empty file or lock out external edits.
+      const target = await handle.getFile();
+      this.assertDocument(expected);
+      if (target.size !== 0) {
+        const fallback = guidance();
+        fallback.message = `目标文件已有内容或无法确认文件为空。助手未写入，请换一个全新的文件名。${fallback.message}`;
+        return fallback;
+      }
       // Creating a writer can already affect the chosen file. Later guards stop
       // subsequent operations; they do not roll back native operations in flight.
       saveAttempted = true;
@@ -872,6 +941,7 @@ export class OfficeTasks {
       this.assertDocument(expected);
       const savedFile = await handle.getFile();
       this.assertDocument(expected);
+      if (savedFile.size !== bytes.length) throw new Error('Saved file size differs');
       const savedBuffer = await savedFile.arrayBuffer();
       this.assertDocument(expected);
       const saved = new Uint8Array(savedBuffer);
@@ -992,7 +1062,7 @@ interface SaveStream {
 interface SaveHandle {
   name: string;
   createWritable(): Promise<SaveStream>;
-  getFile(): Promise<{ arrayBuffer(): Promise<ArrayBuffer> }>;
+  getFile(): Promise<{ size: number; arrayBuffer(): Promise<ArrayBuffer> }>;
 }
 
 function officeCallback<T>(
@@ -1031,56 +1101,57 @@ function officeCallback<T>(
   });
 }
 
-async function getOfficeFile(pdf: boolean): Promise<Uint8Array> {
+async function getOfficeFile(extension: OfficeExtension): Promise<Uint8Array> {
   // 64 KiB is supported on iPad as well as desktop; always close the native File.
   const file = await officeCallback<Office.File>(
     (callback) =>
       Office.context.document.getFileAsync(
-        pdf ? Office.FileType.Pdf : Office.FileType.Compressed,
+        extension === '.pdf' ? Office.FileType.Pdf : Office.FileType.Compressed,
         { sliceSize: 65536 },
         callback,
       ),
     (late) => late.closeAsync(),
   );
+  let bytes: Uint8Array;
   try {
+    const { size, sliceCount } = file;
     if (
-      !Number.isSafeInteger(file.size) ||
-      file.size <= 0 ||
-      file.size > 128 * 1024 * 1024 ||
-      !Number.isSafeInteger(file.sliceCount) ||
-      file.sliceCount <= 0 ||
-      file.sliceCount > 2048
+      !Number.isSafeInteger(size) ||
+      size <= 0 ||
+      size > 128 * 1024 * 1024 ||
+      !Number.isSafeInteger(sliceCount) ||
+      sliceCount <= 0 ||
+      sliceCount > 2048
     )
       throw new Error('Invalid Office file size');
-    const bytes = new Uint8Array(file.size);
+    bytes = new Uint8Array(size);
     let offset = 0;
-    for (let index = 0; index < file.sliceCount; index++) {
+    for (let index = 0; index < sliceCount; index++) {
       const slice = await officeCallback<Office.Slice>((callback) =>
         file.getSliceAsync(index, callback),
       );
+      const { data, size: length } = slice;
       if (
         slice.index !== index ||
-        !Array.isArray(slice.data) ||
-        slice.data.length !== slice.size ||
-        slice.data.some(
-          (byte: unknown) =>
-            typeof byte !== 'number' || !Number.isInteger(byte) || byte < 0 || byte > 255,
-        ) ||
-        offset + slice.size > bytes.length
+        !Number.isInteger(length) ||
+        length <= 0 ||
+        length > 65536 ||
+        !Array.isArray(data) ||
+        data.length !== length ||
+        offset + length > bytes.length
       )
         throw new Error('Invalid Office slice');
-      bytes.set(slice.data, offset);
-      offset += slice.size;
+      for (let i = 0; i < length; i++) {
+        const byte: unknown = data[i];
+        if (typeof byte !== 'number' || !Number.isInteger(byte) || byte < 0 || byte > 255)
+          throw new Error('Invalid Office byte');
+        bytes[offset++] = byte;
+      }
     }
-    if (
-      offset !== bytes.length ||
-      (pdf
-        ? String.fromCharCode(...bytes.slice(0, 5)) !== '%PDF-'
-        : bytes[0] !== 0x50 || bytes[1] !== 0x4b)
-    )
-      throw new Error('Unexpected exported file');
-    return bytes;
+    if (offset !== bytes.length) throw new Error('Unexpected exported file');
   } finally {
     await officeCallback<void>((callback) => file.closeAsync(callback));
   }
+  await checkOfficeExport(bytes, extension);
+  return bytes;
 }

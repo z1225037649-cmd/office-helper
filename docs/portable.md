@@ -1,14 +1,28 @@
 # Windows 便携版
 
+2026-12-16：正式源码已整合到 `v0.2.7`，验证结果见[整合记录](release-v0.2.7.md)。本次未重新生成便携 ZIP。下方 0.2.7 包和哈希均属于原 `codex/phase2` 工作树的历史产物，不能代表正式分支的完整内容。
+
 更新：2026-12-14（Asia/Shanghai）。当前已核验的便携包为 0.2.7。当前工作树后续增加的 XLSX 错误值汇总与 DOCX 复杂文字字体映射未重新打入 ZIP；便携完整生命周期和四宿主完整实机验收仍未完成。
 
-## 当前已核验包：0.2.7
+## 历史二阶段已核验包：0.2.7
 
 [OfficeHelper-0.2.7-win-x64.zip](../output/portable/OfficeHelper-0.2.7-win-x64.zip) 含 259 项内容，文件大小 43,708,149 字节，SHA-256 为 `efafd3673587f61a5d9631377e4ad673e747e5439b570b4fa123fc218aa656ec`。该包静态清单和内容已核对，交叉测试使用自动化／模拟宿主验证，不代表启动器、证书授权、Office／WPS 四宿主完整实机流程已通过。
 
 当前继续维护便携连接所需的本机证书检测和续期流程。产品文件自动更新不在当前阶段开发范围。
 
 ## 历史：2026-11-28 的 0.2.3 候选包记录
+
+以下一阶段记录保留其原有版本和验收边界。
+
+更新于 2026-12-15（Asia/Shanghai）。两份 0.2.3 候选包使用同一文件名，需按摘要区分。下方 11 月的交付包和设备证书验证均为历史记录。
+
+## 12 月手测包和开发版升级
+
+12 月 13 日的[手测 ZIP](../output/一阶段手动验收-1213/05-便携版/OfficeHelper-0.2.3-win-x64.zip)有 44 份文件，35,043,135 字节，SHA-256 为 `b0e157a59048c3e0ab361cc910ae9f994d98546ea53ca83e7e1920ed285516dc`。[现场签名复核](../.local/phase1-resume-20261215-r3/publisher-1213.json)确认启动器和两个 PowerShell 脚本均未签名，Node 签名有效。手测于“未知发布者”处取消，P1、P2 受阻。11 月包的历史连接结果单独保留。
+
+[发布者诊断](../tests/portable/verify-publisher.ps1)需传入 `-Archive`、独立冻结的 `-ArchiveSha256` 和 `-ExtractedDirectory`。可用 `-Report` 指向一个新 JSON 文件，用 `-PublisherCertificateSha256` 指定外部核实过的签名证书 DER 摘要。工具只核对 ZIP 和解压件的摘要及 Authenticode，未确认发布者时返回 2。Office 本机连接证书只用于 localhost。
+
+开发版根据包内每个样本的 SHA-256 选择个人副本。初次使用保留原文件名，遇到其他版本或来源不明的不同文件时创建带摘要的副本。备份 `%LOCALAPPDATA%\OfficeHelperPortable\samples` 时一并保存 `.source`。重启、同包迁移和移除配置均保留用户编辑。[升级演练与兼容环境记录](../.local/phase1-resume-20261215-r3/controller-compat-zzPoem/README.zh-CN.md)使用三份 ZIP 中的实际样本。两份历史 0.2.3 包均未包含这次修复。
 
 ## 2026-11-28：0.2.3 候选包
 
