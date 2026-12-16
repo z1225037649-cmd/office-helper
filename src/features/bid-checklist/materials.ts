@@ -65,6 +65,71 @@ function uncompressedSize(file: JSZip.JSZipObject): number | undefined {
   return data?.uncompressedSize;
 }
 
+class DocxXmlSizeLimitError extends TypeError {}
+
+interface DocxXmlInflateWorker {
+  on(event: 'data', listener: (chunk: { data: Uint8Array }) => void): this;
+  on(event: 'end', listener: () => void): this;
+  processChunk(chunk: { data: Uint8Array; meta: Record<string, never> }): void;
+  end(): boolean;
+}
+
+interface DocxCompressedData {
+  compressedContent: Uint8Array | ArrayBuffer | string;
+  compression: { uncompressWorker(): DocxXmlInflateWorker };
+  uncompressedSize: number;
+}
+
+function readDocxXmlWithinLimit(file: JSZip.JSZipObject, fileName: string): string {
+  const data = (file as JSZip.JSZipObject & { _data?: DocxCompressedData })._data;
+  if (!data) throw new TypeError('DOCX 正文压缩数据无法读取。');
+
+  const compressedContent = data.compressedContent;
+  const compressedBytes =
+    typeof compressedContent === 'string'
+      ? Uint8Array.from(compressedContent, (character) => character.charCodeAt(0))
+      : compressedContent instanceof ArrayBuffer
+        ? new Uint8Array(compressedContent)
+        : compressedContent;
+  const worker = data.compression.uncompressWorker();
+  const chunks: Uint8Array[] = [];
+  let byteLength = 0;
+  let completed = false;
+
+  worker.on('data', ({ data: chunk }) => {
+    if (chunk.byteLength > maximumXmlBytes - byteLength) {
+      // Throw from the inflater callback to stop the current DEFLATE operation immediately.
+      throw new DocxXmlSizeLimitError(`文件“${fileName}”正文解压后超过 5 MB。`);
+    }
+    chunks.push(chunk);
+    byteLength += chunk.byteLength;
+  });
+  worker.on('end', () => {
+    completed = true;
+  });
+
+  for (let offset = 0; offset < compressedBytes.byteLength; offset += 16 * 1024) {
+    worker.processChunk({
+      data: compressedBytes.subarray(
+        offset,
+        Math.min(offset + 16 * 1024, compressedBytes.byteLength),
+      ),
+      meta: {},
+    });
+  }
+  worker.end();
+  if (!completed || byteLength !== data.uncompressedSize)
+    throw new TypeError('DOCX 正文解压长度与 ZIP 声明不一致。');
+
+  const bytes = new Uint8Array(byteLength);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+}
+
 /** Keep paragraph ownership for PDF layout while preserving the evidence reader's line order. */
 export async function readDocxParagraphs(file: File) {
   if (file.size > maximumFileBytes) throw new TypeError('单份 DOCX 或 TXT 文件不能超过 10 MB。');
@@ -78,8 +143,15 @@ export async function readDocxParagraphs(file: File) {
   if (!documentXml) throw new TypeError(`文件“${file.name}”不是可读取的 DOCX 文档。`);
   const size = uncompressedSize(documentXml);
   if (size === undefined || size > maximumXmlBytes)
-    throw new TypeError(`文件“${file.name}”正文解压后超过 5 MB 或缺少可靠大小信息。`);
-  const paragraphs = parseDocxParagraphs(await documentXml.async('string').catch(invalidDocx));
+    throw new DocxXmlSizeLimitError(`文件“${file.name}”正文解压后超过 5 MB 或缺少可靠大小信息。`);
+  let xml = '';
+  try {
+    xml = readDocxXmlWithinLimit(documentXml, file.name);
+  } catch (cause) {
+    if (cause instanceof DocxXmlSizeLimitError) throw cause;
+    invalidDocx(cause);
+  }
+  const paragraphs = parseDocxParagraphs(xml);
   if (!paragraphs.some(({ text }) => text.trim()))
     throw new TypeError('DOCX 正文没有可读取的文字。');
   const lineBreaks = paragraphs.length - 1;

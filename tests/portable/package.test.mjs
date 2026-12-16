@@ -282,8 +282,8 @@ test('package, lockfile and portable instructions agree on the release version',
     await readFile(new URL('../../package-lock.json', import.meta.url), 'utf8'),
   );
   const guide = await readFile(new URL('../../portable/使用说明.txt', import.meta.url), 'utf8');
-  assert.equal(pkg.version, '0.2.6');
-  assert.ok(guide.split(/\r?\n/u)[0].includes(`试用版 ${pkg.version} ·`));
+  assert.equal(pkg.version, '0.2.7');
+  assert.ok(guide.split(/\r?\n/u)[0].includes(`便携版 ${pkg.version} · 二阶段本机验证包`));
   assert.equal(lock.version, pkg.version);
   assert.equal(lock.packages[''].version, pkg.version);
 });

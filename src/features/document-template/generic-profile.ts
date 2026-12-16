@@ -11,8 +11,8 @@ export interface DocxTemplateProfile {
 
 /**
  * Values selected in docs/templates/generic-report-request-v1/profile.json.
- * Text/XML conflicts there remain project choices; Latin/CS font mappings,
- * page fields, paper, indentation and all unlisted properties stay unchanged.
+ * Text/XML conflicts there remain project choices; Latin and complex-script
+ * fonts are available as explicit properties but this profile leaves them unchanged.
  */
 export const genericReportRequestProfile: DocxTemplateProfile = {
   referenceSha256: '2e913c50a6b843abf4f02b7dff17f46219a902a0f9cf9a3f9b6beb5e49a9571a',
@@ -43,7 +43,7 @@ export const genericReportRequestProfile: DocxTemplateProfile = {
     },
     unresolvedFields: [
       '字体安装、实际替代、分页及Word/WPS原生循环尚未验证',
-      '西文及复杂文字字体、页码域、奇偶页脚、纸张、缩进及未列属性保持原样',
+      '西文、数字和标点字体及复杂文字目标字体未由来源确定；页码域、奇偶页脚、纸张、缩进及未列属性保持原样',
     ],
     rules: [
       ...[

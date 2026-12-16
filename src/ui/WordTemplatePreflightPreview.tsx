@@ -24,6 +24,7 @@ const roleLabels: Readonly<Record<string, string>> = {
 const propertyLabels: Readonly<Record<string, string>> = {
   fontLatin: '西文字体',
   fontEastAsia: '中文字体',
+  fontComplexScript: '复杂文字字体',
   fontSize: '字号',
   lineSpacing: '行距',
   alignment: '对齐',

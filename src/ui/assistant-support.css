@@ -32,8 +32,7 @@
 .support-panel[open] > summary::after {
   content: '−';
 }
-.support-panel p,
-.voice-control p {
+.support-panel p {
   color: var(--muted);
   font-size: 14px;
   line-height: 1.6;
@@ -135,14 +134,6 @@
   font-size: 14px;
   background: transparent;
   padding: 0;
-}
-.voice-control {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.voice-control .support-link {
-  flex-shrink: 0;
 }
 .support-panel .active-step {
   font-weight: 700;

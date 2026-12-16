@@ -13,6 +13,25 @@ export interface SheetBatchRecordOptions extends Omit<
   readonly requiredColumns: readonly string[];
 }
 
+export interface MissingSheetBatchRecordColumns {
+  readonly keyColumns: readonly string[];
+  readonly requiredColumns: readonly string[];
+}
+
+export function findMissingSheetBatchRecordColumns(
+  columns: readonly string[],
+  options: SheetBatchRecordOptions,
+): MissingSheetBatchRecordColumns {
+  const availableColumns = new Set(columns);
+  const missingColumns = (selected: readonly string[]) =>
+    [...new Set(selected)].filter((column) => !availableColumns.has(column));
+
+  return {
+    keyColumns: missingColumns(options.keyColumns),
+    requiredColumns: missingColumns(options.requiredColumns),
+  };
+}
+
 export function mapSheetBatchRecordOptions(
   columns: readonly string[],
   options: SheetBatchRecordOptions,

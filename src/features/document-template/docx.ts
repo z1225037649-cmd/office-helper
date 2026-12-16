@@ -896,6 +896,11 @@ function fontMarkup(node: XmlNode, properties: TemplateParagraphProperties): str
       asciiTheme: null,
       hAnsiTheme: null,
     });
+  if (properties.fontComplexScript !== undefined)
+    Object.assign(attributes, {
+      cs: properties.fontComplexScript,
+      cstheme: null,
+    });
   return Object.keys(attributes).length ? markup(node, 'rFonts', attributes) : '';
 }
 
@@ -930,6 +935,11 @@ function writeRun(
         hAnsi: properties.fontLatin,
         asciiTheme: null,
         hAnsiTheme: null,
+      });
+    if (properties.fontComplexScript !== undefined)
+      Object.assign(values, {
+        cs: properties.fontComplexScript,
+        cstheme: null,
       });
     mutations.child(existing, 'rFonts', values, rOrder);
   }
@@ -1077,7 +1087,10 @@ function extractParagraphStyle(node: XmlNode): {
 } {
   const properties: TemplateParagraphProperties = {};
   const unresolved: string[] = [];
-  const captureFont = (property: 'fontEastAsia' | 'fontLatin', names: string[]) => {
+  const captureFont = (
+    property: 'fontEastAsia' | 'fontLatin' | 'fontComplexScript',
+    names: string[],
+  ) => {
     const values = names.map((attribute) => directRunAttribute(node, 'rFonts', attribute));
     if (values.length && values[0] && values.every((value) => value === values[0]))
       properties[property] = values[0];
@@ -1085,6 +1098,7 @@ function extractParagraphStyle(node: XmlNode): {
   };
   captureFont('fontEastAsia', ['eastAsia']);
   captureFont('fontLatin', ['ascii', 'hAnsi']);
+  captureFont('fontComplexScript', ['cs']);
 
   const sizes = ['sz', 'szCs'].map((name) => directRunAttribute(node, name, 'val'));
   if (sizes[0] && sizes[1] && sizes[0] === sizes[1] && /^\d+$/u.test(sizes[0]))

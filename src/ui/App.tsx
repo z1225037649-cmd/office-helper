@@ -33,13 +33,7 @@ import { WordBodyDiagnostic } from './WordBodyDiagnostic';
 import { WordTemplateDiagnostic } from './WordTemplateDiagnostic';
 import { ExcelContextDiagnostic } from './ExcelContextDiagnostic';
 import { ExcelRunnerAcceptance } from './ExcelRunnerAcceptance';
-import {
-  BeginnerGuide,
-  EnvironmentCheck,
-  RecentFiles,
-  UndoHistory,
-  VoiceInput,
-} from './AssistantSupport';
+import { BeginnerGuide, EnvironmentCheck, RecentFiles, UndoHistory } from './AssistantSupport';
 import { WorkflowControls } from './WorkflowControls';
 import { resolveWorkflow, type WorkflowStep } from '../services/workflows';
 import { sheetWorkflowKind } from '../features/sheet-tools/workflow-intent';
@@ -675,7 +669,6 @@ export function App({
                 </button>
               </div>
             </form>
-            <VoiceInput busy={busy} onInput={setInput} />
             <WorkflowControls
               busy={busy}
               input={input}

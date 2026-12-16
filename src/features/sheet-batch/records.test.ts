@@ -4,6 +4,7 @@ import {
   createSheetBatchPlan,
   mapSheetBatchRecordOptions,
 } from './index';
+import { findMissingSheetBatchRecordColumns } from './records';
 import type { DuplicateOptions } from '../../core/contracts';
 import type { SheetBatchPlan, SheetBatchSource } from './index';
 
@@ -199,11 +200,26 @@ describe('batch duplicate and required-field checks', () => {
     expect(report.returnedFindingCount).toBe(1);
     expect(report.findings[0]?.columnName).toBe('Name');
     expect(report.findings[0]?.sourceLocation).toBe('remaining.csv · 原始逻辑记录 2');
+    expect(findMissingSheetBatchRecordColumns(changedPlan.columns, selected)).toEqual({
+      keyColumns: [],
+      requiredColumns: [],
+    });
     expect(mapSheetBatchRecordOptions(['Other'], selected)).toEqual({
       ...selected,
       keyColumns: [],
       requiredColumns: [],
     });
+    expect(findMissingSheetBatchRecordColumns(['Other'], selected)).toEqual({
+      keyColumns: ['Name'],
+      requiredColumns: ['Status'],
+    });
+    expect(
+      findMissingSheetBatchRecordColumns(['Name'], {
+        ...selected,
+        keyColumns: ['Name', 'Status'],
+        requiredColumns: ['Status'],
+      }),
+    ).toEqual({ keyColumns: ['Status'], requiredColumns: ['Status'] });
     expect(selected.keyColumns).toEqual(['Name']);
   });
 

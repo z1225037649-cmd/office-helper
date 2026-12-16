@@ -37,12 +37,32 @@ function createWorkbookBytes(): ArrayBuffer {
 }
 
 function createWorkbookBytesWithErrorCell(formula?: string): ArrayBuffer {
+  return createWorkbookBytesWithErrorCells([
+    { address: 'B2', value: 7, ...(formula ? { formula } : {}) },
+  ]);
+}
+
+function createWorkbookBytesWithErrorCells(
+  errors: readonly { address: string; value: number; formula?: string }[],
+): ArrayBuffer {
   const workbook = XLSX.utils.book_new();
   const data = XLSX.utils.aoa_to_sheet([
     ['Name', 'Value'],
     ['Ada', null],
+    ['Lin', null],
   ]);
-  data.B2 = { t: 'e', v: 7, ...(formula ? { f: formula } : {}) };
+  for (const error of errors) {
+    data[error.address] = {
+      t: 'e',
+      v: error.value,
+      ...(error.formula ? { f: error.formula } : {}),
+    };
+  }
+  const lastRow = errors.reduce(
+    (maximum, error) => Math.max(maximum, XLSX.utils.decode_cell(error.address).r + 1),
+    3,
+  );
+  data['!ref'] = `A1:B${lastRow}`;
   XLSX.utils.book_append_sheet(workbook, data, 'Data');
   return XLSX.write(workbook, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer;
 }
@@ -59,6 +79,20 @@ function createWorkbookBytesWithFormat(format: string): ArrayBuffer {
     'Upload',
   );
   return XLSX.write(workbook, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer;
+}
+
+function createStringWorkbookBytes(useSharedStrings: boolean): ArrayBuffer {
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(
+    workbook,
+    XLSX.utils.aoa_to_sheet([['Value'], ['placeholder']]),
+    'Data',
+  );
+  return XLSX.write(workbook, {
+    bookType: 'xlsx',
+    type: 'array',
+    ...(useSharedStrings ? { bookSST: true } : {}),
+  }) as ArrayBuffer;
 }
 
 describe('XLSX workbook inspection and range import', () => {
@@ -105,6 +139,65 @@ describe('XLSX workbook inspection and range import', () => {
     expect(stored.D2).toMatchObject({ t: 'd', v: date });
     expect(stored.E2).toMatchObject({ t: 's', v: '=1+1' });
     expect(stored.E2?.f).toBeUndefined();
+  });
+
+  it('preserves literal SpreadsheetML escape text and actual control characters', async () => {
+    const values = [
+      'literal _x0041_',
+      'literal _x000D_',
+      'literal _x005F_x0041_',
+      'literal _X0041_',
+      'actual carriage return\r and line feed\n',
+      'actual CRLF\r\n normalizes to LF',
+      'literal XML entities &amp; &#65; &gt;',
+    ];
+    const bytes = serializeSheetBatchXlsx(
+      ['Value'],
+      values.map((value) => [value]),
+    );
+    const zip = await JSZip.loadAsync(bytes, { checkCRC32: true });
+    const worksheetXml = await zip.file('xl/worksheets/sheet1.xml')!.async('string');
+
+    expect(worksheetXml).toContain('literal _x005F_x0041_');
+    expect(worksheetXml).toContain('literal _x005F_x000D_');
+    expect(worksheetXml).toContain('literal _x005F_x005F_x0041_');
+    expect(worksheetXml).toContain('literal _x005F_X0041_');
+    expect(worksheetXml).toContain('actual carriage return_x000d_ and line feed\n');
+    expect(readXlsxRange(bytes, 'escaped.xlsx', '合并结果', 'A1:A8').rows).toEqual([
+      ...values.slice(0, 5).map((value) => [value]),
+      ['actual CRLF\n normalizes to LF'],
+      ['literal XML entities &amp; &#65; &gt;'],
+    ]);
+  });
+
+  it.each([
+    ['shared strings', true],
+    ['inline strings', false],
+  ])('preserves nested XML entity text in %s cells', async (_label, useSharedStrings) => {
+    const zip = await JSZip.loadAsync(createStringWorkbookBytes(useSharedStrings));
+    const value = 'example &amp; &#65; &gt;';
+    if (useSharedStrings) {
+      const sharedStrings = zip.file('xl/sharedStrings.xml');
+      expect(sharedStrings).toBeTruthy();
+      const xml = await sharedStrings!.async('string');
+      expect(xml).toContain('placeholder');
+      zip.file(
+        'xl/sharedStrings.xml',
+        xml.replace('placeholder', 'example &amp;amp; &amp;#65; &amp;gt;'),
+      );
+    } else {
+      const worksheet = zip.file('xl/worksheets/sheet1.xml')!;
+      const xml = await worksheet.async('string');
+      const replaced = xml.replace(
+        /<c r="A2"[^>]*>[\s\S]*?<\/c>/u,
+        '<c r="A2" t="inlineStr"><is><t>example &amp;amp; &amp;#65; &amp;gt;</t></is></c>',
+      );
+      expect(replaced).not.toBe(xml);
+      zip.file('xl/worksheets/sheet1.xml', replaced);
+    }
+
+    const bytes = await zip.generateAsync({ type: 'arraybuffer' });
+    expect(readXlsxRange(bytes, 'literal.xlsx', 'Data', 'A1:A2').rows).toEqual([[value]]);
   });
 
   it('isolates fresh output formats after reading a real uploaded workbook', async () => {
@@ -1078,7 +1171,56 @@ describe('XLSX workbook inspection and range import', () => {
     const bytes = createWorkbookBytesWithErrorCell(formula);
 
     expect(() => readXlsxRange(bytes, 'errors.xlsx', 'Data', 'A1:B2')).toThrow(
-      '文件“errors.xlsx · Data!A1:B2”单元格 B2 含 Excel 错误值，无法安全导入',
+      '文件“errors.xlsx · Data!A1:B2”的选定范围内发现 1 个 Excel 错误值，已拒绝导入。错误单元格：B2（#DIV/0!）。',
+    );
+  });
+
+  it('does not reject an Excel error cell outside the selected range', () => {
+    const bytes = createWorkbookBytesWithErrorCell();
+
+    expect(readXlsxRange(bytes, 'errors.xlsx', 'Data', 'A1:A2')).toMatchObject({
+      sourceHeaders: ['Name'],
+      rows: [['Ada']],
+      provenance: { selectedRange: 'A1:A2' },
+    });
+  });
+
+  it('reports all Excel error cells in the selected range with their error values', () => {
+    const bytes = createWorkbookBytesWithErrorCells([
+      { address: 'B2', value: 7 },
+      { address: 'A3', value: 42 },
+      { address: 'B3', value: 15, formula: '1/0' },
+    ]);
+
+    expect(() => readXlsxRange(bytes, 'errors.xlsx', 'Data', 'A1:B3')).toThrow(
+      '文件“errors.xlsx · Data!A1:B3”的选定范围内发现 3 个 Excel 错误值，已拒绝导入。错误单元格：B2（#DIV/0!）、A3（#N/A）、B3（#VALUE!）。',
+    );
+  });
+
+  it('uses a readable label when an unrecognized Excel error value has no decoded code', async () => {
+    const bytes = createWorkbookBytesWithErrorCell();
+    const workbook = await JSZip.loadAsync(bytes);
+    const worksheetPath = 'xl/worksheets/sheet1.xml';
+    const worksheet = await workbook.file(worksheetPath)!.async('string');
+    workbook.file(worksheetPath, worksheet.replace('<v>#DIV/0!</v>', '<v>#SPILL!</v>'), {
+      createFolders: false,
+    });
+    const unknownCode = await workbook.generateAsync({ type: 'arraybuffer' });
+
+    expect(() => readXlsxRange(unknownCode, 'errors.xlsx', 'Data', 'A1:B2')).toThrow(
+      '错误单元格：B2（未知 Excel 错误）。',
+    );
+  });
+
+  it('caps the displayed error list while reporting the full error count', () => {
+    const errors = Array.from({ length: 22 }, (_, index) => ({
+      address: `A${index + 2}`,
+      value: 7,
+    }));
+    const bytes = createWorkbookBytesWithErrorCells(errors);
+
+    expect(() => readXlsxRange(bytes, 'errors.xlsx', 'Data', 'A1:A23')).toThrow(
+      '文件“errors.xlsx · Data!A1:A23”的选定范围内发现 22 个 Excel 错误值，已拒绝导入。错误单元格：A2（#DIV/0!）、A3（#DIV/0!）、A4（#DIV/0!）、A5（#DIV/0!）、A6（#DIV/0!）、A7（#DIV/0!）、A8（#DIV/0!）、A9（#DIV/0!）、A10（#DIV/0!）、A11（#DIV/0!）、A12（#DIV/0!）、A13（#DIV/0!）、A14（#DIV/0!）、A15（#DIV/0!）、A16（#DIV/0!）、A17（#DIV/0!）、A18（#DIV/0!）、A19（#DIV/0!）、A20（#DIV/0!）、A21（#DIV/0!）；另有 2 个未显示。',
     );
   });
 

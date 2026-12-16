@@ -30,6 +30,58 @@ describe('confirmed sheet cleaning output', () => {
     expect(preview.changes).toEqual([]);
   });
 
+  it('applies only the selected trim rule and leaves non-text values unchanged', () => {
+    const plan = createSheetBatchPlan([
+      {
+        sourceLabel: 'input.csv',
+        headers: ['Value'],
+        rows: [['  Ada  '], ['  '], ['Lin\t'], ['Plain'], [null], [false]],
+      },
+    ]);
+
+    const preview = previewSheetCleaning(plan, ['trim-text-whitespace']);
+
+    expect(preview.rows).toEqual([['Ada'], [''], ['Lin'], ['Plain'], [null], [false]]);
+    expect(preview.changes).toEqual([
+      expect.objectContaining({
+        oldValue: '  Ada  ',
+        newValue: 'Ada',
+        rule: 'trim-text-whitespace',
+      }),
+      expect.objectContaining({
+        oldValue: '  ',
+        newValue: '',
+        rule: 'trim-text-whitespace',
+      }),
+      expect.objectContaining({
+        oldValue: 'Lin\t',
+        newValue: 'Lin',
+        rule: 'trim-text-whitespace',
+      }),
+    ]);
+  });
+
+  it('applies only the selected blank-text rule and preserves other surrounding whitespace', () => {
+    const plan = createSheetBatchPlan([
+      {
+        sourceLabel: 'input.csv',
+        headers: ['Value'],
+        rows: [['  Ada  '], ['  '], ['Plain'], [''], [null], [false]],
+      },
+    ]);
+
+    const preview = previewSheetCleaning(plan, ['blank-text-to-empty']);
+
+    expect(preview.rows).toEqual([['  Ada  '], [''], ['Plain'], [''], [null], [false]]);
+    expect(preview.changes).toEqual([
+      expect.objectContaining({
+        oldValue: '  ',
+        newValue: '',
+        rule: 'blank-text-to-empty',
+      }),
+    ]);
+  });
+
   it('creates an immutable preview and tracks original XLSX row and source values', () => {
     const source: SheetBatchSource = {
       sourceLabel: 'book.xlsx · Data!A1:B4',
@@ -114,6 +166,77 @@ describe('confirmed sheet cleaning output', () => {
     expect(serializeSheetCleaningChangeLog(preview)).toBe(
       '\uFEFF来源文件,来源工作表,来源范围,原始记录号,列名,原值,新值,规则\r\n' +
         'book.xlsx,Data,A1:B3,2,Name, Ada ,Ada,去除文本首尾空格\r\n',
+    );
+  });
+
+  it('preserves reserved business columns and continues suffixing occupied provenance names', () => {
+    const plan = createSheetBatchPlan([
+      {
+        sourceLabel: 'reserved-columns.csv · Data!A1:D2',
+        headers: ['编号', '来源文件', '原始记录号', '来源文件（工具生成）'],
+        rows: [['001', '用户提供的来源文件', '业务记录号', '用户提供的工具后缀字段']],
+        provenance: {
+          sourceFile: 'reserved-columns.csv',
+          sheetName: 'Data',
+          selectedRange: 'A1:D2',
+          firstDataRow: 2,
+        },
+      },
+    ]);
+    const preview = previewSheetCleaning(plan, []);
+
+    expect(createSheetBatchExportTable(plan)).toEqual({
+      columns: [
+        '编号',
+        '来源文件',
+        '原始记录号',
+        '来源文件（工具生成）',
+        '来源文件（工具生成 2）',
+        '来源工作表',
+        '来源范围',
+        '原始记录号（工具生成）',
+      ],
+      rows: [
+        [
+          '001',
+          '用户提供的来源文件',
+          '业务记录号',
+          '用户提供的工具后缀字段',
+          'reserved-columns.csv',
+          'Data',
+          'A1:D2',
+          2,
+        ],
+      ],
+      source: {
+        sourceLabel: 'merged.csv',
+        headers: [
+          '编号',
+          '来源文件',
+          '原始记录号',
+          '来源文件（工具生成）',
+          '来源文件（工具生成 2）',
+          '来源工作表',
+          '来源范围',
+          '原始记录号（工具生成）',
+        ],
+        rows: [
+          [
+            '001',
+            '用户提供的来源文件',
+            '业务记录号',
+            '用户提供的工具后缀字段',
+            'reserved-columns.csv',
+            'Data',
+            'A1:D2',
+            2,
+          ],
+        ],
+      },
+    });
+    expect(serializeSheetCleaningCsv(plan, preview)).toBe(
+      '\uFEFF编号,来源文件,原始记录号,来源文件（工具生成）,来源文件（工具生成 2）,来源工作表,来源范围,原始记录号（工具生成）\r\n' +
+        '001,用户提供的来源文件,业务记录号,用户提供的工具后缀字段,reserved-columns.csv,Data,A1:D2,2\r\n',
     );
   });
 });

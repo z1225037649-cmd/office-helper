@@ -304,7 +304,11 @@ with zipfile.ZipFile(io.BytesIO(payload)) as archive:
     for name in scripts:
         assert files["app/" + name] == (ROOT / "portable" / name).read_bytes()
     assert files["使用说明.txt"] == (ROOT / "portable/使用说明.txt").read_bytes()
-    assert "候选试用" in files["使用说明.txt"].decode("utf-8")
+    guide = files["使用说明.txt"].decode("utf-8")
+    if VERSION == "0.2.2":
+        assert "候选试用" in guide
+    else:
+        assert f"便携版 {VERSION} · 二阶段本机验证包" in guide
     for name, data in files.items():
         if name.endswith((".js", ".mjs", ".ps1", ".html", ".xml", ".txt", ".json", ".config", ".css", ".svg")):
             safe_content(data, name)

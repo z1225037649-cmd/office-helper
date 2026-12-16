@@ -1,5 +1,5 @@
-import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ClipboardCheck, FileClock, Mic, MousePointerClick, ScanLine, Square } from 'lucide-react';
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
+import { ClipboardCheck, FileClock, MousePointerClick, ScanLine } from 'lucide-react';
 import {
   MAX_UNDO_STEPS,
   type HostAdapter,
@@ -20,148 +20,6 @@ import {
 import './assistant-support.css';
 
 const RecentFilePreview = lazy(() => import('./RecentFilePreview'));
-
-const speechLanguage = 'zh-CN';
-// Chromium also requires processLocally when installing the language pack.
-const speechOptions = { langs: [speechLanguage], processLocally: true };
-
-interface LocalSpeech {
-  lang: string;
-  processLocally: boolean;
-  start(): void;
-  stop(): void;
-  abort(): void;
-  onresult?: (event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
-  onerror?: (event: { error: string }) => void;
-  onend?: () => void;
-}
-interface SpeechConstructor {
-  new (): LocalSpeech;
-  available?: (options: typeof speechOptions) => Promise<string>;
-  install?: (options: typeof speechOptions) => Promise<boolean>;
-}
-function speechEngine() {
-  const browser = window as Window & {
-    SpeechRecognition?: SpeechConstructor;
-    webkitSpeechRecognition?: SpeechConstructor;
-  };
-  const Engine = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
-  return Engine && 'processLocally' in Engine.prototype ? Engine : undefined;
-}
-
-export function VoiceInput({ busy, onInput }: { busy: boolean; onInput: (text: string) => void }) {
-  const active = useRef<LocalSpeech | undefined>(undefined);
-  const [message, setMessage] = useState('');
-  const [listening, setListening] = useState(false);
-  const [checking, setChecking] = useState(false);
-  const [downloadable, setDownloadable] = useState(false);
-  useEffect(
-    () => () => {
-      const engine = active.current;
-      active.current = undefined;
-      engine?.abort();
-    },
-    [],
-  );
-  async function installPack() {
-    setChecking(true);
-    setMessage('正在下载本机中文语音包…');
-    try {
-      const installed = await speechEngine()?.install?.(speechOptions);
-      if (!installed) throw new Error();
-      setDownloadable(false);
-      setMessage('中文语音包已安装。点击“语音输入”开始说话。');
-    } catch {
-      setMessage('语音包安装未完成，请检查网络和浏览器权限后重试。');
-    } finally {
-      setChecking(false);
-    }
-  }
-  async function toggle() {
-    if (active.current) {
-      active.current.stop();
-      return;
-    }
-    const Engine = speechEngine();
-    setDownloadable(false);
-    if (!Engine) return setMessage('当前窗口没有本机语音识别，请用键盘输入。');
-    setChecking(true);
-    try {
-      const engine = new Engine();
-      active.current = engine;
-      engine.lang = speechLanguage;
-      engine.processLocally = true;
-      if (Engine.available) {
-        const status = await Engine.available(speechOptions);
-        if (active.current !== engine) return;
-        if (status !== 'available') {
-          active.current = undefined;
-          if (status === 'downloadable' && Engine.install) {
-            setDownloadable(true);
-            setMessage('首次使用需联网下载中文语音包。语音在本机识别。');
-          } else if (status === 'downloading') {
-            setMessage('浏览器正在下载中文语音包，完成后请重试。');
-          } else setMessage('本机中文语音包暂不可用，请在浏览器中启用中文语音包，或直接输入。');
-          return;
-        }
-      }
-      engine.onresult = (event) => {
-        if (active.current !== engine) return;
-        const text = event.results[0]?.[0]?.transcript.trim();
-        if (!text || text.length > 300) return setMessage('请用 300 字以内的短句再说一遍。');
-        onInput(text);
-        setMessage('请核对识别文字，再点击箭头预览。');
-      };
-      engine.onerror = (event) => {
-        if (active.current === engine)
-          setMessage(
-            event.error === 'not-allowed'
-              ? '请允许使用麦克风，或直接输入。'
-              : '没有听清，请重试或用键盘输入。',
-          );
-      };
-      engine.onend = () => {
-        if (active.current !== engine) return;
-        active.current = undefined;
-        setListening(false);
-        setMessage((text) => (text === '请说出想做的操作…' ? '语音输入已结束。' : text));
-      };
-      engine.start();
-      setListening(true);
-      setMessage('请说出想做的操作…');
-    } catch {
-      active.current = undefined;
-      setListening(false);
-      setMessage('本机语音启动失败，请检查麦克风和中文语音包。');
-    } finally {
-      setChecking(false);
-    }
-  }
-  return (
-    <div className="voice-control">
-      <button
-        type="button"
-        className="support-link"
-        disabled={checking || (busy && !listening)}
-        onClick={() => void toggle()}
-      >
-        {listening ? <Square size={16} /> : <Mic size={16} />}
-        {listening ? '停止录音' : '语音输入'}
-      </button>
-      {message && <p role="status">{message}</p>}
-      {downloadable && (
-        <button
-          type="button"
-          className="support-link"
-          disabled={busy || checking}
-          onClick={() => void installPack()}
-        >
-          下载中文语音包
-        </button>
-      )}
-    </div>
-  );
-}
 
 async function checkReaders(signal: AbortSignal) {
   const components = [
@@ -213,7 +71,6 @@ export function EnvironmentCheck({
       !!document.createElement('canvas').getContext('2d')
         ? '支持后台运算和页面绘制'
         : '当前浏览器缺少本地识别所需能力',
-      speechEngine() ? '支持设备端语音接口' : '缺少设备端语音接口',
     ];
     try {
       window.localStorage.getItem('office-helper');

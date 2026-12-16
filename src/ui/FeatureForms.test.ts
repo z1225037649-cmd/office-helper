@@ -1,6 +1,9 @@
+import { parseHTML } from 'linkedom';
+import { act } from 'react';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HostId, SelectionSnapshot } from '../core/contracts';
 import { exportPdf } from '../features/save-copy/feature';
 import { FeatureForms } from './FeatureForms';
@@ -66,4 +69,66 @@ it('BID服务端渲染不调用诊断回调，观察只在提交后的生命周�
     }),
   );
   expect(onBidDiagnostic).not.toHaveBeenCalled();
+});
+
+describe('BID材料导入拒绝', () => {
+  let root: Root;
+
+  beforeEach(() => {
+    const window = parseHTML('<html><body><main></main></body></html>');
+    vi.stubGlobal('window', window);
+    vi.stubGlobal('document', window.document);
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    root = createRoot(document.querySelector('main')!);
+    act(() =>
+      root.render(
+        createElement(FeatureForms, {
+          context: {
+            feature: bidChecklist,
+            selection: {
+              ...selection,
+              kind: 'text',
+              documentName: '招标文件.docx',
+              targetId: 'document-body',
+              targetLabel: '全文',
+              documentTextParagraphs: [{ index: 0, text: '必须提交营业执照。', inTable: false }],
+            },
+          },
+          hostId: 'office',
+          busy: false,
+          initialParameters: {
+            bidMaterials: [
+              { id: 'existing-material', fileName: 'existing.txt', text: '旧材料正文' },
+            ],
+          },
+          onSubmit: vi.fn(),
+          onCancel: vi.fn(),
+        }),
+      ),
+    );
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+  });
+
+  it('a later invalid file keeps the existing materials and rejects the whole batch', async () => {
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(input, 'files', {
+      value: [new File(['新材料正文'], 'new.txt'), new File(['无效文件'], 'invalid.pdf')],
+      configurable: true,
+    });
+
+    await act(async () => {
+      input.dispatchEvent(new window.Event('change', { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    const materials = document.querySelector<HTMLElement>('[aria-label="已导入材料"]')!;
+    expect(materials.textContent).toContain('existing.txt');
+    expect(materials.textContent).toContain('旧材料正文');
+    expect(materials.textContent).not.toContain('new.txt');
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain('目前支持 DOCX 和 TXT');
+  });
 });

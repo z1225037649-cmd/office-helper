@@ -37,7 +37,11 @@ function specimen(): DocumentTemplateSpec {
         kind: 'paragraph',
         role: 'caller-role-A',
         sourceIds: ['caller-reference'],
-        properties: { fontLatin: 'Example Latin', fontSize: { unit: 'pt', value: 11.5 } },
+        properties: {
+          fontLatin: 'Example Latin',
+          fontComplexScript: 'Example Complex Script',
+          fontSize: { unit: 'pt', value: 11.5 },
+        },
       },
       {
         id: 'section-rule',
@@ -205,6 +209,7 @@ describe('caller-supplied document template specification', () => {
     { fontSize: 11.5 },
     { fontLatin: '' },
     { fontEastAsia: undefined },
+    { fontComplexScript: undefined },
     { lineSpacing: { mode: 'multiple', unit: 'pt', value: 1.25 } },
     { lineSpacing: { mode: 'multiple', value: 0 } },
     { lineSpacing: { mode: 'exact', unit: 'mm', value: 15 } },

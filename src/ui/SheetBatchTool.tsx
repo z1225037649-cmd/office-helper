@@ -18,6 +18,7 @@ import {
 import { createSheetBatchExportTable } from '../features/sheet-batch/provenance';
 import {
   analyzeSheetBatchRecords,
+  findMissingSheetBatchRecordColumns,
   mapSheetBatchRecordOptions,
   type SheetBatchRecordOptions,
 } from '../features/sheet-batch/records';
@@ -201,13 +202,26 @@ export function SheetBatchTool({
   const unsafeCells = exportTable ? formulaLikeTextCells(exportTable.source) : 0;
   const previewRows = plan?.rows.slice(0, 8) ?? [];
   const previewFindings = analysis?.findings.slice(0, 30) ?? [];
+  const missingRecordColumns = useMemo(
+    () =>
+      plan
+        ? findMissingSheetBatchRecordColumns(plan.columns, recordOptions)
+        : { keyColumns: [], requiredColumns: [] },
+    [plan, recordOptions],
+  );
+  const hasMissingRecordColumns =
+    missingRecordColumns.keyColumns.length > 0 || missingRecordColumns.requiredColumns.length > 0;
+  const missingRecordColumnLabels = [
+    ...missingRecordColumns.keyColumns.map((column) => `判重列「${column}」`),
+    ...missingRecordColumns.requiredColumns.map((column) => `必填列「${column}」`),
+  ].join('、');
   const recordsReport = useMemo(() => {
-    if (!plan) return undefined;
+    if (!plan || hasMissingRecordColumns) return undefined;
     const mappedOptions = mapSheetBatchRecordOptions(plan.columns, recordOptions);
     return mappedOptions.keyColumns.length || mappedOptions.requiredColumns.length
       ? analyzeSheetBatchRecords(plan, mappedOptions)
       : undefined;
-  }, [plan, recordOptions]);
+  }, [plan, recordOptions, hasMissingRecordColumns]);
   const cleaningPreview = useMemo(
     () => (plan ? previewSheetCleaning(plan, selectedCleaningRules) : undefined),
     [plan, selectedCleaningRules],
@@ -370,23 +384,10 @@ export function SheetBatchTool({
       }));
 
       checkBatchLimits(nextInputs);
-      const nextPlan = createSheetBatchPlan(nextInputs.map(({ source }) => source));
-      const availableColumns = new Set(nextPlan.columns);
-      const savedColumns = [
-        ...preset.recordOptions.keyColumns,
-        ...preset.recordOptions.requiredColumns,
-      ];
-      const missingColumns = [...new Set(savedColumns)].filter(
-        (column) => !availableColumns.has(column),
-      );
       const appliedPreset: SheetBatchRecordOptions = {
         ...preset.recordOptions,
-        keyColumns: preset.recordOptions.keyColumns.filter((column) =>
-          availableColumns.has(column),
-        ),
-        requiredColumns: preset.recordOptions.requiredColumns.filter((column) =>
-          availableColumns.has(column),
-        ),
+        keyColumns: [...preset.recordOptions.keyColumns],
+        requiredColumns: [...preset.recordOptions.requiredColumns],
       };
 
       setInputs(nextInputs);
@@ -398,7 +399,6 @@ export function SheetBatchTool({
       const notes = [
         `已应用「${preset.name}」`,
         `匹配到 ${matchedMappings} 个工作表范围映射`,
-        missingColumns.length ? `${missingColumns.length} 个已保存检查列不在当前批次，已跳过` : '',
         ambiguousMappings ? `${ambiguousMappings} 个重复来源映射未应用` : '',
       ].filter(Boolean);
       setPresetNotice(`${notes.join('。')}。请检查映射与预览后继续。`);
@@ -1232,6 +1232,12 @@ export function SheetBatchTool({
               只检查合并后的业务列；来源追踪字段不参与判重或必填检查。结果只读，不会修改或删除原始数据。
               请按结果中的来源文件、工作表和原始行号到原表核对；原文件已移动或不可用时，请重新选择文件。
             </p>
+            {hasMissingRecordColumns && (
+              <p className="sheet-batch-error" role="alert">
+                当前批次缺少已选的{missingRecordColumnLabels}。记录检查已暂停。
+                请恢复包含这些列的来源，或取消缺失选择后重新选择当前批次的检查列。
+              </p>
+            )}
             <fieldset>
               <legend>判重列（可组合为复合键）</legend>
               {plan.columns.map((column, columnIndex) => (
@@ -1243,6 +1249,17 @@ export function SheetBatchTool({
                     onChange={() => toggleRecordColumn('keyColumns', column)}
                   />
                   {column}
+                </label>
+              ))}
+              {missingRecordColumns.keyColumns.map((column) => (
+                <label key={`missing-key-${column}`}>
+                  <input
+                    type="checkbox"
+                    checked
+                    disabled={busy || loading}
+                    onChange={() => toggleRecordColumn('keyColumns', column)}
+                  />
+                  {column}（已选，当前批次缺失）
                 </label>
               ))}
             </fieldset>
@@ -1257,6 +1274,17 @@ export function SheetBatchTool({
                     onChange={() => toggleRecordColumn('requiredColumns', column)}
                   />
                   {column}
+                </label>
+              ))}
+              {missingRecordColumns.requiredColumns.map((column) => (
+                <label key={`missing-required-${column}`}>
+                  <input
+                    type="checkbox"
+                    checked
+                    disabled={busy || loading}
+                    onChange={() => toggleRecordColumn('requiredColumns', column)}
+                  />
+                  {column}（已选，当前批次缺失）
                 </label>
               ))}
             </fieldset>

@@ -89,7 +89,7 @@
     ],
     "formulaLikeTextCount": 2,
     "formulaExport": "blocked by UI; no evaluation or silent value conversion",
-    "reservedColumnPolicy": "must disambiguate or reject; current behavior remains an open gap",
+    "reservedColumnPolicy": "preserve business columns and add uniquely suffixed generated provenance columns as needed",
     "xlsxStatus": "not-implemented-not-tested"
   },
   "data": {

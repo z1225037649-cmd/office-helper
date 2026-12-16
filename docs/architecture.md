@@ -5,7 +5,7 @@
 ```mermaid
 flowchart TD
   UI[共用界面 / 快捷按钮] --> Runner[TaskRunner：预览与执行]
-  Intent[IntentProvider：短句 / 未来 AI] --> UI
+  Intent[IntentProvider：本地短句匹配 / 未来模型接入（当前不实施）] --> UI
   Runner --> Registry[FeatureRegistry：功能与开关]
   Registry --> Feature[FeatureDefinition：生成操作计划]
   Runner --> Contract[HostAdapter：读取 / 执行 / 恢复]
@@ -19,6 +19,7 @@ flowchart TD
 - 宿主代理对象只能存在于 `adapters` 内，读取结果必须转成可克隆的普通数据。
 - UI 通过运行时依赖装配获得服务，不根据宿主品牌实现功能分支。演示文档是独立展示组件。
 - `IntentProvider` 返回功能 ID 或候选项，最终仍经同一个注册表和执行器验证。接入模型不会获得任意代码执行能力。
+- 当前由 `LocalIntentProvider` 进行本地文本指令匹配。语音识别功能已移除；模型接入也不属于当前阶段。
 
 ## 新增功能时的修改范围
 
@@ -27,7 +28,7 @@ flowchart TD
 | 新增现有能力可完成的任务   | `features/<name>/feature.ts` + 注册入口                  |
 | 临时关闭功能               | `app/config.ts`                                          |
 | 修改字号、文案、布局       | `ui/`                                                    |
-| 新增一种模型或语音转文字   | `services/`，在 `app/runtime.ts` 装配                    |
+| 未来重新纳入范围后接入模型服务 | `services/`，在 `app/runtime.ts` 装配                    |
 | 新增宿主支持               | 实现 `HostAdapter`，在 `adapters/index.ts` 装配          |
 | 新增写入原语，例如段落居中 | 增加 `ActionPlan` 分支、能力声明、执行器验证和各宿主实现 |
 

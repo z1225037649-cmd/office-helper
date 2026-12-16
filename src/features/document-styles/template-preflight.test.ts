@@ -448,6 +448,7 @@ describe('ordinary-data template preflight', () => {
   ][] = [
     ['fontLatin', 'Synthetic Latin', 'UNSUPPORTED_PROPERTY'],
     ['fontEastAsia', '中文字体', undefined],
+    ['fontComplexScript', 'Synthetic complex-script font', 'UNSUPPORTED_PROPERTY'],
     ['fontEastAsia', ' ' + 'Font', 'UNSUPPORTED_PROPERTY'],
     ['fontEastAsia', 'Font\u0000', 'UNSUPPORTED_PROPERTY'],
     ['fontEastAsia', 'Font\ud800', 'UNSUPPORTED_PROPERTY'],

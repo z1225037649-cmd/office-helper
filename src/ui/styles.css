@@ -3,7 +3,8 @@
   color: #263e35;
   background: #f3f5f0;
   font-synthesis: none;
-  font-size: 16px;
+  --body-copy-size: 18px;
+  font-size: var(--body-copy-size);
   font-weight: 400;
   --green: #22654f;
   --ink: #263e35;
@@ -407,7 +408,7 @@ p {
   margin: 0 0 4px;
 }
 .welcome p {
-  font-size: 12px;
+  font-size: var(--body-copy-size);
   line-height: 1.6;
   color: #71806e;
 }
@@ -727,7 +728,7 @@ p {
 .feature-management-hint {
   margin: 7px 0 0;
   color: var(--ink);
-  font-size: 13px;
+  font-size: var(--body-copy-size);
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
@@ -820,7 +821,7 @@ p {
   margin: 5px 0 8px;
 }
 .preview-card p {
-  font-size: 13px;
+  font-size: var(--body-copy-size);
   line-height: 1.75;
   overflow-wrap: anywhere;
 }
@@ -910,7 +911,7 @@ p {
 }
 .result-card p {
   margin-top: 6px;
-  font-size: 12px;
+  font-size: var(--body-copy-size);
   line-height: 1.9;
   overflow-wrap: anywhere;
 }
@@ -925,7 +926,7 @@ p {
   border-radius: 7px;
   padding: 10px;
   margin-top: 12px;
-  font-size: 13px;
+  font-size: var(--body-copy-size);
   line-height: 1.8;
 }
 .error-card svg {
@@ -942,7 +943,7 @@ p {
 .info-message {
   display: flex;
   gap: 7px;
-  font-size: 12px;
+  font-size: var(--body-copy-size);
   line-height: 1.8;
   color: #7b7548;
   background: #faf7eb;
@@ -954,7 +955,7 @@ p {
   margin-top: 2px;
 }
 .host-notice {
-  font-size: 12px;
+  font-size: var(--body-copy-size);
   color: #697860;
   line-height: 1.8;
   margin-top: -4px;
@@ -1075,6 +1076,15 @@ p {
 .native-mode .assistant-body {
   padding: 16px;
 }
+.assistant-body .support-panel p {
+  font-size: var(--body-copy-size);
+}
+.large-text .assistant-body .support-panel p {
+  font-size: 20px;
+}
+.large-text .assistant-body .support-panel {
+  font-size: 20px;
+}
 .native-mode :is(.preview-card, .result-card, .error-card, .info-message) {
   scroll-margin-top: 64px;
 }
@@ -1085,14 +1095,14 @@ p {
 .large-text .assistant-body .result-card p,
 .large-text .info-message,
 .large-text .error-card {
-  font-size: 16px;
+  font-size: 20px;
 }
 .large-text .quick-feature,
 .large-text .feature-management-hint,
 .large-text .catalog-item,
 .large-text .primary-button,
 .large-text .secondary-button {
-  font-size: 15px;
+  font-size: 18px;
 }
 .large-text .quick-feature {
   min-height: 44px;
@@ -1101,7 +1111,7 @@ p {
   min-height: 40px;
 }
 .large-text .catalog-item-description {
-  font-size: 12px;
+  font-size: 14px;
 }
 .large-text .feature-section-heading,
 .large-text .feature-catalog > summary,
@@ -1109,12 +1119,12 @@ p {
 .large-text .undo-button,
 .large-text .activity,
 .large-text .host-notice {
-  font-size: 14px;
+  font-size: 16px;
 }
 .large-text .file-context span,
 .large-text .catalog-group-heading,
 .large-text .assistant-footer {
-  font-size: 12px;
+  font-size: 14px;
 }
 .spin {
   animation: spin 1s linear infinite;
@@ -1267,7 +1277,7 @@ p {
   border: 1px solid var(--border, #dce4df);
   border-radius: 12px;
   background: #f8fbf9;
-  font-size: 13px;
+  font-size: var(--body-copy-size);
   line-height: 1.7;
 }
 .feature-form h2 {
@@ -1277,6 +1287,10 @@ p {
 .feature-form p {
   margin: 6px 0 12px;
   overflow-wrap: anywhere;
+}
+.feature-form label,
+.feature-form legend {
+  font-size: 14px;
 }
 .form-target,
 .form-note {
@@ -1307,10 +1321,14 @@ p {
   background: white;
   color: inherit;
   font: inherit;
+  font-size: 16px;
 }
 .form-field textarea {
   resize: vertical;
   min-height: 110px;
+}
+.feature-form button {
+  font-size: 14px;
 }
 .form-field input:focus,
 .form-field select:focus,
@@ -1444,6 +1462,12 @@ p {
   padding: 6px 9px;
 }
 .large-text .feature-form {
+  font-size: 20px;
+}
+.large-text .feature-form :is(input:not([type='checkbox']), select, textarea) {
+  font-size: 18px;
+}
+.large-text .feature-form button {
   font-size: 16px;
 }
 .large-text .check-option,
@@ -1660,4 +1684,227 @@ p {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   line-height: 1.9;
+}
+
+.assistant-body .workflow-controls,
+.assistant-body .sheet-tools,
+.assistant-body .sheet-batch-tool,
+.assistant-body .sheet-reconcile,
+.assistant-body .document-template-tool {
+  font-size: var(--body-copy-size);
+}
+
+.assistant-body .workflow-controls p,
+.assistant-body .sheet-batch-heading p,
+.assistant-body .sheet-batch-note,
+.assistant-body .sheet-batch-sources,
+.assistant-body .sheet-batch-provenance-note,
+.assistant-body .sheet-batch-presets > p,
+.assistant-body .sheet-batch-preset-controls label,
+.assistant-body .sheet-batch-findings li,
+.assistant-body .sheet-batch-findings > p,
+.assistant-body .sheet-reconcile-heading p,
+.assistant-body .sheet-reconcile-help,
+.assistant-body .sheet-reconcile-result > p,
+.assistant-body .sheet-reconcile-error,
+.assistant-body .sheet-reconcile-status,
+.assistant-body .document-template-tool > p,
+.assistant-body .document-template-tool section > p,
+.assistant-body .document-template-tool details > p,
+.assistant-body .document-template-tool li > p,
+.assistant-body .document-template-tool label {
+  font-size: var(--body-copy-size);
+}
+
+.assistant-body .document-template-tool li details > p {
+  font-size: 14px;
+}
+
+.assistant-body .document-template-suggestion {
+  font-size: 16px;
+}
+
+.assistant-body .sheet-batch-preset-controls input,
+.assistant-body .sheet-batch-preset-controls select,
+.assistant-body .document-template-tool :is(select, input[type='text'], input[type='file']) {
+  min-height: 44px;
+  font-size: var(--body-copy-size);
+}
+
+.assistant-body
+  .sheet-batch-tool
+  :is(button:not(.icon-button), input:not(.visually-hidden-input), select),
+.assistant-body .sheet-reconcile :is(button:not(.sheet-reconcile-icon-button), select),
+.assistant-body .document-template-tool :is(button, select, input) {
+  min-height: 44px;
+  font-size: 16px;
+}
+
+.assistant-body .sheet-reconcile-table-wrap table {
+  font-size: 16px;
+}
+
+.assistant-body .sheet-reconcile-pair {
+  grid-template-columns: minmax(0, 1fr) 44px;
+}
+
+.assistant-body .sheet-reconcile-icon-button {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+}
+
+.assistant-body
+  .sheet-reconcile
+  :is(.sheet-reconcile-supplements label, .sheet-reconcile-rules label) {
+  min-height: 44px;
+}
+
+.large-text .assistant-body .workflow-controls,
+.large-text .assistant-body .sheet-tools,
+.large-text .assistant-body .sheet-batch-tool,
+.large-text .assistant-body .sheet-reconcile,
+.large-text .assistant-body .document-template-tool {
+  font-size: 20px;
+}
+
+.large-text .assistant-body .workflow-controls p,
+.large-text .assistant-body .sheet-batch-heading p,
+.large-text .assistant-body .sheet-batch-note,
+.large-text .assistant-body .sheet-batch-sources,
+.large-text .assistant-body .sheet-batch-provenance-note,
+.large-text .assistant-body .sheet-batch-presets > p,
+.large-text .assistant-body .sheet-batch-preset-controls label,
+.large-text .assistant-body .sheet-batch-findings li,
+.large-text .assistant-body .sheet-batch-findings > p,
+.large-text .assistant-body .sheet-reconcile-heading p,
+.large-text .assistant-body .sheet-reconcile-help,
+.large-text .assistant-body .sheet-reconcile-result > p,
+.large-text .assistant-body .sheet-reconcile-error,
+.large-text .assistant-body .sheet-reconcile-status,
+.large-text .assistant-body .document-template-tool > p,
+.large-text .assistant-body .document-template-tool section > p,
+.large-text .assistant-body .document-template-tool details > p,
+.large-text .assistant-body .document-template-tool li > p,
+.large-text .assistant-body .document-template-tool label {
+  font-size: 20px;
+}
+
+.large-text .assistant-body .document-template-tool li details > p {
+  font-size: 16px;
+}
+
+.large-text .assistant-body .document-template-suggestion {
+  font-size: 18px;
+}
+
+.large-text .assistant-body .sheet-batch-preset-controls input,
+.large-text .assistant-body .sheet-batch-preset-controls select,
+.large-text
+  .assistant-body
+  .document-template-tool
+  :is(select, input[type='text'], input[type='file']) {
+  font-size: 18px;
+}
+
+.large-text
+  .assistant-body
+  .sheet-batch-tool
+  :is(button:not(.icon-button), input:not(.visually-hidden-input), select),
+.large-text .assistant-body .sheet-reconcile :is(button:not(.sheet-reconcile-icon-button), select),
+.large-text .assistant-body .document-template-tool :is(button, select, input),
+.large-text .assistant-body .sheet-reconcile-table-wrap table {
+  font-size: 18px;
+}
+
+.assistant-body .request-form label,
+.assistant-body .request-input input,
+.assistant-body .quick-feature,
+.assistant-body .catalog-item,
+.assistant-body .feature-catalog > summary,
+.assistant-body .feature-search input,
+.assistant-body .support-link,
+.assistant-body .primary-button,
+.assistant-body .secondary-button,
+.assistant-body .undo-button,
+.assistant-body .feature-form :is(label, legend),
+.assistant-body .feature-form :is(.form-target, .form-note) {
+  font-size: 16px;
+}
+
+.assistant-body .quick-feature,
+.assistant-body .catalog-item,
+.assistant-body .feature-catalog > summary,
+.assistant-body .feature-search input,
+.assistant-body .feature-search-clear,
+.assistant-body .primary-button,
+.assistant-body .secondary-button,
+.assistant-body .undo-button,
+.assistant-body .feature-form button {
+  min-height: 44px;
+}
+
+.assistant-body .feature-search-clear {
+  min-width: 44px;
+}
+
+.assistant-body .catalog-item-description {
+  font-size: 14px;
+}
+
+.assistant-body .request-input button {
+  width: 44px;
+  height: 44px;
+}
+
+.assistant-body .feature-form :is(input:not([type='checkbox']), select) {
+  min-height: 44px;
+  font-size: 18px;
+}
+
+.assistant-body .feature-form textarea {
+  min-height: 110px;
+  font-size: 18px;
+}
+
+.assistant-body .feature-form :is(.check-option, .column-option label) {
+  min-height: 44px;
+}
+
+.large-text .assistant-body .request-form label,
+.large-text .assistant-body .request-input input,
+.large-text .assistant-body .quick-feature,
+.large-text .assistant-body .catalog-item,
+.large-text .assistant-body .feature-catalog > summary,
+.large-text .assistant-body .feature-search input,
+.large-text .assistant-body .support-link,
+.large-text .assistant-body .primary-button,
+.large-text .assistant-body .secondary-button,
+.large-text .assistant-body .undo-button,
+.large-text .assistant-body .feature-form :is(label, legend, .form-target, .form-note) {
+  font-size: 18px;
+}
+
+.large-text .assistant-body .feature-form button {
+  font-size: 18px;
+}
+
+.large-text .assistant-body .feature-form :is(input:not([type='checkbox']), select, textarea) {
+  font-size: 20px;
+}
+
+.large-text .assistant-body .catalog-item-description {
+  font-size: 16px;
+}
+
+.assistant-body .sheet-tools .sheet-batch-table-wrap table,
+.assistant-body .sheet-batch-tool .sheet-batch-table-wrap table,
+.assistant-body .sheet-batch-table-wrap table {
+  font-size: 16px;
+}
+
+.large-text .assistant-body .sheet-tools .sheet-batch-table-wrap table,
+.large-text .assistant-body .sheet-batch-tool .sheet-batch-table-wrap table,
+.large-text .assistant-body .sheet-batch-table-wrap table {
+  font-size: 18px;
 }

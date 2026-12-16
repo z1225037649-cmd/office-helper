@@ -117,7 +117,7 @@ describe('isolated DOCX template file workflow', () => {
   });
 
   it('extracts only matching, explicit direct XML formatting for confirmed roles', async () => {
-    const body = `<w:p><w:pPr><w:spacing w:line="360" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:rFonts w:eastAsia="宋体" w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr><w:t>范文标题</w:t></w:r></w:p><w:sectPr><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"/></w:sectPr>`;
+    const body = `<w:p><w:pPr><w:spacing w:line="360" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:rFonts w:eastAsia="宋体" w:ascii="Arial" w:hAnsi="Arial" w:cs="Traditional Arabic"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr><w:t>范文标题</w:t></w:r></w:p><w:sectPr><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"/></w:sectPr>`;
     const bytes = await zipFixture(body);
     const inspection = await inspectDocxTemplateSource(bytes);
     const extraction = await extractDocxTemplateStyles(
@@ -133,6 +133,7 @@ describe('isolated DOCX template file workflow', () => {
           properties: {
             fontEastAsia: '宋体',
             fontLatin: 'Arial',
+            fontComplexScript: 'Traditional Arabic',
             fontSize: { unit: 'pt', value: 12 },
             lineSpacing: { mode: 'multiple', value: 1.5 },
             alignment: 'center',
@@ -169,6 +170,9 @@ describe('isolated DOCX template file workflow', () => {
     expect(extraction.styles).toEqual([]);
     expect(extraction.unresolvedFields).toContain(
       'body：fontEastAsia未显式设置、无法表示或在示例位置间不一致',
+    );
+    expect(extraction.unresolvedFields).toContain(
+      'body：fontComplexScript未显式设置、无法表示或在示例位置间不一致',
     );
     expect(extraction.unresolvedFields).toContain(
       'body：lineSpacing未显式设置、无法表示或在示例位置间不一致',
@@ -220,6 +224,35 @@ describe('isolated DOCX template file workflow', () => {
       expect(await targetZip.file(name)!.async('uint8array')).toEqual(
         await sourceZip.file(name)!.async('uint8array'),
       );
+  });
+
+  it('writes only an explicit complex-script font mapping and restores the original package bytes', async () => {
+    const bytes = await zipFixture(
+      '<w:p><w:r><w:rPr><w:rFonts w:cs="Original Complex" w:cstheme="minorBidi"/></w:rPr><w:t>复杂文字</w:t></w:r></w:p><w:sectPr/>',
+    );
+    const profile = structuredClone(genericReportRequestProfile);
+    const titleRule = profile.specification.rules.find(
+      (rule) => rule.kind === 'paragraph' && rule.role === 'title',
+    );
+    if (!titleRule || titleRule.kind !== 'paragraph') throw new Error('Missing title rule');
+    titleRule.properties.fontComplexScript = 'Target Complex';
+
+    const inspection = await inspectDocxTemplateSource(bytes);
+    const plan = await prepareDocxTemplate(
+      bytes,
+      profile,
+      choices(inspection, { 'paragraph:0': 'title', 'section:0': 'document-section' }),
+    );
+    expect(plan.changes.find((change) => change.property === 'fontComplexScript')).toMatchObject({
+      before: ['<w:rFonts w:cs="Original Complex" w:cstheme="minorBidi"/>'],
+      target: 'Target Complex',
+    });
+
+    const { bytes: output, receipt } = await applyDocxTemplate(bytes, plan);
+    const xml = await mainXml(output);
+    expect(xml).toContain('w:cs="Target Complex"');
+    expect(xml).not.toContain('w:cstheme');
+    expect(await restoreDocxTemplate(output, receipt)).toEqual(bytes);
   });
 
   it('preserves exact raw XML outside requested attributes, including unusual quoting and whitespace', async () => {

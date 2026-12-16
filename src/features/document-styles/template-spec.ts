@@ -15,6 +15,7 @@ export type TemplateLineSpacing =
 export interface TemplateParagraphProperties {
   fontLatin?: string;
   fontEastAsia?: string;
+  fontComplexScript?: string;
   fontSize?: TemplatePointValue;
   lineSpacing?: TemplateLineSpacing;
   alignment?: 'left' | 'center' | 'right' | 'both';
@@ -82,6 +83,7 @@ export const templateRestorationContract = Object.freeze({
 export const templateParagraphPropertyNames = Object.freeze([
   'fontLatin',
   'fontEastAsia',
+  'fontComplexScript',
   'fontSize',
   'lineSpacing',
   'alignment',
@@ -189,7 +191,8 @@ export function parseTemplateProperty(
     ).includes(property)
   )
     return templateContractError(path, 'unknown template property');
-  if (property === 'fontLatin' || property === 'fontEastAsia') return templateText(input, path);
+  if (property === 'fontLatin' || property === 'fontEastAsia' || property === 'fontComplexScript')
+    return templateText(input, path);
   if (property === 'alignment') {
     if (!['left', 'center', 'right', 'both'].includes(input as string))
       return templateContractError(path, 'expected explicit left/center/right/both alignment');

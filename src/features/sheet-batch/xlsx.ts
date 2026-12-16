@@ -92,6 +92,132 @@ function resolveLimits(limits: Partial<XlsxParseLimits> = {}): XlsxParseLimits {
   return resolved;
 }
 
+interface CompressedWorkbookPart {
+  type: number;
+  content: Uint8Array;
+  size: number;
+}
+
+interface CompressedWorkbookZip {
+  FullPaths: string[];
+  FileIndex: CompressedWorkbookPart[];
+}
+
+interface ProtectedWorkbookText {
+  readonly bytes: Uint8Array;
+  readonly prefix?: string;
+  readonly replacements: ReadonlyMap<string, string>;
+}
+
+/**
+ * The XLSX dependency decodes string-cell `<v>` text twice. Protect literal
+ * SpreadsheetML escapes and nested XML entities before parsing, then restore
+ * their intended text values in the parsed cells.
+ */
+function protectLiteralSpreadsheetEscapes(bytes: Uint8Array): ProtectedWorkbookText {
+  const zip = XLSX.CFB.read(bytes, { type: 'buffer' }) as CompressedWorkbookZip;
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+  const stringParts: { entry: CompressedWorkbookPart; path: string; xml: string }[] = [];
+
+  zip.FullPaths.forEach((path, index) => {
+    const isWorksheet = path.startsWith('Root Entry/xl/worksheets/') && path.endsWith('.xml');
+    const isSharedStrings = path === 'Root Entry/xl/sharedStrings.xml';
+    if (!isWorksheet && !isSharedStrings) return;
+    const entry = zip.FileIndex[index];
+    if (!entry || entry.type !== 2 || !(entry.content instanceof Uint8Array)) return;
+    try {
+      const xml = decoder.decode(entry.content);
+      const encoded = encoder.encode(xml);
+      if (
+        encoded.length !== entry.content.length ||
+        encoded.some((byte, byteIndex) => byte !== entry.content[byteIndex])
+      )
+        return;
+      stringParts.push({ entry, path, xml });
+    } catch {
+      // The workbook parser remains responsible for unsupported XML encodings.
+    }
+  });
+
+  let prefix = 'OfficeHelperXlsxLiteralEscape';
+  while (stringParts.some(({ xml }) => xml.includes(prefix))) prefix = `_${prefix}`;
+
+  const replacements = new Map<string, string>();
+  let nextToken = 0;
+  const literalEscape = /_x005F_([xX][0-9a-fA-F]{4}_)/giu;
+  const valueElement = /<(?:[\w.-]+:)?v\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?v\s*>/giu;
+  const textElement = /<(?:[\w.-]+:)?t\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?t\s*>/giu;
+  const doubleDecodedEntity = /&amp;(?:amp|quot|apos|gt|lt|#x?[\da-fA-F]+);/giu;
+  const cdataSection = /<!\[CDATA\[[\s\S]*?\]\]>/gu;
+  const tokenFor = (intendedText: string) => {
+    const token = `${prefix}${(nextToken++).toString(36)}Z`;
+    replacements.set(token, intendedText);
+    return token;
+  };
+  const replaceOutsideCdata = (text: string, pattern: RegExp, replace: (match: string) => string) =>
+    text
+      .split(cdataSection)
+      .map((part) => (part.startsWith('<![CDATA[') ? part : part.replace(pattern, replace)))
+      .join('');
+  const protectNestedEntities = (element: string, content: string) =>
+    element.replace(
+      content,
+      replaceOutsideCdata(content, doubleDecodedEntity, (entity) =>
+        tokenFor(entity.replace(/^&amp;/iu, '&')),
+      ),
+    );
+
+  for (const { entry, path, xml } of stringParts) {
+    let protectedXml = xml.replace(valueElement, protectNestedEntities);
+    protectedXml = protectedXml.replace(textElement, protectNestedEntities);
+    if (path.startsWith('Root Entry/xl/worksheets/')) {
+      protectedXml = protectedXml.replace(valueElement, (element, content: string) =>
+        element.replace(
+          content,
+          replaceOutsideCdata(content, literalEscape, (match) => tokenFor(`_${match.slice(7)}`)),
+        ),
+      );
+    }
+    if (protectedXml === xml) continue;
+    entry.content = encoder.encode(protectedXml);
+    entry.size = entry.content.byteLength;
+  }
+
+  if (replacements.size === 0) return { bytes, replacements };
+  const protectedBytes = arrayBufferFrom(
+    XLSX.CFB.write(zip, { type: 'array', fileType: 'zip', compression: true }),
+  );
+  return { bytes: new Uint8Array(protectedBytes), prefix, replacements };
+}
+
+function restoreLiteralSpreadsheetEscapes(
+  workbook: XLSX.WorkBook,
+  protectedText: ProtectedWorkbookText,
+): void {
+  if (!protectedText.prefix || protectedText.replacements.size === 0) return;
+  const tokenPattern = new RegExp(`${protectedText.prefix}([0-9a-z]+)Z`, 'gu');
+
+  for (const worksheet of Object.values(workbook.Sheets)) {
+    for (const [address, value] of Object.entries(worksheet)) {
+      if (address.startsWith('!') || !value || value.t !== 's' || typeof value.v !== 'string')
+        continue;
+      const restored = value.v.replace(
+        tokenPattern,
+        (token: string) => protectedText.replacements.get(token) ?? token,
+      );
+      if (restored === value.v) continue;
+      value.v = restored;
+      delete value.h;
+      delete value.w;
+    }
+  }
+}
+
+function encodeSpreadsheetLiteralEscapes(value: string): string {
+  return value.replace(/_([xX])([0-9a-fA-F]{4})_/gu, '_x005F_$1$2_');
+}
+
 function readWorkbook(
   bytes: ArrayBuffer,
   sourceLabel: string,
@@ -108,7 +234,8 @@ function readWorkbook(
   }
   let workbook: XLSX.WorkBook;
   try {
-    workbook = XLSX.read(data, {
+    const protectedText = protectLiteralSpreadsheetEscapes(data);
+    workbook = XLSX.read(protectedText.bytes, {
       type: 'array',
       cellDates: true,
       UTC: true,
@@ -117,6 +244,7 @@ function readWorkbook(
       cellText: false,
       sheetStubs: true,
     });
+    restoreLiteralSpreadsheetEscapes(workbook, protectedText);
   } catch (cause) {
     throw new TypeError(`无法读取工作簿“${sourceLabel}”；文件可能已损坏。请另存为 XLSX 后重试。`, {
       cause,
@@ -139,6 +267,39 @@ function worksheetUsedRange(worksheet: XLSX.WorkSheet): string | undefined {
   return `${columnNumberToLetters(decoded.s.c + 1)}${decoded.s.r + 1}:${columnNumberToLetters(decoded.e.c + 1)}${decoded.e.r + 1}`;
 }
 
+function excelErrorLabel(cell: XLSX.CellObject): string {
+  return XLSX.utils.format_cell(cell) || '未知 Excel 错误';
+}
+
+function rejectExcelErrorsInRange(
+  worksheet: XLSX.WorkSheet,
+  range: ParsedRange,
+  sourceLabel: string,
+): void {
+  const maximumDisplayedErrors = 20;
+  const errors: string[] = [];
+  let errorCount = 0;
+
+  for (let row = range.start.row; row <= range.end.row; row += 1) {
+    for (let column = range.start.column; column <= range.end.column; column += 1) {
+      const cell = worksheet[XLSX.utils.encode_cell({ r: row - 1, c: column - 1 })];
+      if (cell?.t !== 'e') continue;
+      errorCount += 1;
+      if (errors.length < maximumDisplayedErrors) {
+        const address = `${columnNumberToLetters(column)}${row}`;
+        errors.push(`${address}（${excelErrorLabel(cell)}）`);
+      }
+    }
+  }
+
+  if (errorCount === 0) return;
+  const omittedCount = errorCount - errors.length;
+  const omittedSummary = omittedCount > 0 ? `；另有 ${omittedCount} 个未显示` : '';
+  throw new TypeError(
+    `文件“${sourceLabel}”的选定范围内发现 ${errorCount} 个 Excel 错误值，已拒绝导入。错误单元格：${errors.join('、')}${omittedSummary}。`,
+  );
+}
+
 function cellValue(
   worksheet: XLSX.WorkSheet,
   address: ParsedAddress,
@@ -148,7 +309,7 @@ function cellValue(
   if (!cell || cell.t === 'z') return undefined;
   if (cell.t === 'e') {
     throw new TypeError(
-      `文件“${sourceLabel}”单元格 ${columnNumberToLetters(address.column)}${address.row} 含 Excel 错误值，无法安全导入。请先检查原表后重试。`,
+      `文件“${sourceLabel}”单元格 ${columnNumberToLetters(address.column)}${address.row} 含 Excel 错误值（${excelErrorLabel(cell)}），无法安全导入。请先检查原表后重试。`,
     );
   }
   if (cell.f !== undefined) return `=${cell.f}`;
@@ -595,7 +756,7 @@ export function serializeSheetBatchXlsx(
           z: xlsxDateFormat(value),
         };
       } else if (typeof value === 'string') {
-        worksheet[address] = { t: 's', v: value };
+        worksheet[address] = { t: 's', v: encodeSpreadsheetLiteralEscapes(value) };
       } else if (typeof value === 'boolean') {
         worksheet[address] = { t: 'b', v: value };
       } else if (typeof value === 'number' && Number.isFinite(value)) {
@@ -663,6 +824,7 @@ export function readXlsxRange(
   const workbook = readWorkbook(bytes, sourceFile, resolved.maximumBytes);
   const worksheet = getWorksheet(workbook, sheetName);
   const sourceLabel = `${sourceFile} · ${sheetName}!${range.canonical}`;
+  rejectExcelErrorsInRange(worksheet, range, sourceLabel);
   const sourceHeaders = Array.from({ length: columnCount }, (_, index) =>
     toHeader(
       cellValue(
