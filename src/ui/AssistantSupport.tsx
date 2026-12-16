@@ -64,7 +64,6 @@ export function EnvironmentCheck({
     const timer = window.setTimeout(() => controller.abort(), 6000);
     setResult([]);
     const checks = [
-      typeof Office !== 'undefined' ? 'Office.js 已加载' : 'Office.js 未加载',
       'wps' in window || 'Application' in window ? '检测到 WPS 接口' : '未检测到 WPS 接口',
       typeof Worker !== 'undefined' &&
       typeof WebAssembly !== 'undefined' &&

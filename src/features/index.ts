@@ -11,6 +11,7 @@ import { checkRecords } from './check-records/feature';
 import { noticeTemplate } from './notice-template/feature';
 import { normalizeDocumentStyles } from './document-styles/feature';
 import { bidChecklist } from './bid-checklist/feature';
+import { writeFormula, cleanValues } from './sheet-finance/feature';
 
 // 新功能在自己的目录实现，然后在这里注册；界面自动生成入口。
 export const features: readonly FeatureDefinition[] = [
@@ -21,6 +22,8 @@ export const features: readonly FeatureDefinition[] = [
   indentParagraph,
   sumSelection,
   averageSelection,
+  writeFormula,
+  cleanValues,
   inspectSelection,
   autofitColumns,
   wrapCells,

@@ -1,5 +1,4 @@
 import http from 'node:http';
-import https from 'node:https';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { resolve, sep, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,6 +25,10 @@ export function createStaticHandler(root) {
   return async (request, response) => {
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('Cache-Control', 'no-store');
+    response.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:;",
+    );
     if (!/^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(request.headers.host ?? '')) {
       response.writeHead(403).end();
       return;
@@ -91,17 +94,8 @@ export async function startServers(config) {
     });
   }
   try {
-    // Bind only loopback. Office's localhost can resolve to either address family.
+    // The portable WPS add-in and local file tools share one IPv4 loopback origin.
     await listen(http.createServer(handler), config.httpPort, '127.0.0.1');
-    if (config.office) {
-      const options = {
-        cert: await readFile(config.certificatePath),
-        key: await readFile(config.privateKeyPath),
-        minVersion: 'TLSv1.2',
-      };
-      await listen(https.createServer(options, handler), config.httpsPort, '127.0.0.1');
-      await listen(https.createServer(options, handler), config.httpsPort, '::1');
-    }
   } catch (error) {
     for (const server of servers) {
       server.closeAllConnections();
@@ -129,7 +123,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         ? {
             siteDirectory: fileURLToPath(new URL('../site/', import.meta.url)),
             httpPort: 18765,
-            office: false,
           }
         : JSON.parse(await readFile(process.argv[2], 'utf8'));
     const stop = await startServers(config);
@@ -137,7 +130,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       JSON.stringify({
         ready: true,
         httpPort: config.httpPort,
-        httpsPort: config.office ? config.httpsPort : null,
       }),
     );
     let stopping = false;

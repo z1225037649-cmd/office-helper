@@ -1,3 +1,20 @@
+.scenario-group {
+  margin-block: 22px;
+  padding-top: 18px;
+  border-top: 1px solid #dce5df;
+  min-width: 0;
+}
+.scenario-group > h2 {
+  margin: 0 0 8px;
+  color: #244b38;
+  font-size: 1.1em;
+}
+.scenario-description {
+  margin: 0 0 16px;
+  color: #53635a;
+  font-size: 0.95em;
+  line-height: 1.65;
+}
 .support-panel {
   margin: 10px 0;
   border: 1px solid var(--border);

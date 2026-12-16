@@ -23,13 +23,8 @@ const temporary = [];
 async function setup() {
   const root = await mkdtemp(join(tmpdir(), 'office-helper-extended-'));
   temporary.push(root);
-  await mkdir(join(root, 'manifests/office'), { recursive: true });
   await mkdir(join(root, '.local'));
   await writeFile(join(root, '.local/native-token'), 'a'.repeat(48));
-  await writeFile(
-    join(root, 'manifests/office/manifest.xml'),
-    await readFile('manifests/office/manifest.xml'),
-  );
   return root;
 }
 
@@ -167,70 +162,6 @@ describe('扩展专项隔离样本准备（文件测试，不代表宿主通过�
     expect(await readdir(join(root, '.local'))).toEqual(['native-token']);
   });
 
-  it('每个 Office 清单唯一 ID、指定宿主、隔离 URL；准备不生成注册/证书文件', async () => {
-    const root = await setup();
-    const result = await prepareExtendedCheck(root);
-    const manifests = await Promise.all(
-      ['office-text', 'office-sheet'].map((m) =>
-        readFile(join(result.directory, `${m}.xml`), 'utf8'),
-      ),
-    );
-    expect(manifests[0]).toContain('<Host Name="Document" />');
-    expect(manifests[0]).not.toContain('<Host Name="Workbook" />');
-    expect(manifests[1]).not.toContain('<Host Name="Document" />');
-    expect(manifests[1]).toContain('<Host Name="Workbook" />');
-    expect(manifests[0].match(/<Id>(.+)<\/Id>/)[1]).not.toBe(
-      manifests[1].match(/<Id>(.+)<\/Id>/)[1],
-    );
-    for (const xml of manifests) {
-      expect(xml).toContain(`/__extended/${result.run}/office-`);
-      expect(xml).toContain('&amp;token=');
-    }
-    expect(await readdir(root)).toEqual(expect.arrayContaining(['.local', 'manifests', 'output']));
-    expect(await readdir(root)).not.toContain('.office-addin-dev-certs');
-    const list = await readFile(join(result.directory, 'CHECKLIST.md'), 'utf8');
-    for (const text of [
-      'EXPIRED_TASK',
-      'STALE_SELECTION',
-      'unsupported',
-      'ScopeSentinel',
-      '正常 UI',
-      '不点击覆盖',
-      '恢复冲突测试期间始终保持原精确目标选区',
-      '表格保持 ExtendedData!B3:F10',
-      '对整个 B3:F10 再次关闭自动换行',
-      '按页面显示的“确认后快照”手动还原冲突属性',
-      '不要改用单格选区继续',
-    ])
-      expect(list).toContain(text);
-    const sourceExports = list.indexOf('\n6. 原稿阶段');
-    const sourceNotice = list.indexOf('\n7. 通知');
-    const terminal = list.indexOf('\n8. 全选原稿');
-    const manualFiles = list.indexOf('\n9. 仅在第8步成功后');
-    expect(sourceExports).toBeGreaterThan(0);
-    expect(sourceNotice).toBeGreaterThan(sourceExports);
-    expect(terminal).toBeGreaterThan(sourceNotice);
-    expect(manualFiles).toBeGreaterThan(terminal);
-    expect(list.slice(sourceExports, terminal)).toContain(
-      '完成全部原稿自动测试、预览取消、定位、冲突与恢复后',
-    );
-    expect(list.slice(sourceNotice, terminal)).toContain('不关闭再打开、不用 Ctrl+O 重开原稿');
-    for (const text of [
-      '不可返回',
-      '无待处理预览',
-      '无待恢复修改',
-      '无负向验证恢复锁',
-      '无正在执行的操作',
-      '再次严格核对原稿身份、内容和选区',
-      '不再读取宿主',
-      '不能用此阶段挽救旧轮次、重新绑定 sourceId',
-      '严格核验或转换报告失败即停止',
-      '文件核对始终计 manual-required',
-      '总报告始终 acceptance=incomplete',
-    ])
-      expect(list.slice(terminal)).toContain(text);
-  });
-
   it('表格具有偏移矩阵、混合格式、原始打印值、公式、隐藏重复行及第二表哨兵', async () => {
     const result = await prepareExtendedCheck(await setup());
     const config = result.configs.find((c) => c.matrix === 'wps-sheet');
@@ -271,7 +202,7 @@ describe('扩展专项隔离样本准备（文件测试，不代表宿主通过�
     await expect(verifyOutput(config, 'document.saveCopy')).rejects.toThrow('原始样本');
   });
 
-  it.each(['office-sheet', 'wps-sheet'])(
+  it.each(['wps-sheet', 'wps-sheet-peer'])(
     '%s 副本接受 inlineStr 和共享字符串标记，仍只返回 manual-required',
     async (matrix) => {
       const result = await prepareExtendedCheck(await setup());
@@ -556,8 +487,10 @@ describe('扩展专项隔离样本准备（文件测试，不代表宿主通过�
     expect(post.statusCode).toBe(405);
     expect(post.end).toHaveBeenCalledExactlyOnceWith();
     expect(next).not.toHaveBeenCalled();
-    expect(() => createWpsExtendedEntryMiddleware(result.configs.slice(0, 3))).toThrow('唯一');
-    expect(() => createWpsExtendedEntryMiddleware([...result.configs, result.configs[3]])).toThrow(
+    expect(() =>
+      createWpsExtendedEntryMiddleware(result.configs.filter((c) => c.matrix !== 'wps-sheet')),
+    ).toThrow('唯一');
+    expect(() => createWpsExtendedEntryMiddleware([...result.configs, result.configs[1]])).toThrow(
       '唯一',
     );
   });

@@ -1,6 +1,7 @@
 import { analyzeBidChecklist, type BidChecklistCategory } from '../bid-checklist/analyze';
 import { inspectDetails } from './checks';
 import { createSearch, documentNames } from './matching';
+import { parseResidualTerms, scanResidualText } from '../word-tools/residuals';
 import {
   sourceLines,
   type BidSource,
@@ -165,6 +166,7 @@ export function inspectBid(
   response: BidSource,
   materials: BidSource[],
   reference: string,
+  previousTerms: readonly string[] = [],
 ): InspectionItem[] {
   if (!tender.text.trim() && !response.text.trim() && !materials.length)
     throw new TypeError('请添加招标文件、投标文件或证明材料。');
@@ -174,6 +176,31 @@ export function inspectBid(
   const responseLines = sourceLines(response, '投标');
   const evidence = materials.map((material, index) => sourceLines(material, `材料 ${index + 1}`));
   const requests = requirements(tenderLines);
+  const residualTerms = parseResidualTerms(previousTerms);
+  const residuals: InspectionItem[] = [];
+  for (const original of [...responseLines, ...evidence.flat()]) {
+    const hits = scanResidualText(original.text, residualTerms);
+    if (hits.length)
+      residuals.push({
+        category: 'residual',
+        original,
+        attention: true,
+        reason:
+          hits
+            .map(
+              (hit) =>
+                (hit.kind === 'placeholder' ? '占位符' : '旧项目残留词') +
+                '“' +
+                hit.text +
+                '”（第 ' +
+                (hit.startOffset + 1) +
+                '–' +
+                hit.endOffset +
+                ' 字符）',
+            )
+            .join('；') + '。请在交标前逐项核对，本检查不自动修改正文。',
+      });
+  }
   if (requests.length) {
     const findResponse = createSearch(responseLines);
     for (const { item, request } of requests) {
@@ -226,5 +253,6 @@ export function inspectBid(
   return [
     ...requests.map(({ item }) => item),
     ...inspectDetails(tenderLines, responseLines, evidence, reference),
+    ...residuals,
   ];
 }

@@ -20,6 +20,8 @@ export interface WpsSelection {
   Parent?: WpsWorksheet;
   /** Scalar only in the print-copy boundary, where one-cell ranges are required. */
   Formula?: unknown;
+  NumberFormat?: unknown;
+  Interior?: { Color?: number; ColorIndex?: number; Pattern?: number };
   ColumnWidth?: number;
   WrapText?: unknown;
   MergeCells?: boolean | number | null;
@@ -45,6 +47,9 @@ export interface WpsRowRange {
 /** Minimal native cell handle; it stays inside the WPS adapter. */
 export interface WpsSheetCell {
   Value2?: CellValue;
+  Formula?: unknown;
+  NumberFormat?: unknown;
+  Interior?: { Color?: number; ColorIndex?: number; Pattern?: number };
   ColumnWidth?: number;
   WrapText?: boolean | number | null;
   Font?: { Bold?: number | boolean };

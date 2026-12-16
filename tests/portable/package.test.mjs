@@ -7,9 +7,7 @@ import {
   assertPortableOutputsAbsent,
   assertSafePortableContent,
   copyInspectedPortableSite,
-  createPortableManifest,
   inspectPortableSite,
-  populateWorksheetSample,
   portablePackagePaths,
 } from '../../portable/package-policy.mjs';
 import { isPortableSitePath, requiredPortableSiteFiles } from '../../portable/site-policy.mjs';
@@ -210,80 +208,14 @@ test('copying an inspected site never overwrites existing destination files', as
   await assert.rejects(copyInspectedPortableSite(source, target, files), { code: 'EEXIST' });
 });
 
-test('portable manifest uses 1.0.2.2, the independent ID and the portable port', async () => {
-  const original = await readFile(
-    new URL('../../manifests/office/manifest.xml', import.meta.url),
-    'utf8',
-  );
-  const manifest = createPortableManifest(original, '0.2.2');
-  assert.match(manifest, /<Version>1\.0\.2\.2<\/Version>/);
-  assert.match(manifest, /<Id>f5202c69-1f59-4e09-b510-829a3748a31b<\/Id>/);
-  assert.match(manifest, /localhost:18766/);
-  assert.doesNotMatch(manifest, /localhost:3443|开发版/);
-  assert.match(manifest, /平均值.*重复漏填.*打印.*PDF.*通知/);
-  assert.match(original, /<Version>1\.0\.0\.0<\/Version>/);
-});
-
-test('manifest preparation rejects missing or duplicate version and ID targets', () => {
-  for (const original of [
-    '<OfficeApp/>',
-    '<Version>1.0.0.0</Version>',
-    '<Id>26b5f5ec-853a-4c06-9c1c-8ac9ea33421a</Id><Version>1</Version><Version>2</Version>',
-  ])
-    assert.throws(() => createPortableManifest(original, '0.2.2'), /exactly one/);
-});
-
-for (const [label, xml] of [
-  ['self-closing', '<worksheet><sheetData/></worksheet>'],
-  ['empty', '<worksheet><sheetData></sheetData></worksheet>'],
-  ['populated', '<worksheet><sheetData><row r="99"/></sheetData></worksheet>'],
-  ['prefixed', '<x:worksheet xmlns:x="urn:sheet"><x:sheetData/></x:worksheet>'],
-  ['commented decoy', '<worksheet><!--<sheetData/>--><sheetData/></worksheet>'],
-]) {
-  test(`portable Excel sample populates ten addressed cells: ${label}`, () => {
-    const result = populateWorksheetSample(xml);
-    assert.equal((result.match(/<(?:x:)?row\b/g) ?? []).length, 5);
-    assert.equal((result.match(/<(?:x:)?c\b/g) ?? []).length, 10);
-    for (const address of ['A1', 'B1', 'A2', 'B2', 'A3', 'B3', 'A4', 'B4', 'A5', 'B5'])
-      assert.ok(result.includes(`r="${address}"`), address);
-    const values = [...result.matchAll(/<(?:x:)?v>([\d.]+)<\/(?:x:)?v>/g)].map((match) =>
-      Number(match[1]),
-    );
-    assert.deepEqual(values, [120, 85, 45.5, 200]);
-    assert.equal(
-      values.reduce((total, value) => total + value, 0),
-      450.5,
-    );
-    assert.equal(values.reduce((total, value) => total + value, 0) / values.length, 112.625);
-    if (label === 'commented decoy') assert.ok(result.includes('<!--<sheetData/>-->'));
-  });
-}
-
-test('sample dimension updates preserve attributes and ignore comment decoys', () => {
-  const result = populateWorksheetSample(
-    '<worksheet><!--<dimension ref="Z99"/>--><dimension other="keep" ref=\'A1\'></dimension><sheetData/></worksheet>',
-  );
-  assert.match(result, /<!--<dimension ref="Z99"\/>-->/);
-  assert.match(result, /<dimension other="keep" ref="A1:B5"\/>/);
-});
-
-test('missing or ambiguous sample data is rejected', () => {
-  for (const xml of [
-    '<worksheet/>',
-    '<worksheet><!--<sheetData/>--></worksheet>',
-    '<worksheet><sheetData/><sheetData/></worksheet>',
-  ])
-    assert.throws(() => populateWorksheetSample(xml), /exactly one/);
-});
-
 test('package, lockfile and portable instructions agree on the release version', async () => {
   const pkg = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'));
   const lock = JSON.parse(
     await readFile(new URL('../../package-lock.json', import.meta.url), 'utf8'),
   );
   const guide = await readFile(new URL('../../portable/使用说明.txt', import.meta.url), 'utf8');
-  assert.equal(pkg.version, '0.2.7');
-  assert.ok(guide.split(/\r?\n/u)[0].includes(`便携版 ${pkg.version} · 二阶段本机验证包`));
+  assert.equal(pkg.version, '0.3.0');
+  assert.ok(guide.split(/\r?\n/u)[0].includes(`便携版 ${pkg.version} · WPS 专用版`));
   assert.equal(lock.version, pkg.version);
   assert.equal(lock.packages[''].version, pkg.version);
 });

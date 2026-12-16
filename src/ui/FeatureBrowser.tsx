@@ -36,6 +36,8 @@ const featureLabels: Record<string, { label: string; Icon: LucideIcon }> = {
   'paragraph.indent': { label: '首行缩进', Icon: IndentIncrease },
   'sheet.sum': { label: '计算合计', Icon: Sigma },
   'sheet.average': { label: '计算平均值', Icon: Calculator },
+  'sheet.writeFormula': { label: '向导式写公式', Icon: Calculator },
+  'sheet.cleanValues': { label: '清洗选区金额', Icon: Columns3 },
   'selection.inspect': { label: '查看选区', Icon: ScanText },
   'sheet.autofit': { label: '自动调整列宽', Icon: Columns3 },
   'sheet.wrap': { label: '单元格自动换行', Icon: WrapText },
@@ -95,7 +97,7 @@ export function FeatureBrowser({
     (feature) => feature.kinds.includes('sheet') && !feature.kinds.includes('text'),
   );
   const preferredIds = isSheet
-    ? ['sheet.sum', 'sheet.average', 'selection.inspect']
+    ? ['sheet.writeFormula', 'sheet.cleanValues', 'sheet.sum', 'selection.inspect']
     : ['text.enlarge', 'text.bold', 'paragraph.center', 'selection.inspect'];
   const pinnedFeatures = pinnedIds.flatMap((id) => {
     const entry = entries.find(({ feature }) => feature.id === id);

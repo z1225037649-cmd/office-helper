@@ -411,6 +411,7 @@ export function BidTools({ busy }: { busy: boolean }) {
   const [sources, setSources] = useState({ tender: blank, response: blank });
   const [materials, setMaterials] = useState<BidSource[]>([]);
   const [reference, setReference] = useState(today);
+  const [previousTerms, setPreviousTerms] = useState('');
   const [results, setResults] = useState<InspectionItem[]>();
   const [error, setError] = useState('');
   const [activity, setActivity] = useState('');
@@ -569,6 +570,22 @@ export function BidTools({ busy }: { busy: boolean }) {
         <p className="form-note">
           项目名称、编号、公司、日期和报价可按“字段名：内容”填写。数量、单价和合计可连续分行填写，或从带表头的报价表粘贴。人民币大小写请放在同一行或相邻两行。
         </p>
+        <label className="form-field">
+          旧项目名称或残留词（可选，每行一项，最多 30 项）
+          <textarea
+            rows={3}
+            maxLength={3030}
+            value={previousTerms}
+            onChange={(event) => {
+              invalidate();
+              setPreviousTerms(event.target.value);
+            }}
+          />
+        </label>
+        <p className="form-note">
+          自动扫描投标正文和材料中的【填写】、XX公司、待补充、TODO
+          等占位符；旧项目词按原文字面匹配，候选需人工复核。
+        </p>
         <button
           className="primary-button"
           type="button"
@@ -576,7 +593,15 @@ export function BidTools({ busy }: { busy: boolean }) {
           onClick={() => {
             try {
               setError('');
-              setResults(inspectBid(sources.tender, sources.response, materials, reference));
+              setResults(
+                inspectBid(
+                  sources.tender,
+                  sources.response,
+                  materials,
+                  reference,
+                  previousTerms.split(/\r?\n/u),
+                ),
+              );
             } catch (error) {
               setError(message(error));
             }

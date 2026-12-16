@@ -8,6 +8,8 @@ import {
   sheetCleaningRuleLabels,
   type SheetCleaningPreview,
   type SheetCleaningRule,
+  type SheetCleaningFields,
+  type SheetCleaningFieldType,
 } from '../features/sheet-batch/cleaning';
 import { createSheetBatchPlan } from '../features/sheet-batch/consolidate';
 import {
@@ -49,13 +51,16 @@ import type {
 import { mapXlsxRangeColumns } from '../features/sheet-batch/xlsx-mapping';
 import { DuplicateHeaderError, validateSources } from '../features/sheet-batch/validate';
 import { SheetReconcileTool } from './SheetReconcileTool';
+import { BankRulesTool } from './BankRulesTool';
+import { InvoiceImportTool } from './InvoiceImportTool';
 import { backupFiles, downloadFile, rememberFile } from '../services/local-files';
 
 interface BatchInput {
   id: string;
   source: SheetBatchSource;
   size: number;
-  kind: 'csv' | 'xlsx';
+  kind: 'csv' | 'xlsx' | 'invoice';
+  fileCount?: number;
   workbookId?: string;
   selectionId?: string;
 }
@@ -350,6 +355,10 @@ export function SheetBatchTool({
     hasHeader: true,
   });
   const [selectedCleaningRules, setSelectedCleaningRules] = useState<SheetCleaningRule[]>([]);
+  const [cleaningFields, setCleaningFields] = useState<SheetCleaningFields>({});
+  useLayoutEffect(() => {
+    setCleaningFields({});
+  }, [inputs]);
   const [confirmedCleaning, setConfirmedCleaning] = useState<SheetCleaningPreview>();
   const [initialPresets] = useState(() => {
     try {
@@ -408,8 +417,8 @@ export function SheetBatchTool({
     ...new Set([...missingRecordColumns.keyColumns, ...missingRecordColumns.requiredColumns]),
   ];
   const cleaningPreview = useMemo(
-    () => (plan ? previewSheetCleaning(plan, selectedCleaningRules) : undefined),
-    [plan, selectedCleaningRules],
+    () => (plan ? previewSheetCleaning(plan, selectedCleaningRules, cleaningFields) : undefined),
+    [plan, selectedCleaningRules, cleaningFields],
   );
   const cleaningExportSources = useMemo(() => {
     if (!plan || !exportTable || !cleaningPreview?.changes.length) return undefined;
@@ -463,10 +472,11 @@ export function SheetBatchTool({
         cleaningExportSources.log.headers.length,
       )
     : '';
-  const csvCount = inputs.filter(({ kind }) => kind === 'csv').length;
-  const fileCount = csvCount + workbooks.length;
+  const nonWorkbookInputs = inputs.filter(({ kind }) => kind !== 'xlsx');
+  const fileCount =
+    nonWorkbookInputs.reduce((sum, input) => sum + (input.fileCount ?? 1), 0) + workbooks.length;
   const totalBytes =
-    inputs.filter(({ kind }) => kind === 'csv').reduce((sum, item) => sum + item.size, 0) +
+    nonWorkbookInputs.reduce((sum, item) => sum + item.size, 0) +
     workbooks.reduce((sum, item) => sum + item.size, 0);
 
   // The XLSX module may still be loading when the user closes the tool or changes the batch.
@@ -489,6 +499,29 @@ export function SheetBatchTool({
     setPresetNotice('');
     setNeedsReconfirmation(false);
     setStatus('');
+  }
+
+  function addInvoiceSource(source: SheetBatchSource, files: readonly File[]) {
+    if (busy || loading) throw new TypeError('当前批次正在处理，请稍后重试。');
+    if (fileCount + files.length > maximumFiles)
+      throw new TypeError('所有来源合计最多 20 个文件，请减少来源后重试。');
+    const size = files.reduce((sum, file) => sum + file.size, 0);
+    if (totalBytes + size > maximumTotalBytes)
+      throw new TypeError('所有来源文件合计不能超过 50 MB。');
+    const sourceLabel = uniqueLabel(source.sourceLabel, inputs);
+    const input: BatchInput = {
+      id: crypto.randomUUID(),
+      source: { ...source, sourceLabel, provenance: { sourceFile: sourceLabel } },
+      size,
+      fileCount: files.length,
+      kind: 'invoice',
+    };
+    const next = [...inputs, input];
+    checkBatchLimits(next);
+    backupFiles([...files]);
+    setInputs(next);
+    setCleaningFields({});
+    clearConfirmedResult();
   }
 
   function presetMappings(): SheetBatchPresetMapping[] {
@@ -1008,6 +1041,7 @@ export function SheetBatchTool({
 
   function cancelCleaning() {
     setSelectedCleaningRules([]);
+    setCleaningFields({});
     setConfirmedCleaning(undefined);
     setAppliedPresetId(undefined);
     setPresetNotice('');
@@ -1090,6 +1124,12 @@ export function SheetBatchTool({
         aria-label="选择 CSV、TSV 或 XLSX 文件"
         disabled={busy || loading || fileCount >= maximumFiles}
         onChange={(event) => void addFiles(event.currentTarget.files)}
+      />
+      <InvoiceImportTool
+        busy={busy || loading}
+        remainingFiles={maximumFiles - fileCount}
+        remainingBytes={maximumTotalBytes - totalBytes}
+        onAddSource={addInvoiceSource}
       />
       {plan && (
         <div className="sheet-batch-note">
@@ -1431,6 +1471,14 @@ export function SheetBatchTool({
         />
       )}
 
+      {plan && (
+        <BankRulesTool
+          key={'bank-' + inputs.map(({ id }) => id).join(',')}
+          plan={plan}
+          busy={busy || loading}
+        />
+      )}
+
       {plan && analysis && exportTable && (
         <>
           <div className="sheet-batch-summary" role="status">
@@ -1682,7 +1730,7 @@ export function SheetBatchTool({
 
           <section className="sheet-batch-findings" aria-label="选择清洗规则">
             <h3>清洗规则与预览</h3>
-            {(Object.keys(sheetCleaningRuleLabels) as SheetCleaningRule[]).map((rule) => (
+            {(['trim-text-whitespace', 'blank-text-to-empty'] as const).map((rule) => (
               <label key={rule}>
                 <input
                   type="checkbox"
@@ -1693,15 +1741,64 @@ export function SheetBatchTool({
                 {sheetCleaningRuleLabels[rule]}
               </label>
             ))}
+            <fieldset disabled={busy || loading}>
+              <legend>逐列指定金额、日期或编号</legend>
+              <p>
+                只转换明确选择的列。编号文本保留原字样；长数字和前导零不会被猜作金额，Excel
+                日期序列号不会被猜作日期。列类型每批次重新选择，不保存到旧清洗方案。
+              </p>
+              {plan.columns.map((column) => (
+                <label key={column}>
+                  {column}
+                  <select
+                    aria-label={column + ' 清洗字段类型'}
+                    value={cleaningFields[column] ?? ''}
+                    onChange={(event) => {
+                      const value = event.currentTarget.value as SheetCleaningFieldType | '';
+                      setCleaningFields((current) => ({
+                        ...current,
+                        [column]: value || undefined,
+                      }));
+                      clearConfirmedResult();
+                    }}
+                  >
+                    <option value="">不转换类型</option>
+                    <option value="amount">金额 → 数值</option>
+                    <option value="date">日期 → 年-月-日文本</option>
+                    <option value="identifier">编号 → 文本</option>
+                  </select>
+                </label>
+              ))}
+            </fieldset>
             {cleaningPreview && (
               <>
-                {selectedCleaningRules.length === 0 ? (
+                {selectedCleaningRules.length === 0 &&
+                !Object.values(cleaningFields).some(Boolean) ? (
                   <p>尚未选择清洗规则。</p>
                 ) : (
                   <p>
                     预览 {cleaningPreview.changes.length.toLocaleString()}{' '}
                     项变化；原始输入保持不变。
                   </p>
+                )}
+                {cleaningPreview.issues.length > 0 && (
+                  <>
+                    <p role="alert">
+                      {cleaningPreview.issues.length} 项无法安全转换，已保留原值。请核对以下前 30
+                      项。
+                    </p>
+                    <ul>
+                      {cleaningPreview.issues.slice(0, 30).map((issue, index) => (
+                        <li key={index}>
+                          <strong>
+                            {issue.sourceLabel} · 原记录 {issue.originalRecordNumber} ·{' '}
+                            {issue.columnName}
+                          </strong>
+                          <span>{issue.message}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
                 )}
                 {cleaningPreview.changes.length > 0 && (
                   <ul>

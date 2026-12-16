@@ -146,11 +146,7 @@ const BUSINESS_FIELDS = [
 ] as const;
 
 export function isBidBoundaryHost(host: HostAdapter): boolean {
-  return (
-    import.meta.env.DEV &&
-    host.info.kind === 'text' &&
-    (host.info.id === 'office' || host.info.id === 'wps')
-  );
+  return import.meta.env.DEV && host.info.kind === 'text' && host.info.id === 'wps';
 }
 
 function notify(host: HostAdapter): void {

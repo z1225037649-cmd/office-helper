@@ -29,7 +29,7 @@ export function parseAcceptanceSnapshotLink(
   if (current.getAll('host').length > 1 || current.getAll('kind').length > 1) return;
   const host = current.get('host') ?? 'mock';
   const kind = current.get('kind');
-  if (!['mock', 'wps', 'office'].includes(host)) return;
+  if (!['mock', 'wps'].includes(host)) return;
   if (host === 'wps' && kind !== 'text' && kind !== 'sheet') return;
   const next = new URLSearchParams({ host });
   if (host === 'wps') next.set('kind', kind!);

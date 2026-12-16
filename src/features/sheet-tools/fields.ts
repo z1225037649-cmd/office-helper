@@ -32,12 +32,16 @@ function halfWidth(text: string) {
   );
 }
 
-function normalizedDate(value: SheetCellValue): string | undefined {
+/** Calendar dates only; numeric spreadsheet serials and arbitrary IDs are never guessed. */
+export function parseSheetDate(value: SheetCellValue): string | undefined {
   if (value instanceof Date) {
     if (Number.isFinite(value.getTime())) return value.toISOString().slice(0, 10);
     return undefined;
   }
-  const text = halfWidth(display(value)).trim();
+  if (typeof value !== 'string') return undefined;
+  const text = halfWidth(value)
+    .replace(/[ \t\u00a0\u202f]/gu, '')
+    .trim();
   const match = /^(\d{4})([-./])(\d{1,2})\2(\d{1,2})$/u.exec(text);
   const parts = match
     ? [match[1], match[3], match[4]]
@@ -57,16 +61,56 @@ function normalizedDate(value: SheetCellValue): string | undefined {
 }
 
 function normalizedAmount(text: string): string | undefined {
-  const match = /^([+-]?)(?:[¥￥]?)((?:\d{1,3}(?:,\d{3})+|\d+))(?:\.(\d{1,2}))?元?$/u.exec(text);
+  const match = /^([+-]?)(?:[¥￥]?)((?:\d{1,3}(?:,\d{3})+|\d+))(?:\.(\d{1,2}))?元?$/u.exec(
+    halfWidth(text)
+      .replace(/[ \t\u00a0\u202f]/gu, '')
+      .trim(),
+  );
   if (!match) return undefined;
   const integer = match[2]!.replaceAll(',', '').replace(/^0+(?=\d)/u, '');
   return `${match[1] === '-' ? '-' : ''}${integer}.${(match[3] ?? '').padEnd(2, '0')}`;
 }
 
+export interface ParsedSheetAmount {
+  readonly normalized: string;
+  readonly cents: bigint;
+  readonly value: number;
+}
+
+/**
+ * Strict parser shared by batch and live WPS cleaning. Long or leading-zero IDs,
+ * exponent notation and amounts that cannot retain exact cents stay unchanged.
+ * The older field cleaner intentionally keeps its arbitrary-precision text output.
+ */
+export function parseSheetAmount(value: SheetCellValue): ParsedSheetAmount | undefined {
+  if (typeof value !== 'string' && typeof value !== 'number') return undefined;
+  if (typeof value === 'number' && !Number.isFinite(value)) return undefined;
+  const text = halfWidth(String(value))
+    .replace(/[ \t\u00a0\u202f]/gu, '')
+    .trim();
+  const digits = /^[+-]?[¥￥]?(\d[\d,]*)(?:\.\d{1,2})?元?$/u.exec(text)?.[1]?.replaceAll(',', '');
+  if (!digits || digits.length > 15 || (digits.length > 1 && digits.startsWith('0')))
+    return undefined;
+  let normalized = normalizedAmount(text);
+  if (!normalized) return undefined;
+  const cents = BigInt(normalized.replace('.', ''));
+  if (cents > BigInt(Number.MAX_SAFE_INTEGER) || cents < BigInt(Number.MIN_SAFE_INTEGER))
+    return undefined;
+  if (cents === 0n) normalized = '0.00';
+  const number = Number(normalized);
+  if (
+    !Number.isFinite(number) ||
+    number.toFixed(2) !== normalized ||
+    normalizedAmount(String(number)) !== normalized
+  )
+    return undefined;
+  return { normalized, cents, value: number };
+}
+
 export function validId(text: string) {
   if (
     !/^[1-9]\d{16}[\dXx]$/u.test(text) ||
-    !normalizedDate(text.slice(6, 14)) ||
+    !parseSheetDate(text.slice(6, 14)) ||
     text.slice(14, 17) === '000'
   )
     return false;
@@ -91,7 +135,7 @@ export function prepareFieldCleaning(
       case 'trim':
         return typeof value === 'string' ? text.trim() : value;
       case 'date':
-        return normalizedDate(value);
+        return parseSheetDate(value);
       case 'mobile': {
         const digits = halfWidth(text)
           .replace(/[\s-]/gu, '')
@@ -176,7 +220,7 @@ export function checkField(
       case 'mobile':
         return mobileFormat.test(text) ? '' : '请核对手机号格式';
       case 'date':
-        return normalizedDate(value) ? '' : '请核对年月日及分隔符';
+        return parseSheetDate(value) ? '' : '请核对年月日及分隔符';
       case 'amount':
         return normalizedAmount(text) ? '' : '请核对金额、千位分隔或小数位数';
       case 'range':

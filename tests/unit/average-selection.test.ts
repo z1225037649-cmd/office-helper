@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
-import { transformWithEsbuild } from 'vite';
+import { build } from 'esbuild';
 import type { CellType, CellValue, SelectionSnapshot } from '../../src/core/contracts';
 import { FeatureRegistry } from '../../src/core/registry';
 import { features } from '../../src/features';
@@ -190,9 +190,13 @@ describe('平均值指令只接受完整的单步查询', () => {
   it('重复目标和长无效请求有界拒绝，不产生指数回溯', async () => {
     // Isolate the actual parser in a worker so a backtracking regression can be
     // terminated instead of hanging the test runner's own JavaScript thread.
-    const source = await readFile(new URL('../../src/services/intent.ts', import.meta.url), 'utf8');
-    const compiled = await transformWithEsbuild(source, 'intent.ts', {
-      loader: 'ts',
+    // A data URL has no filesystem base, so include the parser's real dependencies.
+    const compiled = await build({
+      entryPoints: [fileURLToPath(new URL('../../src/services/intent.ts', import.meta.url))],
+      bundle: true,
+      write: false,
+      format: 'esm',
+      platform: 'node',
       target: 'es2022',
     });
     const worker = new Worker(
@@ -207,7 +211,7 @@ describe('平均值指令只接受完整的单步查询', () => {
       {
         eval: true,
         workerData: {
-          moduleUrl: `data:text/javascript;base64,${Buffer.from(compiled.code).toString('base64')}`,
+          moduleUrl: `data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0]!.contents).toString('base64')}`,
           inputs: [
             `${'选中数字'.repeat(30)}平均值x`,
             `${'选中数字'.repeat(10000)}平均值x`,

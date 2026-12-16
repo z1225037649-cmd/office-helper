@@ -9,7 +9,10 @@ import { join } from 'node:path';
 import JSZip from 'jszip';
 import { createStaticHandler, startServers } from '../../portable/server.mjs';
 
-test('local Office operations check the client, file and options and release the queue after failure', async (t) => {
+const offlineCsp =
+  "default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:;";
+
+test('local WPS operations check the client, file and options and release the queue after failure', async (t) => {
   const server = http.createServer(createStaticHandler('.'));
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
   t.after(() => {
@@ -99,6 +102,7 @@ test('portable server serves built assets only and rejects hostile requests', as
   const request = (path, options = {}) =>
     new Promise((ok, fail) => {
       const req = http.request({ host: '127.0.0.1', port, path, ...options }, (response) => {
+        assert.equal(response.headers['content-security-policy'], offlineCsp);
         let body = '';
         response.on('data', (data) => (body += data));
         response.on('end', () =>
@@ -109,7 +113,7 @@ test('portable server serves built assets only and rejects hostile requests', as
       req.end();
     });
   try {
-    assert.equal((await request('/?host=office')).body, '<h1>Helper</h1>');
+    assert.equal((await request('/?host=wps')).body, '<h1>Helper</h1>');
     assert.equal((await request('/assets/app.js')).status, 200);
     for (const [name, type] of readers) {
       const path = `/assets/readers/${name}`;
@@ -163,7 +167,7 @@ test('a port conflict leaves the existing service intact', async () => {
   await new Promise((ok) => occupied.listen(0, '127.0.0.1', ok));
   const port = occupied.address().port;
   try {
-    await assert.rejects(startServers({ siteDirectory: '.', httpPort: port, office: false }), {
+    await assert.rejects(startServers({ siteDirectory: '.', httpPort: port }), {
       code: 'EADDRINUSE',
     });
     assert.equal(await (await fetch(`http://127.0.0.1:${port}`)).text(), 'existing');
@@ -233,6 +237,7 @@ test(
     });
     assert.equal(ready.ready, true);
     assert.equal(ready.httpPort, port);
+    assert.equal('httpsPort' in ready, false);
     assert.equal(
       (await (await fetch(`http://127.0.0.1:${port}/health`)).json()).product,
       'office-helper-portable',

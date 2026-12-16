@@ -319,3 +319,42 @@ describe('复核输出与材料库', () => {
     expect(() => readLibrary(storage)).toThrow('无法识别');
   });
 });
+
+describe('交标占位和旧项目词', () => {
+  it('扫描投标与材料，招标模板内的填写提示不误报为投标问题，报告可导出', () => {
+    const results = inspectBid(
+      { fileName: '招标.txt', text: '【填写投标人】' },
+      { fileName: '投标.txt', text: '项目名称：旧项目甲\nXX公司 TODO' },
+      [{ fileName: '证明.txt', text: '待补充' }],
+      '2026-12-16',
+      ['旧项目甲'],
+    ).filter((item) => item.category === 'residual');
+    expect(results).toHaveLength(3);
+    expect(results.map((item) => item.original.line)).toEqual([1, 2, 1]);
+    expect(results[0]?.reason).toContain('第 6–9 字符');
+    expect(results[2]?.original.source).toBe('材料 1 · 证明.txt');
+    expect(bidExport('report', results, {}).rows.map((row) => row[0])).toEqual(
+      Array(3).fill('交标占位与残留'),
+    );
+  });
+  it('自定义词是原样匹配并限制数量，保留正常公司与单词', () => {
+    const results = inspectBid(
+      { fileName: '', text: '' },
+      { fileName: '投标.txt', text: '星甲公司，TODOList 合格。a+b' },
+      [],
+      '2026-12-16',
+      ['a+b'],
+    );
+    expect(results.filter((item) => item.category === 'residual')).toHaveLength(1);
+    expect(results.find((item) => item.category === 'residual')?.reason).toContain('a+b');
+    expect(() =>
+      inspectBid(
+        { fileName: '', text: '正文' },
+        { fileName: '', text: '' },
+        [],
+        '2026-12-16',
+        Array.from({ length: 31 }, (_, i) => '项目' + i),
+      ),
+    ).toThrow('最多 30');
+  });
+});

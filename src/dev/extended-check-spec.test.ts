@@ -9,7 +9,7 @@ import {
   type ExtendedConfig,
 } from './extended-check-spec';
 
-function config(host: 'office' | 'wps', kind: 'text' | 'sheet', legacy = false): ExtendedConfig {
+function config(host: 'wps', kind: 'text' | 'sheet', legacy = false): ExtendedConfig {
   const run = 'b'.repeat(32);
   const matrix = `${host}-${kind}` as const;
   const extension = kind === 'text' ? 'docx' : 'xlsx';
@@ -40,18 +40,17 @@ function config(host: 'office' | 'wps', kind: 'text' | 'sheet', legacy = false):
 
 describe('只从原已核验配置派生同轮唯一 peer', () => {
   it.each([
-    ['office', 'text'],
-    ['office', 'sheet'],
     ['wps', 'text'],
     ['wps', 'sheet'],
-  ] as const)('%s-%s 只能派生另一 host 的同类型专用样本', (host, kind) => {
+  ] as const)('%s-%s 只能派生另一个 WPS 同类型专用样本', (host, kind) => {
     const source = config(host, kind);
     const before = structuredClone(source);
     const peer = peerFixtureConfig(source);
     expect(() => assertExtendedConfig(peer)).not.toThrow();
     expect(peer.run).toBe(source.run);
     expect(peer.kind).toBe(source.kind);
-    expect(peer.host).toBe(host === 'wps' ? 'office' : 'wps');
+    expect(peer.host).toBe('wps');
+    expect(peer.matrix).toBe(source.matrix + '-peer');
     expect(peer.fixturePath).toBe(
       `C:\\workspace\\output\\native\\extended\\${source.run}\\fixtures\\${peer.matrix}\\${peer.fileName}`,
     );

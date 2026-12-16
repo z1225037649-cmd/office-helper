@@ -22,7 +22,7 @@ import {
   type ExtendedConfig,
 } from './extended-check-spec';
 
-function config(kind: 'text' | 'sheet', host: 'office' | 'wps' = 'wps'): ExtendedConfig {
+function config(kind: 'text' | 'sheet', host: 'wps' = 'wps'): ExtendedConfig {
   const run = 'a'.repeat(32);
   const matrix = `${host}-${kind}` as const;
   const directory = `C:\\workspace\\output\\native\\extended\\${run}`;
@@ -182,7 +182,7 @@ class ProbeHost implements HostAdapter {
   }
 }
 
-async function setup(kind: 'text' | 'sheet' = 'sheet', hostName: 'office' | 'wps' = 'wps') {
+async function setup(kind: 'text' | 'sheet' = 'sheet', hostName: 'wps' = 'wps') {
   const c = config(kind, hostName);
   const host = new ProbeHost(c);
   const report = vi.fn(async (_stage: string, _details: Record<string, unknown>) => {});
@@ -197,7 +197,7 @@ async function setup(kind: 'text' | 'sheet' = 'sheet', hostName: 'office' | 'wps
   return { c, host, report, local, observer, session };
 }
 
-async function checkedRecords(hostName: 'office' | 'wps' = 'wps') {
+async function checkedRecords(hostName: 'wps' = 'wps') {
   const item = await setup('sheet', hostName);
   await item.session.action(() => item.session.prepare('sheet.checkRecords'));
   await item.session.action(() => item.session.confirm());
@@ -228,37 +228,6 @@ describe('同轮跨文件负向 probe 与原快照恢复锁', () => {
     },
   );
 
-  it.each(['text', 'sheet'] as const)(
-    'Office %s 明确未尝试 runner，汇总不计 STALE 自动通过',
-    async (kind) => {
-      const { session, host, report, observer } = await setup(kind, 'office');
-      await session.action(() => session.prepare('document.saveCopy'));
-      host.switchToPeer();
-      const execute = vi.spyOn(TaskRunner.prototype, 'execute');
-      await session.action(() => session.switchFileStale());
-      expect(execute).not.toHaveBeenCalled();
-      expect(observer.readPeer).not.toHaveBeenCalled();
-      expect(host.apply).not.toHaveBeenCalled();
-      expect(report).toHaveBeenLastCalledWith(
-        'extended-case',
-        expect.objectContaining({
-          status: 'manual-required',
-          runnerAttempted: false,
-          countsAsStalePass: false,
-        }),
-      );
-      await session.summary();
-      expect(report).toHaveBeenLastCalledWith(
-        'extended-summary',
-        expect.objectContaining({
-          acceptance: 'incomplete',
-          recovery: expect.any(Object),
-          stalePolicy: expect.stringContaining('人工说明不计 STALE_SELECTION 通过'),
-        }),
-      );
-    },
-  );
-
   it.each(['other-run', 'wrong-matrix', 'wrong-name', 'same-identity', 'wrong-kind'] as const)(
     '拒绝 %s，预检失败不能伪造 runner 的 STALE',
     async (mismatch) => {
@@ -268,7 +237,7 @@ describe('同轮跨文件负向 probe 与原快照恢复锁', () => {
       if (mismatch === 'other-run')
         host.native.path = host.native.path.replaceAll('a'.repeat(32), 'b'.repeat(32));
       if (mismatch === 'wrong-matrix')
-        host.native.text = host.native.text!.replace('office-text', 'wps-text');
+        host.native.text = host.native.text!.replace('wps-text-peer', 'wps-text');
       if (mismatch === 'wrong-name')
         host.activeConfig = { ...host.activeConfig, fileName: 'other.docx' };
       if (mismatch === 'same-identity') host.documentId = 'original-source';
@@ -390,7 +359,7 @@ describe('同轮跨文件负向 probe 与原快照恢复锁', () => {
 });
 
 describe('仅 D6 受控编辑的原报告定位负向 probe', () => {
-  it.each(['office', 'wps'] as const)(
+  it.each(['wps'] as const)(
     '%s 真实 runner.locate 将原报告交给宿主快照校验，拒绝后数据与当前选区保持原样',
     async (hostName) => {
       const { host, session } = await checkedRecords(hostName);

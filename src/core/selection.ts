@@ -25,6 +25,7 @@ export function selectionKey(selection: SelectionSnapshot): string {
     selection.rowScope,
     selection.sheetLayout,
     selection.printSettings,
+    selection.sheetWrite,
   ]);
 }
 

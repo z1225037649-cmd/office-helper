@@ -12,13 +12,12 @@ import type {
   TaskResult,
   UndoEntry,
 } from './contracts';
-import { isExtendedPlan, MAX_UNDO_STEPS } from './contracts';
-import { headingSelectionDiagnostic } from './document-style-diagnostic';
+import { isExtendedPlan, isSheetFinancePlan, MAX_UNDO_STEPS } from './contracts';
+import { validateSheetFinancePlan } from '../features/sheet-finance/model';
 import { HelperError, UndoReadbackMismatch, userMessage } from './errors';
 import { validateExtendedPlan } from './extended-actions';
 import { FeatureRegistry } from './registry';
 import { assertSameSelection, assertSelectionLimit } from './selection';
-import { isExcelSelectionReadUnavailable } from './selection-read-failure';
 import { validateTextPlan } from './text-format';
 import {
   BID_BOUNDARY_FEATURE,
@@ -68,6 +67,10 @@ function recoveryScope(plan: ActionPlan): string {
       return '选区首行各格的粗体状态';
     case 'sheet.print':
       return '打印区域、方向与缩放设置';
+    case 'sheet.writeFormula':
+      return '当前单元格的原值、公式和格式';
+    case 'sheet.cleanValues':
+      return '金额原值、公式、数字格式及涉及列的列宽';
     default:
       return '本次操作修改的属性';
   }
@@ -263,27 +266,7 @@ export class TaskRunner {
   }
 
   private async readPreflight(task: PendingTask, options?: SelectionReadOptions) {
-    try {
-      // Only read failures can be classified as safe preflight errors.
-      return await readBidBoundarySelection(
-        this.host,
-        task.featureId,
-        'execute-preflight',
-        options,
-      );
-    } catch (error) {
-      if (
-        this.host.info.id === 'office' &&
-        this.host.info.kind === 'sheet' &&
-        task.selection.kind === 'sheet' &&
-        isExcelSelectionReadUnavailable(error)
-      )
-        throw new HelperError(
-          'STALE_SELECTION',
-          '当前选区无法核验，本次尚未执行。请回到原文件，重新选择单一区域并重新预览。',
-        );
-      throw error;
-    }
+    return readBidBoundarySelection(this.host, task.featureId, 'execute-preflight', options);
   }
 
   async execute(id: string, options: { backupFile?: boolean } = {}): Promise<TaskResult> {
@@ -306,23 +289,7 @@ export class TaskRunner {
           pendingAfter: this.pending.has(id),
           readSnapshot: current,
         });
-      try {
-        assertSameSelection(task.selection, current);
-      } catch (error) {
-        if (
-          import.meta.env.DEV &&
-          this.host.info.id === 'office' &&
-          task.plan.type === 'text.documentStyles' &&
-          error instanceof HelperError &&
-          error.code === 'STALE_SELECTION'
-        )
-          throw new HelperError(
-            error.code,
-            error.message +
-              headingSelectionDiagnostic(task.selection, current, 'runner-pre-execute'),
-          );
-        throw error;
-      }
+      assertSameSelection(task.selection, current);
       let message: string;
       let outcome: TaskResult['outcome'] = 'completed';
       let location: string | undefined;
@@ -537,7 +504,8 @@ export class TaskRunner {
       }
       return;
     }
-    if (isExtendedPlan(plan)) validateExtendedPlan(plan);
+    if (isSheetFinancePlan(plan)) validateSheetFinancePlan(plan, selection);
+    else if (isExtendedPlan(plan)) validateExtendedPlan(plan);
     else validateTextPlan(plan);
     if (!this.host.info.capabilities.includes(plan.type))
       throw new HelperError('UNAVAILABLE', '当前版本暂不能执行这个格式操作。');

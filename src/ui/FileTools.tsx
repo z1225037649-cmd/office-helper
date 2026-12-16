@@ -344,11 +344,11 @@ function FileOperation({
                   setOriginalLayout(event.target.checked);
                 }}
               />
-              使用本机 Word / Excel 保留原版式
+              使用本机 WPS 文字 / WPS 表格保留原版式
             </label>
             <p>
               {originalLayout
-                ? '在本机用 Microsoft Office 导出 DOCX 和 XLSX，保留插图、图表和打印布局。Excel 按工作簿的打印区域导出。其他格式使用本地排版。'
+                ? '在本机用 WPS 文字和 WPS 表格导出 DOCX 和 XLSX，保留插图、图表和打印布局。表格按工作簿的打印区域导出。其他格式使用本地排版。'
                 : 'DOCX 正文、可见表格和文本会重新排版，可搜索和复制文字。Word 普通表格最多保留 8 列的行列结构，复杂表格按段落排列。图片单独成页。'}
             </p>
           </>

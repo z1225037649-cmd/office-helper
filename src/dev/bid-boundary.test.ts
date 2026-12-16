@@ -22,7 +22,7 @@ import {
 
 function setup() {
   const host = new MockAdapter('text');
-  host.info.id = 'office';
+  host.info.id = 'wps';
   const snapshot: SelectionSnapshot = {
     documentId: 'session:https://example.test/bid.docx',
     documentName: 'bid.docx',
@@ -114,7 +114,7 @@ describe('DEV BID 同次读取采集', () => {
     expect(enable()).toBe(false);
     await collect();
     expect(getBidBoundaryView(host).json).toBe('');
-    host.info.id = 'office';
+    host.info.id = 'wps';
     host.info.kind = 'sheet';
     expect(enable()).toBe(false);
     await collect();
@@ -341,7 +341,7 @@ describe('DEV BID 缓存业务状态观察', () => {
     expect(captureBidBoundaryToken(host, BID_BOUNDARY_FEATURE)).toEqual({});
     host.info.id = 'mock';
     expect(captureBidBoundaryToken(host, BID_BOUNDARY_FEATURE)).toBeUndefined();
-    host.info.id = 'office';
+    host.info.id = 'wps';
     Object.defineProperty(host, 'info', { get: info });
     expect(() => captureBidBoundaryToken(host, BID_BOUNDARY_FEATURE)).not.toThrow();
     expect(info).toHaveBeenCalledTimes(1);
@@ -481,69 +481,64 @@ describe('DEV BID 缓存业务状态观察', () => {
     },
   );
 
-  it.each(['office', 'wps'] as const)(
-    '%s逐次记录实际stage与缓存值，schema v2独立计数且不制造读取',
-    (id) => {
-      vi.stubEnv('DEV', true);
-      const { host, enable, read } = setup();
-      host.info.id = id;
-      enable();
-      const apply = vi.spyOn(host, 'apply');
-      const undo = vi.spyOn(host, 'undo');
-      const before = getBidBoundaryView(host);
-      for (const stage of stages)
-        recordBidBoundaryBusiness(host, BID_BOUNDARY_FEATURE, 'bid.docx', {
-          stage,
-          sessionToken: captureBidBoundaryToken(host, BID_BOUNDARY_FEATURE),
-          taskId: 'actual-task',
-          pendingBefore: stage === 'pending-cancelled',
-          pendingAfter: false,
-          ...(stage === 'form-state' ? { checkpoint: 'materials-imported' as const } : {}),
-          ...(stage === 'pending-cancelled' ? { reason: 'defer' as const } : {}),
-          ...(stage === 'executed'
-            ? {
-                result: { message: '实际结果', outcome: 'completed' as const, canUndo: false },
-                historyCount: 3,
-                canUndo: false,
-              }
-            : {}),
-        });
-      const view = getBidBoundaryView(host);
-      const exported = JSON.parse(view.json);
-      expect(exported.schema).toBe('bid-boundary-v2');
-      expect(exported.events).toEqual([]);
-      expect(view).toMatchObject({
-        eventCount: 0,
-        businessEventCount: stages.length,
-        stage: before.stage,
-        status: before.status,
-        sessionId: '',
-        documentUrl: '',
+  it.each(['wps'] as const)('%s逐次记录实际stage与缓存值，schema v2独立计数且不制造读取', (id) => {
+    vi.stubEnv('DEV', true);
+    const { host, enable, read } = setup();
+    host.info.id = id;
+    enable();
+    const apply = vi.spyOn(host, 'apply');
+    const undo = vi.spyOn(host, 'undo');
+    const before = getBidBoundaryView(host);
+    for (const stage of stages)
+      recordBidBoundaryBusiness(host, BID_BOUNDARY_FEATURE, 'bid.docx', {
+        stage,
+        sessionToken: captureBidBoundaryToken(host, BID_BOUNDARY_FEATURE),
+        taskId: 'actual-task',
+        pendingBefore: stage === 'pending-cancelled',
+        pendingAfter: false,
+        ...(stage === 'form-state' ? { checkpoint: 'materials-imported' as const } : {}),
+        ...(stage === 'pending-cancelled' ? { reason: 'defer' as const } : {}),
+        ...(stage === 'executed'
+          ? {
+              result: { message: '实际结果', outcome: 'completed' as const, canUndo: false },
+              historyCount: 3,
+              canUndo: false,
+            }
+          : {}),
       });
-      expect(exported.businessEvents.map((event: { stage: string }) => event.stage)).toEqual(
-        stages,
-      );
-      for (const [order, event] of exported.businessEvents.entries()) {
-        expect(event).toMatchObject({
-          order,
-          source: 'business-state',
-          documentName: 'bid.docx',
-          taskId: 'actual-task',
-          readEventOrder: null,
-          pendingAfter: false,
-        });
-        expect(event.capturedAt).toMatch(/^\d{4}-\d\d-\d\dT/u);
-      }
-      expect(exported.businessEvents.at(-1)).toMatchObject({
-        result: { message: '实际结果', outcome: 'completed', canUndo: false },
-        historyCount: 3,
-        canUndo: false,
+    const view = getBidBoundaryView(host);
+    const exported = JSON.parse(view.json);
+    expect(exported.schema).toBe('bid-boundary-v2');
+    expect(exported.events).toEqual([]);
+    expect(view).toMatchObject({
+      eventCount: 0,
+      businessEventCount: stages.length,
+      stage: before.stage,
+      status: before.status,
+      sessionId: '',
+      documentUrl: '',
+    });
+    expect(exported.businessEvents.map((event: { stage: string }) => event.stage)).toEqual(stages);
+    for (const [order, event] of exported.businessEvents.entries()) {
+      expect(event).toMatchObject({
+        order,
+        source: 'business-state',
+        documentName: 'bid.docx',
+        taskId: 'actual-task',
+        readEventOrder: null,
+        pendingAfter: false,
       });
-      expect(read).not.toHaveBeenCalled();
-      expect(apply).not.toHaveBeenCalled();
-      expect(undo).not.toHaveBeenCalled();
-    },
-  );
+      expect(event.capturedAt).toMatch(/^\d{4}-\d\d-\d\dT/u);
+    }
+    expect(exported.businessEvents.at(-1)).toMatchObject({
+      result: { message: '实际结果', outcome: 'completed', canUndo: false },
+      historyCount: 3,
+      canUndo: false,
+    });
+    expect(read).not.toHaveBeenCalled();
+    expect(apply).not.toHaveBeenCalled();
+    expect(undo).not.toHaveBeenCalled();
+  });
 
   it('材料原文、响应、说明与显示摘要各保留完整LF/TAB/代理字符并冻结克隆', () => {
     vi.stubEnv('DEV', true);

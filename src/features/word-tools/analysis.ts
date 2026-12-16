@@ -1,5 +1,9 @@
 import { suggestDocxTemplateRole } from '../document-template/authoring';
+import type { DocxTemplateProfile } from '../document-template/generic-profile';
+import { auditAgainstTemplate } from './baseline-audit';
 import { all, attr, child, paragraphStyle, paragraphText, type WordDocument } from './package';
+import { parseResidualTerms, scanResidualText } from './residuals';
+import { normalizePunctuationAndWhitespace } from './text-cleaning';
 
 export interface ParagraphInfo {
   node: Element;
@@ -114,7 +118,7 @@ function formatAttributes(info: ParagraphInfo) {
   };
 }
 
-export function auditReport(doc: WordDocument) {
+export function auditReport(doc: WordDocument, profile?: DocxTemplateProfile) {
   const rows = analyze(doc)
     .filter((row) => row.text.trim())
     .map((info) => ({ info, attrs: formatAttributes(info) }));
@@ -133,7 +137,7 @@ export function auditReport(doc: WordDocument) {
   const findings: string[] = [];
   for (const { info, attrs } of rows) {
     const issues: string[] = [];
-    for (const [name, value] of Object.entries(attrs)) {
+    for (const [name, value] of Object.entries(profile ? {} : attrs)) {
       const expected = common.get(`${info.role}/${name}`);
       if (value.includes('、')) issues.push(`段内${name}混用（${value}）`);
       else if (value !== expected) issues.push(`${name}为 ${value}，同类常见 ${expected}`);
@@ -146,13 +150,51 @@ export function auditReport(doc: WordDocument) {
       issues.push('标点混用或连续标点');
     if (/^[ \t\u3000]|[ \t\u3000]$|[ \u3000]{2,}|[ \u3000][，。；：！？]/u.test(info.text))
       issues.push('开头、末尾、连续或标点前空格');
+    if (normalizePunctuationAndWhitespace(info.text).text !== info.text)
+      issues.push('可预览清洗中文标点或多余空格');
     if (issues.length)
       findings.push(
         `第 ${info.index + 1} 段 · ${roleLabel(info)} · ${issues.join('；')}\n${info.text}`,
       );
   }
   return [
-    `核对 ${rows.length} 个非空段落，${findings.length} 段需复核。按同类段落的直接属性比较，出现次数相同取首项。继承样式和实际字体请在 Word 核对。`,
+    ...(profile
+      ? auditAgainstTemplate(
+          doc,
+          rows.map(({ info }) => info),
+          profile,
+        )
+      : []),
+    `核对 ${rows.length} 个非空段落，${findings.length} 段需复核。${profile ? '另查标点与空格问题。' : '按同类段落的直接属性比较，出现次数相同取首项。'}继承样式和实际字体请在 WPS 核对。`,
+    ...findings,
+  ];
+}
+
+export function residualReport(doc: WordDocument, previousTerms: readonly string[] = []) {
+  const terms = parseResidualTerms(previousTerms);
+  const findings: string[] = [];
+  for (const [index, paragraph] of doc.paragraphs.entries()) {
+    const text = paragraphText(paragraph);
+    for (const hit of scanResidualText(text, terms))
+      findings.push(
+        '第 ' +
+          (index + 1) +
+          ' 段，第 ' +
+          (hit.startOffset + 1) +
+          '–' +
+          hit.endOffset +
+          ' 字符 · ' +
+          (hit.kind === 'placeholder' ? '占位符' : '旧项目残留词') +
+          '“' +
+          hit.text +
+          '”\n' +
+          text,
+      );
+  }
+  return [
+    '交标残留扫描：' +
+      findings.length +
+      ' 处候选。仅检查主文档正文及表格文字，不修改文件；页眉、页脚、图片及修订删除内容请另行核对。',
     ...findings,
   ];
 }

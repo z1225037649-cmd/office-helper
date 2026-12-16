@@ -10,7 +10,8 @@ import type {
   TextActionPlan,
 } from '../../core/contracts';
 import { HelperError } from '../../core/errors';
-import { isExtendedPlan } from '../../core/contracts';
+import { isExtendedPlan, isSheetFinancePlan, MAX_UNDO_STEPS } from '../../core/contracts';
+import { readWpsSheetWrite, WpsSheetFinance } from './sheet-finance';
 import { assertSameSelection, assertSelectionLimit } from '../../core/selection';
 import { ReadOnlyAdapter } from '../shared/read-only-adapter';
 import { UndoStack } from '../shared/undo-stack';
@@ -71,6 +72,9 @@ export class WpsAdapter extends ReadOnlyAdapter {
   private readonly sessionId = crypto.randomUUID();
   private disposed = false;
   private readonly tasks: WpsTasks;
+  private readonly finance: WpsSheetFinance;
+  private sheetUndoTokens: string[] = [];
+  private sheetUndoRetained = false;
   private readonly changes = new UndoStack<{
     token: string;
     range: WpsRange;
@@ -119,7 +123,14 @@ export class WpsAdapter extends ReadOnlyAdapter {
               'paragraph.indent',
               'document.notice',
             ] as const)
-          : (['sheet.autofit', 'sheet.header', 'sheet.print', 'selection.locate'] as const)),
+          : ([
+              'sheet.autofit',
+              'sheet.header',
+              'sheet.print',
+              'sheet.writeFormula',
+              'sheet.cleanValues',
+              'selection.locate',
+            ] as const)),
       ],
       notice:
         kind === 'text'
@@ -139,6 +150,11 @@ export class WpsAdapter extends ReadOnlyAdapter {
         this.changes.clear();
         this.documentStyleChange = undefined;
       },
+    });
+    this.finance = new WpsSheetFinance({
+      application: () => this.getApplication(),
+      documentId: (app) => this.documentIdentity(app),
+      readSelection: () => this.readSelection({ includeSheetWriteState: true }),
     });
   }
 
@@ -282,6 +298,9 @@ export class WpsAdapter extends ReadOnlyAdapter {
       }
     }
     const details = options?.includeCellTypes ? readWpsSheetDetails(selection, app, values) : {};
+    const sheetWrite = options?.includeSheetWriteState
+      ? readWpsSheetWrite(app, selection, values)
+      : undefined;
     checkSheetContext(context, this.getApplication);
     return {
       documentId: `${this.sessionId}:${windowId ?? ''}:${workbookId}`,
@@ -294,6 +313,7 @@ export class WpsAdapter extends ReadOnlyAdapter {
       ...details,
       ...(sheetLayout ? { sheetLayout } : {}),
       ...(printSettings ? { printSettings } : {}),
+      ...(sheetWrite ? { sheetWrite } : {}),
     };
   }
 
@@ -302,9 +322,14 @@ export class WpsAdapter extends ReadOnlyAdapter {
     expected: SelectionSnapshot,
   ): Promise<ChangeReceipt> {
     this.ensureActive();
+    if (isSheetFinancePlan(plan))
+      return this.rememberSheetChange(await this.finance.apply(plan, expected));
     if (!isExtendedPlan(plan) && plan.type === 'text.documentStyles')
       return this.applyDocumentStyles(plan, expected);
-    if (isExtendedPlan(plan)) return this.tasks.apply(plan, expected);
+    if (isExtendedPlan(plan)) {
+      const receipt = await this.tasks.apply(plan, expected);
+      return this.info.kind === 'sheet' ? this.rememberSheetChange(receipt) : receipt;
+    }
     if (this.info.kind !== 'text') throw new HelperError('UNAVAILABLE', '表格暂时只支持读取。');
     if (plan.type === 'text.resize') validateResize(plan, expected);
     else validateTextSelection(plan, expected);
@@ -388,11 +413,44 @@ export class WpsAdapter extends ReadOnlyAdapter {
   }
 
   retainUndo(tokens: readonly string[]) {
-    return this.info.kind === 'sheet' ? this.tasks.retainUndo(tokens) : this.changes.retain(tokens);
+    if (this.info.kind !== 'sheet') return this.changes.retain(tokens);
+    let count = 0;
+    while (
+      count < this.sheetUndoTokens.length &&
+      this.sheetUndoTokens[count] === tokens[count] &&
+      (this.finance.owns({ token: tokens[count]! }) || this.tasks.hasUndoToken(tokens[count]!))
+    )
+      count++;
+    this.sheetUndoTokens = this.sheetUndoTokens.slice(0, count);
+    this.finance.retainUndo(this.sheetUndoTokens.filter((token) => this.finance.owns({ token })));
+    this.tasks.retainUndo(this.sheetUndoTokens.filter((token) => this.tasks.hasUndoToken(token)));
+    this.sheetUndoRetained = count > 0;
+    return count;
+  }
+
+  private rememberSheetChange(receipt: ChangeReceipt) {
+    if (!receipt.canUndo) return receipt;
+    this.sheetUndoTokens = [
+      receipt.token,
+      ...(this.sheetUndoRetained ? this.sheetUndoTokens : []),
+    ].slice(0, MAX_UNDO_STEPS);
+    this.retainUndo(this.sheetUndoTokens);
+    // Direct callers keep single-step semantics. The runner explicitly retains history.
+    this.sheetUndoRetained = false;
+    return receipt;
   }
 
   override async undo(receipt: ChangeReceipt): Promise<void> {
     this.ensureActive();
+    if (this.info.kind === 'sheet') {
+      if (this.sheetUndoTokens[0] !== receipt.token)
+        throw new HelperError('EXPIRED_TASK', '请先撤回最近一次表格修改。');
+      if (this.finance.owns(receipt)) await this.finance.undo(receipt);
+      else await this.tasks.undo(receipt);
+      this.sheetUndoTokens.shift();
+      this.sheetUndoRetained = this.sheetUndoTokens.length > 0;
+      return;
+    }
     if (this.tasks.owns(receipt)) return this.tasks.undo(receipt);
     const documentChange = this.documentStyleChange;
     if (documentChange?.token === receipt.token) {
@@ -465,6 +523,9 @@ export class WpsAdapter extends ReadOnlyAdapter {
     this.changes.clear();
     this.documentStyleChange = undefined;
     this.tasks.dispose();
+    this.finance.clear();
+    this.sheetUndoTokens = [];
+    this.sheetUndoRetained = false;
   }
   async locate(selection: SelectionSnapshot, row: number, column: number): Promise<void> {
     this.ensureActive();

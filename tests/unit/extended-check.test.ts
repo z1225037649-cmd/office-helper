@@ -32,7 +32,7 @@ import {
   type ExtendedConfig,
 } from '../../src/dev/extended-check-spec';
 
-function config(kind: 'text' | 'sheet' = 'sheet', host: 'office' | 'wps' = 'wps'): ExtendedConfig {
+function config(kind: 'text' | 'sheet' = 'sheet', host: 'wps' = 'wps'): ExtendedConfig {
   const run = 'a'.repeat(32);
   const matrix = `${host}-${kind}` as const;
   const base = `C:\\workspace\\output\\native\\extended\\${run}`;
@@ -230,7 +230,7 @@ class UnitHost implements HostAdapter {
 }
 async function setup(
   kind: 'text' | 'sheet' = 'sheet',
-  hostName: 'office' | 'wps' = 'wps',
+  hostName: 'wps' = 'wps',
   includePrintRaw = false,
 ) {
   const c = config(kind, hostName);
@@ -332,7 +332,7 @@ function stubWpsNativeState(native: ExtendedNativeState) {
 }
 
 describe('扩展专项门禁和原生只读证据', () => {
-  it.each(['office', 'wps'] as const)('严格接受 %s 对应矩阵和路径', (host) => {
+  it.each(['wps'] as const)('严格接受 %s 对应矩阵和路径', (host) => {
     for (const kind of ['text', 'sheet'] as const) {
       const c = config(kind, host);
       expect(() => assertExtendedConfig(c)).not.toThrow();
@@ -342,7 +342,7 @@ describe('扩展专项门禁和原生只读证据', () => {
       ).not.toThrow();
     }
   });
-  it.each(['office', 'wps'] as const)('兼容已有 %s 轮次的精确旧文件名', (host) => {
+  it.each(['wps'] as const)('兼容已有 %s 轮次的精确旧文件名', (host) => {
     for (const kind of ['text', 'sheet'] as const) {
       const c = config(kind, host);
       const fileName = `OfficeHelper-Extended-Test.${kind === 'text' ? 'docx' : 'xlsx'}`;
@@ -530,7 +530,7 @@ describe('扩展专项门禁和原生只读证据', () => {
 
 describe('真实 runtime runner 编排单测（不是实机验收）', () => {
   it('打印确认允许原生 raw 打印属性按计划变化，其余原生状态保持不变', async () => {
-    const { host, session } = await setup('sheet', 'office', true);
+    const { host, session } = await setup('sheet', 'wps', true);
     const before = structuredClone(host.native);
 
     await session.prepare('sheet.print');
@@ -547,7 +547,7 @@ describe('真实 runtime runner 编排单测（不是实机验收）', () => {
     expect(session.state.undo).toBe('sheet.print');
   });
   it('打印恢复须精确还原原生 raw 缩放对象、方向、区域及公共快照', async () => {
-    const { host, session, report } = await setup('sheet', 'office', true);
+    const { host, session, report } = await setup('sheet', 'wps', true);
     const before = structuredClone(host.native);
     const beforePrint = structuredClone(host.print);
     expect(before.printRaw?.zoom).toStrictEqual({
@@ -572,7 +572,7 @@ describe('真实 runtime runner 编排单测（不是实机验收）', () => {
     });
   });
   it('公共打印快照恢复但原生 raw 未恢复时拒绝恢复通过并停止', async () => {
-    const { host, session } = await setup('sheet', 'office', true);
+    const { host, session } = await setup('sheet', 'wps', true);
     const before = structuredClone(host.native);
     const beforePrint = structuredClone(host.print);
     await session.prepare('sheet.print');
@@ -802,15 +802,6 @@ describe('真实 runtime runner 编排单测（不是实机验收）', () => {
     await session.prepare('document.notice');
     await session.confirm();
     expect(session.evidence).toContainEqual({ check: 'document.notice.confirm', status: 'passed' });
-  });
-  it('Office 通知即使接口 completed 也不能伪造新窗口读回通过', async () => {
-    const { session } = await setup('text', 'office');
-    await session.prepare('document.notice');
-    await session.confirm();
-    expect(session.evidence).toContainEqual({
-      check: 'document.notice.confirm',
-      status: 'manual-required',
-    });
   });
   it('人工证据和总报告不会把 unsupported 提升为 passed', async () => {
     const { host, session, report } = await setup();

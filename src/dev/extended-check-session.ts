@@ -283,18 +283,6 @@ export class ExtendedCheckSession {
       const item = this.requirePreview();
       expect(!this.change, '请先恢复本轮修改。');
       const check = `${item.feature}.switch-dedicated-file-stale`;
-      if (this.config.host === 'office') {
-        this.recovery = { check, feature: item.feature, before: item.before };
-        this.runtime.runner.cancel(item.task.id);
-        this.preview = undefined;
-        await this.record(check, 'manual-required', {
-          runnerAttempted: false,
-          countsAsStalePass: false,
-          reason:
-            'Office 任务窗格仍绑定原文件，不能可靠观察另一原生窗口；未执行跨文件 runner 拒绝，人工说明不计 STALE_SELECTION 通过。',
-        });
-        return;
-      }
       const current = await this.capturePeer(item.feature);
       this.recovery = { check, feature: item.feature, before: item.before };
       this.preview = undefined;
@@ -362,27 +350,18 @@ export class ExtendedCheckSession {
         await this.record(`${item.feature}.confirm`, 'unsupported', { result });
         return;
       }
-      if (this.config.host === 'office') {
-        // The original Office context stays bound to the source. No invented new-window API.
-        expect(same(item.before.native, await this.observer.read()), '通知创建改变了原稿。');
-        await this.record(`${item.feature}.confirm`, 'manual-required', {
-          result,
-          reason: '请在新 Word 窗口核对独立身份、未保存状态及五项完整正文。',
-        });
-      } else {
-        const observed = await this.observer.notice();
-        expect(
-          observed.independent &&
-            same(observed.source, item.before.native) &&
-            observed.text === normalizeText(noticeText(this.config.notice)),
-          '新通知独立身份、完整内容或原稿不变验证失败。',
-        );
-        await this.record(`${item.feature}.confirm`, 'passed', {
-          result,
-          sourceUnchanged: true,
-          newUnsavedDocument: true,
-        });
-      }
+      const observed = await this.observer.notice();
+      expect(
+        observed.independent &&
+          same(observed.source, item.before.native) &&
+          observed.text === normalizeText(noticeText(this.config.notice)),
+        '新通知独立身份、完整内容或原稿不变验证失败。',
+      );
+      await this.record(`${item.feature}.confirm`, 'passed', {
+        result,
+        sourceUnchanged: true,
+        newUnsavedDocument: true,
+      });
       return;
     }
     const after = await this.capture(item.feature);

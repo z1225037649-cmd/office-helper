@@ -31,7 +31,7 @@ const source: SelectionSnapshot = {
 
 function setup() {
   const host = new MockAdapter('text');
-  host.info.id = 'office';
+  host.info.id = 'wps';
   const returned: SelectionSnapshot[] = [];
   const read = vi.spyOn(host, 'readSelection').mockImplementation(async (options) => {
     const snapshot = structuredClone(source);

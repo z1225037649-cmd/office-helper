@@ -1,7 +1,7 @@
 // Development preparation only: no registration, certificate installation or host launch.
 import { mkdir, readFile, writeFile, lstat, realpath } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
-import { randomBytes, randomUUID, createHash } from 'node:crypto';
+import { randomBytes, createHash } from 'node:crypto';
 import { dirname, resolve, join, posix } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import JSZip from 'jszip';
@@ -10,7 +10,7 @@ import { DOMParser } from '@xmldom/xmldom';
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const marker = 'OFFICE_HELPER_EXTENDED_TEST_V1';
-export const matrices = ['office-text', 'office-sheet', 'wps-text', 'wps-sheet'];
+export const matrices = ['wps-text', 'wps-sheet', 'wps-text-peer', 'wps-sheet-peer'];
 export const rows = [
   ['编号', '姓名', '联系方式', '备注', '金额'],
   ['A-01', 'Alice', '1001', '常规', 10],
@@ -221,7 +221,6 @@ export async function prepareExtendedCheck(root = projectRoot, suppliedToken) {
   await mkdir(parent, { recursive: true });
   const directory = join(parent, run);
   await mkdir(directory); // Never reuse an existing run, including an incomplete preparation.
-  const template = await readFile(join(root, 'manifests/office/manifest.xml'), 'utf8');
   const configs = [];
   for (const matrix of matrices) {
     const [host, kind] = matrix.split('-');
@@ -251,35 +250,23 @@ export async function prepareExtendedCheck(root = projectRoot, suppliedToken) {
     };
     const bytes = await (kind === 'text' ? wordFixture(config) : sheetFixture(config));
     await newFile(fixturePath, bytes);
-    const base = host === 'office' ? 'https://localhost:3443' : 'http://127.0.0.1:5173';
+    const base = 'http://127.0.0.1:5173';
     const url = `${base}/__extended/${run}/${matrix}/?host=${host}&kind=${kind}&token=${token}`;
-    if (host === 'office') {
-      const manifest = template
-        .replace(/<Id>[^<]+<\/Id>/u, `<Id>${randomUUID()}</Id>`)
-        .replace(/<Host Name="(?:Document|Workbook)"\s*\/>/gu, (match) =>
-          match.includes(kind === 'text' ? 'Document' : 'Workbook') ? match : '',
-        )
-        .replace('https://localhost:3443/?host=office', xml(url))
-        .replace('办公小帮手（开发版）', `扩展诊断 ${kind}（隔离开发）`);
-      if (!manifest.includes(xml(url))) throw new Error('开发 manifest 入口不匹配。');
-      await newFile(join(directory, `${matrix}.xml`), manifest);
-    } else {
-      const bootstrap = join(directory, 'wps', matrix);
-      await mkdir(bootstrap, { recursive: true });
-      await newFile(
-        join(bootstrap, 'index.html'),
-        `<!doctype html><html><meta charset="UTF-8"><body><p id="status">通过扩展专项工具栏按钮打开任务窗格；不会自动执行功能。</p><script src="main.js?token=${token}"></script></body></html>`,
-      );
-      await newFile(join(bootstrap, 'main.js'), wpsBootstrap(config, url));
-      await newFile(
-        join(bootstrap, 'ribbon.xml'),
-        '<?xml version="1.0"?><customUI xmlns="http://schemas.microsoft.com/office/2006/01/customui" onLoad="OnExtendedAddinLoad"><ribbon><tabs><tab id="ExtendedCheckTab" label="隔离专项诊断"><group id="ExtendedCheckGroup" label="专用样本"><button id="OpenExtendedCheck" label="核验后打开诊断" size="large" onAction="OnOpenExtendedCheck"/></group></tab></tabs></ribbon></customUI>',
-      );
-      await newFile(
-        join(bootstrap, 'manifest.xml'),
-        `<?xml version="1.0"?><JsPlugin><ApiVersion>1.0.0</ApiVersion><Name>OfficeHelperExtended${kind === 'text' ? 'Writer' : 'Sheet'}${run}</Name><Description>本轮隔离开发诊断</Description></JsPlugin>`,
-      );
-    }
+    const bootstrap = join(directory, 'wps', matrix);
+    await mkdir(bootstrap, { recursive: true });
+    await newFile(
+      join(bootstrap, 'index.html'),
+      `<!doctype html><html><meta charset="UTF-8"><body><p id="status">通过扩展专项工具栏按钮打开任务窗格；不会自动执行功能。</p><script src="main.js?token=${token}"></script></body></html>`,
+    );
+    await newFile(join(bootstrap, 'main.js'), wpsBootstrap(config, url));
+    await newFile(
+      join(bootstrap, 'ribbon.xml'),
+      '<?xml version="1.0"?><customUI xmlns="http://schemas.microsoft.com/office/2006/01/customui" onLoad="OnExtendedAddinLoad"><ribbon><tabs><tab id="ExtendedCheckTab" label="隔离专项诊断"><group id="ExtendedCheckGroup" label="专用样本"><button id="OpenExtendedCheck" label="核验后打开诊断" size="large" onAction="OnOpenExtendedCheck"/></group></tab></tabs></ribbon></customUI>',
+    );
+    await newFile(
+      join(bootstrap, 'manifest.xml'),
+      `<?xml version="1.0"?><JsPlugin><ApiVersion>1.0.0</ApiVersion><Name>OfficeHelperExtended${kind === 'text' ? 'Writer' : 'Sheet'}${run}</Name><Description>本轮隔离开发诊断</Description></JsPlugin>`,
+    );
     configs.push({
       ...config,
       url,
@@ -299,13 +286,26 @@ export async function prepareExtendedCheck(root = projectRoot, suppliedToken) {
     .join(' 或 ');
   await newFile(
     join(directory, 'WPS-ENTRY.md'),
-    `# WPS 专项入口（由主线程正常 UI 加载）\n\n先启动本轮 WPS 开发服务，勿运行旧 prepare-native-check 或覆盖旧 WPS main.js。\n\n\`node scripts/prepare-extended-check.mjs --serve "${directory}" --host wps\`\n\n已有正常注册 http://127.0.0.1:5173/wps/writer/ 与 /wps/sheet/ 时，无需改 publish.xml 或重新注册。本次诊断服务仅在内存中拦截两个路径的 main.js；HTML、ribbon 和磁盘 public 文件仍用原入口。保留 OnAddinLoad / OnOpenHelper 和约 64 秒的有界短轮询；仅当前文件 Name、FullName 完整路径、全部正文／精确矩阵及 RUN/MATRIX 与本轮配置完全匹配才创建对应诊断任务窗格。普通文件不创建诊断窗格。服务就绪前已缓存旧脚本的宿主需要由主线程通过正常 UI 重新加载入口；本工具不自动刷新宿主。\n\n打开 ${wpsFixtures}。可等短轮询核验开窗，或点击原“小帮手 → 帮我一下”。入口仅打开对应任务窗格，不自动执行 feature。任务窗格再点“连接并核验专用样本”领取单元。Word/WPS文字全选四段正文；表格选择 ExtendedData!B3:F10。\n\nrun.json 中 bootstrapUrl 和本轮 wps/wps-text 或 wps/wps-sheet 仍是可选独立开发入口；仅在正常受支持的开发加载 UI 中人工使用。独立入口需显式点击“隔离专项诊断 → 核验后打开诊断”，不会自动轮询。已有获授权任务窗格支持手工输入 URL 时，也可使用对应 url。诊断总会重新核对路径、文件名、内容、公式、RUN/MATRIX 和原生适配器。URL 含本地 token，不粘到公共日志。不要在普通浏览器中把页面结果当作宿主验收。没有受支持入口则记 unsupported，不改注册表绕过。\n\n本轮禁止自动注册、启动应用、修改证书或已有专用样本。Excel 登录设置阻挡应记 blocked，等主线程通过正常界面解除后再验；尚未调用宿主接口不能称为 unsupported 或 passed。其余步骤见 CHECKLIST.md。\n`,
+    `# WPS 专项入口（由主线程正常 UI 加载）\n\n先启动本轮 WPS 开发服务，勿运行旧 prepare-native-check 或覆盖旧 WPS main.js。\n\n\`node scripts/prepare-extended-check.mjs --serve "${directory}" --host wps\`\n\n已有正常注册 http://127.0.0.1:5173/wps/writer/ 与 /wps/sheet/ 时，无需改 publish.xml 或重新注册。本次诊断服务仅在内存中拦截两个路径的 main.js；HTML、ribbon 和磁盘 public 文件仍用原入口。保留 OnAddinLoad / OnOpenHelper 和约 64 秒的有界短轮询；仅当前文件 Name、FullName 完整路径、全部正文／精确矩阵及 RUN/MATRIX 与本轮配置完全匹配才创建对应诊断任务窗格。普通文件不创建诊断窗格。服务就绪前已缓存旧脚本的宿主需要由主线程通过正常 UI 重新加载入口；本工具不自动刷新宿主。\n\n打开 ${wpsFixtures}。可等短轮询核验开窗，或点击原“小帮手 → 帮我一下”。入口仅打开对应任务窗格，不自动执行 feature。任务窗格再点“连接并核验专用样本”领取单元。WPS文字全选四段正文；表格选择 ExtendedData!B3:F10。\n\nrun.json 中 bootstrapUrl 和本轮 wps/wps-text 或 wps/wps-sheet 仍是可选独立开发入口；仅在正常受支持的开发加载 UI 中人工使用。独立入口需显式点击“隔离专项诊断 → 核验后打开诊断”，不会自动轮询。已有获授权任务窗格支持手工输入 URL 时，也可使用对应 url。诊断总会重新核对路径、文件名、内容、公式、RUN/MATRIX 和原生适配器。URL 含本地 token，不粘到公共日志。不要在普通浏览器中把页面结果当作宿主验收。没有受支持入口则记 unsupported，不改注册表绕过。\n\n本轮禁止自动注册、启动应用、修改证书或已有专用样本。WPS 登录设置阻挡应记 blocked，等主线程通过正常界面解除后再验；尚未调用宿主接口不能称为 unsupported 或 passed。其余步骤见 CHECKLIST.md。\n`,
   );
   return { directory, run, configs, token };
 }
 
 function checklist(configs, directory) {
-  return `# 扩展能力真实宿主验收准备（尚未实机执行）\n\n本轮：${configs[0].run}\n\n启动：\n\n\`node scripts/prepare-extended-check.mjs --serve "${directory}" --host office\`\n\n或 --host wps。仅复用现有 Vite 配置和 nativeReportPlugin；Office 只读取已存在的开发证书，缺失即失败，不安装。不要同时启动占用同端口的服务器。\n\n报告复用 output/native/results.jsonl；按 suite=extended、run、matrix 筛选。token 只在本轮 run.json 的本机 URL 内，勿分享。报告中的 claim 使用 extended:run:matrix；多任务窗格抢占即拒绝。启动锁持久保留；服务停止或重启必须生成新一轮，不删除锁、不重放旧目录。\n\n## 四个独立单元\n\n${configs.map((c) => `- ${c.matrix}: ${c.fixturePath}\n  - 结果唯一目录：${c.resultDirectory}\n  - URL 见 run.json；Office 使用本轮 ${c.matrix}.xml 通过正常开发加载流程人工加载。\n`).join('')}\nWPS 由已获授权的正常开发任务窗格入口人工打开 URL；本工具不写注册表、不生成或替换既有 WPS 启动脚本。若宿主不提供打开开发任务窗格的入口，记 unsupported，不能用浏览器替代。\n\n## 每个单元的操作\n\n1. 只打开该单元的专用文件；Word 全选四段正文，表格选择 ExtendedData!B3:F10。核验文件名、磁盘路径、RUN、MATRIX、全部正文／精确矩阵、F8=SUM(F4:F5)、第2表哨兵。隐藏的第9行不可删除或漏查。\n2. 每项先预览后取消；另测新预览替换旧预览（EXPIRED_TASK），以及预览后用原生 UI 移动选区，再点验证过期（STALE_SELECTION）。预览/取消必须保持正文、值、公式、顺序、格式和打印设置不变。跨文件负向测试先保留本轮预览，再仅切换到同 run、同类型、另一 host 的唯一专用样本（wps-text 对 office-text，wps-sheet 对 office-sheet；路径见上方四单元），并全选四段正文或 ExtendedData!B3:F10。WPS 使用当前同源 token 已鉴权配置派生该唯一路径，完整核对文件身份、RUN/MATRIX、正文／矩阵后才调用原 runner，只有精确 STALE_SELECTION 且前后快照不变可计 passed。Office 原任务窗格仍绑定原文件，无法可靠观察另一窗口：记录 manual-required、runnerAttempted=false，绝不计 STALE_SELECTION 通过。尝试后锁定所有普通源操作和输出核验；通过原生 UI 返回原文件，恢复原精确选区，再点“严格复核原快照”才可解除。不得重绑 sourceId、使用其它轮次或个人文件。\n3. 表格排版三项逐一确认并读回，再恢复并逐项比对原值。恢复冲突测试期间始终保持原精确目标选区：文字全选四段正文，表格保持 ExtendedData!B3:F10；不要改成单格或切换工作表。用原生 UI 修改本项属性制造冲突时，操作当前完整选区并避免改变选区；例如换行项对整个 B3:F10 再次关闭自动换行。返回诊断窗格后先确认选区仍精确，再点恢复；应报告冲突且不得覆盖后续编辑。按页面显示的“确认后快照”手动还原冲突属性，并再次确认选区未变，然后恢复到原始快照并逐项比对原值；恢复前不得开始下一项。若原生控件无法在保持精确选区时修改该属性，停止该冲突子项并记录未执行，不要改用单格选区继续。\n4. 打印设置确认后核对选区区域、横向、宽1页/高自动；打开 Ctrl+P，用正常 UI 核对实际页数、漏列、可读性，取消返回；绝不提交打印。再恢复到原打印区域 B3:D6、纵向、85% 等实测原值。也测恢复冲突。缺接口显示 unsupported。\n5. 查重漏填预期 duplicate-2=C5、missing-3-2=D6、duplicate-6=C9（隐藏行）、missing-7-1=C10。逐一点击定位，确认原始行列；不删、排、写值。移动选区后仍定位原范围；改数据定位负向测试只允许将原稿 ExtendedData!D6 从空串改为精确文本 STALE，其余值、公式、格式、行高、隐藏状态、哨兵和打印设置必须不变；点击专用“已仅将 D6 空串改为 STALE”按钮，入口使用保留的原报告调用真实 runner.locate。只有精确 STALE_SELECTION 且拒绝后数据及当前选区完全不变才计 passed。随后只用原生 UI 将 D6 还原为空串，全选原 ExtendedData!B3:F10，点“严格复核原快照”；完整原 snapshot 不一致不得解除锁定，也不得执行、恢复、定位、输出核验或进入人工文件阶段。普通定位仍严格要求原矩阵，不会放宽为任意改动。\n6. 原稿阶段只完成副本/PDF 的自动预览、取消和各一次确认。只能用页面给出的唯一文件名和本单元新结果目录；每种自动导出每轮只允许尝试一次，失败可能留残件，不得重试或覆盖。Office 传入明确目录将走原生指引，自动接口计 unsupported；需要人工保存对话框时先取消返回，手工保存成功必须等第8步转入人工文件核验之后。guidance/download/cancelled 不能写成 passed；此时不手动另存或重新打开输出。\n7. 通知先核对完整预览、取消和返回修改，再确认新建。核对原件未改、新窗口独立且未保存、五项字段完全一致；不发送、不保存原件。Office 无法从原任务窗格读取新窗口时计 manual-required；WPS 可读回时核验新文档身份和完整正文。保留新窗口供复查，通过已有窗口/标签返回原专用文件，不关闭再打开、不用 Ctrl+O 重开原稿。完成全部原稿自动测试、预览取消、定位、冲突与恢复后，才可执行第8步。\n8. 全选原稿四段正文或 ExtendedData!B3:F10，确认本轮已 claim、未停止、无待处理预览、无待恢复修改、无负向验证恢复锁且无正在执行的操作，点击“结束原稿测试，进入人工文件核验（不可返回）”。入口会再次严格核对原稿身份、内容和选区后记录一次转换事件并释放宿主适配器。转换不可逆；之后所有执行、预览、取消、恢复、冲突、定位和打开结果入口均拒绝调用，只允许只读 verify-copy/verify-pdf、记录人工证据及输出汇总，不再读取宿主。失败或已停止的旧轮次不能进入或继续，不能用此阶段挽救旧轮次、重新绑定 sourceId 或把 unsupported 提升为 passed。严格核验或转换报告失败即停止，不能返回原稿操作。\n9. 仅在第8步成功后，才通过正常 UI 手工另存副本/导出 PDF、打开输出并核对；已由自动接口生成的文件只做核对，不覆盖。仍仅使用原预览给出的精确唯一名称和本单元结果目录，原稿磁盘内容必须保持不变。在原生对话框测取消、已有路径时取消覆盖、选择其它目录时取消；已有路径测试只取消，不点击覆盖，不得写出专用目录。若此前失败留下同名残件，不重试、不覆盖，停止并记录证据。通过服务“只读核对结果文件”验证精确路径、文件头、包结构和原样本磁盘哈希，再人工重新打开核对实际位置及整篇／所有工作表（含 ScopeSentinel）和 PDF 分页。文件核对始终计 manual-required；正常 UI 手工完成单独记 manual，不改变原有 unsupported/failed 状态；总报告始终 acceptance=incomplete。\n\n## 证据规则\n\n页面只向同源 token 报告端点 POST；运行前必须成功 claim。failed 后停止，不自动修复或关闭宿主。指导、下载、取消输出和缺少接口均不算原生功能通过。清单人工项附实际软件版本、证据路径、原生对话框结果；人工项只能记 manual，不覆盖自动项状态；特别是 Office 跨文件 manual-required 且 runnerAttempted=false，不计 STALE_SELECTION 自动通过。汇总会保留此限制和未解除的恢复锁。四单元均完成自动与人工证据前，不得宣称五项实机总验收通过。此目录不纳入生产包。\n`;
+  return [
+    '# WPS 扩展能力隔离验收准备',
+    '本轮：' + configs[0].run,
+    '启动：node scripts/prepare-extended-check.mjs --serve ' + directory + ' --host wps',
+    configs
+      .map((c) => c.matrix + ': ' + c.fixturePath + '\n结果目录：' + c.resultDirectory)
+      .join('\n'),
+    '仅从 WPS 正常开发任务窗格打开本轮 URL。核对完整路径、RUN/MATRIX、正文或 ExtendedData!B3:F10、F8公式、隐藏行和第二表哨兵。',
+    '每项先预览后取消；验证旧预览过期和移动选区 STALE_SELECTION。跨文件仅在同类型 wps 单元与 -peer 单元间切换，完整核对后由原 runner 拒绝，再返回原精确选区并复核快照解除锁定。',
+    '排版逐项确认读回恢复。保持精确选区制造恢复冲突，拒绝覆盖新编辑。打印仅核对预览不提交。查重只定位；数据负向测试只改 D6 空串为 STALE，之后人工还原复核。',
+    '副本和PDF每种每轮只确认一次，使用预览精确名称和新目录，失败不重试覆盖。guidance/download/cancelled/unsupported不计原生通过。通知核对独立未保存文档五项全文及原稿不变。',
+    '完成原稿测试和恢复后，全选原稿，不可逆进入人工文件核验；之后只读核对输出和记录证据。手工另存导出、打开核对全部内容和PDF分页均在该阶段；取消覆盖和错误目录。',
+    '先成功claim，仅向同源token端点报告。failed后停止；重启生成新轮次，不删启动锁、不重放旧目录。token不分享。人工证据记manual，不提升自动项状态，总报告acceptance=incomplete。',
+  ].join('\n\n');
 }
 
 async function plainFile(path) {
@@ -439,7 +439,7 @@ export async function verifyOutput(config, feature) {
 }
 
 export async function serveExtendedCheck(directory, host, root = projectRoot) {
-  if (!['office', 'wps'].includes(host)) throw new Error('--host 必须为 office 或 wps。');
+  if (host !== 'wps') throw new Error('--host 必须为 wps。');
   const runDirectory = resolve(directory);
   const data = JSON.parse(await plainFile(join(runDirectory, 'run.json')));
   if (
@@ -572,9 +572,9 @@ export async function serveExtendedCheck(directory, host, root = projectRoot) {
   const server = await createServer({
     root,
     configFile: join(root, 'vite.config.ts'),
-    mode: host === 'office' ? 'office' : 'development',
+    mode: 'development',
     plugins: [plugin],
-    server: { host: host === 'office' ? 'localhost' : '127.0.0.1' },
+    server: { host: '127.0.0.1' },
   });
   await server.listen();
   console.log(
@@ -586,7 +586,7 @@ export async function serveExtendedCheck(directory, host, root = projectRoot) {
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   if (process.argv[2] === '--serve') {
     if (!process.argv[3] || process.argv[4] !== '--host' || !process.argv[5])
-      throw new Error('用法：--serve <本轮绝对目录> --host office|wps');
+      throw new Error('用法：--serve <本轮绝对目录> --host wps');
     await serveExtendedCheck(process.argv[3], process.argv[5]);
   } else {
     if (process.argv.length > 2) throw new Error('未知参数，未准备诊断。');

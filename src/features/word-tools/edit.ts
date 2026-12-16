@@ -8,9 +8,11 @@ import { analyze, roleLabel } from './analysis';
 import {
   all,
   child,
+  children,
   elements,
   ensure,
   paragraph,
+  paragraphText,
   putText,
   requireText,
   setWordAttr,
@@ -19,6 +21,7 @@ import {
   word,
   type WordDocument,
 } from './package';
+import { normalizePunctuationAndWhitespace } from './text-cleaning';
 
 export async function formatDocument(doc: WordDocument) {
   const roles = new Set(genericReportRequestProfile.specification.rules.map((rule) => rule.role));
@@ -120,12 +123,117 @@ export function replaceText(doc: WordDocument, find: string, replacement: string
   };
 }
 
+/** Change text nodes only; retain runs, formatting and all other XML. */
+export function cleanPunctuationAndWhitespace(doc: WordDocument) {
+  let changedParagraphs = 0;
+  let removedEmpty = 0;
+  let skipped = 0;
+  const lines: string[] = [];
+  let previousEmpty: Element | undefined;
+  for (const [index, p] of doc.paragraphs.entries()) {
+    const original = paragraphText(p);
+    const safeEmpty =
+      !original.trim() &&
+      p.parentNode === doc.body &&
+      !all(p, 'rPrChange').length &&
+      elements(p).every(
+        (node) =>
+          node.namespaceURI === W &&
+          (node.localName === 'r'
+            ? elements(node).every(
+                (part) => part.namespaceURI === W && ['rPr', 't'].includes(part.localName),
+              )
+            : node.localName === 'pPr' &&
+              elements(node).every(
+                (part) =>
+                  part.namespaceURI === W &&
+                  ['rPr', 'spacing', 'ind', 'jc'].includes(part.localName),
+              )),
+      );
+    if (safeEmpty) {
+      let previous = p.previousSibling;
+      while (previous && previous.nodeType !== 1) previous = previous.previousSibling;
+      if (previousEmpty && previous === previousEmpty) {
+        p.parentNode!.removeChild(p);
+        removedEmpty++;
+        lines.push('第 ' + (index + 1) + ' 段 · 移除连续的空白段落。');
+      } else previousEmpty = p;
+      continue;
+    }
+    previousEmpty = undefined;
+    const protectedNames = [
+      'br',
+      'tab',
+      'cr',
+      'bookmarkStart',
+      'bookmarkEnd',
+      'commentRangeStart',
+      'commentRangeEnd',
+      'commentReference',
+      'ins',
+      'del',
+      'moveFrom',
+      'moveTo',
+      'moveFromRangeStart',
+      'moveFromRangeEnd',
+      'moveToRangeStart',
+      'moveToRangeEnd',
+      'pPrChange',
+      'rPrChange',
+      'fldChar',
+      'fldSimple',
+      'instrText',
+    ];
+    const cleaned = normalizePunctuationAndWhitespace(original);
+    if (cleaned.text === original) continue;
+    if (
+      !doc.inspection.paragraphs[index]!.writable ||
+      protectedNames.some((name) => all(p, name).length)
+    ) {
+      skipped++;
+      lines.push('第 ' + (index + 1) + ' 段含复杂结构或修订，保留原文。');
+      continue;
+    }
+    const textNodes = all(p, 't');
+    if (textNodes.map((node) => node.textContent ?? '').join('') !== original) {
+      skipped++;
+      lines.push('第 ' + (index + 1) + ' 段文字节点无法可靠对应，保留原文。');
+      continue;
+    }
+    let offset = 0;
+    for (const node of textNodes) {
+      const length = node.textContent?.length ?? 0;
+      const text = cleaned.chunks.slice(offset, offset + length).join('');
+      if (text !== node.textContent) putText(node, text);
+      offset += length;
+    }
+    if (paragraphText(p) !== cleaned.text) throw new Error('清洗后正文核对失败，未生成副本。');
+    changedParagraphs++;
+    lines.push('第 ' + (index + 1) + ' 段\n原文 ' + original + '\n新文 ' + cleaned.text);
+  }
+  return {
+    changed: changedParagraphs + removedEmpty > 0,
+    lines: [
+      '清洗 ' +
+        changedParagraphs +
+        ' 段，移除 ' +
+        removedEmpty +
+        ' 个连续空白段，保留 ' +
+        skipped +
+        ' 个复杂段落。',
+      ...lines,
+    ],
+  };
+}
+
 export interface LayoutOptions {
   imageWidthMm?: number;
   centerImages: boolean;
   caption: string;
   tableWidthPercent?: number;
   tableAlign: 'left' | 'center' | 'right';
+  repeatHeaderRow?: boolean;
+  preventRowSplit?: boolean;
 }
 
 const WP = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
@@ -203,7 +311,15 @@ function addCaptions(p: Element, labels: string[]) {
 }
 
 export function layoutObjects(doc: WordDocument, options: LayoutOptions) {
-  const { imageWidthMm, centerImages, caption, tableWidthPercent, tableAlign } = options;
+  const {
+    imageWidthMm,
+    centerImages,
+    caption,
+    tableWidthPercent,
+    tableAlign,
+    repeatHeaderRow,
+    preventRowSplit,
+  } = options;
   if (imageWidthMm !== undefined) validateNumber(imageWidthMm, 1, 400, '图片宽度（毫米）');
   if (tableWidthPercent !== undefined) validateNumber(tableWidthPercent, 1, 100, '表格宽度（%）');
   if (!['left', 'center', 'right'].includes(tableAlign)) throw new Error('请选择表格对齐方式。');
@@ -238,36 +354,92 @@ export function layoutObjects(doc: WordDocument, options: LayoutOptions) {
     const skipped = all(doc.body, 'drawing').length - pictures;
     if (skipped) lines.push(`保留 ${skipped} 个带修订或无法识别的绘图对象。`);
   }
-  if (tableWidthPercent !== undefined) {
+  if (tableWidthPercent !== undefined || repeatHeaderRow || preventRowSplit) {
+    let repeated = 0;
+    let unsplit = 0;
+    let skippedRows = 0;
     for (const table of all(doc.body, 'tbl')) {
       const props =
         child(table, 'tblPr') ?? table.insertBefore(word(doc.xml, 'tblPr'), table.firstChild);
       if (child(props, 'tblPrChange')) continue;
-      const floating = child(props, 'tblpPr');
-      if (floating) {
-        floating.removeAttributeNS(W, 'tblpX');
-        setWordAttr(floating, 'tblpXSpec', tableAlign);
+      if (tableWidthPercent !== undefined) {
+        const floating = child(props, 'tblpPr');
+        if (floating) {
+          floating.removeAttributeNS(W, 'tblpX');
+          setWordAttr(floating, 'tblpXSpec', tableAlign);
+        }
+        const later = [
+          'tblCellSpacing',
+          'tblInd',
+          'tblBorders',
+          'shd',
+          'tblLayout',
+          'tblCellMar',
+          'tblLook',
+          'tblCaption',
+          'tblDescription',
+        ];
+        const width = ensure(props, 'tblW', ['jc', ...later]);
+        setWordAttr(width, 'w', tableWidthPercent * 50);
+        setWordAttr(width, 'type', 'pct');
+        setWordAttr(ensure(props, 'jc', later), 'val', tableAlign);
       }
-      const later = [
-        'tblCellSpacing',
-        'tblInd',
-        'tblBorders',
-        'shd',
-        'tblLayout',
-        'tblCellMar',
-        'tblLook',
-        'tblCaption',
-        'tblDescription',
-      ];
-      const width = ensure(props, 'tblW', ['jc', ...later]);
-      setWordAttr(width, 'w', tableWidthPercent * 50);
-      setWordAttr(width, 'type', 'pct');
-      setWordAttr(ensure(props, 'jc', later), 'val', tableAlign);
+      for (const [index, row] of children(table, 'tr').entries()) {
+        if (!(preventRowSplit || (repeatHeaderRow && index === 0))) continue;
+        if (all(row, 'trPrChange').length) {
+          skippedRows++;
+          continue;
+        }
+        const trPr = child(row, 'trPr') ?? row.insertBefore(word(doc.xml, 'trPr'), row.firstChild);
+        if (repeatHeaderRow && index === 0) {
+          setWordAttr(
+            ensure(trPr, 'tblHeader', [
+              'tblCellSpacing',
+              'jc',
+              'hidden',
+              'ins',
+              'del',
+              'trPrChange',
+            ]),
+            'val',
+            '1',
+          );
+          repeated++;
+        }
+        if (preventRowSplit) {
+          setWordAttr(
+            ensure(trPr, 'cantSplit', [
+              'trHeight',
+              'tblHeader',
+              'tblCellSpacing',
+              'jc',
+              'hidden',
+              'ins',
+              'del',
+              'trPrChange',
+            ]),
+            'val',
+            '1',
+          );
+          unsplit++;
+        }
+      }
       tables++;
     }
-    lines.push(
-      `设置 ${tables} 张表格，首选宽度 ${tableWidthPercent}%，${{ left: '左对齐', center: '居中', right: '右对齐' }[tableAlign]}。保留合并单元格和带属性修订的表格。`,
-    );
+    if (repeatHeaderRow || preventRowSplit)
+      lines.push(
+        '跨页重复表头 ' +
+          repeated +
+          ' 行，禁止行跨页 ' +
+          unsplit +
+          ' 行，保留 ' +
+          skippedRows +
+          ' 个含行属性修订的行。',
+      );
+    if (tableWidthPercent !== undefined)
+      lines.push(
+        `设置 ${tables} 张表格，首选宽度 ${tableWidthPercent}%，${{ left: '左对齐', center: '居中', right: '右对齐' }[tableAlign]}。保留合并单元格和带属性修订的表格。`,
+      );
   }
   if (!pictures && !tables) throw new Error('没有适用的图片或表格，请核对文档和所选设置。');
   return lines;

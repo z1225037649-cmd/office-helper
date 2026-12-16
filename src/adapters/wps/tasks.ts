@@ -892,16 +892,26 @@ export class WpsTasks {
     const current = this.backupSource();
     if (!current) throw unavailable('请先在 WPS 保存原稿并重新预览，再备份整份文件。');
     const { source, fs, path } = current;
+    const initialName = source.Name;
     const initialState = source.Saved;
     const initialText =
       this.host.kind === 'text' ? current.app.ActiveDocument?.Content?.Text : undefined;
     const verify = () => {
       const app = this.host.application();
       const active = this.host.kind === 'sheet' ? app.ActiveWorkbook : app.ActiveDocument;
+      // Saved backups only read the captured absolute path through the captured fs.
+      // Native bridges can recreate wrappers; SaveCopyAs still needs a stable connection.
       if (
-        app !== current.app ||
-        active !== source ||
-        app.FileSystem !== fs ||
+        initialState !== true &&
+        (app !== current.app || active !== source || app.FileSystem !== fs)
+      )
+        throw new HelperError(
+          'STALE_SELECTION',
+          '无法确认未保存原稿的备份连接。请先在 WPS 保存原稿，再重新预览并备份整份文件。',
+        );
+      if (
+        !active ||
+        active.Name !== initialName ||
         active.Saved !== initialState ||
         (initialText !== undefined && app.ActiveDocument?.Content?.Text !== initialText) ||
         this.host.documentId(app) !== expected.documentId ||
@@ -910,8 +920,8 @@ export class WpsTasks {
         throw stale();
     };
     verify();
-    const suffix = source.Name.slice(source.Name.lastIndexOf('.'));
-    const name = `${source.Name.slice(0, -suffix.length)}-操作前备份-${crypto.randomUUID().slice(0, 12)}${suffix}`;
+    const suffix = initialName.slice(initialName.lastIndexOf('.'));
+    const name = `${initialName.slice(0, -suffix.length)}-操作前备份-${crypto.randomUUID().slice(0, 12)}${suffix}`;
     let target = path;
     if (initialState !== true) {
       const copy = source.SaveCopyAs;
@@ -949,6 +959,9 @@ export class WpsTasks {
   }
   retainUndo(tokens: readonly string[]) {
     return this.changes.retain(tokens);
+  }
+  hasUndoToken(token: string) {
+    return this.changes.some((change) => change.token === token);
   }
   dispose(): void {
     this.clear();

@@ -1,12 +1,23 @@
 import type { SheetBatchPlan, SheetCellValue } from './types';
 import { createProvenanceColumnNames } from './provenance';
 import { serializeSheetBatchCsv } from './delimited';
+import { parseSheetAmount, parseSheetDate } from '../sheet-tools/fields';
 
-export type SheetCleaningRule = 'trim-text-whitespace' | 'blank-text-to-empty';
+export type SheetCleaningRule =
+  | 'trim-text-whitespace'
+  | 'blank-text-to-empty'
+  | 'normalize-amount'
+  | 'normalize-date'
+  | 'identifier-as-text';
+export type SheetCleaningFieldType = 'amount' | 'date' | 'identifier';
+export type SheetCleaningFields = Readonly<Record<string, SheetCleaningFieldType | undefined>>;
 
 export const sheetCleaningRuleLabels: Readonly<Record<SheetCleaningRule, string>> = {
   'trim-text-whitespace': '去除文本首尾空格',
   'blank-text-to-empty': '将仅含空格的文本清为空字符串',
+  'normalize-amount': '指定金额列转为数值',
+  'normalize-date': '指定日期列统一为年-月-日文本',
+  'identifier-as-text': '指定编号列强制保留文本',
 };
 
 export interface SheetCleaningChange {
@@ -23,6 +34,14 @@ export interface SheetCleaningChange {
 export interface SheetCleaningPreview {
   readonly rows: readonly (readonly SheetCellValue[])[];
   readonly changes: readonly SheetCleaningChange[];
+  readonly issues: readonly SheetCleaningIssue[];
+}
+
+export interface SheetCleaningIssue {
+  readonly sourceLabel: string;
+  readonly originalRecordNumber: number;
+  readonly columnName: string;
+  readonly message: string;
 }
 
 function cleanValue(
@@ -45,22 +64,59 @@ function cleanValue(
 export function previewSheetCleaning(
   plan: SheetBatchPlan,
   selectedRules: readonly SheetCleaningRule[],
+  fields: SheetCleaningFields = {},
 ): SheetCleaningPreview {
   const rules = new Set(selectedRules);
   const changes: SheetCleaningChange[] = [];
+  const issues: SheetCleaningIssue[] = [];
   const rows = plan.rows.map((row) => {
     const values = row.values.map((oldValue, columnIndex) => {
-      const cleaned = cleanValue(oldValue, rules);
+      const columnName = plan.columns[columnIndex] ?? `第 ${columnIndex + 1} 列`;
+      const originalRecordNumber = row.provenance?.firstDataRow
+        ? row.provenance.firstDataRow + row.originalRowIndex
+        : row.originalRowIndex + 1;
+      let cleaned = cleanValue(oldValue, rules);
+      const fieldType = fields[columnName];
+      const issue = (message: string) =>
+        issues.push({ sourceLabel: row.sourceLabel, originalRecordNumber, columnName, message });
+      if (oldValue !== null && oldValue !== undefined && oldValue !== '') {
+        if (fieldType === 'amount') {
+          const amount = parseSheetAmount(cleaned.value);
+          if (amount) cleaned = { value: amount.value, rule: 'normalize-amount' };
+          else {
+            cleaned = { value: oldValue };
+            issue('金额格式不明确、含编号特征或超出分精度范围，保留原值待复核。');
+          }
+        } else if (fieldType === 'date') {
+          const date = parseSheetDate(cleaned.value);
+          if (date) cleaned = { value: date, rule: 'normalize-date' };
+          else {
+            cleaned = { value: oldValue };
+            issue('不是有效的年月日，未猜测日期或 Excel 序列号，保留原值待复核。');
+          }
+        } else if (fieldType === 'identifier') {
+          if (typeof oldValue === 'string') cleaned = { value: oldValue };
+          else if (typeof oldValue === 'number' && Number.isFinite(oldValue)) {
+            cleaned = { value: String(oldValue), rule: 'identifier-as-text' };
+            if (!Number.isSafeInteger(oldValue))
+              issue(
+                '原编号已为非安全整数或小数，现按文本保存；可能丢失的数字无法恢复，请核对原件。',
+              );
+          } else {
+            cleaned = { value: oldValue };
+            issue('编号不是文本或有限数值，保留原值待复核。');
+          }
+        }
+      }
+      if (cleaned.value === oldValue) return oldValue;
       if (!cleaned.rule) return cleaned.value;
       const provenance = row.provenance;
       changes.push({
         sourceFile: provenance?.sourceFile ?? row.sourceLabel,
         sheetName: provenance?.sheetName ?? '',
         selectedRange: provenance?.selectedRange ?? '',
-        originalRecordNumber: provenance?.firstDataRow
-          ? provenance.firstDataRow + row.originalRowIndex
-          : row.originalRowIndex + 1,
-        columnName: plan.columns[columnIndex] ?? `第 ${columnIndex + 1} 列`,
+        originalRecordNumber,
+        columnName,
         oldValue,
         newValue: cleaned.value,
         rule: cleaned.rule,
@@ -69,7 +125,7 @@ export function previewSheetCleaning(
     });
     return values;
   });
-  return { rows, changes };
+  return { rows, changes, issues };
 }
 
 export function serializeSheetCleaningCsv(

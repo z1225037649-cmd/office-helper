@@ -24,7 +24,7 @@ export async function prepareWpsNative() {
       try { doc = app.ActiveWorkbook; if(doc) kind = 'sheet'; } catch(e){}
       if(!doc) { try { doc = app.ActiveDocument; } catch(e){} }
       if(!doc || !/^OfficeHelper-Native-Test\\.(docx|xlsx)$/.test(doc.Name) || pane) return;
-      var created = paneHost.CreateTaskPane('http://127.0.0.1:5173/native-check.html?host=wps&kind='+kind+'&token=${token}${check}');
+      var created = paneHost.CreateTaskPane('http://127.0.0.1:5173/wps-native-check.html?host=wps&kind='+kind+'&token=${token}${check}');
       pane = typeof created === 'number' || typeof created === 'string' ? paneHost.GetTaskPane(created) : created;
       pane.Width=400; pane.Visible=true;
       report('pane-opened',kind);

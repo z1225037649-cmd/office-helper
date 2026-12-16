@@ -1,4 +1,3 @@
-import { OfficeAdapter } from '../adapters/office/adapter';
 import { WpsAdapter } from '../adapters/wps/adapter';
 import { getWpsApplication } from '../adapters/wps/bridge';
 import { createRuntime } from '../app/runtime';
@@ -58,22 +57,6 @@ function fixtureMatrix(raw: unknown): CellValue[][] {
 }
 
 async function readNativeFixture(adapter: HostAdapter): Promise<NativeFixture> {
-  if (adapter instanceof OfficeAdapter && adapter.info.id === 'office') {
-    if (
-      typeof Office === 'undefined' ||
-      typeof Excel === 'undefined' ||
-      Office.context.host !== Office.HostType.Excel
-    )
-      throw new Error('平均值验收必须在真实 Excel 任务窗格运行。');
-    return Excel.run(async (context) => {
-      const sheet = context.workbook.worksheets.getActiveWorksheet();
-      const fixture = sheet.getRange('A1:B5');
-      sheet.load('id');
-      fixture.load('values');
-      await context.sync();
-      return { sheet: sheet.id, values: fixtureMatrix(fixture.values) };
-    });
-  }
   if (adapter instanceof WpsAdapter && adapter.info.id === 'wps') {
     const app = getWpsApplication('sheet');
     const sheet = app.ActiveSheet as
@@ -82,7 +65,7 @@ async function readNativeFixture(adapter: HostAdapter): Promise<NativeFixture> {
       throw new Error('平均值验收必须在真实 WPS 表格任务窗格与专用样本运行。');
     return { sheet: sheet.Name, values: fixtureMatrix(sheet.Range('A1:B5').Value2) };
   }
-  throw new Error('平均值验收不接受演示或自定义适配器，必须使用 Office/WPS 原生表格连接。');
+  throw new Error('平均值验收不接受演示或自定义适配器，必须使用 WPS 原生表格连接。');
 }
 
 /** Token-gated development caller only. Every operation is a read or report. */
@@ -93,12 +76,9 @@ export async function checkSheetAverage(
   if (
     !import.meta.env.DEV ||
     adapter.info.kind !== 'sheet' ||
-    !(
-      (adapter instanceof OfficeAdapter && adapter.info.id === 'office') ||
-      (adapter instanceof WpsAdapter && adapter.info.id === 'wps')
-    )
+    !(adapter instanceof WpsAdapter && adapter.info.id === 'wps')
   )
-    throw new Error('平均值专项只允许开发环境中的真实 Office/WPS 表格适配器。');
+    throw new Error('平均值专项只允许开发环境中的真实 WPS 表格适配器。');
 
   const readGuarded = async () => {
     const before = await adapter.readSelection(detailOptions);

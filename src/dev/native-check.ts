@@ -5,9 +5,7 @@ import { getWpsApplication } from '../adapters/wps/bridge';
 import { readWpsParagraphs } from '../adapters/wps/paragraphs';
 import type { HostAdapter } from '../core/contracts';
 import { checkWpsFormats } from './wps-format-check';
-import { checkWordFormats } from './word-format-check';
 import { checkSheetAverage } from './sheet-average-check';
-import { checkWordHeadingSnapshot } from './word-heading-check';
 
 const paragraphFixture = 'OFFICE_HELPER_NATIVE_TEST\r第二段：居中验收\r第三段：保持原样';
 
@@ -145,14 +143,6 @@ async function run() {
     capabilities: adapter.info.capabilities,
   });
   try {
-    if (params.get('check') === 'heading-snapshot') {
-      await checkWordHeadingSnapshot(adapter, report, {
-        token,
-        run: params.get('run') ?? '',
-        host: hostName,
-      });
-      return;
-    }
     let selection = await adapter.readSelection();
     const expectedName =
       adapter.info.kind === 'text'
@@ -266,8 +256,7 @@ async function run() {
     const { runner } = createRuntime(adapter);
     if (selection.kind === 'text' && params.get('check') === 'paragraph-format') {
       if (hostName === 'wps') await checkWpsFormats(adapter, report);
-      else if (hostName === 'office') await checkWordFormats(adapter, report);
-      else throw new Error('格式专项验收必须从真实Word或WPS任务窗格运行');
+      else throw new Error('格式专项验收必须从真实WPS任务窗格运行');
       return;
     }
     if (selection.kind === 'text') {
@@ -350,7 +339,6 @@ async function run() {
       }
       await report('passed', {
         kind: 'text',
-        ...(hostName === 'office' ? { coverage: 'font-size-only' } : {}),
         before: originalSize,
         after: after.fontSize,
         restored: restored.fontSize,

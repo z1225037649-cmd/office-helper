@@ -36,7 +36,7 @@ export async function buildAcceptanceIntegrityProbe({ buildId, manifestSha256, o
     const params = new URLSearchParams(location.search);
     const host = params.get('host');
     const kind = params.get('kind');
-    if (params.getAll('host').length !== 1 || params.getAll('kind').length > 1 || !['mock', 'wps', 'office'].includes(host) || (host === 'wps' && !['text', 'sheet'].includes(kind))) return;
+    if (params.getAll('host').length !== 1 || params.getAll('kind').length > 1 || !['mock', 'wps'].includes(host) || (host === 'wps' && !['text', 'sheet'].includes(kind))) return;
     const next = new URLSearchParams({ host });
     if (host === 'wps') next.set('kind', kind);
     document.getElementById('negative-link').href = './negative.html?' + next.toString() + '&round=2';

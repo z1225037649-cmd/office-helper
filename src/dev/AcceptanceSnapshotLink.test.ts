@@ -24,8 +24,8 @@ describe('fixed acceptance snapshot navigation', () => {
     expect(parseAcceptanceSnapshotLink(metadata, '?host=wps&kind=text')?.href).toBe(
       `${metadata.url}?host=wps&kind=text`,
     );
-    expect(parseAcceptanceSnapshotLink(metadata, '?host=office&run=old')?.href).toBe(
-      `${metadata.url}?host=office`,
+    expect(parseAcceptanceSnapshotLink(metadata, '?host=wps&kind=sheet&run=old')?.href).toBe(
+      `${metadata.url}?host=wps&kind=sheet`,
     );
     expect(parseAcceptanceSnapshotLink(metadata, '')?.href).toBe(`${metadata.url}?host=mock`);
     expect(

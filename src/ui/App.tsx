@@ -33,11 +33,7 @@ import { DemoDocument } from './DemoDocument';
 import { FeatureBrowser } from './FeatureBrowser';
 import { FeatureForms, type FeatureFormContext } from './FeatureForms';
 import { MockAdapter } from '../adapters/mock/adapter';
-import { WordBodyDiagnostic } from './WordBodyDiagnostic';
 import { WpsHeadingDiagnostic } from './WpsHeadingDiagnostic';
-import { WordTemplateDiagnostic } from './WordTemplateDiagnostic';
-import { ExcelContextDiagnostic } from './ExcelContextDiagnostic';
-import { ExcelRunnerAcceptance } from './ExcelRunnerAcceptance';
 import { BeginnerGuide, EnvironmentCheck, RecentFiles, UndoHistory } from './AssistantSupport';
 import { WorkflowControls } from './WorkflowControls';
 import { resolveWorkflow, type WorkflowStep } from '../services/workflows';
@@ -60,8 +56,7 @@ const DocumentTemplateTool = lazy(async () => ({
   default: (await import('./DocumentTemplateTool')).DocumentTemplateTool,
 }));
 
-function FilePanels({
-  text,
+function DocumentPanels({
   busy,
   setBusy,
   fontHost,
@@ -69,19 +64,19 @@ function FilePanels({
 }: {
   fontHost?: 'Word' | 'WPS 文字';
   checkFonts?: HostAdapter['checkTemplateFonts'];
-  text: boolean;
   busy: boolean;
   setBusy: (busy: boolean) => void;
 }) {
-  const [loadFiles, setLoadFiles] = useState(false);
   return (
-    <>
-      {text && (
-        <Suspense fallback={<p>正在加载文档工具…</p>}>
-          <WordTools busy={busy} />
-          <BidTools busy={busy} />
-        </Suspense>
-      )}
+    <section className="scenario-group" aria-label="标书与 Word 工具">
+      <h2>标书与 Word 工具</h2>
+      <p className="scenario-description">
+        导入文档，统一排版、核对标书、检查交标残留，另存处理后的副本。
+      </p>
+      <Suspense fallback={<p>正在加载文档工具…</p>}>
+        <WordTools busy={busy} />
+        <BidTools busy={busy} />
+      </Suspense>
       <Suspense fallback={<p>正在加载模板工具…</p>}>
         <DocumentTemplateTool
           busy={busy}
@@ -90,20 +85,26 @@ function FilePanels({
           checkFonts={checkFonts}
         />
       </Suspense>
-      <details
-        className="support-panel"
-        onToggle={(e) => {
-          if (e.currentTarget.open) setLoadFiles(true);
-        }}
-      >
-        <summary>PDF、图片识别与文件处理</summary>
-        {loadFiles && (
-          <Suspense fallback={<p>正在加载本机文件工具…</p>}>
-            <FileTools busy={busy} />
-          </Suspense>
-        )}
-      </details>
-    </>
+    </section>
+  );
+}
+
+function LocalFilePanel({ busy }: { busy: boolean }) {
+  const [loadFiles, setLoadFiles] = useState(false);
+  return (
+    <details
+      className="support-panel"
+      onToggle={(e) => {
+        if (e.currentTarget.open) setLoadFiles(true);
+      }}
+    >
+      <summary>PDF、图片识别与文件处理</summary>
+      {loadFiles && (
+        <Suspense fallback={<p>正在加载本机文件工具…</p>}>
+          <FileTools busy={busy} />
+        </Suspense>
+      )}
+    </details>
   );
 }
 
@@ -129,20 +130,33 @@ export function LocalFilesApp({ reconnect }: { reconnect?: () => void }) {
             <div className="welcome">
               <p>选择电脑上的文件进行处理，结果会另存为副本。</p>
             </div>
-            {batch ? (
-              <Suspense fallback={<p>正在加载表格工具…</p>}>
-                <SheetBatchTool busy={busy} onClose={() => setBatch(false)} />
-              </Suspense>
-            ) : (
-              <button
-                className="secondary-button sheet-tool-entry"
-                disabled={busy}
-                onClick={() => setBatch(true)}
-              >
-                批量合并、对账与高级表格工具
-              </button>
-            )}
-            <FilePanels text busy={busy} setBusy={setBusy} />
+            <section className="scenario-group" aria-label="当前 WPS 快修">
+              <h2>当前 WPS 快修</h2>
+              <p className="scenario-description">
+                在 WPS 的“小帮手”侧栏中选中内容，可调整格式、写入公式和清洗金额。
+              </p>
+            </section>
+            <DocumentPanels busy={busy} setBusy={setBusy} />
+            <section className="scenario-group" aria-label="财务清洗与对账">
+              <h2>财务清洗与对账</h2>
+              <p className="scenario-description">
+                导入流水、报销表和电子发票，预览清洗、分类与对账结果。
+              </p>
+              {batch ? (
+                <Suspense fallback={<p>正在加载表格工具…</p>}>
+                  <SheetBatchTool busy={busy} onClose={() => setBatch(false)} />
+                </Suspense>
+              ) : (
+                <button
+                  className="secondary-button sheet-tool-entry"
+                  disabled={busy}
+                  onClick={() => setBatch(true)}
+                >
+                  批量合并、对账与高级表格工具
+                </button>
+              )}
+            </section>
+            <LocalFilePanel busy={busy} />
             <RecentFiles busy={busy} />
             <EnvironmentCheck local />
           </div>
@@ -518,7 +532,7 @@ export function App({
     if (isDemo && step.selectionRole === '正文')
       throw new HelperError(
         'UNAVAILABLE',
-        '示例文档只选中了标题。请在 Word 或 WPS 中选中正文后使用这一步。',
+        '示例文档只选中了标题。请在 WPS 中选中正文后使用这一步。',
       );
     const current = documentId ? await host.readSelection(feature.readOptions) : undefined;
     if (current && current.documentId !== documentId)
@@ -725,57 +739,16 @@ export function App({
               )}
             </div>
             {!isDemo && host.info.notice && <p className="host-notice">{host.info.notice}</p>}
-            {import.meta.env.DEV &&
-              host.info.kind === 'text' &&
-              (host.info.id === 'office' || host.info.id === 'wps') && (
-                <BidBoundaryAcceptance
-                  host={host}
-                  documentName={displayedSelection?.documentName}
-                  busy={busy}
-                  onBusyChange={setBusy}
-                />
-              )}
-            {import.meta.env.DEV && host.info.id === 'office' && host.info.kind === 'text' && (
-              <WordBodyDiagnostic host={host} busy={busy} onBusyChange={setBusy} />
+            {import.meta.env.DEV && host.info.kind === 'text' && host.info.id === 'wps' && (
+              <BidBoundaryAcceptance
+                host={host}
+                documentName={displayedSelection?.documentName}
+                busy={busy}
+                onBusyChange={setBusy}
+              />
             )}
             {import.meta.env.DEV && host.info.id === 'wps' && host.info.kind === 'text' && (
               <WpsHeadingDiagnostic host={host} busy={busy} onBusyChange={setBusy} />
-            )}
-            {import.meta.env.DEV && host.info.id === 'office' && host.info.kind === 'text' && (
-              <WordTemplateDiagnostic host={host} busy={busy} onBusyChange={setBusy} />
-            )}
-            {import.meta.env.DEV && host.info.id === 'office' && host.info.kind === 'sheet' && (
-              <ExcelContextDiagnostic host={host} busy={busy} onBusyChange={setBusy} />
-            )}
-            {host.info.id === 'office' && host.info.kind === 'sheet' && (
-              <ExcelRunnerAcceptance
-                host={host}
-                runner={runner}
-                preview={preview}
-                findings={result?.findings}
-                busy={busy}
-                onBusyChange={(active) => (active ? beginAction() : setBusy(false))}
-                onConsumePreview={() => setPreview(undefined)}
-                onExecuted={(outcome) => {
-                  setFormReview(undefined);
-                  setResult(outcome);
-                }}
-                onLocated={() => {
-                  setError('');
-                  setHint('延时调用已定位，请在 Excel 名称框核对实际工作簿和位置。');
-                }}
-                onUndone={() => {
-                  setPreview(undefined);
-                  setFormContext(undefined);
-                  setFormReview(undefined);
-                  setWorkflow(undefined);
-                  setResult({ message: '已经恢复到上一次修改之前。', canUndo: runner.canUndo });
-                }}
-                onFailure={(reason) => {
-                  setHint('');
-                  setError(userMessage(reason));
-                }}
-              />
             )}
             <BeginnerGuide
               sheet={host.info.kind === 'sheet'}
@@ -1117,40 +1090,56 @@ export function App({
                 </div>
               </div>
             )}
-            <FeatureBrowser
-              features={visibleFeatures}
-              busy={busy}
-              unavailableReason={(feature) => registry.unavailableReason(feature, host.info)}
-              onPrepare={(id) => void prepare(id)}
-              onOpenBatchTool={() => openBatch()}
-            />
-            {host.info.kind === 'sheet' && !batchToolOpen && (
-              <button
-                className="secondary-button sheet-tool-entry"
-                disabled={busy}
-                onClick={() => openBatch()}
-              >
-                批量合并、对账与高级表格工具
-              </button>
-            )}
-            {batchToolOpen && (
-              <div ref={batchRef}>
-                <Suspense fallback={<p>正在加载表格工具…</p>}>
-                  <SheetBatchTool
-                    busy={busy}
-                    workflow={batchRequest}
-                    onClose={() => setBatchToolOpen(false)}
-                  />
-                </Suspense>
-              </div>
-            )}
-            <FilePanels
-              text={host.info.kind === 'text'}
+            <section className="scenario-group" aria-label="当前 WPS 快修">
+              <h2>当前 WPS 快修</h2>
+              <p className="scenario-description">
+                {host.info.kind === 'text'
+                  ? '处理当前选中的文字、段落与标题。'
+                  : '向当前单元格写入公式，或清洗选区金额、调整列宽、定位重复记录。'}
+              </p>
+              <FeatureBrowser
+                features={visibleFeatures}
+                busy={busy}
+                unavailableReason={(feature) => registry.unavailableReason(feature, host.info)}
+                onPrepare={(id) => void prepare(id)}
+                onOpenBatchTool={() => openBatch()}
+              />
+            </section>
+            <DocumentPanels
               busy={busy}
               setBusy={setBusy}
-              fontHost={host.info.id === 'wps' ? 'WPS 文字' : 'Word'}
+              fontHost={
+                host.info.id === 'wps' && host.info.kind === 'text' ? 'WPS 文字' : undefined
+              }
               checkFonts={host.checkTemplateFonts}
             />
+            <section className="scenario-group" aria-label="财务清洗与对账">
+              <h2>财务清洗与对账</h2>
+              <p className="scenario-description">
+                导入流水、报销表和电子发票，预览清洗、分类与对账结果。
+              </p>
+              {!batchToolOpen && (
+                <button
+                  className="secondary-button sheet-tool-entry"
+                  disabled={busy}
+                  onClick={() => openBatch()}
+                >
+                  批量合并、对账与高级表格工具
+                </button>
+              )}
+              {batchToolOpen && (
+                <div ref={batchRef}>
+                  <Suspense fallback={<p>正在加载表格工具…</p>}>
+                    <SheetBatchTool
+                      busy={busy}
+                      workflow={batchRequest}
+                      onClose={() => setBatchToolOpen(false)}
+                    />
+                  </Suspense>
+                </div>
+              )}
+            </section>
+            <LocalFilePanel busy={busy} />
             <RecentFiles
               runner={runner}
               native={nativeFiles}

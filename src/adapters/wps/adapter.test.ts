@@ -136,6 +136,27 @@ async function packageBytes(main = 'word/document.xml') {
   return zip.generateAsync({ type: 'uint8array' });
 }
 
+function backupApplication(
+  app: WpsApplication,
+  fresh: 'application' | 'source' | 'filesystem' | 'all',
+) {
+  const bridge = new Proxy(app, {
+    get(target, property, receiver) {
+      const value: unknown = Reflect.get(target, property, receiver);
+      if (
+        value &&
+        typeof value === 'object' &&
+        (((fresh === 'source' || fresh === 'all') &&
+          (property === 'ActiveDocument' || property === 'ActiveWorkbook')) ||
+          ((fresh === 'filesystem' || fresh === 'all') && property === 'FileSystem'))
+      )
+        return new Proxy(value, {});
+      return value;
+    },
+  });
+  return () => (fresh === 'application' || fresh === 'all' ? new Proxy(bridge, {}) : bridge);
+}
+
 describe('WPS 修改前的整份文件备份', () => {
   it('先读取已保存的真实字节，再修改选区并可下载备份', async () => {
     const { host, app, document, original } = setup();
@@ -158,29 +179,80 @@ describe('WPS 修改前的整份文件备份', () => {
     expect(runner.getFileBackup().bytes).toEqual(bytes);
     expect(runner.getFileBackup().name).toMatch(/^通知-操作前备份-.+\.docx$/u);
   });
-  it.each(['损坏', '类型不符', '文档切换', '修改原件'])('%s时中止写入', async (reason) => {
-    const { host, app, document, original } = setup();
-    const bytes = await packageBytes(reason === '类型不符' ? 'xl/workbook.xml' : undefined);
+  it('已保存文字原稿的应用、文档与文件系统每次返回新包装器时仍先备份再写入', async () => {
+    const { app, document, original } = setup();
+    const bytes = await packageBytes();
     document.Saved = true;
+    document.Content = { Text: '活动通知' };
+    document.SaveCopyAs = vi.fn();
     app.FileSystem = {
       Exists: () => true,
-      ReadFileAsArrayBuffer: () => {
-        if (reason === '文档切换')
-          app.ActiveDocument = {
-            ...document,
-            Name: '另一篇.docx',
-            FullName: 'C:/test/另一篇.docx',
-          };
-        if (reason === '修改原件') document.Saved = false;
-        return reason === '损坏' ? bytes.slice(0, 12) : bytes;
+      ReadFileAsArrayBuffer: (path) => {
+        expect(path).toBe('C:\\test\\通知.docx');
+        expect(original.writes).toEqual([]);
+        return bytes;
       },
     };
+    const host = new WpsAdapter('text', backupApplication(app, 'all'));
     const runner = new TaskRunner(host, new FeatureRegistry(features));
-    const preview = await runner.prepare('text.enlarge', { fontSize: 24 });
-    await expect(runner.execute(preview.id, { backupFile: true })).rejects.toThrow();
-    expect(original.writes).toEqual([]);
-    expect(runner.fileBackup).toBeUndefined();
+    await runner.execute((await runner.prepare('text.enlarge', { fontSize: 24 })).id, {
+      backupFile: true,
+    });
+    expect(original.writes).toEqual([24]);
+    expect(document.SaveCopyAs).not.toHaveBeenCalled();
+    expect(runner.getFileBackup().bytes).toEqual(bytes);
   });
+  it.each(['损坏', '类型不符', '文档切换', '修改原件', '文件名改变', '窗口切换', '正文改变'])(
+    '%s时中止写入',
+    async (reason) => {
+      const { host, app, document, original } = setup();
+      const bytes = await packageBytes(reason === '类型不符' ? 'xl/workbook.xml' : undefined);
+      document.Saved = true;
+      document.Content = { Text: '活动通知' };
+      app.FileSystem = {
+        Exists: () => true,
+        ReadFileAsArrayBuffer: () => {
+          if (reason === '文档切换')
+            app.ActiveDocument = {
+              ...document,
+              Name: '另一篇.docx',
+              FullName: 'C:/test/另一篇.docx',
+            };
+          if (reason === '修改原件') document.Saved = false;
+          if (reason === '文件名改变') document.Name = '另一篇.docx';
+          if (reason === '窗口切换') app.ActiveWindow = { Hwnd: 102 };
+          if (reason === '正文改变') document.Content!.Text = '用户在备份期间修改的正文';
+          return reason === '损坏' ? bytes.slice(0, 12) : bytes;
+        },
+      };
+      const runner = new TaskRunner(host, new FeatureRegistry(features));
+      const preview = await runner.prepare('text.enlarge', { fontSize: 24 });
+      await expect(runner.execute(preview.id, { backupFile: true })).rejects.toThrow();
+      expect(original.writes).toEqual([]);
+      expect(runner.fileBackup).toBeUndefined();
+    },
+  );
+  it.each(['application', 'source', 'filesystem'] as const)(
+    '未保存原稿的%s返回新包装器时要求先保存，不调用副本接口或写入',
+    async (fresh) => {
+      const { app, document, original } = setup();
+      document.Saved = false;
+      document.SaveCopyAs = vi.fn();
+      const read = vi.fn();
+      app.FileSystem = { Exists: () => false, ReadFileAsArrayBuffer: read };
+      const host = new WpsAdapter('text', backupApplication(app, fresh));
+      const runner = new TaskRunner(host, new FeatureRegistry(features));
+      const preview = await runner.prepare('text.enlarge', { fontSize: 24 });
+      await expect(runner.execute(preview.id, { backupFile: true })).rejects.toMatchObject({
+        code: 'STALE_SELECTION',
+        message: expect.stringContaining('先在 WPS 保存原稿'),
+      });
+      expect(document.SaveCopyAs).not.toHaveBeenCalled();
+      expect(read).not.toHaveBeenCalled();
+      expect(original.writes).toEqual([]);
+      expect(runner.fileBackup).toBeUndefined();
+    },
+  );
   it('无另存副本接口的未保存原稿须先保存', () => {
     const { host, app, document } = setup();
     document.Saved = false;
@@ -881,6 +953,28 @@ describe('WPS 表格换行能力关闭', () => {
     expect(runner.canBackupFile).toBe(true);
     await runner.execute((await runner.prepare('sheet.header')).id, { backupFile: true });
     expect(copy).toMatch(/^C:\\work\\费用-操作前备份-.+\.xlsx$/u);
+    expect(runner.getFileBackup().bytes).toEqual(bytes);
+    expect(state.writes.length).toBeGreaterThan(0);
+  });
+
+  it('已保存表格原稿的应用、工作簿与文件系统返回新包装器时读取磁盘备份后才写入', async () => {
+    const { app, book, state, registry } = sheetFixture();
+    const bytes = await packageBytes('xl/workbook.xml');
+    book.Saved = true;
+    book.SaveCopyAs = vi.fn();
+    app.FileSystem = {
+      Exists: () => true,
+      ReadFileAsArrayBuffer: (path) => {
+        expect(path).toBe('C:\\work\\费用.xlsx');
+        expect(state.writes).toEqual([]);
+        return bytes;
+      },
+    };
+    const application = backupApplication(app, 'all');
+    const host = new WpsAdapter('sheet', application);
+    const runner = new TaskRunner(withWpsPrintPreview(host, application), registry);
+    await runner.execute((await runner.prepare('sheet.header')).id, { backupFile: true });
+    expect(book.SaveCopyAs).not.toHaveBeenCalled();
     expect(runner.getFileBackup().bytes).toEqual(bytes);
     expect(state.writes.length).toBeGreaterThan(0);
   });

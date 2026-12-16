@@ -55,13 +55,7 @@ export const BUILD_CONFIGURATION = {
 };
 export const EXTERNAL_RUNTIME_DEPENDENCIES = [
   {
-    name: 'Microsoft Office JavaScript SDK',
-    url: 'https://appsforoffice.microsoft.com/lib/1/hosted/office.js',
-    bound: false,
-    reason: 'Loaded by the unchanged Office adapter; not included in the business bundle or SRI.',
-  },
-  {
-    name: 'Native WPS/Office host and injected native bridge',
+    name: 'Native WPS host and injected native bridge',
     bound: false,
     reason:
       'Host identity, native implementation, and injected globals require separate native evidence.',

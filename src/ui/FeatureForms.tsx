@@ -12,6 +12,8 @@ import type {
   NoticeFields,
   PdfExportMode,
   SelectionSnapshot,
+  SheetCleanOptions,
+  SheetFormulaInput,
 } from '../core/contracts';
 import { bidRequirementId, initializeBidAssociations } from '../features/bid-checklist/association';
 import { analyzeBidParagraphs, bidChecklistDisplayLimit } from '../features/bid-checklist/scope';
@@ -41,6 +43,23 @@ const bidCategoryLabels = {
   other: '其他要求',
 } as const;
 
+function defaultFormula(mode: SheetFormulaInput['mode']): SheetFormulaInput {
+  switch (mode) {
+    case 'aggregate':
+      return { mode, operation: 'SUM', range: '' };
+    case 'lookup':
+      return { mode, key: '', searchRange: '', returnRange: '' };
+    case 'sumifs':
+      return { mode, sumRange: '', conditions: [{ range: '', condition: '' }] };
+    case 'countifs':
+      return { mode, conditions: [{ range: '', condition: '' }] };
+    case 'duplicate':
+      return { mode, range: '', key: '' };
+    case 'phrase':
+      return { mode, request: '' };
+  }
+}
+
 export function FeatureForms({
   context,
   busy,
@@ -59,6 +78,17 @@ export function FeatureForms({
   onBidDiagnostic?: (event: BidFormDiagnostic) => void;
 }) {
   const { feature, selection } = context;
+  const columnCount = Math.max(0, ...(selection.values ?? []).map((row) => row.length));
+  const [formulaInput, setFormulaInput] = useState<SheetFormulaInput>(
+    () => initialParameters?.formula ?? defaultFormula('aggregate'),
+  );
+  const [cleanOptions, setCleanOptions] = useState<SheetCleanOptions>(
+    () =>
+      initialParameters?.cleanValues ?? {
+        columns: Array.from({ length: columnCount }, (_, index) => index),
+        hasHeader: false,
+      },
+  );
   const [duplicates, setDuplicates] = useState<DuplicateOptions>(
     initialParameters?.duplicates ?? {
       keyColumns: [],
@@ -117,7 +147,6 @@ export function FeatureForms({
     }
     // Capture the committed state at these checkpoints, rather than on every edit.
   }, [bidImportCommit]);
-  const columnCount = Math.max(0, ...(selection.values ?? []).map((row) => row.length));
   const noticeLabels: { key: keyof NoticeFields; label: string; max: number }[] = [
     { key: 'title', label: '通知标题', max: 120 },
     { key: 'time', label: '时间', max: 200 },
@@ -183,6 +212,14 @@ export function FeatureForms({
       onSubmit={(event) => {
         event.preventDefault();
         if (busy || (feature.form === 'bid-associations' && bidMaterialLoading)) return;
+        if (feature.form === 'formula') {
+          onSubmit({ formula: formulaInput });
+          return;
+        }
+        if (feature.form === 'amount-clean') {
+          onSubmit({ cleanValues: cleanOptions });
+          return;
+        }
         onSubmit(
           feature.form === 'duplicates'
             ? { duplicates }
@@ -207,6 +244,296 @@ export function FeatureForms({
       <p className="form-target">
         {selection.documentName} · {selection.targetLabel}
       </p>
+      {feature.form === 'formula' && (
+        <>
+          <p>先在 WPS 表格中单选一个结果格。预览公式后确认写入，可撤回原值、原公式及数字格式。</p>
+          <fieldset disabled={busy}>
+            <legend>公式向导</legend>
+            <label className="form-field">
+              计算方式
+              <select
+                value={formulaInput.mode}
+                onChange={(event) =>
+                  setFormulaInput(
+                    defaultFormula(event.currentTarget.value as SheetFormulaInput['mode']),
+                  )
+                }
+              >
+                <option value="aggregate">求和、平均值与计数</option>
+                <option value="lookup">精确查找（INDEX + MATCH）</option>
+                <option value="sumifs">按条件求和（SUMIF / SUMIFS）</option>
+                <option value="countifs">按条件计数（COUNTIF / COUNTIFS）</option>
+                <option value="duplicate">查重计数（大于 1 即重复）</option>
+                <option value="phrase">完整短句</option>
+              </select>
+            </label>
+            {formulaInput.mode === 'aggregate' && (
+              <>
+                <label className="form-field">
+                  汇总方法
+                  <select
+                    value={formulaInput.operation}
+                    onChange={(event) =>
+                      setFormulaInput({
+                        ...formulaInput,
+                        operation: event.currentTarget.value as typeof formulaInput.operation,
+                      })
+                    }
+                  >
+                    <option value="SUM">求和</option>
+                    <option value="AVERAGE">平均值</option>
+                    <option value="COUNT">数字计数</option>
+                    <option value="MAX">最大值</option>
+                    <option value="MIN">最小值</option>
+                  </select>
+                </label>
+                <label className="form-field">
+                  计算范围
+                  <input
+                    required
+                    maxLength={100}
+                    placeholder="B2:B20"
+                    value={formulaInput.range}
+                    onChange={(event) =>
+                      setFormulaInput({ ...formulaInput, range: event.currentTarget.value })
+                    }
+                  />
+                </label>
+              </>
+            )}
+            {formulaInput.mode === 'lookup' && (
+              <>
+                <label className="form-field">
+                  查找值所在单元格
+                  <input
+                    required
+                    maxLength={100}
+                    placeholder="A2"
+                    value={formulaInput.key}
+                    onChange={(event) =>
+                      setFormulaInput({ ...formulaInput, key: event.currentTarget.value })
+                    }
+                  />
+                </label>
+                <label className="form-field">
+                  查找范围（单列）
+                  <input
+                    required
+                    maxLength={100}
+                    placeholder="名单!A2:A100"
+                    value={formulaInput.searchRange}
+                    onChange={(event) =>
+                      setFormulaInput({ ...formulaInput, searchRange: event.currentTarget.value })
+                    }
+                  />
+                </label>
+                <label className="form-field">
+                  返回范围（相同行数的单列）
+                  <input
+                    required
+                    maxLength={100}
+                    placeholder="名单!C2:C100"
+                    value={formulaInput.returnRange}
+                    onChange={(event) =>
+                      setFormulaInput({ ...formulaInput, returnRange: event.currentTarget.value })
+                    }
+                  />
+                </label>
+              </>
+            )}
+            {(formulaInput.mode === 'sumifs' || formulaInput.mode === 'countifs') && (
+              <>
+                {formulaInput.mode === 'sumifs' && (
+                  <label className="form-field">
+                    求和范围
+                    <input
+                      required
+                      maxLength={100}
+                      placeholder="D2:D20"
+                      value={formulaInput.sumRange}
+                      onChange={(event) =>
+                        setFormulaInput({ ...formulaInput, sumRange: event.currentTarget.value })
+                      }
+                    />
+                  </label>
+                )}
+                <p className="form-note">
+                  条件之间同时满足。例：大于 80、等于 &quot;已付&quot;、等于 A2、非空。最多 5
+                  个条件，范围的行列数须相同。
+                </p>
+                {formulaInput.conditions.map((condition, index) => (
+                  <div className="column-option" key={index}>
+                    <label className="form-field">
+                      {'条件 ' + (index + 1) + ' 范围'}
+                      <input
+                        required
+                        maxLength={100}
+                        placeholder="B2:B20"
+                        value={condition.range}
+                        onChange={(event) =>
+                          setFormulaInput({
+                            ...formulaInput,
+                            conditions: formulaInput.conditions.map((item, itemIndex) =>
+                              itemIndex === index
+                                ? { ...item, range: event.currentTarget.value }
+                                : item,
+                            ),
+                          })
+                        }
+                      />
+                    </label>
+                    <label className="form-field">
+                      {'条件 ' + (index + 1) + ' 判断'}
+                      <input
+                        required
+                        maxLength={200}
+                        placeholder={'等于 "已付"'}
+                        value={condition.condition}
+                        onChange={(event) =>
+                          setFormulaInput({
+                            ...formulaInput,
+                            conditions: formulaInput.conditions.map((item, itemIndex) =>
+                              itemIndex === index
+                                ? { ...item, condition: event.currentTarget.value }
+                                : item,
+                            ),
+                          })
+                        }
+                      />
+                    </label>
+                    {formulaInput.conditions.length > 1 && (
+                      <button
+                        type="button"
+                        aria-label={'移除条件 ' + (index + 1)}
+                        onClick={() =>
+                          setFormulaInput({
+                            ...formulaInput,
+                            conditions: formulaInput.conditions.filter(
+                              (_, itemIndex) => itemIndex !== index,
+                            ),
+                          })
+                        }
+                      >
+                        移除条件
+                      </button>
+                    )}
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  disabled={formulaInput.conditions.length >= 5}
+                  onClick={() =>
+                    setFormulaInput({
+                      ...formulaInput,
+                      conditions: [...formulaInput.conditions, { range: '', condition: '' }],
+                    })
+                  }
+                >
+                  增加条件
+                </button>
+              </>
+            )}
+            {formulaInput.mode === 'duplicate' && (
+              <>
+                <label className="form-field">
+                  待核对单元格
+                  <input
+                    required
+                    maxLength={100}
+                    placeholder="A2"
+                    value={formulaInput.key}
+                    onChange={(event) =>
+                      setFormulaInput({ ...formulaInput, key: event.currentTarget.value })
+                    }
+                  />
+                </label>
+                <label className="form-field">
+                  查重范围（单列）
+                  <input
+                    required
+                    maxLength={100}
+                    placeholder="$A$2:$A$100"
+                    value={formulaInput.range}
+                    onChange={(event) =>
+                      setFormulaInput({ ...formulaInput, range: event.currentTarget.value })
+                    }
+                  />
+                </label>
+                <p className="form-note">
+                  返回该值出现的次数；范围包含待核对格时，大于 1 表示重复。文本中带有 *、?
+                  的值需人工核对通配符含义。
+                </p>
+              </>
+            )}
+            {formulaInput.mode === 'phrase' && (
+              <label className="form-field">
+                一个完整计算要求
+                <textarea
+                  required
+                  rows={4}
+                  maxLength={512}
+                  placeholder={
+                    '求和 B2:B20\n查找 A2 在 名单!A2:A100 返回 名单!C2:C100\n条件求和 B2:B20 大于 80 且 C2:C20 等于 "已付" 求和 D2:D20'
+                  }
+                  value={formulaInput.request}
+                  onChange={(event) =>
+                    setFormulaInput({ ...formulaInput, request: event.currentTarget.value })
+                  }
+                />
+                <span className="form-note">
+                  每次填写一个要求。仅支持本机内置的计算规则；结果先预览。
+                </span>
+              </label>
+            )}
+          </fieldset>
+        </>
+      )}
+      {feature.form === 'amount-clean' && (
+        <>
+          <p>
+            选择金额列，把含空格、人民币符号或千位逗号的文本金额转成数值，显示为
+            #,##0.00，并自适应当前选区涉及的整列宽度。可撤回原值、数字格式和列宽。
+          </p>
+          <p className="form-note">
+            保留公式、日期、布尔值、空白和无法识别的金额；前导零编号与 16
+            位以上的文本编号按原样保留。
+          </p>
+          <fieldset disabled={busy}>
+            <legend>清洗哪些金额列</legend>
+            {Array.from({ length: columnCount }, (_, column) => (
+              <label className="check-option" key={column}>
+                <input
+                  type="checkbox"
+                  aria-label={'选区第 ' + (column + 1) + ' 列为金额'}
+                  checked={cleanOptions.columns.includes(column)}
+                  onChange={() =>
+                    setCleanOptions({
+                      ...cleanOptions,
+                      columns: cleanOptions.columns.includes(column)
+                        ? cleanOptions.columns.filter((item) => item !== column)
+                        : [...cleanOptions.columns, column].sort((a, b) => a - b),
+                    })
+                  }
+                />
+                {'选区第 ' +
+                  (column + 1) +
+                  ' 列 · ' +
+                  String(selection.values?.[0]?.[column] ?? '空白').slice(0, 30)}
+              </label>
+            ))}
+            <label className="check-option">
+              <input
+                type="checkbox"
+                checked={cleanOptions.hasHeader}
+                onChange={(event) =>
+                  setCleanOptions({ ...cleanOptions, hasHeader: event.currentTarget.checked })
+                }
+              />
+              第一行是表头，保留内容与格式
+            </label>
+          </fieldset>
+        </>
+      )}
       {feature.form === 'duplicates' && (
         <>
           <p>请明确选择判重列或必填列。只列出疑似问题，供你核对。</p>

@@ -1,4 +1,5 @@
 import type { FeatureDefinition, FeatureParameters } from '../core/contracts';
+import { formulaFromInput } from '../features/sheet-finance/model';
 
 export type IntentResult =
   | { type: 'match'; featureId: string; parameters?: FeatureParameters }
@@ -175,6 +176,40 @@ function sheetFormatIntent(input: string, feature: FeatureDefinition): IntentRes
   return { type: 'match', featureId: feature.id };
 }
 
+function explicitFormulaIntent(
+  input: string,
+  available: readonly FeatureDefinition[],
+): IntentResult | undefined {
+  const feature = available.find(({ id }) => id === 'sheet.writeFormula');
+  if (!feature || !/生成公式|写入公式|公式向导/u.test(input)) return undefined;
+  if (input.length > 1024) return clarify('请将一个公式要求控制在 512 个字符以内。');
+  let request = input.trim();
+  for (let index = 0; index < 8; index++) {
+    const prefix = /^(?:请|帮我|帮忙|麻烦|给我)\s*/u.exec(request)?.[0];
+    if (!prefix) break;
+    request = request.slice(prefix.length);
+  }
+  // Preserve sheet-name case, spaces and quoted criteria. The local formula parser
+  // consumes the complete body, including any unsupported extra operation.
+  const operation = /^(?:生成公式|写入公式|公式向导)/u.exec(request)?.[0];
+  if (!operation) return clarify('请单独说“生成公式 求和 B2:B20”，或打开公式向导。');
+  const body = request
+    .slice(operation.length)
+    .replace(/^\s*[:：]?\s*/u, '')
+    .trim();
+  if (!body || /^[。！!]$/u.test(body)) return { type: 'match', featureId: feature.id };
+  try {
+    formulaFromInput({ mode: 'phrase', request: body });
+    return {
+      type: 'match',
+      featureId: feature.id,
+      parameters: { formula: { mode: 'phrase', request: body } },
+    };
+  } catch (error) {
+    return clarify(error instanceof Error ? error.message : '请填写一个完整的公式要求。');
+  }
+}
+
 export class LocalIntentProvider implements IntentProvider {
   async resolve(
     input: string,
@@ -182,6 +217,8 @@ export class LocalIntentProvider implements IntentProvider {
     signal?: AbortSignal,
   ): Promise<IntentResult> {
     signal?.throwIfAborted();
+    const formula = explicitFormulaIntent(input, available);
+    if (formula) return formula;
     const normalized = input
       .normalize('NFKC')
       .toLowerCase()
@@ -233,6 +270,12 @@ export class LocalIntentProvider implements IntentProvider {
         return sheetFormatIntent(normalized, feature);
       case 'sheet.average':
         return averageIntent(normalized, feature.id);
+      case 'sheet.cleanValues':
+        if (!wholeRequest(normalized, '清洗选区金额|清洗金额|金额转数值'))
+          return clarify(
+            '请先在 WPS 表格中选好连续范围，再单独说“清洗选区金额”；金额列和表头在下一步选择。',
+          );
+        return { type: 'match', featureId: feature.id };
       case 'text.enlarge':
         return fontSizeIntent(normalized, feature.id);
       case 'paragraph.spacing':

@@ -4,7 +4,7 @@ import {
   headingPackage,
   installXmlDom,
   paragraphXml,
-} from '../adapters/office/heading-ooxml.test-support';
+} from '../../tests/support/heading-ooxml';
 import { WpsAdapter } from '../adapters/wps/adapter';
 import type { WpsApplication, WpsDocument, WpsRange } from '../adapters/wps/bridge';
 import { captureWriterHeadingBaseline } from './wps-heading-check';

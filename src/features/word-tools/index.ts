@@ -1,10 +1,17 @@
 import JSZip from 'jszip';
 import { paginateWord, refreshWordFields } from '../../services/native-office';
 import { docxTemplateLimits } from '../document-template/docx';
-import { auditReport, compareParagraphs, structureReport } from './analysis';
+import type { DocxTemplateProfile } from '../document-template/generic-profile';
+import { auditReport, compareParagraphs, residualReport, structureReport } from './analysis';
 import { compose, mergeDocuments, splitDocument, type WritingOptions } from './assemble';
 import { updateContents } from './contents';
-import { formatDocument, layoutObjects, replaceText, type LayoutOptions } from './edit';
+import {
+  cleanPunctuationAndWhitespace,
+  formatDocument,
+  layoutObjects,
+  replaceText,
+  type LayoutOptions,
+} from './edit';
 import { openDocument, paragraphText, safeName, saveDocument, type WordFile } from './package';
 import { setPageNumbers, validatePages, type PageOptions } from './pages';
 
@@ -14,6 +21,8 @@ export type { WordFile } from './package';
 export const tools = {
   structure: '识别文档结构',
   audit: '检查全文格式',
+  clean: '清洗中文标点和空格',
+  residuals: '交标前占位与残留扫描',
   contents: '生成或核对标题目录',
   pages: '设置页眉、页脚和页码',
   compare: '对比原稿与新稿',
@@ -27,7 +36,9 @@ export const tools = {
 };
 
 export type WordAction =
-  | { kind: 'structure' | 'audit' | 'compare' | 'format' | 'text' | 'merge' }
+  | { kind: 'structure' | 'compare' | 'format' | 'text' | 'merge' | 'clean' }
+  | { kind: 'audit'; profile?: DocxTemplateProfile }
+  | { kind: 'residuals'; previousTerms?: string[] }
   | { kind: 'contents'; mode?: 'static' | 'dynamic' | 'word' }
   | ({ kind: 'pages' } & PageOptions)
   | { kind: 'replace'; find: string; replacement: string }
@@ -90,7 +101,10 @@ export function checkWordFiles(
   if (kind === 'compare' && sources.length !== 2)
     throw new Error('请按原稿、新稿顺序选择两份 DOCX。');
   if (kind === 'merge' && sources.length < 2) throw new Error('合并需要至少两份 DOCX。');
-  if (['structure', 'audit', 'contents', 'split'].includes(kind) && sources.length !== 1)
+  if (
+    ['structure', 'audit', 'residuals', 'contents', 'split'].includes(kind) &&
+    sources.length !== 1
+  )
     throw new Error('该操作每次处理一份 DOCX。');
   if (
     sources.some(
@@ -142,8 +156,13 @@ export async function previewWordAction(
     ];
     return prepareOutput(lines, [textFile(`${stem}.对比`, lines)]);
   }
-  if (action.kind === 'structure' || action.kind === 'audit') {
-    const report = action.kind === 'structure' ? structureReport(first) : auditReport(first);
+  if (action.kind === 'structure' || action.kind === 'audit' || action.kind === 'residuals') {
+    const report =
+      action.kind === 'structure'
+        ? structureReport(first)
+        : action.kind === 'residuals'
+          ? residualReport(first, action.previousTerms)
+          : auditReport(first, action.kind === 'audit' ? action.profile : undefined);
     const lines = [first.source.name, ...report];
     return prepareOutput(lines, [textFile(`${stem}.${tools[action.kind]}`, lines)]);
   }
@@ -172,11 +191,20 @@ export async function previewWordAction(
         if (action.mode === 'word') {
           bytes = await refreshWordFields(bytes);
           await openDocument({ name, bytes });
-          lines.push('已在本机 Word 中重新分页并更新目录。');
+          lines.push('已在本机 WPS 文字 中重新分页并更新目录。');
         } else if (dynamic)
-          lines.push('打开副本后请更新整个目录以显示实际页码。便携版可选择由本机 Word 直接刷新。');
+          lines.push(
+            '打开副本后请更新整个目录以显示实际页码。便携版可选择由本机 WPS 文字 直接刷新。',
+          );
         outputs.push({ name, bytes });
       }
+    } else if (action.kind === 'clean') {
+      const result = cleanPunctuationAndWhitespace(doc);
+      lines.push(...result.lines);
+      outputs.push({
+        name: base + '.清洗.docx',
+        bytes: result.changed ? await saveDocument(doc) : file.bytes,
+      });
     } else if (action.kind === 'replace') {
       const result = replaceText(doc, action.find, action.replacement);
       lines.push(...result.lines);
@@ -200,7 +228,7 @@ export async function previewWordAction(
         });
         await openDocument({ name, bytes });
         lines.push(
-          `本机 Word 已按实际分页从第 ${firstNumberedPage} 页起连续编号，起始编号 ${firstNumber}。`,
+          `本机 WPS 文字 已按实际分页从第 ${firstNumberedPage} 页起连续编号，起始编号 ${firstNumber}。`,
         );
         outputs.push({ name, bytes });
       } else {

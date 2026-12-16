@@ -9,6 +9,74 @@ import {
 import type { SheetBatchSource } from './index';
 
 describe('confirmed sheet cleaning output', () => {
+  it('converts only explicitly selected financial columns with a per-cell provenance audit', () => {
+    const source: SheetBatchSource = {
+      sourceLabel: 'finance.xlsx · A3:E5',
+      headers: ['金额', '日期', '编号', '未选金额', '安全数值编号'],
+      rows: [[' ￥ 1,234.50 ', '2024年2月29日', '00123456789012345678', '￥99.00', 12345]],
+      provenance: {
+        sourceFile: 'finance.xlsx',
+        sheetName: '流水',
+        selectedRange: 'A3:E5',
+        firstDataRow: 4,
+      },
+    };
+    const before = structuredClone(source);
+    const preview = previewSheetCleaning(createSheetBatchPlan([source]), [], {
+      金额: 'amount',
+      日期: 'date',
+      编号: 'identifier',
+      安全数值编号: 'identifier',
+    });
+    expect(preview.rows[0]).toEqual([
+      1234.5,
+      '2024-02-29',
+      '00123456789012345678',
+      '￥99.00',
+      '12345',
+    ]);
+    expect(preview.issues).toEqual([]);
+    expect(preview.changes.map(({ columnName, rule }) => [columnName, rule])).toEqual([
+      ['金额', 'normalize-amount'],
+      ['日期', 'normalize-date'],
+      ['安全数值编号', 'identifier-as-text'],
+    ]);
+    expect(
+      preview.changes.every(
+        (change) =>
+          change.sourceFile === 'finance.xlsx' &&
+          change.originalRecordNumber === 4 &&
+          change.sheetName === '流水',
+      ),
+    ).toBe(true);
+    expect(source).toEqual(before);
+  });
+
+  it('preserves original invalid values and long identifier text even when trim is selected', () => {
+    const plan = createSheetBatchPlan([
+      {
+        sourceLabel: 'bank.csv',
+        headers: ['金额', '日期', '编号', '已损失精度'],
+        rows: [[' 01.25 ', ' 2025-02-29 ', ' 00123456789012345678 ', 12345678901234567890]],
+      },
+    ]);
+    const preview = previewSheetCleaning(plan, ['trim-text-whitespace'], {
+      金额: 'amount',
+      日期: 'date',
+      编号: 'identifier',
+      已损失精度: 'identifier',
+    });
+    expect(preview.rows[0]?.slice(0, 3)).toEqual([
+      ' 01.25 ',
+      ' 2025-02-29 ',
+      ' 00123456789012345678 ',
+    ]);
+    expect(typeof preview.rows[0]?.[3]).toBe('string');
+    expect(preview.issues).toHaveLength(3);
+    expect(preview.issues[2]?.message).toContain('无法恢复');
+    expect(preview.changes).toHaveLength(1);
+  });
+
   it('keeps the original rows and reports no changes when no rule is selected', () => {
     const plan = createSheetBatchPlan([
       {

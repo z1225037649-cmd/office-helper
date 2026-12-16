@@ -1,4 +1,4 @@
-export type HostId = 'mock' | 'office' | 'wps';
+export type HostId = 'mock' | 'wps';
 export type DocumentKind = 'text' | 'sheet';
 export type Capability =
   | 'selection.read'
@@ -14,6 +14,8 @@ export type Capability =
   | 'sheet.wrap'
   | 'sheet.header'
   | 'sheet.print'
+  | 'sheet.writeFormula'
+  | 'sheet.cleanValues'
   | 'document.saveCopy'
   | 'document.exportPdf'
   | 'document.notice'
@@ -29,6 +31,7 @@ export interface SelectionReadOptions {
   includeCellTypes?: boolean;
   includeSheetLayout?: boolean;
   includePrintSettings?: boolean;
+  includeSheetWriteState?: boolean;
   includeDocumentParagraphs?: boolean;
   /** Report only. Unreadable styles must be identified and excluded from suggestions. */
   includeDocumentStylePreview?: boolean;
@@ -59,6 +62,33 @@ export interface PrintSettingsSnapshot {
   fitTall: number;
   /** A measured content width, not an invented page-count estimate. */
   contentWidthPoints?: number;
+}
+
+/** Plain data needed to verify cell writes and restore native formats and column widths. */
+export interface SheetWriteSnapshot {
+  formulas: string[][];
+  numberFormats: string[][];
+  errors: boolean[][];
+  columnWidths: number[];
+  merged: boolean;
+  protected: boolean;
+  readOnly: boolean;
+  firstRow: number;
+  firstColumn: number;
+  sheetName: string;
+}
+
+export type SheetFormulaInput =
+  | { mode: 'phrase'; request: string }
+  | { mode: 'aggregate'; operation: 'SUM' | 'AVERAGE' | 'COUNT' | 'MAX' | 'MIN'; range: string }
+  | { mode: 'lookup'; key: string; searchRange: string; returnRange: string }
+  | { mode: 'sumifs'; sumRange: string; conditions: { range: string; condition: string }[] }
+  | { mode: 'countifs'; conditions: { range: string; condition: string }[] }
+  | { mode: 'duplicate'; range: string; key: string };
+
+export interface SheetCleanOptions {
+  columns: number[];
+  hasHeader: boolean;
 }
 
 export interface NoticeFields {
@@ -111,7 +141,7 @@ export interface ReportFinding {
 export interface ParagraphSnapshot {
   text: string;
   alignment: string;
-  /** Office.js uses 12 for single spacing, 18 for 1.5, etc. */
+  /** Normalized spacing uses 12 for single spacing, 18 for 1.5, etc. */
   lineSpacing: number;
   /** Only explicit multiple spacing is currently safe to restore through this API. */
   spacingMode: 'multiple' | 'unsupported';
@@ -245,7 +275,7 @@ export interface HostInfo {
   notice?: string;
 }
 
-/** 只传普通数据。Office/WPS 的代理对象不得越过适配层。 */
+/** 只传普通数据。WPS 的代理对象不得越过适配层。 */
 export interface SelectionSnapshot {
   documentId: string;
   documentName: string;
@@ -271,6 +301,7 @@ export interface SelectionSnapshot {
   rowScope?: 'all';
   sheetLayout?: SheetLayoutSnapshot;
   printSettings?: PrintSettingsSnapshot;
+  sheetWrite?: SheetWriteSnapshot;
 }
 
 export type TextActionPlan =
@@ -303,10 +334,26 @@ export type ExtendedActionPlan =
 export type ActionPlan =
   | { type: 'report'; message: string; findings?: ReportFinding[]; outcome?: 'guidance' }
   | TextActionPlan
-  | ExtendedActionPlan;
+  | ExtendedActionPlan
+  | SheetFinanceActionPlan;
+
+export type SheetFinanceActionPlan =
+  | { type: 'sheet.writeFormula'; input: SheetFormulaInput; formula: string }
+  | {
+      type: 'sheet.cleanValues';
+      options: SheetCleanOptions;
+      cells: { row: number; column: number; value: number }[];
+    };
+
+export function isSheetFinancePlan(plan: ActionPlan): plan is SheetFinanceActionPlan {
+  return plan.type === 'sheet.writeFormula' || plan.type === 'sheet.cleanValues';
+}
 
 export function isExtendedPlan(plan: ActionPlan): plan is ExtendedActionPlan {
-  return plan.type.startsWith('sheet.') || plan.type.startsWith('document.');
+  return (
+    !isSheetFinancePlan(plan) &&
+    (plan.type.startsWith('sheet.') || plan.type.startsWith('document.'))
+  );
 }
 
 /** Explicit, safely parsed parameters supplied by the user for a feature. */
@@ -323,6 +370,8 @@ export interface FeatureParameters {
   pdfExportMode?: PdfExportMode;
   bidMaterials?: BidEvidenceMaterial[];
   bidAssociations?: BidRequirementAssociation[];
+  formula?: SheetFormulaInput;
+  cleanValues?: SheetCleanOptions;
 }
 
 export interface ChangeReceipt {
@@ -358,171 +407,6 @@ export interface ResultAction {
   label: string;
 }
 
-/** DEV-only observations, not a document preservation proof or write permission. */
-export interface WordBodyOoxmlDiagnosticSummary {
-  source: 'Body.getOoxml';
-  status:
-    | 'parsed'
-    | 'empty'
-    | 'xml-limit'
-    | 'invalid-xml'
-    | 'structure-limit'
-    | 'unsupported-package'
-    | 'parser-unavailable';
-  xmlLength: number;
-  nodeCount: number | null;
-  tableCount: number | null;
-  rowExceptionCount: number | null;
-  rowCellMarginCount: number | null;
-  firstTable: {
-    directRowCount: number;
-    firstRow: {
-      exceptionCount: number;
-      cellMarginCount: number;
-      top: WordBodyOoxmlMarginDiagnostic;
-      bottom: WordBodyOoxmlMarginDiagnostic;
-    } | null;
-  } | null;
-}
-
-export interface WordBodyOoxmlMarginDiagnostic {
-  count: number;
-  width: number | null;
-  type: 'dxa' | 'nil' | 'auto' | 'pct' | 'other' | 'absent' | 'ambiguous';
-}
-
-/** Raw content stays outside snapshots and is only offered as an explicit local download. */
-export interface WordBodyOoxmlDiagnosticCapture {
-  capturedAt: string;
-  summary: WordBodyOoxmlDiagnosticSummary;
-  /** Null when the native return exceeds the diagnostic character budget. */
-  rawOoxml: string | null;
-}
-
-/** Fixed diagnostic labels only; never retain native error messages, paths or stacks. */
-export interface ExcelContextDiagnosticFailure {
-  stage:
-    | 'binding-before-identity'
-    | 'binding-before-url'
-    | 'validate-binding'
-    | 'api-support-check'
-    | 'excel-run'
-    | 'get-selected-range'
-    | 'get-bound-worksheet'
-    | 'get-active-window'
-    | 'get-active-cell'
-    | 'get-active-worksheet'
-    | 'load-selected-range'
-    | 'load-bound-worksheet'
-    | 'load-active-window'
-    | 'load-active-cell'
-    | 'load-active-worksheet'
-    | 'sync'
-    | 'read-selected-address'
-    | 'read-bound-worksheet-id'
-    | 'read-bound-worksheet-name'
-    | 'read-selected-row-count'
-    | 'read-selected-column-count'
-    | 'read-active-window-name'
-    | 'read-active-window-index'
-    | 'read-active-cell-address'
-    | 'read-active-worksheet-id'
-    | 'read-active-worksheet-name'
-    | 'excel-run-completion'
-    | 'binding-after-identity'
-    | 'compare-bound-identity'
-    | 'binding-after-url'
-    | 'validate-observation';
-  name:
-    | 'Error'
-    | 'TypeError'
-    | 'RangeError'
-    | 'ReferenceError'
-    | 'SyntaxError'
-    | 'URIError'
-    | 'EvalError'
-    | 'AggregateError'
-    | 'RichApi.Error'
-    | 'OfficeExtension.Error'
-    | 'unknown';
-  code:
-    | 'InvalidArgument'
-    | 'InvalidObjectPath'
-    | 'InactiveWorkbook'
-    | 'ItemNotFound'
-    | 'PropertyNotLoaded'
-    | 'AccessDenied'
-    | 'GeneralException'
-    | 'InvalidOperation'
-    | 'ApiNotFound'
-    | 'NotImplemented'
-    | 'Conflict'
-    | 'DirtySupportingFormula'
-    | 'EmptyChartSeries'
-    | 'FilteredRangeConflict'
-    | 'FormulaLengthExceedsLimit'
-    | 'InsertDeleteConflict'
-    | 'InvalidBinding'
-    | 'InvalidReference'
-    | 'InvalidSelection'
-    | 'ItemAlreadyExists'
-    | 'MergedRangeConflict'
-    | 'NonBlankCellOffSheet'
-    | 'OpenWorkbookLinksBlocked'
-    | 'OperationCellsExceedLimit'
-    | 'PivotTableRangeConflict'
-    | 'PowerQueryRefreshResourceChallenge'
-    | 'RangeExceedsLimit'
-    | 'RangeImageExceedsLimit'
-    | 'RefreshWorkbookLinksBlocked'
-    | 'RequestAborted'
-    | 'ResponsePayloadSizeLimitExceeded'
-    | 'UnsupportedFeature'
-    | 'UnsupportedFillType'
-    | 'UnsupportedOperation'
-    | 'UnsupportedSheet'
-    | 'InvalidOperationInCellEditMode'
-    | 'unknown';
-}
-
-/** DEV-only observations; window names/indices never establish workbook identity. */
-export interface ExcelContextDiagnosticCapture {
-  startedAt: string;
-  completedAt: string;
-  status: 'captured' | 'unavailable';
-  reason:
-    | 'unsupported-api'
-    | 'api-support-unavailable'
-    | 'native-read-failed'
-    | 'invalid-native-return'
-    | 'bound-identity-changed'
-    | null;
-  apiSet: { name: 'ExcelApiDesktop'; version: '1.1'; supported: boolean | null };
-  bound: {
-    adapterSessionId: string;
-    documentId: string;
-    documentName: string;
-    officeDocumentUrl: string;
-  } | null;
-  boundSelection: {
-    address: string;
-    worksheetId: string;
-    worksheetName: string;
-    rowCount: number;
-    columnCount: number;
-  } | null;
-  applicationActiveWindow: {
-    name: string;
-    index: number;
-    activeCellAddress: string;
-    activeWorksheetId: string;
-    activeWorksheetName: string;
-  } | null;
-  failure?: ExcelContextDiagnosticFailure;
-  globalActiveWorkbookIdentityVerified: false;
-  countsAsStalePass: false;
-}
-
 /** Display only. A pane refresh cannot supply the snapshot needed to run a task. */
 export type SelectionSummary = Pick<SelectionSnapshot, 'documentName' | 'targetId'>;
 
@@ -535,10 +419,6 @@ export interface HostAdapter {
     names: readonly string[],
     signal: AbortSignal,
   ) => Promise<readonly string[] | undefined>;
-  /** DEV Office Word only; independent of prepare, snapshots, write and undo state. */
-  captureWordBodyOoxmlDiagnostic?(): Promise<WordBodyOoxmlDiagnosticCapture>;
-  /** DEV Office Excel only; reads context metadata without preparing or clearing a report. */
-  captureExcelContextDiagnostic?(): Promise<ExcelContextDiagnosticCapture>;
   /** 原生适配器必须在写入前再次核对目标和快照，拒绝过期任务。 */
   apply(
     plan: Exclude<ActionPlan, { type: 'report' }>,
@@ -565,7 +445,7 @@ export interface FeatureDefinition {
   readOptions?: SelectionReadOptions;
   /** A parameterized button focuses the request field instead of inventing a value. */
   inputPrompt?: { prefix: string; message: string };
-  form?: 'duplicates' | 'notice' | 'save' | 'bid-associations';
+  form?: 'duplicates' | 'notice' | 'save' | 'bid-associations' | 'formula' | 'amount-clean';
   prepare(
     selection: SelectionSnapshot,
     parameters?: FeatureParameters,

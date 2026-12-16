@@ -8,7 +8,8 @@ import type {
   SelectionReadOptions,
   SelectionSnapshot,
 } from '../../core/contracts';
-import { isExtendedPlan } from '../../core/contracts';
+import { isExtendedPlan, isSheetFinancePlan } from '../../core/contracts';
+import { amountNumberFormat, validateSheetFinancePlan } from '../../features/sheet-finance/model';
 import { HelperError } from '../../core/errors';
 import { noticeText, validateExtendedPlan } from '../../core/extended-actions';
 import { assertSameSelection } from '../../core/selection';
@@ -54,6 +55,8 @@ export class MockAdapter implements HostAdapter {
               'sheet.wrap',
               'sheet.header',
               'sheet.print',
+              'sheet.writeFormula',
+              'sheet.cleanValues',
               'selection.locate',
             ] as const)),
       ],
@@ -166,6 +169,25 @@ export class MockAdapter implements HostAdapter {
       };
     }
     const snapshot = structuredClone(this.snapshot);
+    if (snapshot.kind === 'sheet' && options?.includeSheetWriteState && !snapshot.sheetWrite) {
+      const rows = snapshot.values!.length,
+        columns = snapshot.values![0]!.length;
+      snapshot.sheetWrite = {
+        formulas: Array.from({ length: rows }, () => Array<string>(columns).fill('')),
+        numberFormats: Array.from({ length: rows }, () => Array<string>(columns).fill('General')),
+        errors: Array.from({ length: rows }, () => Array<boolean>(columns).fill(false)),
+        columnWidths: [
+          ...(this.snapshot.sheetLayout?.columnWidths ?? Array<number>(columns).fill(12)),
+        ],
+        merged: this.snapshot.sheetLayout?.merged ?? false,
+        protected: this.snapshot.sheetLayout?.protected ?? false,
+        readOnly: false,
+        firstRow: this.snapshot.sheetLayout?.firstRow ?? 0,
+        firstColumn: this.snapshot.sheetLayout?.firstColumn ?? 0,
+        sheetName: this.snapshot.sheetLayout?.sheetName ?? '演示表格',
+      };
+    }
+    if (!options?.includeSheetWriteState) delete snapshot.sheetWrite;
     if (!options?.includeSheetLayout) delete snapshot.sheetLayout;
     if (!options?.includePrintSettings) delete snapshot.printSettings;
     if (snapshot.kind === 'sheet' && options?.includeCellTypes) {
@@ -198,8 +220,48 @@ export class MockAdapter implements HostAdapter {
         includeSheetLayout: !!expected.sheetLayout,
         includePrintSettings: !!expected.printSettings,
         includeDocumentParagraphs: !!expected.documentParagraphs,
+        includeSheetWriteState: !!expected.sheetWrite,
       }),
     );
+    if (isSheetFinancePlan(plan)) {
+      validateSheetFinancePlan(plan, expected);
+      const before = structuredClone(this.snapshot);
+      this.snapshot.sheetWrite = structuredClone(expected.sheetWrite!);
+      if (plan.type === 'sheet.writeFormula') {
+        this.snapshot.sheetWrite.formulas[0]![0] = plan.formula;
+        // The demo records the formula; only native WPS calculates its result.
+        this.snapshot.values![0]![0] = null;
+        this.snapshot.sheetWrite.errors[0]![0] = false;
+      } else {
+        for (const { row, column, value } of plan.cells) {
+          this.snapshot.values![row]![column] = value;
+          this.snapshot.sheetWrite.numberFormats[row]![column] = amountNumberFormat;
+        }
+        this.snapshot.sheetWrite.columnWidths = this.snapshot.sheetWrite.columnWidths.map(
+          (_, column) =>
+            Math.min(
+              60,
+              Math.max(
+                8,
+                ...this.snapshot.values!.map((row) => String(row[column] ?? '').length + 2),
+              ),
+            ),
+        );
+        if (this.snapshot.sheetLayout)
+          this.snapshot.sheetLayout.columnWidths = [...this.snapshot.sheetWrite.columnWidths];
+      }
+      this.snapshot.revision = crypto.randomUUID();
+      const token = crypto.randomUUID();
+      this.changes.push({ token, before, after: structuredClone(this.snapshot) });
+      return {
+        token,
+        canUndo: true,
+        message:
+          plan.type === 'sheet.writeFormula'
+            ? `演示：已记录公式 ${plan.formula}；真实 WPS 会计算结果，可撤回。`
+            : `演示：已清洗 ${plan.cells.length} 格金额并统一数字格式、调整列宽，可撤回。`,
+      };
+    }
     if (plan.type === 'text.documentStyles') {
       validateTextSelection(plan, expected);
       const before = structuredClone(this.documentParagraphs);
@@ -274,6 +336,8 @@ export class MockAdapter implements HostAdapter {
         if (plan.type === 'sheet.wrap')
           layout.wrapText = layout.wrapText.map((row) => row.map(() => true));
         if (plan.type === 'sheet.header') layout.headerBold = layout.headerBold.map(() => true);
+        if (this.snapshot.sheetWrite)
+          this.snapshot.sheetWrite.columnWidths = [...layout.columnWidths];
       }
       this.snapshot.revision = crypto.randomUUID();
       this.changes.push({ token, before, after: structuredClone(this.snapshot) });

@@ -77,7 +77,7 @@ describe('显式独立打印副本计划', () => {
       }),
     ).toThrow('导出方式');
   });
-  it.each(['office', 'mock'] as const)('拒绝 %s 宿主，且不调用其普通导出', async (id) => {
+  it.each(['mock'] as const)('拒绝 %s 宿主，且不调用其普通导出', async (id) => {
     const host: HostAdapter = {
       info: {
         id,

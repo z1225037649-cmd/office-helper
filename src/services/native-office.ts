@@ -17,7 +17,7 @@ async function requestOffice(action: string, body: Blob, options?: PageOptions) 
     redirect: 'error',
   }).catch(() => undefined);
   if (response?.headers.get('X-Office-Helper') !== 'local-file')
-    throw new Error('请在 Windows 便携版中启动小帮手，再使用本机 Office 功能。');
+    throw new Error('请在 Windows 便携版中启动小帮手，再使用本机 WPS 功能。');
   if (!response.ok) throw new Error(await response.text());
   return response;
 }

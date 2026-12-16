@@ -1,5 +1,4 @@
 // Read-only observers. Feature writes, undo, and navigation belong to the real runner.
-import { OfficeAdapter } from '../adapters/office/adapter';
 import { WpsAdapter } from '../adapters/wps/adapter';
 import { getWpsApplication, type WpsDocument, type WpsSelection } from '../adapters/wps/bridge';
 import { getWpsPrintPreviewSource } from '../adapters/wps/print-preview';
@@ -27,7 +26,11 @@ export interface ExtendedNativeState {
   wrap?: boolean[][];
   hidden?: boolean[];
   rowHeights?: number[];
-  printRaw?: { orientation: string; zoom: Excel.PageLayoutZoomOptions; printArea: string };
+  printRaw?: {
+    orientation: string;
+    zoom: { scale?: number; horizontalFitToPages?: number; verticalFitToPages?: number };
+    printArea: string;
+  };
 }
 export interface ExtendedObserver {
   read(): Promise<ExtendedNativeState>;
@@ -127,119 +130,9 @@ export function createExtendedObserver(
   if (
     host.info.id !== config.host ||
     host.info.kind !== config.kind ||
-    !(
-      (host instanceof OfficeAdapter && config.host === 'office') ||
-      (nativeHost instanceof WpsAdapter && config.host === 'wps')
-    )
+    !(nativeHost instanceof WpsAdapter)
   )
-    throw new ExtendedUnsupported('必须使用真实 Office/WPS 适配器；不接受 mock 或自定义适配器。');
-  if (config.host === 'office') {
-    if (
-      typeof Office === 'undefined' ||
-      Office.context.host !==
-        (config.kind === 'text' ? Office.HostType.Word : Office.HostType.Excel)
-    )
-      throw new ExtendedUnsupported('不在指定真实 Office 任务窗格中。');
-    const read = async (): Promise<ExtendedNativeState> => {
-      const path = Office.context.document.url;
-      assertSourcePath(path, config);
-      if (config.kind === 'text')
-        return Word.run(async (ctx) => {
-          const body = ctx.document.body;
-          body.load('text');
-          const xml = body.getOoxml();
-          await ctx.sync();
-          return { path, text: normalizeText(body.text), xml: xml.value };
-        });
-      return Excel.run(async (ctx) => {
-        const sheets = ctx.workbook.worksheets;
-        sheets.load('items/name');
-        await ctx.sync();
-        if (
-          !same(
-            sheets.items.map((sheet) => sheet.name),
-            ['ExtendedData', 'ScopeSentinel'],
-          )
-        )
-          throw new Error('工作表目录不匹配。');
-        const sheet = sheets.items[0]!;
-        const second = sheets.items[1]!;
-        const range = sheet.getRange('A1:F12');
-        const other = second.getRange('A1:C1');
-        const used = sheet.getUsedRange();
-        const otherUsed = second.getUsedRange();
-        const page = sheet.pageLayout;
-        page.load(['orientation', 'zoom']);
-        const printArea = page.getPrintAreaOrNullObject();
-        printArea.load(['isNullObject', 'address']);
-        used.load(['rowIndex', 'columnIndex', 'rowCount', 'columnCount']);
-        otherUsed.load(['rowIndex', 'columnIndex', 'rowCount', 'columnCount']);
-        range.load(['values', 'formulas']);
-        other.load(['values', 'formulas']);
-        const widths = Array.from({ length: 6 }, (_, c) => {
-          const format = range.getColumn(c).format;
-          format.load('columnWidth');
-          return format;
-        });
-        const rows = Array.from({ length: 12 }, (_, r) => {
-          const row = range.getRow(r);
-          const format = row.format;
-          row.load('rowHidden');
-          format.load('rowHeight');
-          return { row, format };
-        });
-        const formats = Array.from({ length: 12 }, (_, r) =>
-          Array.from({ length: 6 }, (_, c) => {
-            const format = range.getCell(r, c).format;
-            const font = format.font;
-            format.load('wrapText');
-            font.load('bold');
-            return { format, font };
-          }),
-        );
-        await ctx.sync();
-        if (
-          !same(
-            [used.rowIndex, used.columnIndex, used.rowCount, used.columnCount],
-            [0, 0, 12, 6],
-          ) ||
-          !same(
-            [otherUsed.rowIndex, otherUsed.columnIndex, otherUsed.rowCount, otherUsed.columnCount],
-            [0, 0, 1, 3],
-          ) ||
-          other.formulas.some((row) => row.some((value) => formula(value)))
-        )
-          throw new Error('样本使用范围或第2表公式不匹配。');
-        const measured = widths.map((format) => format.columnWidth);
-        if (measured.some((width) => !Number.isFinite(width) || width <= 0))
-          unsupported('原生列宽不可靠。');
-        return {
-          path,
-          values: matrix(range.values, 12, 6),
-          formulas: range.formulas.map((row) => row.map(formula)),
-          second: matrix(other.values, 1, 3),
-          catalogue: sheets.items.map((s) => s.name),
-          printRaw: {
-            orientation: page.orientation,
-            zoom: structuredClone(page.zoom),
-            printArea: printArea.isNullObject ? '' : printArea.address,
-          },
-          widths: measured,
-          bold: formats.map((row) => row.map(({ font }) => bool(font.bold))),
-          wrap: formats.map((row) => row.map(({ format }) => bool(format.wrapText))),
-          ...observableRows(
-            rows.map(({ format }) => format.rowHeight),
-            rows.map(({ row }) => bool(row.rowHidden)),
-          ),
-        };
-      });
-    };
-    return {
-      read,
-      notice: async () =>
-        unsupported('Office 原任务窗格无法独立枚举并读回新窗口；需人工核对独立文档和完整通知。'),
-    };
-  }
+    throw new ExtendedUnsupported('必须使用真实 WPS 适配器；不接受 mock 或自定义适配器。');
   const app = getWpsApplication(config.kind);
   const source = app.ActiveDocument;
   const peer = peerFixtureConfig(config);

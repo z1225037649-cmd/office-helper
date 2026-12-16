@@ -1,7 +1,12 @@
 import type { DocumentKind, FeatureParameters, SelectionSnapshot } from '../core/contracts';
 
 export const extendedMarker = 'OFFICE_HELPER_EXTENDED_TEST_V1';
-export const extendedMatrices = ['office-text', 'office-sheet', 'wps-text', 'wps-sheet'] as const;
+export const extendedMatrices = [
+  'wps-text',
+  'wps-sheet',
+  'wps-text-peer',
+  'wps-sheet-peer',
+] as const;
 export type ExtendedMatrix = (typeof extendedMatrices)[number];
 export const extendedFeatures = [
   'sheet.autofit',
@@ -19,7 +24,7 @@ export interface ExtendedConfig {
   schema: 1;
   run: string;
   matrix: ExtendedMatrix;
-  host: 'office' | 'wps';
+  host: 'wps';
   kind: DocumentKind;
   fixturePath: string;
   resultDirectory: string;
@@ -66,7 +71,8 @@ export function assertExtendedConfig(config: ExtendedConfig): void {
     config.schema !== 1 ||
     !/^[a-f0-9]{32}$/u.test(config.run) ||
     !extendedMatrices.includes(config.matrix) ||
-    config.matrix !== `${config.host}-${config.kind}` ||
+    config.host !== 'wps' ||
+    ![`wps-${config.kind}`, `wps-${config.kind}-peer`].includes(config.matrix) ||
     (config.fileName !== `OfficeHelper-Extended-Test-${config.run}-${config.matrix}.${extension}` &&
       config.fileName !== `OfficeHelper-Extended-Test.${extension}`) ||
     config.text !== fixtureText(config.run, config.matrix) ||
@@ -91,11 +97,13 @@ export function assertExtendedConfig(config: ExtendedConfig): void {
     throw new Error('通知只能使用明确的隔离测试字段。');
 }
 
-/** The sole peer is the other host's same-kind fixture in this authenticated run. */
+/** The sole peer is the other WPS fixture of the same kind in this authenticated run. */
 export function peerFixtureConfig(config: ExtendedConfig): ExtendedConfig {
   assertExtendedConfig(config);
-  const host = config.host === 'wps' ? 'office' : 'wps';
-  const matrix = `${host}-${config.kind}` as ExtendedMatrix;
+  const host = 'wps';
+  const matrix = (
+    config.matrix.endsWith('-peer') ? `wps-${config.kind}` : `wps-${config.kind}-peer`
+  ) as ExtendedMatrix;
   const extension = config.kind === 'text' ? 'docx' : 'xlsx';
   const legacy = config.fileName === `OfficeHelper-Extended-Test.${extension}`;
   const fileName = legacy

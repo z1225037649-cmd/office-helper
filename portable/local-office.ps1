@@ -73,7 +73,14 @@ function Set-DocumentPages($Document, $Options) {
         if ($start.Information(12)) { return 21 }
         $before = $Document.Range($start.Start - 1, $start.Start)
         # Replace an explicit page break, or split exactly at the rendered page boundary.
-        if ($before.Text -eq "`f") { $start = $before }
+        if ($before.Text -eq "`f") {
+            # WPS InsertBreak inserts before a non-empty range instead of replacing
+            # its page-break character. Remove that one character explicitly so
+            # the new section does not leave an extra blank page behind.
+            $breakPosition = $before.Start
+            [void]$before.Delete()
+            $start = $Document.Range($breakPosition, $breakPosition)
+        }
         $start.InsertBreak(2)
         $Document.Repaginate()
     }
@@ -127,17 +134,29 @@ $owned = $false
 $code = 0
 try {
     if ($excel) {
-        $application = New-Object -ComObject Excel.Application
-        if ($application.Visible -or $application.Workbooks.Count -ne 0) { throw 'Excel is in use.' }
+        try { $application = New-Object -ComObject KET.Application } catch { exit 25 }
+        if ($application.Visible -or $application.Workbooks.Count -ne 0) { exit 26 }
         $owned = $true
         $application.AutomationSecurity = 3
         $application.EnableEvents = $false
         $application.DisplayAlerts = $false
         $document = $application.Workbooks.Open($source, 0, $true, [Type]::Missing, '', '', $true)
+        foreach ($sheet in $document.Worksheets) {
+            # Some WPS builds expose 0 DPI for files without printer settings.
+            # ExportAsFixedFormat then shrinks cell geometry but keeps full-size
+            # text, clipping labels and replacing readable amounts with ####.
+            # Use a valid DPI only for that unset state, on this temporary copy.
+            if ($sheet.PageSetup.PrintQuality(1) -eq 0 -or $sheet.PageSetup.PrintQuality(2) -eq 0) {
+                $sheet.PageSetup.PrintQuality = 600
+                if ($sheet.PageSetup.PrintQuality(1) -ne 600 -or $sheet.PageSetup.PrintQuality(2) -ne 600) {
+                    throw 'WPS print resolution could not be initialized.'
+                }
+            }
+        }
         $document.ExportAsFixedFormat(0, $pdf, 0, $true, $false)
     } else {
-        $application = New-Object -ComObject Word.Application
-        if ($application.Visible -or $application.Documents.Count -ne 0) { throw 'Word is in use.' }
+        try { $application = New-Object -ComObject KWPS.Application } catch { exit 25 }
+        if ($application.Visible -or $application.Documents.Count -ne 0) { exit 26 }
         $owned = $true
         $application.AutomationSecurity = 3
         $application.DisplayAlerts = 0
@@ -157,6 +176,8 @@ try {
             }
         }
     }
+} catch {
+    $code = 27
 } finally {
     try {
         if ($document) {

@@ -30,9 +30,9 @@ afterEach(() => {
 });
 
 describe('BID 边界手动验收面板', () => {
-  it('只在DEV Office/WPS文字显示；渲染不读取宿主、不启用采集', () => {
+  it('只在DEV WPS文字显示；渲染不读取宿主、不启用采集', () => {
     vi.stubEnv('DEV', true);
-    for (const id of ['office', 'wps'] as const) {
+    for (const id of ['wps'] as const) {
       const host = new MockAdapter('text');
       host.info.id = id;
       const read = vi.spyOn(host, 'readSelection');
@@ -54,11 +54,11 @@ describe('BID 边界手动验收面板', () => {
     }
     expect(render(new MockAdapter('text'))).toBe('');
     const sheet = new MockAdapter('sheet');
-    sheet.info.id = 'office';
+    sheet.info.id = 'wps';
     expect(render(sheet)).toBe('');
     vi.stubEnv('DEV', false);
     const host = new MockAdapter('text');
-    host.info.id = 'office';
+    host.info.id = 'wps';
     expect(render(host)).toBe('');
   });
 

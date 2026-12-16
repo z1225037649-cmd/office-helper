@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { backupFiles, downloadFile } from '../services/local-files';
 import {
+  readSavedDocxTemplates,
+  type SavedDocxTemplate,
+} from '../features/document-template/authoring';
+import {
+  genericReportRequestProfile,
+  type DocxTemplateProfile,
+} from '../features/document-template/generic-profile';
+import { parseResidualTerms } from '../features/word-tools/residuals';
+import {
   cancelWordPreview,
   checkWordFiles,
   confirmWordPreview,
@@ -16,8 +25,12 @@ import './word-tools.css';
 type Tool = WordAction['kind'];
 const descriptions: Record<Tool, string> = {
   structure: '根据大纲、编号和文字特征标出标题、正文、落款、日期和附件。可下载逐段清单。',
-  audit: '按同类段落的直接格式检查字体、字号、行距和缩进，同时查找标点、空格问题。',
-  contents: '可生成分级标题清单或 Word 动态目录。便携版可调用本机 Word 刷新标题和实际页码。',
+  audit: '可按固定通用基准、个人模板或同类段落检查字体、字号、行距等，同时查找标点、空格问题。',
+  clean:
+    '预览中文标点、中文间空格、标点前空格和连续空行清理。保护小数、编号、网址、邮箱及英文单词空格；带修订、书签、批注或复杂内容的段落保留。',
+  residuals:
+    '查找【填写】、XX公司、待补充、TODO 等占位符，以及自填的旧项目名称和残留词。只列出候选位置供人工复核。',
+  contents: '可生成分级标题清单或 Word 动态目录。便携版可调用本机 WPS 文字 刷新标题和实际页码。',
   pages: '可跨节连续编号。页眉留空时沿用原设置，所选起始页之前隐藏页码。',
   compare: '按原稿、新稿顺序选择两份文件。按正文段落核对增删改，格式和页眉页脚请另行核对。',
   format:
@@ -41,10 +54,27 @@ function requestDownload(file: WordFile) {
   downloadFile(file.name, new Blob([new Uint8Array(file.bytes)], { type }));
 }
 
-function options(kind: Tool, data: FormData, template: keyof typeof templates): WordAction {
+function options(
+  kind: Tool,
+  data: FormData,
+  template: keyof typeof templates,
+  profiles: SavedDocxTemplate[],
+): WordAction {
   const text = (key: string) => String(data.get(key) ?? '');
   const number = (key: string) => Number(text(key));
   switch (kind) {
+    case 'audit': {
+      const baseline = text('baseline');
+      let profile: DocxTemplateProfile | undefined;
+      if (baseline === 'generic') profile = genericReportRequestProfile;
+      else if (baseline !== 'common') {
+        profile = profiles.find((entry) => entry.id === baseline)?.profile;
+        if (!profile) throw new Error('所选个人模板已不可用，请刷新模板列表。');
+      }
+      return { kind, profile };
+    }
+    case 'residuals':
+      return { kind, previousTerms: parseResidualTerms(text('previousTerms')) };
     case 'contents':
       return { kind, mode: text('contentsMode') as 'static' | 'dynamic' | 'word' };
     case 'pages':
@@ -76,6 +106,8 @@ function options(kind: Tool, data: FormData, template: keyof typeof templates): 
         caption: text('caption').trim(),
         tableWidthPercent: text('tableWidth') ? number('tableWidth') : undefined,
         tableAlign: text('tableAlign') as 'left' | 'center' | 'right',
+        repeatHeaderRow: data.has('repeatHeaderRow'),
+        preventRowSplit: data.has('preventRowSplit'),
       };
     default:
       return { kind };
@@ -93,9 +125,23 @@ export function WordTools({ busy }: { busy: boolean }) {
   const [working, setWorking] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [profiles, setProfiles] = useState<SavedDocxTemplate[]>([]);
+  const [libraryError, setLibraryError] = useState('');
   const generation = useRef(0);
   const blocked = working || busy;
-  const multiple = !['structure', 'audit', 'contents', 'split'].includes(kind);
+  const multiple = !['structure', 'audit', 'residuals', 'contents', 'split'].includes(kind);
+  function reloadProfiles() {
+    try {
+      setProfiles(readSavedDocxTemplates(window.localStorage));
+      setLibraryError('');
+    } catch {
+      setProfiles([]);
+      setLibraryError('个人模板库暂不可读，仍可选择通用基准或同类段落比较。');
+    }
+  }
+  useEffect(() => {
+    reloadProfiles();
+  }, []);
   useEffect(
     () => () => {
       generation.current++;
@@ -124,7 +170,7 @@ export function WordTools({ busy }: { busy: boolean }) {
         if (bytes.length !== file.size) throw new Error('文件大小发生变化，请重新选择。');
         input.push({ name: file.name, bytes });
       }
-      const result = await previewWordAction(options(kind, data, template), input);
+      const result = await previewWordAction(options(kind, data, template, profiles), input);
       if (current !== generation.current) cancelWordPreview(result);
       else setPreview(result);
     } catch (reason) {
@@ -164,6 +210,7 @@ export function WordTools({ busy }: { busy: boolean }) {
               onChange={(event) => {
                 setKind(event.currentTarget.value as Tool);
                 setFiles([]);
+                if (event.currentTarget.value === 'audit') reloadProfiles();
               }}
             >
               {Object.entries(tools).map(([id, title]) => (
@@ -174,6 +221,32 @@ export function WordTools({ busy }: { busy: boolean }) {
             </select>
           </label>
           <p>{descriptions[kind]}</p>
+          {kind === 'audit' && (
+            <>
+              <label>
+                格式核对基准
+                <select name="baseline" defaultValue="generic">
+                  <option value="generic">通用中文报告／请示固定基准</option>
+                  <option value="common">同类段落多数格式</option>
+                  {profiles.map((entry) => (
+                    <option key={entry.id} value={entry.id}>
+                      {entry.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button type="button" className="secondary-button" onClick={reloadProfiles}>
+                刷新个人模板
+              </button>
+              {libraryError && <p role="status">{libraryError}</p>}
+            </>
+          )}
+          {kind === 'residuals' && (
+            <label>
+              旧项目名称或残留词（可选，每行一项，最多 30 项）
+              <textarea name="previousTerms" maxLength={3030} rows={3} />
+            </label>
+          )}
           {kind !== 'compose' && (
             <>
               <label>
@@ -252,7 +325,7 @@ export function WordTools({ busy }: { busy: boolean }) {
               <select name="contentsMode">
                 <option value="static">生成静态目录或核对已有目录</option>
                 <option value="dynamic">写入动态目录，打开后更新页码</option>
-                <option value="word">动态目录并用本机 Word 刷新页码（便携版）</option>
+                <option value="word">动态目录并用本机 WPS 文字 刷新页码（便携版）</option>
               </select>
             </label>
           )}
@@ -295,7 +368,7 @@ export function WordTools({ busy }: { busy: boolean }) {
               </label>
               <label className="word-tools-check">
                 <input type="checkbox" name="useWord" />
-                使用本机 Word 重新分页定位（便携版）
+                使用本机 WPS 文字 重新分页定位（便携版）
               </label>
             </>
           )}
@@ -326,7 +399,7 @@ export function WordTools({ busy }: { busy: boolean }) {
                 <input name="caption" maxLength={30} />
               </label>
               <label>
-                表格宽度（百分比，留空跳过表格）
+                表格宽度（百分比，留空保留宽度）
                 <input type="number" name="tableWidth" min={1} max={100} />
               </label>
               <label>
@@ -336,6 +409,14 @@ export function WordTools({ busy }: { busy: boolean }) {
                   <option value="left">左对齐</option>
                   <option value="right">右对齐</option>
                 </select>
+              </label>
+              <label className="word-tools-check">
+                <input type="checkbox" name="repeatHeaderRow" />
+                跨页重复表格首行
+              </label>
+              <label className="word-tools-check">
+                <input type="checkbox" name="preventRowSplit" />
+                禁止表格行跨页拆分
               </label>
             </>
           )}

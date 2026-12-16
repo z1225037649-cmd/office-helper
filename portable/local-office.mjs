@@ -49,7 +49,18 @@ async function processOffice(action, body, settings) {
     const powershell = join(process.env.WINDIR, 'System32/WindowsPowerShell/v1.0/powershell.exe');
     await run(
       powershell,
-      ['-NoProfile', '-NonInteractive', '-STA', '-File', script, action, folder],
+      // The override applies only to this bundled-script child process.
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-STA',
+        '-File',
+        script,
+        action,
+        folder,
+      ],
       {
         windowsHide: true,
         env: { ...process.env, PSModulePath: join(dirname(powershell), 'Modules') },
@@ -146,11 +157,20 @@ export async function localOffice(request, response) {
     if (action === 'reveal') return fail(500, '无法打开系统下载文件夹，请检查浏览器下载记录。');
     if (error.code === 21)
       return fail(422, '指定页超出文档页数，或该页位于无法插入分节符的表格中。');
-    if (error.code === 22) return fail(422, '未找到可更新的 Word 原生目录，请先生成动态目录。');
+    if (error.code === 22) return fail(422, '未找到可更新的 WPS 原生目录，请先生成动态目录。');
     if (error.code === 23)
       return fail(422, '文件含有外部数据连接、嵌入程序、宏或不支持的内容，请用原软件检查后导出。');
-    const app = action === 'excel-pdf' ? 'Excel' : 'Word';
-    return fail(422, `请确认本机已安装并激活 Microsoft ${app}，且该文件可正常打开、未加密。`);
+    if (error.code === 25)
+      return fail(
+        503,
+        '当前 WPS 未提供本机 COM 组件，请改用助手内的纯前端 DOCX/PDF 工具，或在 WPS 中手动导出。',
+      );
+    if (error.code === 26)
+      return fail(409, 'WPS 返回了正在使用的实例。请保存文档后重试，或改用纯前端 DOCX/PDF 工具。');
+    return fail(
+      422,
+      '当前 WPS 版本不支持这项本机操作，或文件无法正常打开。请改用纯前端 DOCX/PDF 工具，或在 WPS 中手动处理。',
+    );
   } finally {
     processing = false;
   }

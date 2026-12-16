@@ -46,6 +46,7 @@ export const categories = {
   consistency: '信息一致性',
   amount: '报价与金额',
   expiry: '证书有效期',
+  residual: '交标占位与残留',
 };
 
 export type Category = keyof typeof categories;

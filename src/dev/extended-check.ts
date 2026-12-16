@@ -17,7 +17,7 @@ async function start() {
   const token = params.get('token') ?? '';
   if (
     !/^[a-f0-9]{48}$/u.test(token) ||
-    !/^\/__extended\/[a-f0-9]{32}\/(office|wps)-(text|sheet)\/$/u.test(location.pathname)
+    !/^\/__extended\/[a-f0-9]{32}\/wps-(text|sheet)(-peer)?\/$/u.test(location.pathname)
   )
     throw new Error('缺少隔离入口或本地 token。');
   const root = document.getElementById('extended-root');
@@ -37,8 +37,7 @@ async function start() {
     params.get('host') !== config.host ||
     params.get('kind') !== config.kind ||
     location.pathname !== `/__extended/${config.run}/${config.matrix}/` ||
-    location.origin !==
-      (config.host === 'office' ? 'https://localhost:3443' : 'http://127.0.0.1:5173')
+    location.origin !== 'http://127.0.0.1:5173'
   )
     throw new Error('入口 URL 与矩阵配置不匹配。');
   const status = document.createElement('pre');
