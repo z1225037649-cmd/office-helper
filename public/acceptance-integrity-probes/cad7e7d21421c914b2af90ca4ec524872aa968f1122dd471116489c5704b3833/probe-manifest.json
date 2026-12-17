@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "kind": "non-business-native-sri-probe",
+  "buildId": "cad7e7d21421c914b2af90ca4ec524872aa968f1122dd471116489c5704b3833",
+  "snapshotManifestSha256": "841baf7b626dc53fecd60a06041e76dc55fd4d4aa86a67205a4e546e771ba844",
+  "runId": "1193ac8e-903f-45b1-bd13-6e1cd86963f0",
+  "identities": {
+    "goodModuleSri": "sha384-lu5kfMR+Ps/qnDrpcHt9xKDSRcEn9REFdCxHsD15x9Z54gwTwmDW9clo8g5mU4KF",
+    "goodCssSri": "sha384-pxDGMnKprd6cUS3mPugpBFf4oft28c0NjEBgvhgQa0/GMaiVfbgltXDv4Afff9f3",
+    "badSri": "sha384-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+  },
+  "requiredSequence": [
+    "positive",
+    "negative",
+    "positive"
+  ],
+  "sameResourceUrls": [
+    "./target.js",
+    "./target.css"
+  ],
+  "expectations": {
+    "positive": {
+      "moduleEvent": "load",
+      "moduleMarker": "1193ac8e-903f-45b1-bd13-6e1cd86963f0",
+      "cssEvent": "load",
+      "cssValue": "probe-1193ac8e-903f-45b1-bd13-6e1cd86963f0"
+    },
+    "negative": {
+      "moduleEvent": "error",
+      "moduleMarker": "absent",
+      "cssEvent": "error",
+      "cssValue": "(empty)"
+    },
+    "everyPage": {
+      "observer": "ready",
+      "documentState": "complete",
+      "freshDocument": true
+    }
+  },
+  "nativePass": false,
+  "entries": [
+    {
+      "path": "target.js",
+      "bytes": 209,
+      "sha256": "d7b83585d51e30f2dc9dbddefe8b4093655baed87d9c4b28a8df36902299ea6b"
+    },
+    {
+      "path": "target.css",
+      "bytes": 85,
+      "sha256": "d84c2f7d13f24ebc7ee5948149fc094bbed9ea7301a6873ca9bd9ba2ab2d75a3"
+    },
+    {
+      "path": "positive.html",
+      "bytes": 3922,
+      "sha256": "6c3f54ef65786ee3e604e3baeb9d2f790a31cbf62d2de0ca3fb5bd0c8fc77ec3"
+    },
+    {
+      "path": "negative.html",
+      "bytes": 3922,
+      "sha256": "2cef3c505076493b1a8b1e25fc108a863891e1a6e0c66cb25177c33aedb933dc"
+    }
+  ]
+}

@@ -26,6 +26,7 @@ import type { FeatureDefinition } from '../core/contracts';
 const featureLabels: Record<string, { label: string; Icon: LucideIcon }> = {
   'text.enlarge': { label: '调整字号', Icon: Type },
   'text.documentStyles': { label: '统一全文标题', Icon: ListCollapse },
+  'text.previewDocumentStyles': { label: '预览全文标题（只读）', Icon: ListCollapse },
   'document.bidChecklist': { label: '检查标书要求', Icon: ScanSearch },
   'text.bold': { label: '加粗文字', Icon: Bold },
   'paragraph.center': { label: '段落居中', Icon: AlignCenter },
@@ -93,7 +94,7 @@ export function FeatureBrowser({
     ...entries.filter(({ feature }) => !preferredIds.includes(feature.id)),
   ].slice(0, 4);
   const query = search.trim().toLocaleLowerCase();
-  const batchLabels = ['批量合并与数据检查', 'csv', 'tsv', '批量'];
+  const batchLabels = ['批量合并与数据检查', 'csv', 'tsv', 'xlsx', '批量', '查重', '漏填', '清洗'];
   const showBatchTool =
     isSheet && batchLabels.some((label) => label.includes(query) || query.includes(label));
   const matchingFeatures = entries.filter(({ feature }) =>
@@ -216,7 +217,7 @@ export function FeatureBrowser({
                   <span className="catalog-item-copy">
                     <span className="feature-label">批量合并与数据检查</span>
                     <span className="catalog-item-description">
-                      导入多个 CSV／TSV，按列名合并、查看异常候选并下载结果
+                      导入 CSV、TSV 或 XLSX，按列名合并，检查重复与漏填，预览清洗并下载结果
                     </span>
                   </span>
                 </button>

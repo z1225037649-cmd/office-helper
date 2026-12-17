@@ -22,7 +22,8 @@ export async function createAdapter(
     const { WpsAdapter } = await import('./wps/adapter');
     const { withWpsPrintPreview } = await import('./wps/print-preview');
     const adapter = new WpsAdapter(kind);
-    await adapter.readSelection();
+    if (kind === 'sheet') await adapter.readSelectionSummary();
+    else await adapter.readSelection();
     return withWpsPrintPreview(adapter);
   }
   throw new HelperError('HOST_CONNECTION', '无法识别这个插件入口。');

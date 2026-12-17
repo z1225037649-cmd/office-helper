@@ -1,7 +1,22 @@
-import type { BuiltInParagraphStyle, DocumentParagraphSnapshot } from '../../core/contracts';
+import type {
+  BuiltInParagraphStyle,
+  DocumentParagraphSnapshot,
+  HeadingFormatObservation,
+} from '../../core/contracts';
 import { HelperError } from '../../core/errors';
 import { MAX_DOCUMENT_PARAGRAPHS, MAX_DOCUMENT_TEXT } from '../../core/selection';
+import { suggestedHeadingStyle } from '../../features/document-styles/analyze';
 import type { WpsApplication, WpsDocument, WpsRange } from './bridge';
+import { absoluteWriterPath } from './writer-context';
+import { confirmedWriterRowEnd } from './writer-row-end';
+
+type NativeParagraph = [
+  start: number,
+  end: number,
+  style: string | number | undefined,
+  list: number,
+  tables: number,
+];
 
 interface WpsStyleTarget {
   range: WpsRange;
@@ -10,7 +25,9 @@ interface WpsStyleTarget {
 
 export interface WpsDocumentStyleState {
   paragraphs: DocumentParagraphSnapshot[];
-  targets: WpsStyleTarget[];
+  revision: string;
+  /** Preserve native paragraph indexes. Row terminators are never style targets. */
+  targets: (WpsStyleTarget | undefined)[];
 }
 
 const styleNames = [
@@ -59,6 +76,65 @@ function styleEnums(app: WpsApplication): StyleEnums {
   ) as StyleEnums;
 }
 
+// An older bridge may throw on individual optional getters. Never infer a missing
+// property from the style or use these effective values to restore direct formatting.
+function optional<T>(read: () => T): T | undefined {
+  try {
+    return read();
+  } catch {
+    return undefined;
+  }
+}
+
+function alignmentNames(app: WpsApplication) {
+  return optional(() => {
+    const names = ['left', 'center', 'right', 'justify'] as const;
+    const result = new Map<number, (typeof names)[number]>();
+    for (const name of names) {
+      const key = `wdAlignParagraph${name[0]!.toUpperCase()}${name.slice(1)}`;
+      const value = runtimeEnum(app, 'WdParagraphAlignment', key);
+      if (value < 0 || value === 9999999 || result.has(value)) return undefined;
+      result.set(value, name);
+    }
+    return result;
+  });
+}
+
+function flag(value: unknown): boolean | undefined {
+  if (value === true || value === -1) return true;
+  if (value === false || value === 0) return false;
+  return undefined;
+}
+
+function headingFormat(
+  range: WpsRange,
+  alignments: ReturnType<typeof alignmentNames>,
+): HeadingFormatObservation {
+  const format = optional(() => range.ParagraphFormat);
+  const font = optional(() => range.Font);
+  const pageBreakBefore = flag(optional(() => format?.PageBreakBefore));
+  const rawAlignment = optional(() => format?.Alignment);
+  const alignment = rawAlignment === undefined ? undefined : alignments?.get(rawAlignment);
+  const after = optional(() => format?.SpaceAfter);
+  const size = optional(() => font?.Size);
+  const weight = optional(() => font?.Bold);
+  // Writer reports wdUndefined on paragraph ranges containing mixed sizes or weights.
+  const fontSize =
+    size === 9999999
+      ? 'mixed'
+      : typeof size === 'number' && size > 0 && size <= 1638
+        ? size
+        : undefined;
+  const bold = weight === 9999999 ? 'mixed' : flag(weight);
+  return {
+    ...(pageBreakBefore !== undefined ? { pageBreakBefore } : {}),
+    ...(alignment ? { alignment } : {}),
+    ...(typeof after === 'number' && after >= 0 && after <= 1584 ? { spaceAfter: after } : {}),
+    ...(fontSize !== undefined ? { fontSize } : {}),
+    ...(bold !== undefined ? { bold } : {}),
+  };
+}
+
 function readStyle(raw: string | number, styles: StyleEnums): BuiltInParagraphStyle {
   for (const [name] of styleNames) if (typeof raw === 'number' && raw === styles[name]) return name;
   if (typeof raw === 'number') return 'Other';
@@ -82,23 +158,12 @@ function readStyle(raw: string | number, styles: StyleEnums): BuiltInParagraphSt
   return 'Other';
 }
 
-function documentPath(document: NativeObject): string | undefined {
-  const fullName = document.FullName;
-  // Names alone cannot distinguish unsaved documents or equally named files.
-  if (
-    typeof fullName === 'string' &&
-    /^(?:[a-z]:[\\/]|\\\\[^\\]+\\[^\\]+|\/|[a-z][a-z\d+.-]*:\/\/)/iu.test(fullName)
-  )
-    return fullName;
-  return undefined;
-}
-
-function assertDocument(value: unknown, expected: WpsDocument): void {
+function assertDocument(value: unknown, expected: WpsDocument, exactOwner = false): void {
   if (!object(value) || typeof value.Name !== 'string' || !value.Name.trim())
     unavailable('当前 WPS 无法确认全文范围所属的文档。');
   if (value === (expected as unknown as NativeObject)) return;
-  const expectedPath = documentPath(expected as unknown as NativeObject);
-  if (expectedPath && documentPath(value) === expectedPath) return;
+  const expectedPath = expected.FullName;
+  if (!exactOwner && absoluteWriterPath(expectedPath) && value.FullName === expectedPath) return;
   throw new HelperError('STALE_SELECTION', '全文段落不属于当前文档，请重新打开助手。');
 }
 
@@ -121,17 +186,28 @@ function text(value: NativeObject): string {
   return result;
 }
 
-function readRange(value: unknown, document: WpsDocument, mainStory: number) {
+function readNativeStyle(value: unknown): string | number | undefined {
+  if (
+    (typeof value === 'string' && !!value.trim()) ||
+    (typeof value === 'number' && Number.isSafeInteger(value))
+  )
+    return value;
+  if (object(value)) {
+    // Native Writer can return a Style object. Read only the observed localized name;
+    // keep it verbatim so source/Duplicate comparisons still detect any change.
+    const nameLocal = value.NameLocal;
+    if (typeof nameLocal === 'string' && !!nameLocal.trim() && nameLocal.length <= 256)
+      return nameLocal;
+  }
+  return undefined;
+}
+
+function readRange(value: unknown, document: WpsDocument, mainStory: number, exactOwner: boolean) {
   if (!object(value)) unavailable('当前 WPS 无法读取完整段落范围。');
-  assertDocument(value.Document, document);
+  assertDocument(value.Document, document, exactOwner);
   const position = bounds(value);
   if (value.StoryType !== mainStory) unavailable('当前 WPS 无法确认段落属于正文范围。');
-  const nativeStyle = value.Style;
-  if (!(
-    (typeof nativeStyle === 'string' && !!nativeStyle.trim()) ||
-    (typeof nativeStyle === 'number' && Number.isSafeInteger(nativeStyle))
-  ))
-    unavailable('当前 WPS 无法读取段落的原有样式。');
+  const nativeStyle = readNativeStyle(value.Style);
   const tables = value.Tables;
   const list = value.ListFormat;
   const tableCount = object(tables) ? tables.Count : undefined;
@@ -147,15 +223,21 @@ function readRange(value: unknown, document: WpsDocument, mainStory: number) {
     range: value as unknown as WpsRange,
     ...position,
     text: text(value),
-    nativeStyle: nativeStyle as string | number,
+    nativeStyle,
     tableCount: tableCount as number,
     listType: listType as number,
   };
 }
 
-function readDocumentStyles(app: WpsApplication, document: WpsDocument): WpsDocumentStyleState {
+function readDocumentStyles(
+  app: WpsApplication,
+  document: WpsDocument,
+  previewOnly = false,
+  tracked?: ReadonlySet<number>,
+): WpsDocumentStyleState {
   if (!object(document)) unavailable('当前 WPS 无法读取当前文档。');
-  assertDocument(app.ActiveDocument, document);
+  const exactOwner = tracked !== undefined;
+  assertDocument(app.ActiveDocument, document, exactOwner);
   const identity = [document.Name, document.FullName];
   const styles = styleEnums(app);
   const none = runtimeEnum(app, 'WdListType', 'wdListNoNumbering');
@@ -174,7 +256,7 @@ function readDocumentStyles(app: WpsApplication, document: WpsDocument): WpsDocu
     throw new HelperError('SELECTION_TOO_LARGE', '全文段落超出本次安全检查上限。');
   const itemAt = collection.Item;
   if (typeof itemAt !== 'function') unavailable('当前 WPS 没有提供同步的段落集合接口。');
-  assertDocument(content.Document, document);
+  assertDocument(content.Document, document, exactOwner);
   const position = bounds(content);
   if (content.StoryType !== mainStory) unavailable('当前 WPS 无法确认全文正文范围。');
   if (position.end - position.start > MAX_DOCUMENT_TEXT)
@@ -184,15 +266,24 @@ function readDocumentStyles(app: WpsApplication, document: WpsDocument): WpsDocu
     throw new HelperError('SELECTION_TOO_LARGE', '全文字符数超出本次安全检查上限。');
 
   const paragraphs: DocumentParagraphSnapshot[] = [];
-  const targets: WpsStyleTarget[] = [];
+  // selectionKey already compares the text and classified paragraphs. Keep the
+  // native distinctions that disappear when projecting them to the preview.
+  const nativeParagraphs: NativeParagraph[] = [];
+  const targets: WpsDocumentStyleState['targets'] = [];
   const duplicates = new Set<WpsRange>();
+  const alignments = previewOnly ? alignmentNames(app) : undefined;
   let length = 0;
   let nextStart = position.start;
 
   for (let index = 1; index <= (count as number); index += 1) {
     const item: unknown = itemAt.call(collection, index);
-    const source = readRange(object(item) ? item.Range : undefined, document, mainStory);
-    const range = readRange(source.range.Duplicate, document, mainStory);
+    const source = readRange(
+      object(item) ? item.Range : undefined,
+      document,
+      mainStory,
+      exactOwner,
+    );
+    const range = readRange(source.range.Duplicate, document, mainStory, exactOwner);
     if (range.range === source.range || duplicates.has(range.range))
       unavailable('当前 WPS 没有提供独立的段落副本范围。');
     duplicates.add(range.range);
@@ -212,31 +303,80 @@ function readDocumentStyles(app: WpsApplication, document: WpsDocument): WpsDocu
     if (length > MAX_DOCUMENT_TEXT)
       throw new HelperError('SELECTION_TOO_LARGE', '全文字符数超出本次安全检查上限。');
     nextStart = range.end;
-    paragraphs.push({
+    const rowEnd =
+      range.listType === none &&
+      confirmedWriterRowEnd(
+        document,
+        mainStory,
+        range,
+        paragraphs.at(-1),
+        nativeParagraphs.at(-1)?.[4],
+        exactOwner,
+      );
+    if (!previewOnly && !rowEnd && range.nativeStyle === undefined)
+      unavailable(`当前 WPS 无法读取第 ${index} 段的原有样式。`);
+    nativeParagraphs.push([
+      range.start,
+      range.end,
+      range.nativeStyle,
+      range.listType,
+      range.tableCount,
+    ]);
+    const paragraph: DocumentParagraphSnapshot = {
       index: index - 1,
       text: range.text,
-      style: readStyle(range.nativeStyle, styles),
+      style: range.nativeStyle === undefined ? 'Other' : readStyle(range.nativeStyle, styles),
+      ...(range.nativeStyle === undefined ? { styleUnavailable: true as const } : {}),
+      ...(rowEnd ? { tableRowEnd: true as const } : {}),
       isListItem: range.listType !== none,
       // The end-of-cell marker remains a table signal even on incomplete bridges.
       inTable: range.tableCount > 0 || range.text.includes('\u0007'),
-    });
-    targets.push({ range: range.range, nativeStyle: range.nativeStyle });
+    };
+    if (previewOnly && (tracked?.has(paragraph.index) || suggestedHeadingStyle(paragraph))) {
+      const original = headingFormat(source.range, alignments);
+      const duplicate = headingFormat(range.range, alignments);
+      if (JSON.stringify(original) !== JSON.stringify(duplicate))
+        throw new HelperError(
+          'STALE_SELECTION',
+          `第 ${index} 段的格式在读取时发生变化，请重新预览。`,
+        );
+      paragraph.headingFormat = original;
+    }
+    paragraphs.push(paragraph);
+    if (!previewOnly)
+      targets[paragraph.index] =
+        rowEnd || range.nativeStyle === undefined
+          ? undefined
+          : { range: range.range, nativeStyle: range.nativeStyle };
   }
 
-  assertDocument(app.ActiveDocument, document);
   if (
     collection.Count !== count ||
     nextStart !== position.end ||
     paragraphs.map((paragraph) => paragraph.text).join('') !== contentText ||
-    document.Name !== identity[0] ||
-    document.FullName !== identity[1] ||
     content.Start !== position.start ||
     content.End !== position.end ||
     content.StoryType !== mainStory ||
-    text(content) !== contentText
+    text(content) !== contentText ||
+    document.Name !== identity[0] ||
+    document.FullName !== identity[1]
   )
     throw new HelperError('STALE_SELECTION', '全文内容在读取时发生变化，请重新预览。');
-  return { paragraphs, targets };
+  assertDocument(app.ActiveDocument, document, exactOwner);
+  const revision = JSON.stringify([mainStory, position.start, position.end, nativeParagraphs]);
+  return { paragraphs, revision, targets };
+}
+
+/** Native bounds may include fields or collapsed row markers. Keep the revision format private. */
+export function writerHeadingStructure(revision: string, changing: Set<number>): string {
+  const [story, start, end, ranges] = JSON.parse(revision) as [
+    number,
+    number,
+    number,
+    NativeParagraph[],
+  ];
+  for (const index of changing) ranges[index]![2] = undefined;
+  return JSON.stringify([story, start, end, ranges]);
 }
 
 /**
@@ -265,6 +405,22 @@ export function readWpsDocumentStyles(
   }
 }
 
+/** No native targets or style write eligibility can escape the read-only path. */
+export function readWpsDocumentStylePreview(
+  app: WpsApplication,
+  document: WpsDocument,
+  /** A multi-stage check follows the same objects even after a style change. */
+  tracked?: ReadonlySet<number>,
+): Pick<WpsDocumentStyleState, 'paragraphs' | 'revision'> {
+  try {
+    const { paragraphs, revision } = readDocumentStyles(app, document, true, tracked);
+    return { paragraphs, revision };
+  } catch (error) {
+    if (error instanceof HelperError) throw error;
+    throw new HelperError('UNAVAILABLE', '当前 WPS 的全文样式接口无法安全读取。');
+  }
+}
+
 export function nativeWpsStyle(
   app: WpsApplication,
   style: 'Heading1' | 'Heading2' | 'Heading3',
@@ -285,6 +441,42 @@ export function nativeWpsStyle(
  */
 export function isWpsNormalStyle(app: WpsApplication, raw: string | number): boolean {
   return readStyle(raw, styleEnums(app)) === 'Normal';
+}
+
+/** Read the definitions shared by the entire document, including the restore style.
+ * The negative runtime IDs are unrelated to the numeric IDs in the XML package. */
+export function readWriterHeadingStyles(app: WpsApplication, document: WpsDocument) {
+  try {
+    const ids = styleEnums(app);
+    const styles = document.Styles;
+    if (!styles || typeof styles.Item !== 'function')
+      unavailable('当前 WPS 无法读取正文和标题的共享样式。');
+    return styleNames.map(([style]) => {
+      const id = ids[style];
+      const entry = styles.Item(id);
+      if (!entry || entry.Parent !== document || entry.BuiltIn !== true)
+        unavailable('无法确认内置样式属于当前文档。');
+      const name = entry.NameLocal;
+      if (typeof name !== 'string' || name.length > 256 || readStyle(name, ids) !== style)
+        unavailable('内置样式名称与当前 WPS 的编号不一致。');
+      if (entry.AutomaticallyUpdate !== false || entry.Locked !== false)
+        unavailable('无法确认共享样式已关闭自动更新且未锁定。');
+      const visibility = entry.Visibility;
+      const unhide = entry.UnhideWhenUsed;
+      const hidden = entry.Hidden;
+      if (
+        typeof visibility !== 'boolean' ||
+        typeof unhide !== 'boolean' ||
+        typeof hidden !== 'boolean' ||
+        entry.Parent !== document
+      )
+        unavailable('无法核对当前文档的共享样式显示设置。');
+      return { style, id, name, visibility, unhide, hidden };
+    });
+  } catch (error) {
+    if (error instanceof HelperError) throw error;
+    unavailable('当前 WPS 的共享样式接口无法安全读取。');
+  }
 }
 
 /**

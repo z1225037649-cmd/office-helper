@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "profileId": "generic-zh-report-request-v1",
+  "profileTitle": "通用中文公文（报告／请示）规则基线",
+  "selectedAtLocalDate": "2026-12-06",
+  "timeZone": "Asia/Shanghai",
+  "userDirection": "模板文件目前我还没有，只能你在网上找一下通用模板了",
+  "authorityBoundary": "用户授权选用公开通用模板；不声称该模板由用户单位提供或认可为单位专用规范",
+  "templateSource": {
+    "publisher": "铜川市印台区人民政府办公室",
+    "publicationTitle": "关于进一步规范公文报送工作的通知",
+    "publicationReference": "铜印政办发〔2021〕29号",
+    "publicationDate": "2021-11-12",
+    "sourceUrl": "https://www.yintai.gov.cn/news_show.rt?contentId=633420&channlId=5823",
+    "attachmentTitle": "2.报告、请示类公文规范模板.docx",
+    "attachmentUrl": "https://opk83.tongchuan.gov.cn/uploadfile/152/file/2021/11/17/20211117152240451.docx",
+    "savedOriginal": "reference-original.docx",
+    "bytes": 19078,
+    "sha256": "2e913c50a6b843abf4f02b7dff17f46219a902a0f9cf9a3f9b6beb5e49a9571a",
+    "copiedWithoutModification": true,
+    "contentBoundary": "地方机关名称、发文字号、报送程序及审批要求仅属来源背景，不自动纳入通用格式功能"
+  },
+  "nationalStandard": {
+    "id": "GB/T 9704-2012",
+    "title": "党政机关公文格式",
+    "sourceUrl": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=F3CC9BEF482524C895FDA7A08BB4A70E",
+    "observedStatus": "现行",
+    "checkedOn": "2026-12-06",
+    "scopeBoundary": "党政机关公文格式参考；不能据此宣称任意商业文档、标书或单位专用规范合规",
+    "numericClausesVerifiedFromFullStandardInThisRound": false
+  },
+  "projectBaseline": {
+    "profile": "profile.json",
+    "contractSubset": "template-spec.json",
+    "readme": "README.zh-CN.md",
+    "status": "ADOPTED_PROJECT_RULE_BASELINE_NOT_NATIVE_ACCEPTANCE",
+    "genericSourceRequirementResolved": true,
+    "unitSpecificAuthorityClaimed": false,
+    "conflictDecision": "Title alignment center and exact 33pt, heading/body exact 28pt follow source descriptive text as explicit project choices; conflicting original XML values remain recorded and the original DOCX is unchanged",
+    "unspecifiedProperties": "preserve-existing",
+    "nativeImplementationComplete": false
+  },
+  "verification": {
+    "sourcePageAndAttachmentObservedInBrowser": true,
+    "downloadAndProjectCopySha256Match": true,
+    "documentRenderingAttempted": true,
+    "documentRenderingStatus": "UNAVAILABLE_BUNDLED_LIBREOFFICE",
+    "documentRenderingReason": "Bundled render_docx.py could not resolve soffice.exe; no PDF or PNG was generated",
+    "wordAndWpsNativeLayoutVerified": false,
+    "format02Passed": false
+  }
+}

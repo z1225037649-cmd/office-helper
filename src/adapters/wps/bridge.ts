@@ -6,7 +6,7 @@ export interface WpsSelection {
   Start?: number;
   End?: number;
   Font?: { Size?: number; Bold?: number | boolean };
-  Rows?: { Count: number };
+  Rows?: WpsRowRange;
   Columns?: { Count: number; AutoFit?(): unknown };
   Address?: string | (() => string);
   /** Native bridges may return variants or incomplete matrices; validate at the boundary. */
@@ -17,9 +17,29 @@ export interface WpsSelection {
   Row?: number;
   Column?: number;
   Worksheet?: WpsWorksheet;
+  Parent?: WpsWorksheet;
+  /** Scalar only in the print-copy boundary, where one-cell ranges are required. */
+  Formula?: unknown;
+  ColumnWidth?: number;
+  WrapText?: unknown;
+  MergeCells?: boolean | number | null;
   /** Read one worksheet row at a time; mixed-row heights can be null. */
   RowHeight?: number | null;
   EntireRow?: { Hidden?: boolean | number | null };
+  EntireColumn?: { Hidden?: boolean | number | null };
+}
+
+/** The actual Rows receiver must independently prove its worksheet and bounds. */
+export interface WpsRowRange {
+  Count: number;
+  Parent?: WpsWorksheet;
+  Worksheet?: WpsWorksheet;
+  Areas?: { Count: number };
+  Row?: number;
+  Column?: number;
+  Columns?: { Count: number };
+  EntireRow?: { Hidden?: boolean | number | null };
+  AutoFit?(): unknown;
 }
 
 /** Minimal native cell handle; it stays inside the WPS adapter. */
@@ -50,10 +70,13 @@ export interface WpsWorkbook extends WpsSheetPdfSource {
   Name: string;
   FullName?: string;
   ReadOnly?: boolean;
+  Saved?: boolean;
+  Windows?: { Count: number; Item(index: number): WpsWindow };
   /** Sheets includes chart sheets; Worksheets alone cannot prove whole-workbook scope. */
   Sheets?: { Count: number; Item(index: number): WpsSheet };
   Worksheets?: { Item(name: string): WpsWorksheet };
   SaveCopyAs?(fileName: string): unknown;
+  Close?(saveChanges?: boolean, fileName?: string, routeWorkbook?: boolean): unknown;
 }
 
 export interface WpsWriterPdfSelection extends WpsSelection {
@@ -83,9 +106,16 @@ export interface WpsSheet {
 
 export interface WpsWorksheet extends WpsSheet, WpsSheetPdfSource {
   ProtectContents?: boolean;
+  UsedRange?: WpsSelection;
   Range?(address: string): WpsSelection;
   PageSetup?: WpsPageSetup;
   Activate?(): unknown;
+}
+
+export interface WpsWindow {
+  Hwnd?: number;
+  Activate?(): unknown;
+  SelectedSheets?: { Count: number; Item(index: number): WpsSheet };
 }
 
 export interface WpsFileDialog {
@@ -99,6 +129,8 @@ export interface WpsFileDialog {
 export interface WpsFileSystem {
   Exists?(absolutePath: string): unknown;
   readAsBinaryString?(absolutePath: string): unknown;
+  /** Optional documented raw-byte method; host support still requires native proof. */
+  ReadFileAsArrayBuffer?(absolutePath: string): unknown;
   ReadFile?(absolutePath: string): unknown;
   copyFileSync?(source: string, target: string): unknown;
   readdirSync?(absolutePath: string): unknown;
@@ -107,20 +139,48 @@ export interface WpsFileSystem {
 export interface WpsDocument {
   Name: string;
   FullName?: string;
+  /** Optional desktop bridge getter, checked only by explicit development diagnostics. */
+  readonly WordOpenXML?: unknown;
+  readonly TrackRevisions?: boolean;
+  readonly Revisions?: { readonly Count?: number };
+  readonly Styles?: {
+    Item(id: number): {
+      readonly Parent?: WpsDocument;
+      readonly NameLocal?: string;
+      readonly BuiltIn?: boolean;
+      readonly AutomaticallyUpdate?: boolean;
+      readonly Locked?: boolean;
+      readonly Visibility?: boolean;
+      readonly UnhideWhenUsed?: boolean;
+      readonly Hidden?: boolean;
+    };
+  };
   ReadOnly?: boolean;
   ProtectionType?: number;
+  /** A collapsed native range can have null Text, unlike a full paragraph. */
+  Range?(start: number, end: number): WpsPointRange;
   Content?: {
     Text: string;
     Document?: WpsDocument;
     Start?: number;
     End?: number;
     StoryType?: number;
-    Style?: string | number;
+    Style?: string | number | { NameLocal?: unknown };
     Tables?: { Count: number };
     Paragraphs?: WpsRange['Paragraphs'];
   };
   Saved?: boolean;
   ExportAsFixedFormat?(fileName: string, exportFormat: number, openAfterExport: boolean): unknown;
+}
+
+interface WpsPointRange {
+  Document: WpsDocument;
+  Start: number;
+  End: number;
+  StoryType?: number;
+  Text: string | null;
+  IsEndOfRowMark?: boolean;
+  Duplicate: WpsPointRange;
 }
 
 export interface WpsRange {
@@ -134,6 +194,8 @@ export interface WpsRange {
   Tables?: { Count: number };
   Paragraphs?: { Count: number; Item(index: number): { Range: WpsRange } };
   ParagraphFormat?: {
+    PageBreakBefore?: number | boolean;
+    SpaceAfter?: number;
     Alignment?: number;
     LineSpacing?: number;
     LineSpacingRule?: number;
@@ -143,7 +205,7 @@ export interface WpsRange {
     RightIndent?: number;
   };
   ListFormat?: { ListType?: number };
-  Style?: string | number;
+  Style?: string | number | { NameLocal?: unknown };
 }
 
 export interface WpsApplication {
@@ -165,6 +227,7 @@ export interface WpsApplication {
     wdStyleHeading1?: number;
     wdStyleHeading2?: number;
     wdStyleHeading3?: number;
+    WdBuiltinStyle?: Record<string, number>;
     WdLineSpacing?: Record<string, number>;
     xlLandscape?: number;
     xlPortrait?: number;
@@ -179,18 +242,21 @@ export interface WpsApplication {
     WdExportFormat?: Record<string, number>;
   };
   ActiveDocument?: WpsDocument;
+  readonly FontNames?: { readonly Count: number; Item(index: number): unknown };
   ActiveWorkbook?: WpsWorkbook;
+  Workbooks?: {
+    Count: number;
+    Item(index: number): WpsWorkbook;
+    Open(fileName: string, updateLinks?: number, readOnly?: boolean): WpsWorkbook;
+  };
   ActiveSheet?: WpsWorksheet;
   Documents?: { Add(): WpsDocument };
   FileDialog?(type: number): WpsFileDialog;
   FileSystem?: WpsFileSystem;
   OAAssist?: { ShellExecute?(url: string, params?: string): unknown };
   Selection?: WpsSelection;
-  WorksheetFunction?: { IsError(cell: WpsSheetCell): boolean | number };
-  ActiveWindow?: {
-    Hwnd?: number;
-    SelectedSheets?: { Count: number; Item(index: number): WpsSheet };
-  };
+  WorksheetFunction?: { IsError(cell: WpsSheetCell | WpsSelection): boolean | number };
+  ActiveWindow?: WpsWindow;
 }
 
 declare global {

@@ -6,6 +6,7 @@ import { createRuntime, type AppRuntime } from './app/runtime';
 import type { DocumentKind, HostAdapter } from './core/contracts';
 import { userMessage } from './core/errors';
 import { App } from './ui/App';
+import { AcceptanceSnapshotLink } from './dev/AcceptanceSnapshotLink';
 import './ui/styles.css';
 
 function Root() {
@@ -86,6 +87,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean
 
 createRoot(document.getElementById('root')!).render(
   <ErrorBoundary>
+    {import.meta.env.DEV && <AcceptanceSnapshotLink />}
     <Root />
   </ErrorBoundary>,
 );

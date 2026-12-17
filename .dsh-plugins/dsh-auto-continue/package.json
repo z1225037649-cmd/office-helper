@@ -1,0 +1,21 @@
+{
+  "name": "dsh-auto-continue",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "主对话每完成 90 步，自动压缩较早的上下文，在同一对话继续执行。",
+  "engines": { "dsh": "0.2.2-rc.5" },
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": ["index.js", "core.js", "cordis.patch.yml", "locale", "README.md", "icon.svg"],
+  "peerDependencies": {
+    "@deepseek-ai/dsh-compaction": "0.2.2-rc.5",
+    "@deepseek-ai/schemastery": "~3.19.0",
+    "zod": "4.6.6"
+  },
+  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
+}

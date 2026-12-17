@@ -167,6 +167,50 @@ describe('analyzeBidChecklist', () => {
     ]);
   });
 
+  it.each([
+    '投标人必须说明无需提供授权书的原因。',
+    '投标人应当解释为何无需提供授权书。',
+    'The bidder must confirm that no further permits are required.',
+    'The supplier shall explain why no additional form is required.',
+    'Please confirm that no separate certificate is required.',
+    '请说明无需提供授权书的原因。',
+  ])('retains an explicit reporting obligation about an exemption: %s', (requirement) => {
+    const line = `  (a) ${requirement}  `;
+    const source = `🌏 Background\r\n${line}\r\nEnd of section`;
+
+    const candidates = analyzeBidChecklist(source);
+
+    expect(candidates).toEqual([
+      expect.objectContaining({
+        originalExcerpt: line,
+        startOffset: source.indexOf(line),
+        endOffset: source.indexOf(line) + line.length,
+        status: 'unfilled',
+        isHeuristicCandidate: true,
+      }),
+    ]);
+    const [candidate] = candidates;
+    expect(source.slice(candidate!.startOffset, candidate!.endOffset)).toBe(line);
+  });
+
+  it.each([
+    'No bidder shall be required to submit paper copies.',
+    '投标人无需说明必须提交授权书的原因。',
+    'The bidder is not required to confirm that no further permits are required.',
+    'The bidder need not explain why no additional form is required.',
+    'Mandatory certification is not required.',
+    'Please note that no additional form is required.',
+    'The bidder must not confirm that no further permits are required.',
+    'No bidder must confirm that no further permits are required.',
+    '投标人不应说明无需提供授权书的原因。',
+    'The bidder who must confirm eligibility is not required to provide certificates.',
+    'Bidders who must confirm eligibility are not required to submit forms.',
+    '必须说明情况的投标人无需提供授权书。',
+    'The bidder does not have to confirm that no further permits are required.',
+  ])('keeps main-clause exemptions out of reporting candidates: %s', (line) => {
+    expect(analyzeBidChecklist(line)).toEqual([]);
+  });
+
   it('retains mixed optional and mandatory clauses with complete source text and offsets', () => {
     const lines = [
       '无需提交纸质副本，但必须提供电子版。',

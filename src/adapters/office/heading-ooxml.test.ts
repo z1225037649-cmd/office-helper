@@ -1940,6 +1940,128 @@ describe('Office 标题 OOXML 的保守保留契约', () => {
   });
 
   it.each(preservationFingerprints)(
+    '$name 仅在指纹中将唯一空默认 zoom 与省略等同，保留原 XML 和写入载荷',
+    ({ fingerprint }) => {
+      const settings =
+        '<w:settings><w:view w:val="web"/><w:proofState w:spelling="clean"/></w:settings>';
+      const xml = headingPackage(paragraphXml(), {
+        extraParts: part('/word/settings.xml', settings),
+      });
+      const baseline = fingerprint(xml);
+      for (const zoom of [
+        '<w:zoom w:percent="100"/>',
+        `<q:zoom xmlns:q="${W}" q:percent="100"></q:zoom>`,
+        `<zoom xmlns="${W}" w:percent="100"/>`,
+      ]) {
+        const current = xml.replace('<w:view', `${zoom}<w:view`);
+        expect(fingerprint(current)).toBe(baseline);
+        expect(inspectHeadingOoxml(current).xml).toBe(current);
+        const changed = replaceHeadingStyle(current, heading);
+        expect(serializeXml(parseXml(changed).getElementsByTagNameNS(W, 'settings').item(0)!)).toBe(
+          serializeXml(parseXml(current).getElementsByTagNameNS(W, 'settings').item(0)!),
+        );
+        expect(inspectHeadingOoxml(changed).fingerprint).toBe(
+          inspectHeadingOoxml(current).fingerprint,
+        );
+      }
+      expect(fingerprint(headingPackage(paragraphXml()))).not.toBe(baseline);
+    },
+  );
+
+  it.each([
+    ['非默认百分比', '<w:zoom w:percent="90"/>'],
+    ['零百分比', '<w:zoom w:percent="0"/>'],
+    ['等值的其他词法', '<w:zoom w:percent="100.0"/>'],
+    ['前置空白', '<w:zoom w:percent=" 100"/>'],
+    ['缺少百分比', '<w:zoom/>'],
+    ['缩放模式', '<w:zoom w:percent="100" w:val="none"/>'],
+    ['未知属性', '<w:zoom w:percent="100" w:extra="1"/>'],
+    ['会话形属性', '<w:zoom w:percent="100" w:rsidR="12345678"/>'],
+    ['无命名空间属性', '<w:zoom percent="100"/>'],
+    ['错误命名空间属性', '<w:zoom xmlns:q="urn:other" q:percent="100"/>'],
+    ['错误命名空间元素', '<q:zoom xmlns:q="urn:other" w:percent="100"/>'],
+    ['空白内容', '<w:zoom w:percent="100"> </w:zoom>'],
+    ['文本内容', '<w:zoom w:percent="100">text</w:zoom>'],
+    ['嵌套内容', '<w:zoom w:percent="100"><w:other/></w:zoom>'],
+    ['嵌套位置', '<w:compat><w:zoom w:percent="100"/></w:compat>'],
+    ['重复直接元素', '<w:zoom w:percent="100"/><w:zoom w:percent="100"/>'],
+    ['直接及嵌套重复', '<w:zoom w:percent="100"/><w:compat><w:zoom w:percent="100"/></w:compat>'],
+  ])('默认 zoom 的异常形态保持可见：%s', (_name, zoom) => {
+    const xml = headingPackage(paragraphXml(), {
+      extraParts: part('/word/settings.xml', '<w:settings><w:view w:val="web"/></w:settings>'),
+    });
+    const abnormal = xml.replace('</w:settings>', `${zoom}</w:settings>`);
+    for (const { fingerprint } of preservationFingerprints)
+      expect(fingerprint(abnormal)).not.toBe(fingerprint(xml));
+  });
+
+  it.each(preservationFingerprints)(
+    '$name 的直接或嵌套重复 zoom 禁止部分归一，保留新增默认节点',
+    ({ fingerprint }) => {
+      for (const existing of [
+        '<w:zoom w:percent="90"/>',
+        '<w:compat><w:zoom w:percent="90"/></w:compat>',
+      ]) {
+        const xml = headingPackage(paragraphXml(), {
+          extraParts: part('/word/settings.xml', `<w:settings>${existing}</w:settings>`),
+        });
+        const duplicate = xml.replace('<w:settings>', '<w:settings><w:zoom w:percent="100"/>');
+        expect(fingerprint(duplicate)).not.toBe(fingerprint(xml));
+      }
+    },
+  );
+
+  it.each(preservationFingerprints)(
+    '$name 默认 zoom 的插入不掩盖其他设置和设置属性变化',
+    ({ fingerprint }) => {
+      const xml = headingPackage(paragraphXml(), {
+        extraParts: part(
+          '/word/settings.xml',
+          '<w:settings><w:view w:val="web"/><w:proofState w:spelling="clean"/></w:settings>',
+        ),
+      });
+      const saved = xml.replace('<w:view', '<w:zoom w:percent="100"/><w:view');
+      for (const changed of [
+        saved.replace('w:val="web"', 'w:val="print"'),
+        saved.replace('w:spelling="clean"', 'w:spelling="dirty"'),
+        saved.replace('<w:settings>', '<w:settings w:extra="1">'),
+      ])
+        expect(fingerprint(changed)).not.toBe(fingerprint(xml));
+    },
+  );
+
+  it('只读上下文不会归一错误部件、类型、包装、设置根或重复部件中的默认 zoom', () => {
+    const settings = part('/word/settings.xml', '<w:settings/>');
+    const xml = headingPackage(paragraphXml(), { extraParts: settings });
+    const saved = xml.replace(
+      '<w:settings/>',
+      '<w:settings><w:zoom w:percent="100"/></w:settings>',
+    );
+    const malformed = [
+      (value: string) => value.replace('/word/settings.xml', '/word/webSettings.xml'),
+      (value: string) =>
+        value.replace('pkg:name="/word/settings.xml"', 'name="/word/settings.xml"'),
+      (value: string) =>
+        value.replace(
+          'pkg:contentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"',
+          'pkg:contentType="application/xml"',
+        ),
+      (value: string) => value.replaceAll('pkg:xmlData', 'w:xmlData'),
+      (value: string) => value.replaceAll('w:settings', 'w:webSettings'),
+      (value: string) => value.replaceAll('w:settings', 'rel:settings'),
+      (value: string) => value.replace('<w:settings', '<w:other/><w:settings'),
+      (value: string) => value.replace('</pkg:package>', `${settings}</pkg:package>`),
+    ];
+    for (const malform of malformed) {
+      const abnormal = malform(saved);
+      expect(fingerprintHeadingContext(abnormal)).not.toBe(fingerprintHeadingContext(malform(xml)));
+      expect(() => inspectHeadingOoxml(abnormal)).toThrowError(
+        expect.objectContaining({ code: 'UNAVAILABLE' }),
+      );
+    }
+  });
+
+  it.each(preservationFingerprints)(
     '$name 仅在指纹中统一合法 settings rsid 值，保留原 XML 和序列化值',
     ({ fingerprint }) => {
       const xml = headingPackage(paragraphXml(), { extraParts: sessionSettings });

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="TaskPaneApp">
+  <Id>0a413acf-b4c4-42e9-8bf4-63de22339815</Id>
+  <Version>1.0.0.0</Version>
+  <ProviderName>Office Helper Independent Diagnostics</ProviderName>
+  <DefaultLocale>zh-CN</DefaultLocale>
+  <DisplayName DefaultValue="Word Body 原串只读采集（独立验收）" />
+  <Description DefaultValue="显式点击后只读采集一次公开 Word Body OOXML 返回；不读取完整包或修改文档。" />
+  <IconUrl DefaultValue="https://localhost:3443/assets/icon-32.png" />
+  <HighResolutionIconUrl DefaultValue="https://localhost:3443/assets/icon-64.png" />
+  <SupportUrl DefaultValue="https://localhost:3443/word-body-probes/20261211-r1/index.html" />
+  <Hosts><Host Name="Document" /></Hosts>
+  <Requirements>
+    <Sets DefaultMinVersion="1.1"><Set Name="WordApi" MinVersion="1.1" /></Sets>
+  </Requirements>
+  <DefaultSettings>
+    <SourceLocation DefaultValue="https://localhost:3443/word-body-probes/20261211-r1/index.html" />
+  </DefaultSettings>
+  <Permissions>ReadAllDocument</Permissions>
+</OfficeApp>

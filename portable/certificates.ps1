@@ -83,6 +83,97 @@ function Resolve-HelperCertificateDirectory {
 
 function Get-HelperCertificateClock { return [DateTime]::UtcNow }
 
+function Get-HelperCertificateFileHash {
+    param([string]$Path)
+    $stream=[IO.File]::OpenRead($Path);$sha=[Security.Cryptography.SHA256]::Create()
+    try { return [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-','').ToLowerInvariant() }
+    finally { $sha.Dispose();$stream.Dispose() }
+}
+
+function Get-HelperCertificateInventory {
+    param([string]$StateDirectory)
+    $root=(Resolve-HelperCertificateDirectory $StateDirectory).TrimEnd('\')
+    $directories=@();$files=@()
+    if([IO.Directory]::Exists($root)) {
+        $rootItem=Get-Item -LiteralPath $root -Force
+        if($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Certificate state cannot be a reparse point.'}
+        $queue=New-Object 'Collections.Generic.Queue[string]';$queue.Enqueue($root)
+        while($queue.Count){
+            $directory=$queue.Dequeue()
+            foreach($item in @(Get-ChildItem -LiteralPath $directory -Force)){
+                if($item.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Certificate resources cannot be reparse points.'}
+                $relative=$item.FullName.Substring($root.Length+1)
+                if($item.PSIsContainer){$directories+=$relative;$queue.Enqueue($item.FullName)}
+                else {
+                    # The operation lock is held with FileShare.None. Its exact
+                    # zero-byte shape is journalled before opening the handle.
+                    $hash=if($relative -ceq 'operation.lock' -and $item.Length -eq 0){'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'}else{Get-HelperCertificateFileHash $item.FullName}
+                    $files += [pscustomobject]@{path=$relative;sha256=$hash}
+                }
+            }
+        }
+    } elseif(Test-Path -LiteralPath $root){throw 'Certificate state is not a directory.'}
+    return [pscustomobject]@{directories=@($directories|Sort-Object -CaseSensitive);files=@($files|Sort-Object -Property path -CaseSensitive)}
+}
+
+function Assert-HelperCertificateOwnership {
+    if($certificateOwnershipObserver){& $certificateOwnershipObserver 'Assert' @()}
+}
+
+function Invoke-HelperCertificateMutation {
+    param([object[]]$Changes,[scriptblock]$Mutation)
+    if($certificateOwnershipObserver){& $certificateOwnershipObserver 'Before' $Changes}
+    $result=& $Mutation
+    if($certificateOwnershipObserver){& $certificateOwnershipObserver 'After' $Changes}
+    return $result
+}
+
+function Write-HelperCertificateText {
+    param([string]$StateDirectory,[string]$Name,[string]$Text)
+    $bytes=(New-Object Text.UTF8Encoding($false)).GetBytes($Text);$sha=[Security.Cryptography.SHA256]::Create()
+    try{$hash=[BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-','').ToLowerInvariant()}finally{$sha.Dispose()}
+    Invoke-HelperCertificateMutation @([pscustomobject]@{path=$Name;kind='file';sha256=$hash}) {
+        $path=Join-Path $StateDirectory $Name;$temporary=$path+'.'+[Guid]::NewGuid().ToString('N')+'.tmp';$backup=$temporary+'.previous'
+        try {
+            [IO.File]::WriteAllText($temporary,$Text,(New-Object Text.UTF8Encoding($false)))
+            if([IO.File]::Exists($path)){[IO.File]::Replace($temporary,$path,$backup)}else{[IO.File]::Move($temporary,$path)}
+        } finally {if([IO.File]::Exists($temporary)){[IO.File]::Delete($temporary)};if([IO.File]::Exists($backup)){[IO.File]::Delete($backup)}}
+    } | Out-Null
+}
+
+function Remove-HelperCertificateFile {
+    param([string]$StateDirectory,[string]$Name)
+    $path=Join-Path $StateDirectory $Name
+    if([IO.File]::Exists($path)){Invoke-HelperCertificateMutation @([pscustomobject]@{path=$Name;kind='file';sha256=$null}) {[IO.File]::Delete($path)} | Out-Null}
+}
+
+function Open-HelperCertificateLock {
+    param([string]$StateDirectory)
+    $path=Join-Path $StateDirectory 'operation.lock'
+    if([IO.File]::Exists($path)){Assert-HelperCertificateOwnership;return [IO.File]::Open($path,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)}
+    return Invoke-HelperCertificateMutation @([pscustomobject]@{path='operation.lock';kind='file';sha256='e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'}) {[IO.File]::Open($path,[IO.FileMode]::CreateNew,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)}
+}
+
+function New-HelperJournalledCertificateMaterial {
+    param([string]$StateDirectory,[string]$Id)
+    $staging=Join-Path ([IO.Path]::GetDirectoryName($StateDirectory)) ('.certificate-staging-'+[Guid]::NewGuid().ToString('N'))
+    try {
+        Initialize-HelperCertificateDirectory $staging
+        $thumbprint=New-HelperCertificateMaterial $staging
+        # The exact identity is durable before its material enters the managed
+        # tree, so recovery can remove a crash between the move and store work.
+        Write-HelperCertificateText $StateDirectory 'pending.json' ([pscustomobject]@{id=$Id;thumbprint=$thumbprint}|ConvertTo-Json)
+        $changes=@([pscustomobject]@{path=$Id;kind='directory';sha256=$null})
+        foreach($name in @('localhost.crt','localhost.key')){$changes += [pscustomobject]@{path=($Id+'\'+$name);kind='file';sha256=(Get-HelperCertificateFileHash (Join-Path $staging $name))}}
+        Invoke-HelperCertificateMutation $changes {[IO.Directory]::Move($staging,(Join-Path $StateDirectory $Id))}|Out-Null
+        return $thumbprint
+    } finally {
+        # Only files emitted by this invocation are eligible for staging cleanup.
+        foreach($name in @('localhost.crt','localhost.key')){$path=Join-Path $staging $name;if([IO.File]::Exists($path)){[IO.File]::Delete($path)}}
+        if([IO.Directory]::Exists($staging)){[IO.Directory]::Delete($staging,$false)}
+    }
+}
+
 function Read-HelperCertificateManifest {
     param([string]$StateDirectory)
     $path = Join-Path $StateDirectory 'manifest.json'
@@ -122,10 +213,11 @@ function Clear-HelperPendingCertificate {
     $pending=Read-HelperPendingCertificate $StateDirectory
     if (-not $pending) { return }
     if (-not $Manifest -or $Manifest.activeId -ne $pending.id) {
+        Assert-HelperCertificateOwnership
         Remove-HelperCertificateTrust $pending.thumbprint
         Remove-HelperCertificateFiles $StateDirectory $pending.id
     }
-    [IO.File]::Delete((Join-Path $StateDirectory 'pending.json'))
+    Remove-HelperCertificateFile $StateDirectory 'pending.json'
 }
 
 function Get-HelperTrustedCertificate {
@@ -240,35 +332,28 @@ function New-HelperCertificateMaterial {
 
 function Write-HelperCertificateManifest {
     param([string]$StateDirectory, $Manifest)
-    $path = Join-Path $StateDirectory 'manifest.json'
-    $temporary = Join-Path $StateDirectory ('manifest-' + [Guid]::NewGuid().ToString('N') + '.tmp')
-    $backup = $temporary + '.previous'
-    try {
-        [IO.File]::WriteAllText($temporary,($Manifest | ConvertTo-Json -Depth 5),(New-Object Text.UTF8Encoding($false)))
-        if ([IO.File]::Exists($path)) { [IO.File]::Replace($temporary,$path,$backup) } else { [IO.File]::Move($temporary,$path) }
-    } finally {
-        if ([IO.File]::Exists($temporary)) { [IO.File]::Delete($temporary) }
-        if ([IO.File]::Exists($backup)) { [IO.File]::Delete($backup) }
-    }
+    Write-HelperCertificateText $StateDirectory 'manifest.json' ($Manifest | ConvertTo-Json -Depth 5)
 }
 
 function Remove-HelperCertificateFiles {
     param([string]$StateDirectory,[string]$Id)
     $paths = Get-HelperCertificatePaths $StateDirectory $Id
-    foreach ($path in @($paths.certificatePath,$paths.privateKeyPath)) { if ([IO.File]::Exists($path)) { [IO.File]::Delete($path) } }
+    foreach ($name in @('localhost.crt','localhost.key')) { Remove-HelperCertificateFile $StateDirectory ($Id+'\'+$name) }
     # Nonrecursive deletion avoids removing unexpected files or following links.
-    if ([IO.Directory]::Exists($paths.directory)) { [IO.Directory]::Delete($paths.directory,$false) }
+    if ([IO.Directory]::Exists($paths.directory)) { Invoke-HelperCertificateMutation @([pscustomobject]@{path=$Id;kind='directory';remove=$true}) {[IO.Directory]::Delete($paths.directory,$false)} | Out-Null }
 }
 
 function Ensure-HelperCertificate {
     [CmdletBinding()]
-    param([string]$StateDirectory,[switch]$AllowTrust,[switch]$ForceRenew)
+    param([string]$StateDirectory,[switch]$AllowTrust,[switch]$ForceRenew,[scriptblock]$OwnershipObserver)
+    $certificateOwnershipObserver=$OwnershipObserver
     $root = Resolve-HelperCertificateDirectory $StateDirectory
+    Assert-HelperCertificateOwnership
     $status = Get-HelperCertificateStatus $root
     if ($status.valid -and $status.trusted -and -not $status.needsRenewal -and -not $ForceRenew -and -not [IO.File]::Exists((Join-Path $root 'pending.json'))) { return $status }
     if (-not $AllowTrust) { throw 'TRUST_REQUIRED: Explicit consent is required to create, renew, or trust the portable localhost certificate.' }
     Initialize-HelperCertificateDirectory $root
-    $lock = [IO.File]::Open((Join-Path $root 'operation.lock'),[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+    $lock = Open-HelperCertificateLock $root
     try {
         $status = Get-HelperCertificateStatus $root
         $manifest = Read-HelperCertificateManifest $root
@@ -277,26 +362,27 @@ function Ensure-HelperCertificate {
             if ($status.trusted) { return $status }
             $certificate = [OfficeHelperPortable.CertificateCrypto]::ReadCertificate($status.certificatePath)
             try {
+                Assert-HelperCertificateOwnership
                 Add-HelperCertificateTrust $certificate
                 $checked = Get-HelperCertificateStatus $root
                 if (-not $checked.valid -or -not $checked.trusted) { throw 'Trust verification failed.' }
                 return $checked
-            } catch { Remove-HelperCertificateTrust $status.thumbprint; throw }
+            } catch { Assert-HelperCertificateOwnership;Remove-HelperCertificateTrust $status.thumbprint; throw }
             finally { $certificate.Dispose() }
         }
         $id = [Guid]::NewGuid().ToString('N')
         $paths = Get-HelperCertificatePaths $root $id
-        [void][IO.Directory]::CreateDirectory($paths.directory)
         $thumbprint=$null; $certificate=$null; $committed=$false; $trustAttempted=$false
         try {
-            $thumbprint = New-HelperCertificateMaterial $paths.directory
+            $thumbprint = New-HelperJournalledCertificateMaterial $root $id
             $certificate = [OfficeHelperPortable.CertificateCrypto]::ReadCertificate($paths.certificatePath)
             $now = Get-HelperCertificateClock
             if ($certificate.Thumbprint -ne $thumbprint -or -not [OfficeHelperPortable.CertificateCrypto]::IsProductCertificate($certificate) -or -not [OfficeHelperPortable.CertificateCrypto]::MatchesPrivateKey($certificate,$paths.privateKeyPath) -or $certificate.NotBefore.ToUniversalTime() -gt $now -or $certificate.NotAfter.ToUniversalTime() -lt $now.AddDays(7)) { throw 'New certificate verification failed.' }
             # Record exact ownership before store changes, including interrupted setup.
             $newRecord = [pscustomobject]@{id=$id;thumbprint=$thumbprint}
-            [IO.File]::WriteAllText((Join-Path $root 'pending.json'),($newRecord | ConvertTo-Json),(New-Object Text.UTF8Encoding($false)))
+            Write-HelperCertificateText $root 'pending.json' ($newRecord | ConvertTo-Json)
             $trustAttempted=$true
+            Assert-HelperCertificateOwnership
             Add-HelperCertificateTrust $certificate
             $trusted=Get-HelperTrustedCertificate $thumbprint
             try { if (-not $trusted -or [Convert]::ToBase64String($trusted.RawData) -ne [Convert]::ToBase64String($certificate.RawData)) { throw 'New certificate trust verification failed.' } }
@@ -309,19 +395,19 @@ function Ensure-HelperCertificate {
             $failure=$_
             if (-not $committed) {
                 if ($trustAttempted -and $thumbprint) {
-                    try { Remove-HelperCertificateTrust $thumbprint }
+                    try { Assert-HelperCertificateOwnership;Remove-HelperCertificateTrust $thumbprint }
                     catch { throw ('Certificate setup failed and trust rollback needs retry. pending.json retains the exact product thumbprint. ' + $_.Exception.Message) }
                 }
                 Remove-HelperCertificateFiles $root $id
-                [IO.File]::Delete((Join-Path $root 'pending.json'))
+                Remove-HelperCertificateFile $root 'pending.json'
             }
             throw $failure
         } finally { if ($certificate) { $certificate.Dispose() } }
-        [IO.File]::Delete((Join-Path $root 'pending.json'))
+        Remove-HelperCertificateFile $root 'pending.json'
         $remaining = @($newRecord)
         $cleanupWarnings=@()
         foreach ($record in $oldRecords) {
-            try { Remove-HelperCertificateTrust $record.thumbprint; Remove-HelperCertificateFiles $root $record.id }
+            try { Assert-HelperCertificateOwnership;Remove-HelperCertificateTrust $record.thumbprint; Remove-HelperCertificateFiles $root $record.id }
             catch { $remaining += $record; $cleanupWarnings += 'Old product certificate cleanup deferred: ' + $_.Exception.Message }
         }
         $next.certificates=$remaining
@@ -335,16 +421,18 @@ function Ensure-HelperCertificate {
 
 function Remove-HelperCertificate {
     [CmdletBinding()]
-    param([string]$StateDirectory)
+    param([string]$StateDirectory,[scriptblock]$OwnershipObserver)
+    $certificateOwnershipObserver=$OwnershipObserver
     $root = Resolve-HelperCertificateDirectory $StateDirectory
+    Assert-HelperCertificateOwnership
     if (-not [IO.Directory]::Exists($root)) { return [pscustomobject]@{removed=$true;stateDirectory=$root} }
-    $lock = [IO.File]::Open((Join-Path $root 'operation.lock'),[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+    $lock = Open-HelperCertificateLock $root
     try {
         $manifest = Read-HelperCertificateManifest $root
         Clear-HelperPendingCertificate $root $manifest
         if ($manifest) {
-            foreach ($record in @($manifest.certificates)) { Remove-HelperCertificateTrust $record.thumbprint; Remove-HelperCertificateFiles $root $record.id }
-            [IO.File]::Delete((Join-Path $root 'manifest.json'))
+            foreach ($record in @($manifest.certificates)) { Assert-HelperCertificateOwnership;Remove-HelperCertificateTrust $record.thumbprint; Remove-HelperCertificateFiles $root $record.id }
+            Remove-HelperCertificateFile $root 'manifest.json'
         }
         return [pscustomobject]@{removed=$true;stateDirectory=$root}
     } finally { $lock.Dispose() }

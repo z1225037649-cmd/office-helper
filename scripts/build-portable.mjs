@@ -184,12 +184,28 @@ await writeFile(
     2,
   ),
 );
-await writeFile(
-  join(destination, 'licenses/THIRD-PARTY.txt'),
-  'Runtime: Node.js ' +
-    process.version +
-    '\nUI bundles: React, React DOM, scheduler, lucide-react.\nSample document templates: Microsoft Office-Addin-Scripts (MIT).\nSee accompanying license files. The portable server and launcher do not require npm.\n',
-);
+const notices = [
+  `Runtime: Node.js ${process.version}`,
+  'UI bundles: React, React DOM, scheduler, lucide-react.',
+  'Sample document templates: Microsoft Office-Addin-Scripts (MIT).',
+  'See accompanying license files. The portable server and launcher do not require npm.',
+];
+// Include the browser document libraries and the helpers bundled by JSZip.
+for (const [dependency, filename] of [
+  ['@e965/xlsx', 'LICENSE'],
+  ['jszip', 'LICENSE.markdown'],
+  ['pako', 'LICENSE'],
+  ['lie', 'license.md'],
+  ['immediate', 'LICENSE.txt'],
+  ['setimmediate', 'LICENSE.txt'],
+]) {
+  const folder = join('node_modules', dependency);
+  const { version } = JSON.parse(await readFile(join(folder, 'package.json'), 'utf8'));
+  const license = await readFile(join(folder, filename), 'utf8');
+  if (!license.trim()) throw new Error(`Empty license for ${dependency}`);
+  notices.push('', `${dependency} ${version}`, license);
+}
+await writeFile(join(destination, 'licenses/THIRD-PARTY.txt'), notices.join('\n') + '\n');
 const powershell = join(process.env.WINDIR, 'System32/WindowsPowerShell/v1.0/powershell.exe');
 // Windows PowerShell 5.1's CreateFromDirectory can emit backslash ZIP names.
 // Name each entry explicitly, and let CreateNew reject even a late output race.
@@ -247,8 +263,6 @@ await run(
   [
     '-NoProfile',
     '-NonInteractive',
-    '-ExecutionPolicy',
-    'Bypass',
     '-EncodedCommand',
     Buffer.from(portableZipScript, 'utf16le').toString('base64'),
   ],

@@ -91,6 +91,37 @@ export function assertExtendedConfig(config: ExtendedConfig): void {
     throw new Error('通知只能使用明确的隔离测试字段。');
 }
 
+/** The sole peer is the other host's same-kind fixture in this authenticated run. */
+export function peerFixtureConfig(config: ExtendedConfig): ExtendedConfig {
+  assertExtendedConfig(config);
+  const host = config.host === 'wps' ? 'office' : 'wps';
+  const matrix = `${host}-${config.kind}` as ExtendedMatrix;
+  const extension = config.kind === 'text' ? 'docx' : 'xlsx';
+  const legacy = config.fileName === `OfficeHelper-Extended-Test.${extension}`;
+  const fileName = legacy
+    ? config.fileName
+    : `OfficeHelper-Extended-Test-${config.run}-${matrix}.${extension}`;
+  const path = config.fixturePath.replaceAll('/', '\\');
+  const suffix = `\\fixtures\\${config.matrix}\\${config.fileName}`;
+  const directory = path.slice(0, -suffix.length);
+  const peer: ExtendedConfig = {
+    ...config,
+    host,
+    matrix,
+    fileName,
+    fixturePath: `${directory}\\fixtures\\${matrix}\\${fileName}`,
+    resultDirectory: `${directory}\\results\\${matrix}`,
+    text: fixtureText(config.run, matrix),
+    values: structuredClone(config.values),
+    notice: {
+      ...config.notice,
+      body: `${extendedMarker}\nRUN=${config.run}\nMATRIX=${matrix}`,
+    },
+  };
+  assertExtendedConfig(peer);
+  return peer;
+}
+
 export function assertSourcePath(actual: string, config: ExtendedConfig): void {
   let path = actual;
   if (/^file:/iu.test(path)) {

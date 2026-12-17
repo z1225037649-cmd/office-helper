@@ -6,6 +6,7 @@ import { MAX_HEADING_SELECTION_DIAGNOSTIC_LENGTH } from '../../src/core/document
 import { HelperError } from '../../src/core/errors';
 import { FeatureRegistry } from '../../src/core/registry';
 import { TaskRunner } from '../../src/core/runner';
+import { excelSelectionReadUnavailable } from '../../src/core/selection-read-failure';
 import { features } from '../../src/features';
 
 const setup = () => {
@@ -26,6 +27,110 @@ async function executeFailure(runner: TaskRunner, id: string): Promise<HelperErr
 afterEach(() => vi.unstubAllEnvs());
 
 describe('任务执行边界', () => {
+  it('Office表格execute仅转换可信只读边界信号、中性拒绝、消费预览并保留上次恢复', async () => {
+    const host = new MockAdapter('sheet');
+    host.info.id = 'office';
+    const runner = new TaskRunner(host, new FeatureRegistry(features));
+    await runner.execute((await runner.prepare('sheet.wrap')).id);
+    const history = runner.history;
+    const preview = await runner.prepare('sheet.header');
+    const before = await host.readSelection({ includeSheetLayout: true });
+    const failure = excelSelectionReadUnavailable({ code: 'InvalidSelection' });
+    const read = vi.spyOn(host, 'readSelection').mockRejectedValueOnce(failure);
+    const apply = vi.spyOn(host, 'apply');
+
+    await expect(runner.execute(preview.id)).rejects.toMatchObject({
+      code: 'STALE_SELECTION',
+      message: '当前选区无法核验，本次尚未执行。请回到原文件，重新选择单一区域并重新预览。',
+    });
+    expect(read).toHaveBeenCalledOnce();
+    expect(apply).not.toHaveBeenCalled();
+    expect(runner.history).toEqual(history);
+    expect(runner.canUndo).toBe(true);
+    await expect(runner.execute(preview.id)).rejects.toMatchObject({ code: 'EXPIRED_TASK' });
+    expect(read).toHaveBeenCalledOnce();
+    expect(await host.readSelection({ includeSheetLayout: true })).toEqual(before);
+    await runner.undo();
+    expect(runner.canUndo).toBe(false);
+    expect((await host.readSelection({ includeSheetLayout: true })).sheetLayout?.wrapText).toEqual([
+      [false],
+      [false],
+      [false],
+      [false],
+    ]);
+  });
+
+  it.each(['mock', 'wps'] as const)('%s表格不转换同名原生错误', async (id) => {
+    const host = new MockAdapter('sheet');
+    host.info.id = id;
+    const runner = new TaskRunner(host, new FeatureRegistry(features));
+    const preview = await runner.prepare('selection.inspect');
+    const failure = excelSelectionReadUnavailable({ code: 'InvalidSelection' });
+    vi.spyOn(host, 'readSelection').mockRejectedValueOnce(failure);
+    await expect(runner.execute(preview.id)).rejects.toBe(failure);
+  });
+
+  it('Office文字不转换同名错误', async () => {
+    const { host, runner } = setup();
+    host.info.id = 'office';
+    const preview = await runner.prepare('selection.inspect');
+    const failure = excelSelectionReadUnavailable({ code: 'InvalidSelection' });
+    vi.spyOn(host, 'readSelection').mockRejectedValueOnce(failure);
+    await expect(runner.execute(preview.id)).rejects.toBe(failure);
+  });
+
+  it.each([
+    { code: 'InvalidSelection' },
+    { code: 'InvalidSelection private suffix' },
+    { code: 'invalidselection' },
+    { code: 'InactiveWorkbook' },
+    { message: 'InvalidSelection' },
+    { cause: { code: 'InvalidSelection' } },
+    Object.create({ code: 'InvalidSelection' }),
+    new HelperError('UNAVAILABLE', '原生读取暂不可用'),
+  ])('Office表格不读外部错误code，未品牌化的同名、未知或伪造错误原样传播 %#', async (failure) => {
+    const host = new MockAdapter('sheet');
+    host.info.id = 'office';
+    const runner = new TaskRunner(host, new FeatureRegistry(features));
+    const preview = await runner.prepare('selection.inspect');
+    vi.spyOn(host, 'readSelection').mockRejectedValueOnce(failure);
+    await expect(runner.execute(preview.id)).rejects.toBe(failure);
+  });
+
+  it('原生错误getter不执行、descriptor陷阱失败仍传播原错误', async () => {
+    const getter = vi.fn(() => 'InvalidSelection');
+    const accessor = Object.defineProperty({}, 'code', { get: getter });
+    const proxy = new Proxy(
+      {},
+      {
+        getOwnPropertyDescriptor: () => {
+          throw new Error('private');
+        },
+      },
+    );
+    for (const failure of [accessor, proxy]) {
+      const host = new MockAdapter('sheet');
+      host.info.id = 'office';
+      const runner = new TaskRunner(host, new FeatureRegistry(features));
+      const preview = await runner.prepare('selection.inspect');
+      vi.spyOn(host, 'readSelection').mockRejectedValueOnce(failure);
+      await expect(runner.execute(preview.id)).rejects.toBe(failure);
+    }
+    expect(getter).not.toHaveBeenCalled();
+  });
+
+  it('prepare的品牌读取信号保持UNAVAILABLE，apply阶段也不转成首写前拒绝', async () => {
+    const host = new MockAdapter('sheet');
+    host.info.id = 'office';
+    const runner = new TaskRunner(host, new FeatureRegistry(features));
+    const failure = excelSelectionReadUnavailable({ code: 'InvalidSelection' });
+    vi.spyOn(host, 'readSelection').mockRejectedValueOnce(failure);
+    await expect(runner.prepare('selection.inspect')).rejects.toBe(failure);
+    const preview = await runner.prepare('sheet.wrap');
+    vi.spyOn(host, 'apply').mockRejectedValueOnce(failure);
+    await expect(runner.execute(preview.id)).rejects.toBe(failure);
+  });
+
   it('预览不会修改文件，确认执行后可恢复原始字号', async () => {
     const { host, runner } = setup();
     const before = await host.readSelection();

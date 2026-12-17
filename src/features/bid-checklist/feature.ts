@@ -42,14 +42,14 @@ export const bidChecklist: FeatureDefinition = {
   description: '扫描 Word 正文中疑似资格、技术、商务、提交和时间要求，保留原文供人工核对',
   icon: 'inspect',
   kinds: ['text'],
-  requires: ['selection.read', 'text.documentStyles'],
-  readOptions: { includeDocumentParagraphs: true },
+  requires: ['selection.read', 'text.documentRead'],
+  readOptions: { includeDocumentTextParagraphs: true },
   form: 'bid-associations',
   phrases: ['检查标书要求', '提取标书要求', '整理投标要求', '生成投标核对清单'],
   prepare(selection, parameters) {
     if (selection.kind !== 'text' || selection.targetId !== 'document-body')
       throw new HelperError('UNAVAILABLE', '请在 Word 文字文档中检查标书要求。');
-    const paragraphs = selection.documentParagraphs;
+    const paragraphs = selection.documentTextParagraphs;
     if (!paragraphs) throw new HelperError('UNAVAILABLE', '当前 Word 版本没有提供全文段落信息。');
 
     const { entries, scopeDescription } = analyzeBidParagraphs(paragraphs);

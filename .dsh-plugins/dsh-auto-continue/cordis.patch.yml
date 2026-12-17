@@ -1,0 +1,7 @@
+- insert:
+    - id: auto-continue
+      name: dsh-auto-continue
+      config:
+        enabled: true
+        maxSteps: 90
+        summaryTimeoutMs: 90000

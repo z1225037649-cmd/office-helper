@@ -57,6 +57,16 @@ export function validateExtendedPlan(plan: ExtendedActionPlan): void {
       throw new HelperError('INVALID_PLAN', '请选择有效的 PDF 导出范围。');
     }
     if (
+      plan.type === 'document.exportPdf' &&
+      ((plan.mode !== undefined && !['direct', 'printCopy'].includes(plan.mode)) ||
+        (plan.mode === 'printCopy' && (plan.scope ?? 'document') !== 'document'))
+    ) {
+      throw new HelperError(
+        'INVALID_PLAN',
+        '独立打印副本仅支持整个工作簿，请重新选择导出方式与范围。',
+      );
+    }
+    if (
       plan.folder !== undefined &&
       (typeof plan.folder !== 'string' ||
         plan.folder.length > 1000 ||

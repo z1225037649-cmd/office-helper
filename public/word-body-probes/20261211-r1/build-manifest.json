@@ -1,0 +1,73 @@
+{
+  "schema": "word-early-body-build-manifest/v1",
+  "buildId": "5cdac34cf18073c47bc41a5f4abdeb472ddd77878f58842283ba615c5e72749f",
+  "buildIdAlgorithm": "SHA-256 of UTF-8 JSON.stringify(buildInput) plus one LF; buildInput property/file order is preserved.",
+  "buildInput": {
+    "schema": "word-early-body-build-input/v1",
+    "sourceUrl": "https://localhost:3443/word-body-probes/20261211-r1/index.html",
+    "files": [
+      {
+        "path": "body-probe.mjs",
+        "bytes": 15628,
+        "sha256": "80575ac47f2c9235518f355326055cabb07a5f5c8090acdb7e096b6b4cae414a"
+      },
+      {
+        "path": "index.template.html",
+        "bytes": 3283,
+        "sha256": "6f99f256e3698245b97d6cbdaa0004178c67a2196738ec4b36561335a276bbf1"
+      },
+      {
+        "path": "word-body-probe.xml",
+        "bytes": 1217,
+        "sha256": "c808c005ea320a7d99f6377c13353801b5b47764498ade1312ecd930bfa9968b"
+      },
+      {
+        "path": "build.mjs",
+        "bytes": 3760,
+        "sha256": "f88d4378d9cea6e1bdda6d624528235fdee3b8fed6b81e33a69fb154efa667af"
+      }
+    ]
+  },
+  "artifacts": [
+    {
+      "path": "body-probe.mjs",
+      "bytes": 15628,
+      "sha256": "80575ac47f2c9235518f355326055cabb07a5f5c8090acdb7e096b6b4cae414a",
+      "integrity": "sha384-QMtg+reNg9ly+4MjgwFDWb/nq93TvXu/NARQzouaQUZjOaQAUWrjR55X8B9SXorI",
+      "deployTo": "public/word-body-probes/20261211-r1/body-probe.mjs"
+    },
+    {
+      "path": "index.html",
+      "bytes": 3377,
+      "sha256": "5ade9ce4fbdcff34d1452ee9fec7a525c5496d2bcec9e184365a27405d6fd530",
+      "deployTo": "public/word-body-probes/20261211-r1/index.html"
+    },
+    {
+      "path": "word-body-probe.xml",
+      "bytes": 1217,
+      "sha256": "c808c005ea320a7d99f6377c13353801b5b47764498ade1312ecd930bfa9968b",
+      "deployTo": "a new manifest file and a new independent developer-addin entry"
+    }
+  ],
+  "externalDependencies": [
+    {
+      "url": "https://appsforoffice.microsoft.com/lib/1/hosted/office.js",
+      "bound": false
+    },
+    {
+      "name": "Office native host/bridge",
+      "bound": false
+    },
+    {
+      "url": "https://localhost:3443/assets/icon-32.png",
+      "bound": false,
+      "purpose": "existing shared manifest icon; not a new deployment artifact"
+    },
+    {
+      "url": "https://localhost:3443/assets/icon-64.png",
+      "bound": false,
+      "purpose": "existing shared manifest icon; not a new deployment artifact"
+    }
+  ],
+  "nativeAcceptance": false
+}

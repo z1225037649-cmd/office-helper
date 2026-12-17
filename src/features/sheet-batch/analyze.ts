@@ -8,12 +8,42 @@ import type {
 } from './types';
 import { validateSources } from './validate';
 
-const WHITESPACE_SUGGESTION = 'Review surrounding whitespace; the original value is unchanged.';
-const BLANK_SUGGESTION = 'Review whether these blank representations should be consistent.';
-const DATE_SUGGESTION = 'Verify the intended date manually; the original value is unchanged.';
-const MIXED_SUGGESTION = 'Review the intended column format; no value conversion was applied.';
+const WHITESPACE_SUGGESTION = '请核对值前后的空白字符，原始值未更改。';
+const BLANK_SUGGESTION = '请核对这些空值的表示方式是否需要统一。';
+const DATE_SUGGESTION = '请人工核对预期日期，原始值未更改。';
+const MIXED_SUGGESTION = '请核对此列的预期格式，未进行值转换。';
 const maximumStoredFindings = 500;
 const maximumRelatedRows = 200;
+
+interface RowGroups<Key> {
+  readonly samples: ReadonlyMap<Key, readonly number[]>;
+  readonly count: number;
+}
+
+function sampleGroups<Key>(groups: ReadonlyMap<Key, readonly number[]>): RowGroups<Key> {
+  const samples = new Map<Key, readonly number[]>();
+  let count = 0;
+  for (const [key, rows] of groups) {
+    count += rows.length;
+    samples.set(key, rows.slice(0, maximumRelatedRows));
+  }
+  return { samples, count };
+}
+
+interface SourceColumn {
+  readonly source: SheetBatchSource;
+  readonly columnIndex: number;
+  readonly types: RowGroups<ObservedValueType>;
+  readonly blanks: RowGroups<BlankRepresentation>;
+  readonly dateRows: readonly number[];
+  readonly otherRows: readonly number[];
+  readonly dateComparisonCount: number;
+}
+
+interface SourceGroup {
+  readonly column: SourceColumn;
+  readonly rows: readonly number[];
+}
 
 function sampledRows(groups: Iterable<readonly number[]>): {
   relatedRowIndexes: number[];
@@ -69,15 +99,15 @@ function hasIsoDateShape(value: string): boolean {
 
 function isValidIsoDateTime(value: string): boolean {
   const match =
-    /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|([+-])(\d{2}):(\d{2}))$/iu.exec(
+    /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-](?<offsetHour>\d{2}):(?<offsetMinute>\d{2}))$/iu.exec(
       value,
     );
   if (!match || !isValidIsoDate(match[1]!)) return false;
   const hour = Number(match[2]);
   const minute = Number(match[3]);
   const second = Number(match[4]);
-  const offsetHour = Number(match[8] ?? 0);
-  const offsetMinute = Number(match[9] ?? 0);
+  const offsetHour = Number(match.groups?.offsetHour ?? 0);
+  const offsetMinute = Number(match.groups?.offsetMinute ?? 0);
   return (
     hour <= 23 &&
     minute <= 59 &&
@@ -141,10 +171,111 @@ function sourceAddressFields(
   return addresses.length ? { relatedSourceAddresses: addresses } : {};
 }
 
+/** Only report pairs not already seen together in an individual source. */
+function crossSourcePairs<T extends string>(
+  columnName: string,
+  columns: readonly SourceColumn[],
+  categories: (column: SourceColumn) => RowGroups<T>,
+) {
+  if (columns.length < 2) return undefined;
+  const groups = columns.map(categories);
+  const observed = [...new Set(groups.flatMap(({ samples }) => [...samples.keys()]))];
+  const hasUnreportedPair = observed.some((first, index) =>
+    observed
+      .slice(index + 1)
+      .some((second) => groups.every(({ samples }) => !samples.has(first) || !samples.has(second))),
+  );
+  if (!hasUnreportedPair) return undefined;
+
+  // Interleave types and sources before sampling rows. A large first source must
+  // not consume the whole preview and hide the other side of the mismatch.
+  const count = groups.reduce((total, group) => total + group.count, 0);
+  const groupsByType = observed.map((type) =>
+    columns.flatMap((column) => {
+      const rows = categories(column).samples.get(type);
+      return rows ? [{ column, rows }] : [];
+    }),
+  );
+  return { observed, locations: crossSourceLocations(columnName, groupsByType, count) };
+}
+
+function crossSourceDateFinding(
+  columnName: string,
+  columns: readonly SourceColumn[],
+): NormalizationFinding | undefined {
+  // A local mixed-date finding already covers both categories for this output column.
+  if (
+    columns.length < 2 ||
+    columns.some((column) => column.dateRows.length && column.otherRows.length)
+  )
+    return;
+  const dates: SourceGroup[] = [];
+  const others: SourceGroup[] = [];
+  let count = 0;
+  for (const column of columns) {
+    if (column.dateRows.length) dates.push({ column, rows: column.dateRows });
+    if (column.otherRows.length) others.push({ column, rows: column.otherRows });
+    count += column.dateComparisonCount;
+  }
+  if (!dates.length || !others.length) return;
+  return {
+    kind: 'mixed-date-like-values',
+    suggestion: `不同来源的同一列同时包含日期和其他值。${DATE_SUGGESTION}`,
+    ...crossSourceLocations(columnName, [dates, others], count),
+  };
+}
+
+function crossSourceLocations(
+  columnName: string,
+  groupsByType: readonly SourceGroup[][],
+  relatedRowIndexCount: number,
+) {
+  const groups: SourceGroup[] = [];
+  const largestGroup = Math.max(...groupsByType.map((group) => group.length));
+  for (let index = 0; index < largestGroup; index += 1) {
+    for (const typeGroups of groupsByType) {
+      const group = typeGroups[index];
+      if (group) groups.push(group);
+    }
+  }
+  const relatedSourceCells: NonNullable<NormalizationFinding['relatedSourceCells']>[number][] = [];
+  for (let offset = 0; offset < maximumRelatedRows; offset += 1) {
+    let foundRow = false;
+    for (const { column, rows } of groups) {
+      const rowIndex = rows[offset];
+      if (rowIndex === undefined) continue;
+      foundRow = true;
+      const { source, columnIndex } = column;
+      const address = sourceAddress(source, columnIndex, rowIndex);
+      relatedSourceCells.push({
+        sourceLabel: source.sourceLabel,
+        rowIndex,
+        ...(address ? { sourceAddress: address } : {}),
+        ...(source.provenance ? { provenance: { ...source.provenance } } : {}),
+      });
+      if (relatedSourceCells.length === maximumRelatedRows) break;
+    }
+    if (!foundRow || relatedSourceCells.length === maximumRelatedRows) break;
+  }
+
+  return {
+    scope: 'cross-source' as const,
+    sourceLabel: '合并结果（跨来源）',
+    columnName,
+    rowIndex: null,
+    relatedRowIndexCount,
+    relatedSourceCells,
+    relatedSourceAddresses: relatedSourceCells.map((cell) => {
+      const file = cell.provenance?.sourceFile ?? cell.sourceLabel;
+      return `${file} · ${cell.sourceAddress ?? `逻辑记录 ${cell.rowIndex + 1}`}`;
+    }),
+  };
+}
+
 /**
  * Inspect string whitespace, inconsistent blank representations, strict ISO date values,
- * and mixed or non-finite values. This function reports review findings only and never
- * returns replacement values or changes its inputs.
+ * and mixed or non-finite values. Exact mapped output headers also identify new
+ * cross-source type, date and blank mismatches. This function never changes inputs.
  */
 export function analyzeSheetNormalization(
   sources: readonly SheetBatchSource[],
@@ -156,6 +287,7 @@ export function analyzeSheetNormalization(
     findingCount += 1;
     if (findings.length < maximumStoredFindings) findings.push(finding);
   };
+  const outputColumns = new Map<string, SourceColumn[]>();
 
   for (const source of sources) {
     for (let columnIndex = 0; columnIndex < source.headers.length; columnIndex += 1) {
@@ -209,7 +341,7 @@ export function analyzeSheetNormalization(
             columnName,
             rowIndex,
             ...sourceAddressFields(source, columnIndex, rowIndex),
-            suggestion: 'Review the numeric value; it is not finite and remains unchanged.',
+            suggestion: '请核对此数值：它不是有限数值，原始值未更改。',
           });
         }
         if (typeof value === 'string') {
@@ -288,7 +420,45 @@ export function analyzeSheetNormalization(
           suggestion: DATE_SUGGESTION,
         });
       }
+
+      if (sources.length > 1 && (valueTypes.size || blanks.size)) {
+        const columns = outputColumns.get(columnName) ?? [];
+        // Whitespace-only strings already have an individual row warning. Across
+        // sources compare only blank forms that would otherwise be invisible.
+        blanks.delete('whitespace-string');
+        columns.push({
+          source,
+          columnIndex,
+          types: sampleGroups(valueTypes),
+          blanks: sampleGroups(blanks),
+          dateRows: dateRows.slice(0, maximumRelatedRows),
+          otherRows: otherNonblankRows.slice(0, maximumRelatedRows),
+          dateComparisonCount: dateRows.length + otherNonblankRows.length,
+        });
+        outputColumns.set(columnName, columns);
+      }
     }
+  }
+
+  for (const [columnName, columns] of outputColumns) {
+    const types = crossSourcePairs(columnName, columns, (column) => column.types);
+    if (types)
+      addFinding({
+        kind: 'mixed-value-types',
+        observedTypes: types.observed,
+        suggestion: `此输出列在不同来源之间存在类型混用。${MIXED_SUGGESTION}`,
+        ...types.locations,
+      });
+    const dateFinding = crossSourceDateFinding(columnName, columns);
+    if (dateFinding) addFinding(dateFinding);
+    const blanks = crossSourcePairs(columnName, columns, (column) => column.blanks);
+    if (blanks)
+      addFinding({
+        kind: 'blank-representation',
+        blankRepresentations: blanks.observed,
+        suggestion: `不同来源的同一列使用了不同的空值表示方式。${BLANK_SUGGESTION}`,
+        ...blanks.locations,
+      });
   }
 
   return { findings, findingCount };

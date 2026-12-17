@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Download, FileSpreadsheet, Trash2, X } from 'lucide-react';
 import { analyzeSheetNormalization } from '../features/sheet-batch/analyze';
 import {
@@ -17,8 +17,7 @@ import {
 } from '../features/sheet-batch/delimited';
 import { createSheetBatchExportTable } from '../features/sheet-batch/provenance';
 import {
-  analyzeSheetBatchRecords,
-  mapSheetBatchRecordOptions,
+  checkSelectedSheetBatchRecords,
   type SheetBatchRecordOptions,
 } from '../features/sheet-batch/records';
 import {
@@ -30,9 +29,14 @@ import type {
   SheetBatchSource,
   SheetCellValue,
 } from '../features/sheet-batch/types';
-import type { XlsxRangePreview, XlsxWorksheetInfo } from '../features/sheet-batch/xlsx';
+import type {
+  XlsxA4Print,
+  XlsxLongTextCell,
+  XlsxRangePreview,
+  XlsxWorksheetInfo,
+} from '../features/sheet-batch/xlsx';
 import { mapXlsxRangeColumns } from '../features/sheet-batch/xlsx-mapping';
-import { validateSources } from '../features/sheet-batch/validate';
+import { DuplicateHeaderError, validateSources } from '../features/sheet-batch/validate';
 
 interface BatchInput {
   id: string;
@@ -106,6 +110,10 @@ function displayValue(value: unknown): string {
   return String(value);
 }
 
+function cleaningValue(value: SheetCellValue): string {
+  return typeof value === 'string' ? JSON.stringify(value) : displayValue(value);
+}
+
 function checkBatchLimits(inputs: readonly BatchInput[]): void {
   const sources = inputs.map(({ source }) => source);
   if (sources.length) validateSources(sources);
@@ -123,16 +131,174 @@ function xlsxOutputSizeError(rowCount: number, columnCount: number): string {
   }
 }
 
-function triggerDownload(fileName: string, content: string | ArrayBuffer): void {
-  const type = fileName.toLowerCase().endsWith('.xlsx')
-    ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-    : 'text/csv;charset=utf-8';
-  const url = URL.createObjectURL(new Blob([content], { type }));
+function requestDownload(fileName: string, url: string): void {
   const anchor = document.createElement('a');
   anchor.href = url;
   anchor.download = fileName;
   anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function triggerDownload(fileName: string, content: string | Blob): void {
+  const url = URL.createObjectURL(
+    content instanceof Blob ? content : new Blob([content], { type: 'text/csv;charset=utf-8' }),
+  );
+  try {
+    requestDownload(fileName, url);
+  } finally {
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+}
+
+interface XlsxDownload {
+  location: 'merge' | 'cleaning';
+  fileName: string;
+  file: Blob;
+  url: string;
+  cells: readonly XlsxLongTextCell[];
+  compactedCount: number;
+}
+
+function XlsxDownloadReview({ fileName, file, url, cells, compactedCount }: XlsxDownload) {
+  const notice = useRef<HTMLDivElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const attempt = useRef(0);
+  const [result, setResult] = useState('');
+  useLayoutEffect(() => {
+    notice.current?.scrollIntoView({ block: 'nearest' });
+    return () => {
+      attempt.current++;
+    };
+  }, []);
+
+  async function verify(selected: File) {
+    const id = ++attempt.current;
+    setResult('正在核对文件…');
+    try {
+      let same = selected.size === file.size;
+      const chunk = 1024 * 1024;
+      for (let offset = 0; same && offset < file.size; offset += chunk) {
+        const [original, copy] = await Promise.all([
+          file.slice(offset, offset + chunk).arrayBuffer(),
+          selected.slice(offset, offset + chunk).arrayBuffer(),
+        ]);
+        if (id !== attempt.current) return;
+        const bytes = new Uint8Array(copy);
+        same =
+          original.byteLength === bytes.length &&
+          new Uint8Array(original).every((byte, i) => byte === bytes[i]);
+      }
+      setResult(
+        same
+          ? `「${selected.name}」与本次生成的文件完全一致。`
+          : `「${selected.name}」与本次生成的文件不一致。请选择本次下载、未经另存的原件。`,
+      );
+    } catch {
+      if (id === attempt.current) setResult('无法读取所选文件，请重新选择下载的原件。');
+    }
+  }
+
+  return (
+    <div
+      ref={notice}
+      className={cells.length ? 'sheet-download sheet-long-text' : 'sheet-download'}
+    >
+      <p className="sheet-batch-status" role="status">
+        {fileName} 已交给浏览器下载。
+        {cells.length > 0 && `预计有 ${cells.length} 个单元格超过行高上限，打印时可能显示不全。`}
+        {compactedCount > 0 && `其中 ${compactedCount} 个已改用 9.5 磅，请在打印预览中核对末行。`}
+      </p>
+      {cells.length > 0 && <LongTextReview fileName={fileName} cells={cells} />}
+      <div className="preview-buttons">
+        <a href={url} download={fileName}>
+          重新下载这份 XLSX
+        </a>
+        <button
+          type="button"
+          className="secondary-button"
+          onClick={() => {
+            attempt.current++;
+            setResult('');
+            picker.current?.click();
+          }}
+        >
+          选择已下载的文件核对
+        </button>
+        <input
+          hidden
+          ref={picker}
+          type="file"
+          accept=".xlsx"
+          aria-label="核对已下载的 XLSX 原件"
+          onChange={(event) => {
+            const selected = event.currentTarget.files?.[0];
+            event.currentTarget.value = '';
+            if (selected) void verify(selected);
+          }}
+        />
+      </div>
+      <p aria-live="polite">{result || '仅在本机核对原件，文件名可以不同。'}</p>
+    </div>
+  );
+}
+
+function LongTextReview({ fileName, cells }: Pick<XlsxDownload, 'fileName' | 'cells'>) {
+  const [index, setIndex] = useState(0);
+  const cell = cells[index]!;
+  const leading = cell.text.length - cell.text.trimStart().length;
+  const trailing = cell.text.length - cell.text.trimEnd().length;
+
+  function downloadText() {
+    const parts = ['\uFEFF', fileName, '\r\n'];
+    for (const item of cells) parts.push(`\r\n【${item.address}】\r\n`, item.text, '\r\n');
+    triggerDownload(
+      fileName.replace(/\.xlsx$/iu, '-超长内容.txt'),
+      new Blob(parts, { type: 'text/plain;charset=utf-8' }),
+    );
+  }
+
+  return (
+    <details>
+      <summary>查看超长内容</summary>
+      <p aria-live="polite">
+        {cell.address} · 第 {index + 1} 个，共 {cells.length} 个
+        {(leading > 0 || trailing > 0) && (
+          <span className="sheet-edge-space">
+            {leading === cell.text.length
+              ? `全部为 ${leading} 个空白字符`
+              : `开头有 ${leading} 个空白字符，末尾有 ${trailing} 个`}
+          </span>
+        )}
+      </p>
+      <pre key={cell.address} tabIndex={0} aria-label={`${cell.address} 完整内容`}>
+        {cell.text}
+      </pre>
+      <div className="preview-buttons">
+        {cells.length > 1 && (
+          <>
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={index === 0}
+              onClick={() => setIndex(index - 1)}
+            >
+              上一个
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={index === cells.length - 1}
+              onClick={() => setIndex(index + 1)}
+            >
+              下一个
+            </button>
+          </>
+        )}
+        <button type="button" className="secondary-button" onClick={downloadText}>
+          下载全部超长内容 TXT
+        </button>
+      </div>
+    </details>
+  );
 }
 
 function recordNumber(source: SheetBatchSource, rowIndex: number): number {
@@ -144,8 +310,19 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
   const [inputs, setInputs] = useState<BatchInput[]>([]);
   const [workbooks, setWorkbooks] = useState<XlsxWorkbookDraft[]>([]);
   const [loading, setLoading] = useState(false);
+  const [a4Print, setA4Print] = useState<XlsxA4Print>(false);
   const [error, setError] = useState('');
-  const [status, setStatus] = useState('');
+  const [needsReconfirmation, setNeedsReconfirmation] = useState(false);
+  const [status, updateStatus] = useState<string | XlsxDownload>('');
+  const downloadRequest = useRef(0);
+  function setStatus(next: string | XlsxDownload) {
+    downloadRequest.current++;
+    updateStatus(next);
+  }
+  const downloadUrl = typeof status === 'object' ? status.url : undefined;
+  useLayoutEffect(() => {
+    if (downloadUrl) return () => URL.revokeObjectURL(downloadUrl);
+  }, [downloadUrl]);
   const [recordOptions, setRecordOptions] = useState<SheetBatchRecordOptions>({
     keyColumns: [],
     requiredColumns: [],
@@ -166,34 +343,22 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
     [inputs],
   );
   const exportTable = useMemo(() => (plan ? createSheetBatchExportTable(plan) : undefined), [plan]);
-  const unsafeCells = exportTable ? formulaLikeTextCells(exportTable.source) : 0;
+  const unsafeCells = useMemo(
+    () => (exportTable ? formulaLikeTextCells(exportTable.source) : 0),
+    [exportTable],
+  );
   const previewRows = plan?.rows.slice(0, 8) ?? [];
   const previewFindings = analysis?.findings.slice(0, 30) ?? [];
-  const recordsReport = useMemo(() => {
-    if (!plan) return undefined;
-    const mappedOptions = mapSheetBatchRecordOptions(plan.columns, recordOptions);
-    return mappedOptions.keyColumns.length || mappedOptions.requiredColumns.length
-      ? analyzeSheetBatchRecords(plan, mappedOptions)
-      : undefined;
-  }, [plan, recordOptions]);
+  const { missingColumns, report: recordsReport } = useMemo(
+    () => (plan ? checkSelectedSheetBatchRecords(plan, recordOptions) : { missingColumns: [] }),
+    [plan, recordOptions],
+  );
   const cleaningPreview = useMemo(
-    () =>
-      plan && selectedCleaningRules.length
-        ? previewSheetCleaning(plan, selectedCleaningRules)
-        : undefined,
+    () => (plan ? previewSheetCleaning(plan, selectedCleaningRules) : undefined),
     [plan, selectedCleaningRules],
   );
-  const cleaningCsv = useMemo(
-    () => (plan && cleaningPreview ? serializeSheetCleaningCsv(plan, cleaningPreview) : undefined),
-    [plan, cleaningPreview],
-  );
-  const cleaningLogCsv = useMemo(
-    () => (cleaningPreview ? serializeSheetCleaningChangeLog(cleaningPreview) : undefined),
-    [cleaningPreview],
-  );
   const cleaningExportSources = useMemo(() => {
-    if (!plan || !exportTable || !cleaningPreview) return undefined;
-    const provenanceWidth = exportTable.columns.length - plan.columns.length;
+    if (!plan || !exportTable || !cleaningPreview?.changes.length) return undefined;
     const rows = cleaningPreview.rows.map((values, index) => [
       ...values,
       ...exportTable.rows[index]!.slice(plan.columns.length),
@@ -228,13 +393,16 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
         ],
         rows: logRows,
       },
-      provenanceWidth,
     };
   }, [plan, exportTable, cleaningPreview]);
-  const cleaningUnsafeCells = cleaningExportSources
-    ? formulaLikeTextCells(cleaningExportSources.result) +
-      formulaLikeTextCells(cleaningExportSources.log)
-    : 0;
+  const cleaningUnsafeCells = useMemo(
+    () =>
+      cleaningExportSources
+        ? formulaLikeTextCells(cleaningExportSources.result) +
+          formulaLikeTextCells(cleaningExportSources.log)
+        : 0,
+    [cleaningExportSources],
+  );
   const cleaningLogXlsxError = cleaningExportSources
     ? xlsxOutputSizeError(
         cleaningExportSources.log.rows.length,
@@ -247,8 +415,23 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
     inputs.filter(({ kind }) => kind === 'csv').reduce((sum, item) => sum + item.size, 0) +
     workbooks.reduce((sum, item) => sum + item.size, 0);
 
+  // The XLSX module may still be loading when the user closes the tool or changes the batch.
+  const activeBatch = useRef<typeof plan>(undefined);
+  const activeCleaning = useRef<SheetCleaningPreview | undefined>(undefined);
+  const activePrint = useRef(a4Print);
+  useLayoutEffect(() => {
+    activeBatch.current = busy || loading ? undefined : plan;
+    activeCleaning.current = confirmedCleaning;
+    activePrint.current = a4Print;
+    return () => {
+      activeBatch.current = undefined;
+      activeCleaning.current = undefined;
+    };
+  }, [plan, confirmedCleaning, busy, loading, a4Print]);
+
   function clearConfirmedResult() {
     setConfirmedCleaning(undefined);
+    setNeedsReconfirmation(false);
     setStatus('');
   }
 
@@ -256,31 +439,63 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
     fileName: string,
     columns: readonly string[],
     rows: readonly (readonly SheetCellValue[])[],
+    cleaning?: SheetCleaningPreview,
   ) {
     setError('');
+    setNeedsReconfirmation(false);
+    setStatus('');
+    const request = downloadRequest.current;
+    const isCurrent = () =>
+      request === downloadRequest.current &&
+      !!plan &&
+      activeBatch.current === plan &&
+      activePrint.current === a4Print &&
+      (!cleaning || activeCleaning.current === cleaning);
     try {
-      const { serializeSheetBatchXlsx } = await import('../features/sheet-batch/xlsx');
-      triggerDownload(fileName, serializeSheetBatchXlsx(columns, rows));
-      setStatus('已交给浏览器下载，请在下载列表中核对文件名和内容。');
+      const { prepareSheetBatchXlsx } = await import('../features/sheet-batch/xlsx');
+      if (!isCurrent()) return;
+      const { bytes, longTextCells, compactedCount } = prepareSheetBatchXlsx(columns, rows, {
+        a4Print,
+      });
+      const file = new Blob([bytes], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
+      const url = URL.createObjectURL(file);
+      try {
+        requestDownload(fileName, url);
+      } catch (cause) {
+        URL.revokeObjectURL(url);
+        throw cause;
+      }
+      setStatus({
+        location: cleaning ? 'cleaning' : 'merge',
+        fileName,
+        file,
+        url,
+        cells: longTextCells,
+        compactedCount,
+      });
     } catch (cause) {
+      if (!isCurrent()) return;
       setError(cause instanceof Error ? `无法生成 XLSX：${cause.message}` : '无法生成 XLSX 文件。');
     }
   }
 
   async function addFiles(fileList: FileList | null) {
     if (!fileList?.length) return;
+    const incoming = Array.from(fileList);
+    let reading: File | undefined;
     setLoading(true);
     setError('');
-    setStatus('');
-    setConfirmedCleaning(undefined);
+    clearConfirmedResult();
     try {
-      const incoming = Array.from(fileList);
       if (fileCount + incoming.length > maximumFiles)
         throw new TypeError(`一次最多处理 ${maximumFiles} 个文件。`);
-      if (incoming.some((file) => !/\.(?:csv|tsv|xlsx)$/iu.test(file.name)))
-        throw new TypeError('请选择 CSV、TSV 或 XLSX 工作簿文件。');
-      if (incoming.some((file) => file.size > maximumFileBytes))
-        throw new TypeError('单个文件不能超过 10 MB。');
+      const unsupported = incoming.find((file) => !/\.(?:csv|tsv|xlsx)$/iu.test(file.name));
+      if (unsupported)
+        throw new TypeError(`不支持“${unsupported.name}”。请选择 CSV、TSV 或 XLSX 工作簿文件。`);
+      const oversized = incoming.find((file) => file.size > maximumFileBytes);
+      if (oversized) throw new TypeError(`“${oversized.name}”过大。单个文件不能超过 10 MB。`);
       if (totalBytes + incoming.reduce((sum, file) => sum + file.size, 0) > maximumTotalBytes)
         throw new TypeError('所有文件合计不能超过 50 MB。');
 
@@ -288,6 +503,7 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
       const addedWorkbooks: XlsxWorkbookDraft[] = [];
       let labels = [...inputs];
       for (const file of incoming) {
+        reading = file;
         if (/\.xlsx$/iu.test(file.name)) {
           const { inspectXlsxWorkbook } = await import('../features/sheet-batch/xlsx');
           const worksheets = inspectXlsxWorkbook(await file.arrayBuffer(), file.name);
@@ -312,7 +528,10 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
         }
 
         const label = uniqueLabel(file.name, labels);
-        const source = parseDelimitedFile(await file.arrayBuffer(), label);
+        const source = {
+          ...parseDelimitedFile(await file.arrayBuffer(), file.name),
+          sourceLabel: label,
+        };
         const input: BatchInput = {
           id: crypto.randomUUID(),
           source,
@@ -323,15 +542,33 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
         labels = [...labels, input];
       }
 
+      reading = undefined;
       const next = [...inputs, ...parsed];
       checkBatchLimits(next);
       setInputs(next);
       setWorkbooks((current) => [...current, ...addedWorkbooks]);
-      if (incoming.some((file) => /\.xlsx$/iu.test(file.name))) {
-        setStatus('工作簿已读取。请选择工作表和范围、检查列映射，再加入批次。');
-      }
+      const notice = [`本次收到 ${incoming.length} 个文件。`];
+      if (parsed.length) notice.push(`已加入 ${parsed.length} 个 CSV／TSV 文件。`);
+      if (addedWorkbooks.length)
+        notice.push(
+          `已读取 ${addedWorkbooks.length} 个工作簿。请选择工作表和范围、检查列映射，再加入批次。`,
+        );
+      if (incoming.length > 1) notice.push(incoming.map((file) => file.name).join('、'));
+      setStatus(notice.join(''));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : '文件读取失败，请检查文件格式后重试。');
+      const message =
+        reason instanceof DuplicateHeaderError
+          ? reason.userMessage
+          : reason instanceof Error
+            ? reason.message
+            : '文件读取失败，请检查文件格式后重试。';
+      const file = reading && !message.includes(reading.name) ? `“${reading.name}”读取失败。` : '';
+      const outcome =
+        incoming.length === 1
+          ? '本次未导入文件。'
+          : `本次选择的 ${incoming.length} 个文件均未导入。`;
+      setError(`${file}${message}${outcome}`);
+      setNeedsReconfirmation(!!confirmedCleaning);
     } finally {
       setLoading(false);
       if (inputRef.current) inputRef.current.value = '';
@@ -384,9 +621,9 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
       loading: true,
       error: undefined,
       inputId: undefined,
+      preview: undefined,
+      mappedHeaders: [],
     }));
-    setInputs((current) => current.filter(({ id }) => id !== selection.inputId));
-    clearConfirmedResult();
     try {
       const { readXlsxRange } = await import('../features/sheet-batch/xlsx');
       const preview = readXlsxRange(
@@ -554,8 +791,7 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
           : [...current, rule]
         : current.filter((candidate) => candidate !== rule),
     );
-    setConfirmedCleaning(undefined);
-    setStatus('');
+    clearConfirmedResult();
   }
 
   function toggleRecordColumn(key: 'keyColumns' | 'requiredColumns', column: string) {
@@ -567,26 +803,43 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
     }));
   }
 
+  function discardMissingColumns() {
+    const missing = new Set(missingColumns);
+    setRecordOptions((current) => ({
+      ...current,
+      keyColumns: current.keyColumns.filter((column) => !missing.has(column)),
+      requiredColumns: current.requiredColumns.filter((column) => !missing.has(column)),
+    }));
+  }
+
   function cancelCleaning() {
     setSelectedCleaningRules([]);
     setConfirmedCleaning(undefined);
-    setStatus('已取消清洗；没有生成清洗文件。');
+    setNeedsReconfirmation(false);
+    setStatus(
+      confirmedCleaning
+        ? '已清除清洗预览和下载选项。已下载的文件不受影响。'
+        : '已取消清洗。本次未生成清洗文件。',
+    );
   }
 
   function confirmCleaning() {
     if (!cleaningPreview || !cleaningPreview.changes.length) return;
     setConfirmedCleaning(cleaningPreview);
+    setNeedsReconfirmation(false);
     setStatus('已确认规则。清洗结果和逐项变更记录可分别下载为新文件。');
   }
 
   function downloadCleaningResult() {
     if (!plan || !confirmedCleaning || cleaningUnsafeCells > 0 || busy || loading) return;
     triggerDownload('批量清洗结果.csv', serializeSheetCleaningCsv(plan, confirmedCleaning));
+    setStatus('已交给浏览器下载，请在下载列表中核对文件名和内容。');
   }
 
   function downloadCleaningLog() {
     if (!confirmedCleaning || cleaningUnsafeCells > 0 || busy || loading) return;
     triggerDownload('批量清洗变更记录.csv', serializeSheetCleaningChangeLog(confirmedCleaning));
+    setStatus('已交给浏览器下载，请在下载列表中核对文件名和内容。');
   }
 
   function downloadCleaningResultXlsx() {
@@ -595,6 +848,7 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
       '批量清洗结果.xlsx',
       cleaningExportSources.result.headers,
       cleaningExportSources.result.rows,
+      confirmedCleaning,
     );
   }
 
@@ -605,6 +859,7 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
       '批量清洗变更记录.xlsx',
       cleaningExportSources.log.headers,
       cleaningExportSources.log.rows,
+      confirmedCleaning,
     );
   }
 
@@ -640,6 +895,47 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
         disabled={busy || loading || fileCount >= maximumFiles}
         onChange={(event) => void addFiles(event.currentTarget.files)}
       />
+      {plan && (
+        <div className="sheet-batch-note">
+          <label>
+            <input
+              type="checkbox"
+              checked={!!a4Print}
+              disabled={busy || loading}
+              onChange={(event) => {
+                setA4Print(event.currentTarget.checked);
+                setStatus('');
+              }}
+            />
+            XLSX 使用 A4 打印排版
+          </label>
+          {a4Print && (
+            <>
+              <p>
+                合并、清洗和变更记录均会重复打印表头。宽表自动横向排版，特别宽的表会分多页打印。请在打印预览中核对分页。
+              </p>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={a4Print === 'compact'}
+                  disabled={busy || loading}
+                  onChange={(event) => {
+                    setA4Print(event.currentTarget.checked ? 'compact' : true);
+                    setStatus('');
+                  }}
+                />
+                固定行高列宽，紧凑打印长文本
+              </label>
+              {a4Print === 'compact' && (
+                <p>
+                  使用窄页边距。预计超过行高上限且缩小后能放下的文字改用 9.5 磅，其余保留 12
+                  磅。含缩小文字的宽表可能分更多页。
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      )}
       <div className="preview-buttons">
         <button
           type="button"
@@ -676,9 +972,13 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
       {error && (
         <p className="sheet-batch-error" role="alert">
           {error}
+          {needsReconfirmation && '清洗需要重新确认。'}
         </p>
       )}
-      {status && (
+      {typeof status === 'object' && status.location === 'merge' && (
+        <XlsxDownloadReview key={status.url} {...status} />
+      )}
+      {typeof status === 'string' && status && (
         <p className="sheet-batch-status" role="status">
           {status}
         </p>
@@ -706,7 +1006,7 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
                     范围 {selectionIndex + 1}
                     {selection.inputId ? ' · 已加入批次' : ''}
                   </legend>
-                  <label>
+                  <label className="form-field">
                     工作表
                     <select
                       value={selection.sheetName}
@@ -733,7 +1033,7 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
                       ))}
                     </select>
                   </label>
-                  <label>
+                  <label className="form-field">
                     范围（含首行表头）
                     <input
                       type="text"
@@ -770,14 +1070,15 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
                         {selection.preview.rows.length.toLocaleString()} 条数据记录 ·{' '}
                         {selection.preview.sourceHeaders.length} 列
                       </p>
+                      <p>将来源列映射到输出列，同名的输出列会跨范围合并。</p>
                       <div className="sheet-batch-column-mapping">
                         {selection.preview.sourceHeaders.map((header, headerIndex) => (
-                          <label key={headerIndex}>
-                            {`来源列：${header || `第 ${headerIndex + 1} 列`}`}
+                          <label key={headerIndex} className="form-field">
+                            <span>{`${headerIndex + 1}. ${header || '未命名'}`}</span>
                             <input
                               type="text"
                               value={selection.mappedHeaders[headerIndex] ?? ''}
-                              aria-label={`映射 ${header || `第 ${headerIndex + 1} 列`} 到输出列`}
+                              aria-label={`将第 ${headerIndex + 1} 列“${header || '未命名'}”映射到输出列`}
                               onChange={(event) => {
                                 const mappedHeaders = [...selection.mappedHeaders];
                                 mappedHeaders[headerIndex] = event.currentTarget.value;
@@ -817,7 +1118,7 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
             <li key={input.id}>
               <span>
                 {input.source.sourceLabel} · {input.source.rows.length.toLocaleString()} 行 ·{' '}
-                {(input.size / 1024).toFixed(0)} KB
+                {input.size < 1024 ? `${input.size} 字节` : `${(input.size / 1024).toFixed(0)} KB`}
               </span>
               <button
                 type="button"
@@ -1008,7 +1309,23 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
                 判重时忽略英文大小写
               </label>
             </div>
-            {!recordsReport ? (
+            {missingColumns.length > 0 ? (
+              <>
+                <p className="sheet-batch-error" role="alert">
+                  重复与漏填检查已暂停。当前批次缺少已选列
+                  {missingColumns.map((column) => `「${column}」`).join('、')}。
+                  请重新加入包含这些列的来源，或取消选择缺失的列。
+                </p>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={busy || loading}
+                  onClick={discardMissingColumns}
+                >
+                  取消选择缺失的列
+                </button>
+              </>
+            ) : !recordsReport ? (
               <p>选择至少一个判重列或必填列后，即可查看检查结果。</p>
             ) : (
               <>
@@ -1018,9 +1335,11 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
                     {recordsReport.findings.slice(0, 30).map((finding) => (
                       <li key={finding.id}>
                         <strong>{finding.label}</strong>
-                        <span>
-                          {finding.sourceLocation} · {finding.description}
-                        </span>
+                        <span>{finding.sourceLocation}</span>
+                        {finding.firstSourceLocation && (
+                          <span>首次出现于 {finding.firstSourceLocation}</span>
+                        )}
+                        <span>{finding.description}</span>
                       </li>
                     ))}
                   </ul>
@@ -1050,9 +1369,14 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
             ))}
             {cleaningPreview && (
               <>
-                <p>
-                  预览 {cleaningPreview.changes.length.toLocaleString()} 项变化；原始输入保持不变。
-                </p>
+                {selectedCleaningRules.length === 0 ? (
+                  <p>尚未选择清洗规则。</p>
+                ) : (
+                  <p>
+                    预览 {cleaningPreview.changes.length.toLocaleString()}{' '}
+                    项变化；原始输入保持不变。
+                  </p>
+                )}
                 {cleaningPreview.changes.length > 0 && (
                   <ul>
                     {cleaningPreview.changes.slice(0, 30).map((change, index) => (
@@ -1062,18 +1386,29 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
                         <strong>
                           {change.sourceFile}
                           {change.sheetName ? ` · ${change.sheetName}!${change.selectedRange}` : ''}
-                          {' · '}第 {change.originalRecordNumber} 行 · {change.columnName}
+                          {' · '}
+                          {change.sheetName ? '原始工作表行' : '原始逻辑记录'}{' '}
+                          {change.originalRecordNumber} · {change.columnName}
                         </strong>
                         <span>
-                          {displayValue(change.oldValue)} → {displayValue(change.newValue)} ·{' '}
-                          {sheetCleaningRuleLabels[change.rule]}
+                          <code>
+                            {cleaningValue(change.oldValue)} → {cleaningValue(change.newValue)}
+                          </code>{' '}
+                          · {sheetCleaningRuleLabels[change.rule]}
                         </span>
                       </li>
                     ))}
                   </ul>
                 )}
                 {cleaningPreview.changes.length > 30 && (
-                  <p>仅显示前 30 项；确认后变更记录 CSV 包含全部变化。</p>
+                  <p>
+                    仅显示前 30 项。
+                    {!cleaningLogXlsxError
+                      ? '确认后可下载完整的 XLSX 变更记录。'
+                      : cleaningUnsafeCells === 0
+                        ? '确认后可下载完整的 CSV 变更记录。'
+                        : '请减少批次后再下载完整变更记录。'}
+                  </p>
                 )}
                 {cleaningUnsafeCells > 0 && (
                   <p role="alert">
@@ -1084,7 +1419,7 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
                 {cleaningLogXlsxError && (
                   <p role="alert">
                     变更记录 XLSX 暂停下载：{cleaningLogXlsxError}
-                    请减少批次；无公式风险时仍可下载完整 CSV 记录。
+                    请减少批次后再试。
                   </p>
                 )}
                 <div className="preview-buttons">
@@ -1110,7 +1445,9 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
                       <button
                         type="button"
                         className="secondary-button"
-                        disabled={busy || loading || cleaningUnsafeCells > 0 || !cleaningCsv}
+                        disabled={
+                          busy || loading || cleaningUnsafeCells > 0 || !cleaningExportSources
+                        }
                         onClick={downloadCleaningResult}
                       >
                         <Download size={16} /> 下载清洗结果 CSV
@@ -1128,7 +1465,9 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
                       <button
                         type="button"
                         className="secondary-button"
-                        disabled={busy || loading || cleaningUnsafeCells > 0 || !cleaningLogCsv}
+                        disabled={
+                          busy || loading || cleaningUnsafeCells > 0 || !cleaningExportSources
+                        }
                         onClick={downloadCleaningLog}
                       >
                         <Download size={16} /> 下载变更记录 CSV
@@ -1144,6 +1483,9 @@ export function SheetBatchTool({ busy, onClose }: { busy: boolean; onClose: () =
                     取消清洗
                   </button>
                 </div>
+                {typeof status === 'object' && status.location === 'cleaning' && (
+                  <XlsxDownloadReview key={status.url} {...status} />
+                )}
               </>
             )}
           </section>

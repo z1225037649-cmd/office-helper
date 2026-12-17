@@ -24,15 +24,24 @@ function isHeadingStyle(style: DocumentParagraphSnapshot['style']): boolean {
   return style === 'Heading1' || style === 'Heading2' || style === 'Heading3';
 }
 
-function inferHeading(text: string): HeadingStyle | undefined {
-  const content = text.trim();
+export function suggestedHeadingStyle(
+  paragraph: DocumentParagraphSnapshot,
+): HeadingStyle | undefined {
+  if (
+    paragraph.inTable ||
+    paragraph.isListItem ||
+    paragraph.styleUnavailable ||
+    paragraph.style !== 'Normal'
+  )
+    return undefined;
+  const content = paragraph.text.trim();
   if (headingThree.test(content)) return 'Heading3';
   if (headingTwo.test(content)) return 'Heading2';
   if (headingOne.test(content)) return 'Heading1';
   return undefined;
 }
 
-function headingExcerpt(text: string): string {
+export function headingExcerpt(text: string): string {
   const content = text.trim();
   if (content.length <= 100) return content;
   let end = 100;
@@ -63,8 +72,7 @@ export function analyzeDocumentStyles(
       skippedCount += 1;
       continue;
     }
-    if (!paragraph.text.trim() || paragraph.style !== 'Normal') continue;
-    const style = inferHeading(paragraph.text);
+    const style = suggestedHeadingStyle(paragraph);
     if (style) {
       assignments.push({
         paragraphIndex: paragraph.index,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { analyzeBidChecklist } from './analyze';
+import { numberDuplicateBidMaterials } from './material-names';
 import {
   bidRequirementId,
   initializeBidAssociations,
@@ -48,7 +49,9 @@ describe('bid response and proof associations', () => {
         description: expect.stringContaining('营业执照.docx'),
       }),
     );
-    expect(result.findings[0]?.description).toContain('已提供有效营业执照');
+    expect(result.findings[0]?.description).toContain(
+      '响应摘录：已提供有效营业执照。关联材料：营业执照.docx。核对说明：已核对证照内容，真实性仍由经办人确认。',
+    );
   });
 
   it('rejects a found status without a response and refuses stale evidence links', () => {
@@ -83,6 +86,49 @@ describe('bid response and proof associations', () => {
         [],
       ),
     ).toThrow('要求清单已变化');
+  });
+
+  it('keeps a selected source unambiguous after removing peers, reopening and reimporting', () => {
+    const first = { id: 'first', fileName: '证明.txt', text: '未签章' };
+    const second = { id: 'second', fileName: '证明.txt', text: '已签章' };
+    const associations = [
+      {
+        requirementId: bidRequirementId(entries[0]!),
+        status: 'found' as const,
+        responseText: '已签章',
+        materialIds: [second.id],
+        note: '核对签章',
+      },
+    ];
+    const description = (materials: (typeof first)[]) =>
+      prepareBidAssociationFindings(entries, associations, materials).findings[0]!.description;
+    expect(description([second])).toContain('关联材料：证明.txt。');
+    expect(description([first, second])).toContain('关联材料：证明.txt（同名材料 2）。');
+    const imported = numberDuplicateBidMaterials([first, second]);
+    const reopened = structuredClone(imported.filter(({ id }) => id === second.id));
+    expect(description(reopened)).toContain('关联材料：证明.txt（同名材料 2）。');
+    const third = { ...first, id: 'third' };
+    const again = numberDuplicateBidMaterials([...reopened, third]);
+    expect(description(again)).toContain('关联材料：证明.txt（同名材料 2）。');
+    associations[0]!.materialIds = [third.id, second.id];
+    expect(description(again)).toContain(
+      '关联材料：证明.txt（同名材料 3）、证明.txt（同名材料 2）。',
+    );
+    expect(() => description(reopened)).toThrow('材料来源');
+    expect(first).toEqual({ id: 'first', fileName: '证明.txt', text: '未签章' });
+  });
+
+  it('does not recycle the highest number while a same-name source survives', () => {
+    const single = { id: 'a', fileName: 'A.txt', text: '原文' };
+    const repeated = numberDuplicateBidMaterials([
+      single,
+      { ...single, id: 'b', fileName: 'a.TXT' },
+    ]);
+    const next = numberDuplicateBidMaterials([repeated[0]!, { ...single, id: 'c' }]);
+    expect(next.map(({ sameName }) => sameName?.number)).toEqual([1, 3]);
+    expect(() => numberDuplicateBidMaterials([next[0]!, { ...next[0]!, id: 'd' }])).toThrow(
+      '编号无效',
+    );
   });
 
   it('keeps Unicode intact when response and review-note excerpts are shortened', () => {

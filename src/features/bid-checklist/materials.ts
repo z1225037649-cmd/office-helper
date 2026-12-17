@@ -26,41 +26,54 @@ function decodeText(bytes: ArrayBuffer): string {
 
 function readDocxText(xml: string): string {
   const document = new DOMParser().parseFromString(xml, 'application/xml');
-  if (document.getElementsByTagName('parsererror').length)
+  const root = document.documentElement;
+  const word = root.namespaceURI;
+  if (
+    document.getElementsByTagName('parsererror').length ||
+    root.localName !== 'document' ||
+    (word !== 'http://schemas.openxmlformats.org/wordprocessingml/2006/main' &&
+      word !== 'http://purl.oclc.org/ooxml/wordprocessingml/main')
+  )
     throw new TypeError('DOCX 正文结构无法读取，请在 Word 中打开并另存后重试。');
 
-  const body = document.getElementsByTagNameNS('*', 'body').item(0);
-  if (!body) throw new TypeError('DOCX 正文结构无法读取，请在 Word 中打开并另存后重试。');
-  const paragraphs: Element[] = [];
-  const collectParagraphs = (node: Node) => {
-    if (node.nodeType !== Node.ELEMENT_NODE) return;
-    const element = node as Element;
-    if (element.localName === 'txbxContent') return;
-    if (element.localName === 'p') {
-      paragraphs.push(element);
-      return;
-    }
-    for (const child of Array.from(element.childNodes)) collectParagraphs(child);
-  };
-  for (const child of Array.from(body.childNodes)) collectParagraphs(child);
-  const text = paragraphs
-    .map((paragraph) => {
-      let value = '';
-      const visit = (node: Node) => {
-        if (node.nodeType === Node.ELEMENT_NODE) {
-          const element = node as Element;
-          if (element.localName === 'txbxContent') return;
-          if (element.localName === 't') value += element.textContent ?? '';
-          else if (element.localName === 'tab') value += '\t';
-          else if (element.localName === 'br' || element.localName === 'cr') value += '\n';
-          else for (const child of Array.from(node.childNodes)) visit(child);
-        }
-      };
-      visit(paragraph);
-      return value;
-    })
-    .join('\n');
+  const bodies = root.getElementsByTagNameNS(word, 'body');
+  const body = bodies.item(0);
+  if (bodies.length !== 1 || body?.parentNode !== root)
+    throw new TypeError('DOCX 正文结构无法读取，请在 Word 中打开并另存后重试。');
 
+  // A drawing can contain its own paragraphs and text runs. Ignore removed runs as well.
+  const excluded = new Set([
+    'txbxContent',
+    'drawing',
+    'pict',
+    'object',
+    'del',
+    'moveFrom',
+    'pPr',
+    'rPr',
+    'sdtPr',
+  ]);
+  const paragraphs: string[] = [];
+  function visit(parent: Element, paragraph?: string[]) {
+    for (let node = parent.firstChild; node; node = node.nextSibling) {
+      if (node.nodeType !== 1) continue;
+      const element = node as Element;
+      const tag = element.localName;
+      if (element.namespaceURI !== word || excluded.has(tag)) continue;
+      if (tag === 'p') {
+        if (paragraph) continue;
+        const parts: string[] = [];
+        visit(element, parts);
+        paragraphs.push(parts.join(''));
+      } else if (paragraph && parent.localName === 'r') {
+        if (tag === 't') paragraph.push(element.textContent ?? '');
+        else if (tag === 'tab') paragraph.push('\t');
+        else if (tag === 'br' || tag === 'cr') paragraph.push('\n');
+      } else visit(element, paragraph);
+    }
+  }
+  visit(body);
+  const text = paragraphs.join('\n');
   if (!text.trim()) throw new TypeError('DOCX 正文没有可读取的文字。');
   return text;
 }

@@ -4,9 +4,11 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { nativeReportPlugin } from './scripts/native-report-plugin';
+import { productionPublicAssetsPlugin } from './scripts/production-public-assets-plugin.mjs';
+import { wpsDevEntryPlugin } from './scripts/wps-dev-entry-plugin';
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), nativeReportPlugin()],
+  plugins: [wpsDevEntryPlugin(), productionPublicAssetsPlugin(), react(), nativeReportPlugin()],
   server: {
     watch: { ignored: ['**/output/**', '**/.local/**'] },
     port: mode === 'office' ? 3443 : 5173,
@@ -21,5 +23,5 @@ export default defineConfig(({ mode }) => ({
       : {}),
   },
   preview: { port: 4173, strictPort: true },
-  build: { target: 'es2022' },
+  build: { target: 'es2022', copyPublicDir: false },
 }));

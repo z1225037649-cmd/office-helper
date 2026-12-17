@@ -3,22 +3,25 @@ import type {
   CellValue,
   ChangeReceipt,
   DocumentKind,
+  HostAdapter,
   SelectionReadOptions,
   SelectionSnapshot,
+  SelectionSummary,
   TextActionPlan,
 } from '../../core/contracts';
 import { HelperError } from '../../core/errors';
 import { isExtendedPlan } from '../../core/contracts';
-import {
-  assertSameSelection,
-  assertSelectionLimit,
-  MAX_SELECTION_CELLS,
-} from '../../core/selection';
+import { assertSameSelection, assertSelectionLimit } from '../../core/selection';
 import { ReadOnlyAdapter } from '../shared/read-only-adapter';
 import { getWpsApplication, type WpsApplication, type WpsDocument, type WpsRange } from './bridge';
 import { validateResize } from '../shared/resize';
 import { textPlanMessage, validateTextSelection } from '../../core/text-format';
 import { readWpsSheetDetails } from './sheet-details';
+import { captureSheetContext, checkSheetContext } from './sheet-context';
+import { captureWriterContext, checkWriterContext } from './writer-context';
+import { unlistedWriterFonts } from './template-fonts';
+import { readWpsDocumentText } from './document-read';
+import { bidBoundaryObserver } from '../../dev/bid-boundary';
 import { readWpsPrintSettings, readWpsSheetLayout, readWpsValues, WpsTasks } from './tasks';
 import {
   projectedParagraphRevision,
@@ -30,9 +33,9 @@ import {
 import {
   isWpsNormalStyle,
   nativeWpsStyle,
+  readWpsDocumentStylePreview,
   readWpsDocumentStyles,
   requireWpsDocumentStylePreservation,
-  supportsWpsDocumentStyles,
   type WpsDocumentStyleState,
 } from './document-styles';
 
@@ -63,6 +66,7 @@ function readStoryType(range: WpsRange | undefined): number | undefined {
 }
 
 export class WpsAdapter extends ReadOnlyAdapter {
+  readonly checkTemplateFonts?: HostAdapter['checkTemplateFonts'];
   private readonly sessionId = crypto.randomUUID();
   private disposed = false;
   private readonly tasks: WpsTasks;
@@ -92,14 +96,6 @@ export class WpsAdapter extends ReadOnlyAdapter {
     kind: DocumentKind,
     private readonly getApplication: () => WpsApplication = () => getWpsApplication(kind),
   ) {
-    let documentStylesAvailable = false;
-    if (kind === 'text') {
-      try {
-        documentStylesAvailable = supportsWpsDocumentStyles(getApplication());
-      } catch {
-        documentStylesAvailable = false;
-      }
-    }
     super({
       id: 'wps',
       label: kind === 'text' ? 'WPS 文字' : 'WPS 表格',
@@ -113,25 +109,26 @@ export class WpsAdapter extends ReadOnlyAdapter {
           ? ([
               'text.resize',
               'text.bold',
+              // Validate the active document on each requested read. A temporary bridge
+              // failure or an oversized document must not permanently disable BID.
+              'text.documentRead',
+              'text.documentStyleRead',
               'paragraph.center',
               'paragraph.spacing',
               'paragraph.indent',
               'document.notice',
-              ...(documentStylesAvailable ? (['text.documentStyles'] as const) : []),
             ] as const)
-          : ([
-              'sheet.autofit',
-              'sheet.wrap',
-              'sheet.header',
-              'sheet.print',
-              'selection.locate',
-            ] as const)),
+          : (['sheet.autofit', 'sheet.header', 'sheet.print', 'selection.locate'] as const)),
       ],
       notice:
         kind === 'text'
           ? '先选中文字。支持字号、加粗、普通正文居中、倍数行距和首行缩进；段落操作处理所在完整段落，每次最多20段，可恢复最后一次格式修改。'
-          : '支持连续选区的计算、定位、列宽、换行、表头与页面设置。需要当前版本提供完整接口；打印须在 WPS 原生预览中确认。保存副本在接口完整且文件读回核验通过时报告完成；表格 PDF 的整簿导出须完整核对全部工作表（含图表表）且全部可见；局部导出仅处理当前选区或当前工作表，并须确认只选中原工作表。表格 PDF 导出均忽略原打印区域；条件不足时提供原生指引，输出后请核对实际文件。',
+          : '支持连续选区的计算、定位、列宽、表头与页面设置。自动换行请使用 WPS 原生功能并核对行高。需要当前版本提供完整接口；打印须在 WPS 原生预览中确认。保存副本在接口完整且文件读回核验通过时报告完成；表格 PDF 的整簿导出须完整核对全部工作表（含图表表）且全部可见；局部导出仅处理当前选区或当前工作表，并须确认只选中原工作表。表格 PDF 导出均忽略原打印区域；条件不足时提供原生指引，输出后请核对实际文件。',
     });
+    if (kind === 'text') {
+      this.checkTemplateFonts = (names, signal) =>
+        unlistedWriterFonts(names, this.getApplication, () => !this.disposed && !signal.aborted);
+    }
     this.tasks = new WpsTasks({
       kind,
       application: () => this.getApplication(),
@@ -139,33 +136,88 @@ export class WpsAdapter extends ReadOnlyAdapter {
       readSelection: (options) => this.readSelection(options),
       invalidateText: () => {
         this.change = undefined;
+        this.documentStyleChange = undefined;
       },
+    });
+  }
+
+  async readSelectionSummary(): Promise<SelectionSummary> {
+    this.ensureActive();
+    if (this.info.kind !== 'sheet') throw new HelperError('UNAVAILABLE', '请打开 WPS 表格。');
+    const context = captureSheetContext(this.getApplication());
+    checkSheetContext(context, this.getApplication);
+    return {
+      documentName: context.documentName,
+      targetId: `${context.sheetName}!${context.address}`,
+    };
+  }
+
+  async startWriterHeadingCheck() {
+    this.ensureActive();
+    if (!import.meta.env.DEV || this.info.kind !== 'text')
+      throw new HelperError('UNAVAILABLE', '仅支持开发版 WPS 文字。');
+    const { captureWriterHeadingBaseline } = await import('../../dev/wps-heading-check');
+    return captureWriterHeadingBaseline(() => {
+      this.ensureActive();
+      return this.getApplication();
     });
   }
 
   async readSelection(options?: SelectionReadOptions): Promise<SelectionSnapshot> {
     this.ensureActive();
     const app = this.getApplication();
-    const doc = this.info.kind === 'text' ? app.ActiveDocument : app.ActiveWorkbook;
-    const selection = app.Selection;
-    if (!doc || !selection)
-      throw new HelperError('EMPTY_SELECTION', '请先打开文件，并选中要处理的内容。');
-    const base = {
-      documentId: this.documentIdentity(app),
-      documentName: doc.Name,
-      kind: this.info.kind,
-    };
     if (this.info.kind === 'text') {
-      if (options?.includeDocumentParagraphs) {
-        if (!this.info.capabilities.includes('text.documentStyles'))
-          throw new HelperError('UNAVAILABLE', '当前 WPS 版本暂不支持安全读取全文标题样式。');
-        const state = readWpsDocumentStyles(app, doc as WpsDocument);
+      const context = captureWriterContext(app);
+      const { document: doc, name, fullName, windowId } = context;
+      const selection = app.Selection;
+      if (!selection)
+        throw new HelperError('EMPTY_SELECTION', '请先打开文件，并选中要处理的内容。');
+      const base = {
+        documentId: `${this.sessionId}:${windowId ?? ''}:${fullName || name || ''}`,
+        documentName: name,
+        kind: this.info.kind,
+      };
+      if (options?.includeDocumentParagraphs || options?.includeDocumentStylePreview) {
+        const { paragraphs, revision } = options.includeDocumentParagraphs
+          ? readWpsDocumentStyles(app, doc)
+          : readWpsDocumentStylePreview(app, doc);
+        checkWriterContext(context, this.getApplication);
         return {
           ...base,
           targetId: 'document-body',
-          targetLabel: `全文（${state.paragraphs.length} 个段落）`,
-          revision: JSON.stringify(state.paragraphs),
-          documentParagraphs: state.paragraphs,
+          targetLabel: `全文（${paragraphs.filter((p) => !p.tableRowEnd).length} 个段落）`,
+          revision,
+          documentParagraphs: paragraphs,
+          ...(options.includeDocumentTextParagraphs
+            ? {
+                documentTextParagraphs: paragraphs.map(({ index, text, inTable, tableRowEnd }) => ({
+                  index,
+                  text,
+                  inTable,
+                  ...(tableRowEnd ? { tableRowEnd } : {}),
+                })),
+              }
+            : {}),
+        };
+      }
+      if (options?.includeDocumentTextParagraphs) {
+        const state = import.meta.env.DEV
+          ? (() => {
+              const observe = bidBoundaryObserver(options);
+              return readWpsDocumentText(
+                app,
+                doc,
+                observe ? (native) => observe({ ...native, sessionId: this.sessionId }) : undefined,
+              );
+            })()
+          : readWpsDocumentText(app, doc);
+        checkWriterContext(context, this.getApplication);
+        return {
+          ...base,
+          targetId: 'document-body',
+          targetLabel: `全文（${state.paragraphs.filter((p) => !p.tableRowEnd).length} 个段落）`,
+          revision: state.revision,
+          documentTextParagraphs: state.paragraphs,
         };
       }
       // A collapsed WPS selection may still return the character to its right.
@@ -190,20 +242,15 @@ export class WpsAdapter extends ReadOnlyAdapter {
         ...(paragraphs ? { paragraphs: paragraphs.snapshots } : {}),
       };
       assertSelectionLimit(snapshot);
+      // Some older bridges return a fresh name-only object even for a collapsed cursor.
+      // Without a range this read can still display the selection, but apply requires a duplicate.
+      checkWriterContext(context, this.getApplication, range ? 'document' : 'selection-summary');
       return snapshot;
     }
-    const rows = selection.Rows?.Count;
-    const columns = selection.Columns?.Count;
-    if (!rows || !columns) throw new HelperError('EMPTY_SELECTION', '请选中表格里的单元格。');
-    if (rows * columns > MAX_SELECTION_CELLS)
-      throw new HelperError(
-        'SELECTION_TOO_LARGE',
-        '请只选中要计算的部分，最多支持 5,000 个单元格。',
-      );
+    const context = captureSheetContext(app, true);
+    const { selection, address, documentName, sheetName, windowId, workbookId } = context;
+    const { rows, columns } = context.size!;
     const values: CellValue[][] = readWpsValues(selection, rows, columns);
-    const address =
-      typeof selection.Address === 'function' ? selection.Address() : selection.Address;
-    if (!address) throw new HelperError('UNAVAILABLE', '未能确认选中的位置，请重新选择范围。');
     // Explicit layout requests keep their strict safety checks. A print-only feature must
     // still be able to return native guidance when the desktop bridge lacks those checks.
     let sheetLayout = options?.includeSheetLayout ? readWpsSheetLayout(app, selection) : undefined;
@@ -224,13 +271,17 @@ export class WpsAdapter extends ReadOnlyAdapter {
         };
       }
     }
+    const details = options?.includeCellTypes ? readWpsSheetDetails(selection, app, values) : {};
+    checkSheetContext(context, this.getApplication);
     return {
-      ...base,
-      targetId: `${app.ActiveSheet?.Name ?? ''}!${address}`,
+      documentId: `${this.sessionId}:${windowId ?? ''}:${workbookId}`,
+      documentName,
+      kind: 'sheet',
+      targetId: `${sheetName}!${address}`,
       targetLabel: address,
       revision: JSON.stringify(values),
       values,
-      ...(options?.includeCellTypes ? readWpsSheetDetails(selection, app, values) : {}),
+      ...details,
       ...(sheetLayout ? { sheetLayout } : {}),
       ...(printSettings ? { printSettings } : {}),
     };
@@ -253,13 +304,7 @@ export class WpsAdapter extends ReadOnlyAdapter {
     const range = app.Selection?.Range?.Duplicate;
     if (!doc || !range)
       throw new HelperError('UNAVAILABLE', '当前 WPS 未提供稳定的文字选区，暂时无法修改。');
-    if (
-      this.documentIdentity(app) !== expected.documentId ||
-      (range.Document.FullName || range.Document.Name) !== (doc.FullName || doc.Name)
-    )
-      throw new HelperError('STALE_SELECTION', '当前文件变了，请重新预览。');
-    if (doc.ReadOnly || (doc.ProtectionType !== undefined && doc.ProtectionType !== -1))
-      throw new HelperError('UNAVAILABLE', '文档是只读或受保护状态，请在可编辑文档中操作。');
+    this.checkTextWriteTarget(range, expected.documentId);
     const storyType = readStoryType(range);
     const beforeParagraphs = readWpsParagraphs(range, app);
     if (plan.type.startsWith('paragraph.') && !beforeParagraphs)
@@ -281,6 +326,7 @@ export class WpsAdapter extends ReadOnlyAdapter {
       ]) !== expected.revision
     )
       throw new HelperError('STALE_SELECTION', '选中的内容变了，请重新预览。');
+    this.checkTextWriteTarget(range, expected.documentId);
     this.change = undefined;
     this.documentStyleChange = undefined;
     this.tasks.clear();
@@ -354,15 +400,7 @@ export class WpsAdapter extends ReadOnlyAdapter {
     if (!change || change.token !== receipt.token)
       throw new HelperError('EXPIRED_TASK', '这次修改已无法从助手中恢复。');
     const app = this.getApplication();
-    const doc = app.ActiveDocument;
-    if (
-      !doc ||
-      this.documentIdentity(app) !== change.documentId ||
-      (change.range.Document.FullName || change.range.Document.Name) !== (doc.FullName || doc.Name)
-    )
-      throw new HelperError('STALE_SELECTION', '当前文件变了，请回到刚才的文档再恢复。');
-    if (doc.ReadOnly || (doc.ProtectionType !== undefined && doc.ProtectionType !== -1))
-      throw new HelperError('UNAVAILABLE', '文档处于只读或保护状态，无法恢复。');
+    this.checkTextWriteTarget(change.range, change.documentId);
     if (
       readStoryType(change.range) !== change.storyType ||
       change.range.Text !== change.afterText ||
@@ -371,6 +409,7 @@ export class WpsAdapter extends ReadOnlyAdapter {
       readWpsParagraphs(change.range, app)?.revision !== change.afterParagraphRevision
     )
       throw new HelperError('STALE_SELECTION', '这段文字后来又被修改了，不能覆盖新的修改。');
+    this.checkTextWriteTarget(change.range, change.documentId);
     try {
       if (change.type === 'text.resize') change.range.Font.Size = change.beforeSize!;
       else if (change.type === 'text.bold') change.range.Font.Bold = change.beforeBold ? -1 : 0;
@@ -388,6 +427,23 @@ export class WpsAdapter extends ReadOnlyAdapter {
       throw new HelperError('INVALID_PLAN', '恢复结果需要检查，请查看文档并使用 WPS 的撤销。');
     }
     this.change = undefined;
+  }
+
+  // Reading native formatting can change the active window or protection state.
+  // Undo checks the retained range even after the user moves the selection.
+  private checkTextWriteTarget(range: WpsRange, documentId: string): void {
+    const owner = range.Document;
+    const doc = this.getApplication().ActiveDocument;
+    if (!doc || (owner.FullName || owner.Name) !== (doc.FullName || doc.Name))
+      throw new HelperError('STALE_SELECTION', '当前文件变了，请回到原文档再试。');
+    for (const target of new Set([doc, owner])) {
+      const protection = target.ProtectionType;
+      if (target.ReadOnly || (protection !== undefined && protection !== -1))
+        throw new HelperError('UNAVAILABLE', '文档处于只读或保护状态，无法修改格式。');
+    }
+    if (this.documentIdentity(this.getApplication()) !== documentId)
+      throw new HelperError('STALE_SELECTION', '当前文件变了，请回到原文档再试。');
+    this.ensureActive();
   }
 
   override dispose(): void {
@@ -413,7 +469,7 @@ export class WpsAdapter extends ReadOnlyAdapter {
     expected: SelectionSnapshot,
   ): Promise<ChangeReceipt> {
     if (!this.info.capabilities.includes('text.documentStyles'))
-      throw new HelperError('UNAVAILABLE', '当前 WPS 版本没有可验证的内置标题样式接口。');
+      requireWpsDocumentStylePreservation();
     validateTextSelection(plan, expected);
     assertSameSelection(expected, await this.readSelection({ includeDocumentParagraphs: true }));
     const app = this.getApplication();
@@ -431,7 +487,7 @@ export class WpsAdapter extends ReadOnlyAdapter {
       kind: 'text',
       targetId: 'document-body',
       targetLabel: `全文（${state.paragraphs.length} 个段落）`,
-      revision: JSON.stringify(state.paragraphs),
+      revision: state.revision,
       documentParagraphs: state.paragraphs,
     };
     assertSameSelection(expected, before);

@@ -9,6 +9,27 @@ import {
 import type { SheetBatchSource } from './index';
 
 describe('confirmed sheet cleaning output', () => {
+  it('keeps the original rows and reports no changes when no rule is selected', () => {
+    const plan = createSheetBatchPlan([
+      {
+        sourceLabel: 'input.csv',
+        headers: ['Name', 'Note'],
+        rows: [
+          [' Ada ', ''],
+          ['Lin', '   '],
+        ],
+      },
+    ]);
+
+    const preview = previewSheetCleaning(plan, []);
+
+    expect(preview.rows).toEqual([
+      [' Ada ', ''],
+      ['Lin', '   '],
+    ]);
+    expect(preview.changes).toEqual([]);
+  });
+
   it('creates an immutable preview and tracks original XLSX row and source values', () => {
     const source: SheetBatchSource = {
       sourceLabel: 'book.xlsx · Data!A1:B4',

@@ -65,13 +65,22 @@ export type ObservedValueType = 'text' | 'number' | 'boolean' | 'date' | 'other'
 /** A review-only observation. Suggested actions never contain replacement values. */
 export interface NormalizationFinding {
   readonly kind: NormalizationFindingKind;
+  /** Present only for an additional mismatch between sources of the same output column. */
+  readonly scope?: 'cross-source';
   readonly sourceLabel: string;
   readonly columnName: string;
   /** Zero-based data row index; null means the finding describes the column as a whole. */
   readonly rowIndex: number | null;
   readonly relatedRowIndexes?: readonly number[];
-  /** Sampled absolute worksheet addresses when the source is an XLSX range. */
+  /** Single-source XLSX addresses, or file-qualified positions for cross-source findings. */
   readonly relatedSourceAddresses?: readonly string[];
+  /** Bounded original positions; row indexes remain relative to each named source. */
+  readonly relatedSourceCells?: readonly {
+    readonly sourceLabel: string;
+    readonly rowIndex: number;
+    readonly sourceAddress?: string;
+    readonly provenance?: SheetBatchSourceProvenance;
+  }[];
   /** Absolute worksheet address for a row-level finding when the source is XLSX. */
   readonly sourceAddress?: string;
   /** Full number of related rows when the display sample is capped. */

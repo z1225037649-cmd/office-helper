@@ -4,3 +4,4 @@ output
 .playwright-cli
 package-lock.json
 .local
+docs/acceptance-fixtures/s1-v1/native-r3-20261128-boundary/oracle.json

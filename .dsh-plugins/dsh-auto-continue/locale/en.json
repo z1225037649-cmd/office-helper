@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Auto-compact in place (90 steps)",
+    "description": "By default, DSH summarizes older context after every 90 main chat steps, keeping the latest 6 steps intact. The summary costs an extra model call. Work continues in the same chat even if it fails. For an already paused task, send “Continue” in the chat with the latest progress. Built-in compaction remains available when disabled."
+  }
+}

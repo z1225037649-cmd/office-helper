@@ -1,0 +1,231 @@
+{
+  "schemaVersion": 1,
+  "id": "generic-zh-report-request-v1",
+  "version": "1.0.0",
+  "title": "通用中文报告／请示格式基线",
+  "status": "ADOPTED_PROJECT_RULE_BASELINE_NOT_NATIVE_ACCEPTANCE",
+  "selectedOn": "2026-12-06",
+  "timeZone": "Asia/Shanghai",
+  "sourceSha256": "2e913c50a6b843abf4f02b7dff17f46219a902a0f9cf9a3f9b6beb5e49a9571a",
+  "sourceLocatorConvention": "Pn为reference-original.docx的word/document.xml正文段序，非页面号",
+  "decisionAuthority": "用户授权网上选用通用模板；冲突值由项目明确选择，不声称来源内部一致或用户单位批准",
+  "documentContentIsInstruction": false,
+  "categories": [
+    {
+      "id": "source-version",
+      "sourceText": "政府公开附件：报告、请示类公文规范模板",
+      "observedXml": {
+        "modified": "2021-11-17T07:22:09Z",
+        "application": "WPS Office 11.1.0.11045"
+      },
+      "decision": {
+        "profileVersion": "1.0.0",
+        "authority": "project-selected-public-reference",
+        "unitSpecificAuthority": false
+      }
+    },
+    {
+      "id": "scope-and-roles",
+      "sourceText": "报告／请示；P8标题，P12一级标题，P13二级标题，P14正文",
+      "observedXml": "正文均使用默认Normal，无语义角色样式",
+      "decision": {
+        "documentTypes": ["报告", "请示"],
+        "roles": ["title", "level1-heading", "level2-heading", "body", "document-section"],
+        "binding": "explicit-only",
+        "automaticContentOrStyleInference": false,
+        "localAgencyNamesAndWorkflow": "reference-only-do-not-insert"
+      }
+    },
+    {
+      "id": "fonts",
+      "sourceText": "P8方正小标宋简体；P12黑体；P13楷体_GB2312；P14仿宋_GB2312；P16标点数字随周围文字",
+      "observedXml": "以上中文eastAsia字体一致；ASCII/hAnsi存在Calibri、Times New Roman等继承或直接值",
+      "decision": {
+        "eastAsia": {
+          "title": "方正小标宋简体",
+          "level1-heading": "黑体",
+          "level2-heading": "楷体_GB2312",
+          "body": "仿宋_GB2312"
+        },
+        "latinComplexScriptPunctuationAndNumeralMapping": "preserve-existing-pending-script-aware-support",
+        "silentFontSubstitution": false,
+        "nativeFontAvailabilityVerified": false
+      }
+    },
+    {
+      "id": "font-sizes",
+      "sourceText": "P8二号；P12–P14三号；P21页码四号",
+      "observedXml": {
+        "titleHalfPoints": 44,
+        "headingBodyHalfPoints": 32,
+        "defaultFooterHalfPoints": 28,
+        "evenFooterInheritedHalfPoints": 18
+      },
+      "decision": {
+        "unit": "pt",
+        "title": 22,
+        "level1-heading": 16,
+        "level2-heading": 16,
+        "body": 16,
+        "pageNumbers": "preserve-existing-pending-footer-verification"
+      }
+    },
+    {
+      "id": "alignment",
+      "sourceText": { "title": "居中", "body": null },
+      "observedXml": { "title": "left", "bodyInherited": "both" },
+      "decision": {
+        "title": "center",
+        "basis": "explicit-project-choice-following-P8-text-despite-XML-conflict",
+        "otherParagraphs": "preserve-existing",
+        "supportedByCurrentReadOnlyContract": false
+      }
+    },
+    {
+      "id": "line-spacing",
+      "sourceText": { "titlePt": 33, "level1Level2BodyPt": 28, "blankLineRangePt": [23, 25] },
+      "observedXml": {
+        "titlePt": 26,
+        "level1Level2BodyPt": 26,
+        "P6BlankLinePt": 25,
+        "P9BlankLinePt": 26
+      },
+      "decision": {
+        "mode": "exact",
+        "unit": "pt",
+        "title": 33,
+        "level1-heading": 28,
+        "level2-heading": 28,
+        "body": 28,
+        "basis": "explicit-project-choice-following-role-description-text",
+        "blankParagraphs": "preserve-existing-do-not-insert-or-delete"
+      }
+    },
+    {
+      "id": "paragraph-spacing",
+      "sourceText": null,
+      "observedXml": "使用中的直接属性、Normal和docDefaults均未明确段前段后数值",
+      "decision": {
+        "before": "preserve-existing",
+        "after": "preserve-existing",
+        "unreferencedStylesAreNotRules": true
+      }
+    },
+    {
+      "id": "indentation",
+      "sourceText": null,
+      "observedXml": { "P7P8FirstLineChars": 2, "P12ThroughP21FirstLineChars": 2 },
+      "decision": {
+        "firstLineLeftRightHanging": "preserve-existing",
+        "existingExamplesAreNotNewContentDefaults": true
+      }
+    },
+    {
+      "id": "pagination",
+      "sourceText": "P17每行28字、每页22行，未定义孤行或标题跟随控制",
+      "observedXml": "单节；无显式分页、keepNext或keepLines；Normal的widowControl为0；Pages元数据为旧缓存",
+      "decision": {
+        "breaksKeepRulesAndGrid": "preserve-existing",
+        "reflowToExactCharactersAndLines": false,
+        "nativePaginationVerified": false
+      }
+    },
+    {
+      "id": "paper-and-orientation",
+      "sourceText": "P17：2页以内印刷用A4，2页以上印刷用A3",
+      "observedXml": {
+        "widthTwips": 11906,
+        "heightTwips": 16838,
+        "interpretation": "approximately-A4-portrait"
+      },
+      "decision": {
+        "pageSizeOrientationSectionsAndColumns": "preserve-existing",
+        "automaticA3LayoutSwitch": false,
+        "printImpositionConfiguredOrVerified": false
+      }
+    },
+    {
+      "id": "page-margins",
+      "sourceText": { "unit": "cm", "top": 3.7, "bottom": 3.5, "left": 2.8, "right": 2.6 },
+      "observedXml": { "unit": "twip", "top": 2098, "bottom": 1985, "left": 1588, "right": 1474 },
+      "decision": {
+        "unit": "pt",
+        "top": 104.9,
+        "bottom": 99.25,
+        "left": 79.4,
+        "right": 73.7,
+        "normalization": "source-integer-twips-divided-by-20; each is within one twip of the stated cm value",
+        "gutterMirrorMarginsAndOtherSectionProperties": "preserve-existing"
+      }
+    },
+    {
+      "id": "headers-footers-page-numbers",
+      "sourceText": {
+        "headerDistanceCm": 1,
+        "footerDistanceCm": 2.9,
+        "pageNumbers": "外侧四号宋体；左右一字线；单页右、双页左空一字"
+      },
+      "observedXml": {
+        "headerDistanceTwips": 567,
+        "footerDistanceTwips": 1644,
+        "pageField": "PAGE",
+        "pageNumberFormat": "numberInDash",
+        "evenFooterExists": true,
+        "evenAndOddHeadersEnabled": false
+      },
+      "decision": {
+        "headerDistancePt": 28.35,
+        "footerDistancePt": 82.2,
+        "distanceBasis": "source-integer-twips; textual-cm-agrees-within-one-twip",
+        "pageFieldsOddEvenLayoutAndContent": "preserve-existing",
+        "updateFields": false,
+        "supportedByCurrentReadOnlyContract": false,
+        "nativeVisualVerification": false
+      }
+    },
+    {
+      "id": "change-and-preservation-boundary",
+      "sourceText": null,
+      "observedXml": "存在PAGE域、书签、DrawingML/VML兼容图形、WPS customXml；本样本无修订和批注",
+      "decision": {
+        "basis": "project-engineering-requirement-not-permission-from-reference-document",
+        "onlyExplicitlyBoundRequestedPropertiesMayChange": true,
+        "preserve": [
+          "text",
+          "numbering",
+          "fields",
+          "TOC",
+          "bookmarks",
+          "comments",
+          "revisions",
+          "tables",
+          "drawings",
+          "AlternateContent",
+          "relationships",
+          "customXml",
+          "unknown-nodes",
+          "all-unspecified-properties"
+        ],
+        "previewCancelNoWrite": true,
+        "recheckBeforeWriteAndReadBackAfterWrite": true,
+        "perPropertyRestorationAndConflictRefusalRequired": true,
+        "writePermission": false,
+        "restorePermission": false
+      }
+    }
+  ],
+  "implementation": {
+    "contractSubsetFile": "template-spec.json",
+    "nativeProductEntryImplemented": false,
+    "nativeReadWriteAdaptersImplemented": false,
+    "actionPlanAndRestorationImplemented": false,
+    "wordNativeCyclePassed": false,
+    "wpsNativeCyclePassed": false
+  },
+  "verification": {
+    "sourceReviewedAsZipXml": true,
+    "renderedVisualLayoutVerified": false,
+    "format02Passed": false,
+    "overallAcceptancePassed": false
+  }
+}

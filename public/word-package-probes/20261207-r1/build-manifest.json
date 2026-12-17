@@ -1,0 +1,158 @@
+{
+  "schema": "word-package-probe-build/v1",
+  "configuration": {
+    "mode": "production",
+    "target": "es2022",
+    "base": "./",
+    "minify": "esbuild",
+    "configFile": false,
+    "envDir": false,
+    "publicDir": false,
+    "plugins": [],
+    "entry": "src/dev/word-package-probe-page.ts",
+    "inlineDynamicImports": true,
+    "entryFileNames": "probe.js",
+    "sourcemap": false,
+    "write": false
+  },
+  "tools": {
+    "vite": "7.3.8",
+    "rollup": "4.68.8",
+    "esbuild": "0.28.2"
+  },
+  "sources": [
+    {
+      "path": "word-package-probe.html",
+      "sha256": "bc47e5d69d7b9f9fc55685d2048467ff7b3c93f025fc0afc26b63e64aae5527a",
+      "bytes": "2372"
+    },
+    {
+      "path": "src/dev/word-package-probe-page.ts",
+      "sha256": "8db43ffccac783c5e8f011329588033e53751e31666ad3e66d69ed94fef2b0b2",
+      "bytes": "5352"
+    },
+    {
+      "path": "src/dev/word-package-probe-session.ts",
+      "sha256": "722f968ba2e3bd5c14d811aee0c4742067ad9e0954ac4acc88b17b6e9def560b",
+      "bytes": "4163"
+    },
+    {
+      "path": "src/dev/word-package-probe.ts",
+      "sha256": "27872e196ac96f03686cc85762b9f9373bba45a2004dc0820c72684c7011ba7f",
+      "bytes": "13876"
+    },
+    {
+      "path": "scripts/build-word-package-probe.mjs",
+      "sha256": "91e351bd1d11552303be5984d90bbf520f78b98875cf79eaa8d14dbceb11e64a",
+      "bytes": "6944"
+    },
+    {
+      "path": "package.json",
+      "sha256": "89873fddea523656df5093d6d1de11fce5f49ed878097ecd67c6e20a32b3fa0f",
+      "bytes": "2099"
+    },
+    {
+      "path": "package-lock.json",
+      "sha256": "17909701eb258efed1db03f43f7f69636ac6c74f21719aa653e62763dbf191c4",
+      "bytes": "363326"
+    }
+  ],
+  "buildId": "48ce78a4f4a3210760c8a0ee6f9b9f90c4c2c34b90af83492fa4654b92d94e8b",
+  "sourceIdentities": [
+    {
+      "path": "word-package-probe.html",
+      "sha256": "bc47e5d69d7b9f9fc55685d2048467ff7b3c93f025fc0afc26b63e64aae5527a",
+      "size": "2372",
+      "mtimeNs": "1796648756897055600",
+      "birthtimeNs": "1796648646941048800",
+      "ctimeNs": "1796648756897055600",
+      "dev": "3463398355",
+      "ino": "1407374884940765"
+    },
+    {
+      "path": "src/dev/word-package-probe-page.ts",
+      "sha256": "8db43ffccac783c5e8f011329588033e53751e31666ad3e66d69ed94fef2b0b2",
+      "size": "5352",
+      "mtimeNs": "1796648712699699900",
+      "birthtimeNs": "1796648646939988900",
+      "ctimeNs": "1796648712699699900",
+      "dev": "3463398355",
+      "ino": "2251799815072621"
+    },
+    {
+      "path": "src/dev/word-package-probe-session.ts",
+      "sha256": "722f968ba2e3bd5c14d811aee0c4742067ad9e0954ac4acc88b17b6e9def560b",
+      "size": "4163",
+      "mtimeNs": "1796648646938927300",
+      "birthtimeNs": "1796648646938387400",
+      "ctimeNs": "1796648646938927300",
+      "dev": "3463398355",
+      "ino": "3659174698625900"
+    },
+    {
+      "path": "src/dev/word-package-probe.ts",
+      "sha256": "27872e196ac96f03686cc85762b9f9373bba45a2004dc0820c72684c7011ba7f",
+      "size": "13876",
+      "mtimeNs": "1796648658730113500",
+      "birthtimeNs": "1796648336296804600",
+      "ctimeNs": "1796648658730113500",
+      "dev": "3463398355",
+      "ino": "114560315521597695"
+    },
+    {
+      "path": "scripts/build-word-package-probe.mjs",
+      "sha256": "91e351bd1d11552303be5984d90bbf520f78b98875cf79eaa8d14dbceb11e64a",
+      "size": "6944",
+      "mtimeNs": "1796648756981090700",
+      "birthtimeNs": "1796648712700763700",
+      "ctimeNs": "1796648756981090700",
+      "dev": "3463398355",
+      "ino": "1970324838361793"
+    },
+    {
+      "path": "package.json",
+      "sha256": "89873fddea523656df5093d6d1de11fce5f49ed878097ecd67c6e20a32b3fa0f",
+      "size": "2099",
+      "mtimeNs": "1796035924626462800",
+      "birthtimeNs": "1795696108089428700",
+      "ctimeNs": "1796136704551792100",
+      "dev": "3463398355",
+      "ino": "126663739520091652"
+    },
+    {
+      "path": "package-lock.json",
+      "sha256": "17909701eb258efed1db03f43f7f69636ac6c74f21719aa653e62763dbf191c4",
+      "size": "363326",
+      "mtimeNs": "1796035924847738600",
+      "birthtimeNs": "1795696108089428700",
+      "ctimeNs": "1796136704551792100",
+      "dev": "3463398355",
+      "ino": "126663739520091651"
+    }
+  ],
+  "modules": [
+    "src/dev/word-package-probe-page.ts",
+    "src/dev/word-package-probe-session.ts",
+    "src/dev/word-package-probe.ts"
+  ],
+  "files": [
+    {
+      "path": "index.html",
+      "bytes": 2455,
+      "sha256": "8c9b1a6877818d01f0176ffc403aa544f0fa1fded07f8d6523a4e522d5e16418"
+    },
+    {
+      "path": "probe.js",
+      "bytes": 8457,
+      "sha256": "e11388ff0356328cd44babd0aaf32c1b4983ea42089459e9097a706cb947dad4",
+      "integrity": "sha384-1wYWeKtAlK4KwrvbsSTKqinDbAVnSvM9tj2mgZXcMdFObuN6rc/BDIkd5o8h2yXv"
+    }
+  ],
+  "externalRuntime": [
+    {
+      "url": "https://appsforoffice.microsoft.com/lib/1/hosted/office.js",
+      "bound": false
+    }
+  ],
+  "nativeExecuted": false
+}

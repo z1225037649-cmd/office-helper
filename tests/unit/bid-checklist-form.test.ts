@@ -5,9 +5,60 @@ import type { SelectionSnapshot } from '../../src/core/contracts';
 import { analyzeBidChecklist } from '../../src/features/bid-checklist/analyze';
 import { bidRequirementId } from '../../src/features/bid-checklist/association';
 import { bidChecklist } from '../../src/features/bid-checklist/feature';
+import { numberDuplicateBidMaterials } from '../../src/features/bid-checklist/material-names';
 import { FeatureForms } from '../../src/ui/FeatureForms';
 
 describe('bid association source review', () => {
+  it('uses matching labels in the material list, controls and reopened associations', () => {
+    const text = '必须提交响应文件。';
+    const entry = { paragraphIndex: 0, candidate: analyzeBidChecklist(text)[0]! };
+    const selection: SelectionSnapshot = {
+      documentId: 'bid',
+      documentName: '标书.docx',
+      kind: 'text',
+      targetId: 'document-body',
+      targetLabel: '全文',
+      revision: 'v1',
+      documentTextParagraphs: [{ index: 0, text, inTable: false }],
+    };
+    const originals = [
+      { id: 'a', fileName: '证明.txt', text: '未签章' },
+      { id: 'b', fileName: '证明.txt', text: '已签章' },
+    ];
+    const render = (bidMaterials: typeof originals) =>
+      renderToStaticMarkup(
+        createElement(FeatureForms, {
+          context: { feature: bidChecklist, selection },
+          initialParameters: {
+            bidMaterials,
+            bidAssociations: [
+              {
+                requirementId: bidRequirementId(entry),
+                status: 'found',
+                responseText: '签章见附件',
+                materialIds: ['b'],
+                note: '核对签章',
+              },
+            ],
+          },
+          busy: false,
+          onSubmit: () => undefined,
+          onCancel: () => undefined,
+        }),
+      );
+    const both = render(originals);
+    for (const label of ['证明.txt（同名材料 1）', '证明.txt（同名材料 2）']) {
+      expect(both).toContain(`<summary>${label}</summary>`);
+      expect(both).toContain(`aria-label="${label}完整正文"`);
+      expect(both).toContain(`aria-label="移除 ${label}"`);
+    }
+    const surviving = numberDuplicateBidMaterials(originals).filter(({ id }) => id === 'b');
+    for (const markup of [both, render(structuredClone(surviving))]) {
+      expect(markup).toContain('checked=""/>证明.txt（同名材料 2）');
+      expect(markup).not.toContain('checked=""/>证明.txt（同名材料 1）');
+    }
+  });
+
   it('makes the complete long requirement and imported material available for review', () => {
     const requirement = `必须提交响应文件。${'要求'.repeat(200)}要求末尾😀`;
     const material = `材料开头\n${'材料'.repeat(2000)}\n材料末尾😀`;
@@ -18,12 +69,10 @@ describe('bid association source review', () => {
       targetId: 'document-body',
       targetLabel: '全文',
       revision: 'source-review',
-      documentParagraphs: [
+      documentTextParagraphs: [
         {
           index: 6,
           text: requirement,
-          style: 'Normal',
-          isListItem: false,
           inTable: true,
         },
       ],
@@ -57,12 +106,10 @@ describe('bid association source review', () => {
       targetId: 'document-body',
       targetLabel: '全文',
       revision: 'after-edit',
-      documentParagraphs: [
+      documentTextParagraphs: [
         {
           index: 0,
           text: '必须支持在线运行。',
-          style: 'Normal',
-          isListItem: false,
           inTable: false,
         },
       ],

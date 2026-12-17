@@ -2,6 +2,58 @@
 
 本页记录源码开发接入。普通试用用户请按 [便携版说明](./portable.md) 解压并双击启动，无需安装 Node.js。不同阶段的实机结果与产物分别记录，不互相代替；最终产物身份及验证结果见 [验证记录](./verification.md)。
 
+## 2026-12-16 验收已暂停
+
+按用户要求停止本轮验收，持续目标为 `paused`。本轮 r7、R18 临时服务进程已结束，3443、5173、3444、5174 无监听。下方服务恢复章节记录此前过程，当前停点、证据及未完成状态见暂停汇总。[暂停汇总](../output/验收暂停汇总-20261216.md) · [停服记录](../.local/phase1-resume-20261216-r1/paused-service-shutdown.json)
+
+## 2026-12-16 既有验收服务恢复
+
+Word 既有「便携试用版」和「开发版」入口出现加载错误。启动前只读诊断发现 3443、5173、18765、18766、3444、5174 均无监听，清单地址的 IPv4／IPv6 连接被拒绝。开发版和便携版清单存在，所登记 URL 与本项目配置相符。该诊断截至 `2026-12-16T07:01:00.604Z`。[启动前诊断](../.local/phase1-resume-20261216-r1/word-entry-readonly-diagnostic-before-service-restore-20261216-070100.json)
+
+本轮已用既有 `serve-r7.mjs` 恢复 3443／5173 的固定 r7，用 `r18-host-integration.mjs serve` 恢复 3444／5174 的固定 R18。r7 为 `f38b6c77ea3d`，R18 为 `4d73247b1115`。两版 Office 与 WPS 地址共 12 个 HTML、JS、CSS 响应的字节数及 SHA-256 均匹配冻结清单，6 个 HTTPS 响应通过系统默认 TLS 校验。恢复记录为 `nativeLoaded=false`、`completeVersionBinding=false`，仍需在实际窗格核对版本、SDK／bridge 和业务流程。[服务响应核验](../.local/phase1-resume-20261216-r1/service-recovery-http.json)
+
+实机协作接续 Word 的 L2、M、N1、N4、N5，J 新从既有 R18 入口复测。进入开发版后通过顶部固定 r7 链接选择 `production r7 · f38b6c77ea3d`，R18 使用其独立加载项。服务启动日志分别位于新 r7 run 和 R18 run。[r7 启动身份](../.local/phase1-resume-20261213-r1/native-1797404543585/start.json) · [R18 服务日志](../.local/phase1-resume-20261214-r18/host-integration/run-1797404610970-0fb3de23-00ae-486e-b367-a6a362eb6eb5.jsonl)
+
+## 2026-12-16 共享公式导入与下载核对
+
+共享公式主格 `IF(B2="B2",1,0)` 的下一行曾被展开成 `IF(B3="B3",1,0)`，字符串中的 `B2` 随引用一起变化，造成一条假重复并进入下载。当前从工作表原始 XML 识别共享组和主格，再平移相对引用，保留字符串、工作表名和定义名称。关系 XML、实体属性、缺省地址、共享从属正文、位于区域内部的主格和 `si` 合法词法均有覆盖。列字母只匹配 ASCII，定义名 `ſ2`、`K2` 得以保留。无法可靠解释的结构化引用、外部引用、三维引用和越界情况会返回文件、表及单元格位置。195 项针对性测试通过。[针对性报告](../.local/phase1-resume-20261216-r1/sharedformula-after7.json)
+
+隔离候选为 `e1890f5a02a6cc59ff35de7032fce8865722968ea23af33a208af42b94d6cb9a`，清单 SHA-256 为 `6a065bfa5e1c2ac12fcd9aa836505a61d873ed470a5ece807f96288003beb281`。194 份源码的构建前后身份检查及 24 项静态核验通过，独立复核同样通过。类型、已改源码与测试的格式检查及全量 92 个文件、4,674 项测试通过。[构建报告](../.local/phase1-resume-20261216-r1/sharedformula-build.json) · [产物复核](../.local/phase1-resume-20261216-r1/sharedformula-candidate-verify.json) · [全量报告](../.local/phase1-resume-20261216-r1/all-tests-final.json)
+
+独立离线 Chrome 对固定的 8 份 XLSX 完成文件导入、映射、加入批次、公式列判重和实际下载回读。旧候选 `49918b24a98f` 的 6 例存在假重复、数字缓存或从属正文错误，新候选 8 例均为 0 重复，公式文本及来源行 2／3／4 与冻结答案一致，下载单元格为字符串。16 次新旧流程无页面异常。该报告的 `native=false`、`sdkBound=false`，真实 Excel 与 WPS 表格的本版本流程和另存、打印结果继续待验。[浏览器报告](../.local/phase1-resume-20261216-r1/sharedformula-browser.json) · [冻结答案](../.local/phase1-resume-20261216-r1/sharedformula-browser-oracle.json) · [下载目录](../.local/phase1-resume-20261216-r1/sharedformula-browser-downloads/)
+
+## 2026-12-16 WPS 打印与导出提示
+
+保存或导出前的连接检查现在区分应用、文件系统、工作簿和文档，并按选择保存位置前、核对目标文件时及写入前给出提示。独立打印副本分别提示工作簿和窗口的对象引用核对失败。122 项副本测试及 589 项任务、打印预览和功能测试通过，修前失败报告保留。N3 引导增加放大核对长文字末字的步骤。真实 r7 的 N4 触发原因仍待查，需取得输出文件并逐页核验。[副本报告](../.local/phase1-resume-20261216-r1/printcopy-after.json) · [任务报告](../.local/phase1-resume-20261216-r1/n34-after.json)
+
+## 2026-12-16 WPS 文字格式写入与恢复
+
+WPS 文字在读取独立文字范围格式时[切到同名文档](../.local/phase1-resume-20261215-r6/writer-restore-before.json)或[变为只读](../.local/phase1-resume-20261215-r6/writer-readonly-before.json)，旧代码仍尝试写入字号。应用与恢复现在会在读取格式前后复核活动文档、窗口、原范围所属文档和保护状态。拒绝后的恢复凭据可重试。同文档移动光标后，恢复仍以原文字范围为准。
+
+[候选 b791b17b6a89](../.local/phase1-resume-20261215-r6/writer-restore-build.json)包含下方表格修复。类型、格式、24 项静态检查和[全量 4,621 项测试](../.local/phase1-resume-20261215-r6/writer-restore-full.json)通过。待实机在两份同名不同路径的可编辑副本上核对拒绝、原文未改及切回重试，并核对正常选区移动后的恢复。只读条件用专用只读副本核对。本次未解决同路径重新打开时的文档身份问题，标题及模板写入仍受原限制。
+
+## 2026-12-16 WPS 表格写入前复核
+
+WPS 表格读取原值、页面设置或列宽接口时切换窗口、工作簿、工作表或范围，曾在拒绝前写入。已在执行和恢复前复核目标归属、位置、尺寸、保护和活动文档。恢复允许在同一工作表移开选区，发现冲突时保留凭据。保留[九项失败记录](../.local/phase1-resume-20261215-r6/wps-restore-before.json)。类型与格式检查通过，[全量重跑](../.local/phase1-resume-20261215-r6/wps-restore-recheck.json)共 92 个文件、4,617 项通过，[隔离构建 5d6d08ac6c8c](../.local/phase1-resume-20261215-r6/wps-restore-build.json)的 24 项静态检查通过。原生调用仍不具备原子性，须在该版本实测。普通 r7 沿用原版本。
+
+实机核对列宽、表头和打印设置时，分别记录切换前后两簿的值和格式，核实拒绝后在原簿能否重试恢复。另验同表移开选区后只恢复原范围。
+
+## 2026-12-16 Word 配对只读复核
+
+Word 开发版模板预检现在能分别指出文档结构、正文 XML、段落 XML、段落文字、段落格式和页面设置的变化。只在配对复核时返回类别，始终与首次基线比对。取消或计算失败会停用这次基线。整体摘要、原生读取次数和写入限制保持原样。[旧预检](../.local/phase1-word-template-preflight-ui-20261212-r1/word-template-read-only-preflight-current.json)缺少分类信息，保留 CONTENT_CHANGED 及 36 项阻断，原因仍待实机查明。
+
+在开发版对同一份专用件建立基线并复核，保留同次预检 JSON。查看 fresh.changedGroups，空数组表示六组读数一致，字段缺失表示没有可用比较。XML 差异不能单独证明正文改动。M 的通用模板副本流程另验。
+
+[全量测试](../.local/phase1-resume-20261215-r6/word-drift-full.json)共 92 个文件、4,605 项通过。类型、格式及[隔离构建 bcc0797f9352](../.local/phase1-resume-20261215-r6/word-pair-build.json)的 24 项静态检查通过。普通 r7 未切换，开发诊断还需在 Word 实测。
+
+## 2026-12-16 WPS 另存与直接导出
+
+[开发候选 f8afad2689c2](../.local/phase1-resume-20261215-r6/pdf-book-build.json)让整簿 PDF 导出和原稿核对共用同一个工作簿对象。此前连续读取两次活动工作簿，切换窗口可能让导出对象与检查对象分离。[切簿模拟](../.local/phase1-resume-20261215-r6/pdf-book-before.json)在修复前未如期拒绝，修复后在保存窗口出现前停止，两本工作簿均未调用导出。[283 项任务测试](../.local/phase1-resume-20261215-r6/pdf-book-after.json)、类型检查、格式检查及 24 项构建检查通过。该候选也包含[选区导出修复](../.local/phase1-resume-20261215-r6/pdf-range-build.json)。实际 N4 仍待实机验证。普通 r7 入口保持原版。
+
+[后续开发候选 550716104f0c](../.local/phase1-resume-20261215-r6/scope-build.json)把范围和原稿复核放在目标重名检查之后，修复前版在最后一次检查期间隐藏工作表或选中多表仍导出的[三个模拟失败](../.local/phase1-resume-20261215-r6/scope-before.json)。[266 项任务测试](../.local/phase1-resume-20261215-r6/scope-after.json)覆盖重名、分组、可见性和正常导出。实机需分别核对选区、当前表及整簿输出。
+
+[开发候选 1a105cd28c6d](../.local/phase1-resume-20261215-r6/collision-build.json)在等待选区复核、读取实际保存或导出方法之后，再次检查目标文件和原稿连接。[三种模拟重名场景](../.local/phase1-resume-20261215-r6/collision-after.json)均保留先出现的文件，原生保存及导出调用次数为零。检查和创建并非原子操作，仍需核实真实宿主行为。普通入口 r7 及独立打印副本路径的验收另记。
+
 ## 2026-11-28：0.2.3 候选包接入边界
 
 - 本机Office `16.0.20625.20142`的Word／Excel已可连接，WPS为`12.1.0.29690`。Office开发3443与便携18766证书独立；本轮用户亲自确认便携Office授权后，5.1只读Inspect显示有效且受信任、`reason:ready`，严格TLS的32项HTTP／HTTPS核验通过。
@@ -60,11 +112,15 @@
 
 ## WPS
 
+普通入口的「帮我一下」只显示已有窗格，保留当前填写内容。窗格空白时，新版功能区可用「重新加载窗格」。确认后通过 [WPS TaskPane.Navigate](https://open-docs.wpscdn.cn/docs-md/zh/app-integration-dev/wps365/client/wpsoffice/jsapi/addin-api/TaskPane/member/Navigate.md) 重新打开当前宿主的普通入口。重载前请先处理需保留的草稿、批次和恢复记录。旧功能区可能没有此按钮。重载后请重新核对窗格版本，独立 R18 入口继续用于 J 的复测。
+
+若 WPS 在创建窗格时抛错，窗格仍有可能已经打开。此时「帮我一下」提示先检查现有窗格。「重新加载窗格」会在确认没有窗格后再尝试创建。若已返回句柄但暂时读不到窗格，入口会再次按该句柄查找。返回值无法识别时不会再创建一个。[表格和文字入口回放](../.local/phase1-resume-20261215-r3/entry-review/README.zh-CN.md)使用模拟接口，真实功能区版本以宿主实际显示为准。
+
 1. 运行 `npm run setup:wps` 生成文字／表格入口并注册开发加载项。
 2. 运行 `npm run dev`，保持 http://127.0.0.1:5173 服务运行。
 3. 打开 WPS，使用“小帮手 → 帮我一下”。若之前已运行 WPS，保存自己的工作后重新启动，以加载更新的注册。文字端先选中文字测试放大、加粗／取消加粗，以及普通正文段落居中、倍数行距、首行缩进与恢复。表格端选中区域查看合计或平均值；平均值只计数值单元格，文字／空白／布尔值说明后忽略，错误单元格则拒绝计算，结果只显示在助手中并包含所选隐藏／筛选行。首次加载信任提示由用户自行确认。
 
-两个入口分别为 `/wps/writer/`、`/wps/sheet/`，共用侧边栏分别带 `?host=wps&kind=text`、`?host=wps&kind=sheet`。`CreateTaskPane` 返回任务窗格对象或句柄时，入口分别处理；若返回句柄，再调用 `GetTaskPane`。
+两个入口分别为 `/wps/writer/`、`/wps/sheet/`，共用侧边栏分别带 `?host=wps&kind=text`、`?host=wps&kind=sheet`。`CreateTaskPane` 返回任务窗格对象或句柄时，入口分别处理；若返回句柄，重新显示或导航前会在原接口上用同一句柄调用 `GetTaskPane`，操作本次返回的窗格。句柄失效时停止，避免误建第二个窗格。
 
 注册脚本读取 `%APPDATA%/kingsoft/wps/jsaddons/publish.xml`，仅合并 `OfficeHelperWriter`、`OfficeHelperSheet` 两个节点，保留其他插件。已有配置先备份到项目 `.local/wps-registration-backups/`。`npm run remove:wps` 只移除这两个节点；不会删除其他插件或试用文件。配置结构不符合预期时脚本停止。
 

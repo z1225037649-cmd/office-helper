@@ -1,8 +1,6 @@
 import type { CellType, DuplicateOptions, SelectionSnapshot } from '../../core/contracts';
-import { checkRecords } from '../check-records/feature';
+import { inspectRecords, recordFindingLimit } from '../check-records/feature';
 import type { SheetBatchPlan, SheetCellValue } from './types';
-
-const displayLimit = 200;
 
 /** Keep UI selections attached to exact business names when the union schema changes. */
 export interface SheetBatchRecordOptions extends Omit<
@@ -11,6 +9,16 @@ export interface SheetBatchRecordOptions extends Omit<
 > {
   readonly keyColumns: readonly string[];
   readonly requiredColumns: readonly string[];
+}
+
+export function missingSheetBatchRecordColumns(
+  columns: readonly string[],
+  options: SheetBatchRecordOptions,
+): string[] {
+  const availableColumns = new Set(columns);
+  return [...new Set([...options.keyColumns, ...options.requiredColumns])].filter(
+    (column) => !availableColumns.has(column),
+  );
 }
 
 export function mapSheetBatchRecordOptions(
@@ -35,6 +43,7 @@ export interface SheetBatchRecordFinding {
   readonly label: string;
   readonly description: string;
   readonly sourceLocation: string;
+  readonly firstSourceLocation?: string;
   readonly columnName: string;
 }
 
@@ -45,6 +54,20 @@ export interface SheetBatchRecordReport {
   /** Findings returned by the shared checker; its message reports the full count. */
   readonly returnedFindingCount: number;
   readonly displayLimit: number;
+}
+
+/** Never silently weaken a composite key or drop required fields after a source changes. */
+export function checkSelectedSheetBatchRecords(
+  plan: SheetBatchPlan,
+  options: SheetBatchRecordOptions,
+): { missingColumns: string[]; report?: SheetBatchRecordReport } {
+  const missingColumns = missingSheetBatchRecordColumns(plan.columns, options);
+  if (missingColumns.length || (!options.keyColumns.length && !options.requiredColumns.length))
+    return { missingColumns };
+  return {
+    missingColumns,
+    report: analyzeSheetBatchRecords(plan, mapSheetBatchRecordOptions(plan.columns, options)),
+  };
 }
 
 function cellType(value: SheetCellValue): CellType {
@@ -113,11 +136,8 @@ export function analyzeSheetBatchRecords(
     cellTypes: values.map((row) => row.map(cellType)),
     rowScope: 'all',
   };
-  const prepared = checkRecords.prepare(selection, { duplicates: options });
-  if (prepared.plan.type !== 'report') throw new TypeError('批量记录检查未返回只读结果。');
-
-  const findings = prepared.plan.findings ?? [];
-  const mappedFindings = findings.map((finding) => {
+  const prepared = inspectRecords(selection, options, 'batch');
+  const mappedFindings = prepared.details.map(({ finding, firstRow }) => {
     const dataRowIndex = finding.row - 1;
     const isHeader = dataRowIndex < 0;
     const columnName = plan.columns[finding.column] ?? `第 ${finding.column + 1} 列`;
@@ -127,15 +147,18 @@ export function analyzeSheetBatchRecords(
       label: `${finding.label} · ${columnName}`,
       description: `${finding.description}${isHeader ? '该结果来自合并输出列名行。' : ''}`,
       sourceLocation: origin,
+      ...(firstRow !== undefined
+        ? { firstSourceLocation: sourceLocation(plan, firstRow - 1) }
+        : {}),
       columnName,
     };
   });
 
   return {
     summary: prepared.summary,
-    message: prepared.plan.message,
+    message: prepared.message,
     findings: mappedFindings,
     returnedFindingCount: mappedFindings.length,
-    displayLimit,
+    displayLimit: recordFindingLimit,
   };
 }

@@ -109,6 +109,7 @@ function canonical(
   packageAliases?: ReadonlyMap<Attr, string>,
   emptySnapshotProofs?: EmptySnapshotProofs,
   inertTaskpaneNodes?: ReadonlySet<Element>,
+  defaultZoomNodes?: ReadonlySet<Element>,
 ): unknown {
   if (node.nodeType === 3) return node.nodeValue;
   if (node.nodeType !== 1) unsupported();
@@ -144,7 +145,12 @@ function canonical(
   const emptySnapshot = emptySnapshotProofs?.get(element);
   for (let i = 0; i < element.childNodes.length; i += 1) {
     const child = element.childNodes.item(i)!;
-    if (child === emptySnapshot || inertTaskpaneNodes?.has(child as Element)) continue;
+    if (
+      child === emptySnapshot ||
+      inertTaskpaneNodes?.has(child as Element) ||
+      defaultZoomNodes?.has(child as Element)
+    )
+      continue;
     if (
       child.nodeType === 3 &&
       !is(element, word, 't') &&
@@ -174,6 +180,7 @@ function canonical(
           packageAliases,
           emptySnapshotProofs,
           inertTaskpaneNodes,
+          defaultZoomNodes,
         ) as unknown[];
         if (!(value[2] as unknown[]).length && !(value[3] as unknown[]).length) continue;
       }
@@ -186,6 +193,7 @@ function canonical(
         packageAliases,
         emptySnapshotProofs,
         inertTaskpaneNodes,
+        defaultZoomNodes,
       ),
     );
   }
@@ -210,6 +218,51 @@ function plainElementChildren(node: Element): Element[] | undefined {
     else if (child.nodeType !== 3 || child.nodeValue?.trim()) return undefined;
   }
   return children;
+}
+
+/** Word may serialize the omitted default zoom as this exact empty setting.
+ * Prove its package location and complete shape before omitting only that node
+ * from fingerprints. Keep the original DOM and every write payload unchanged.
+ */
+function packageDefaultZoomNodes(root: Element): ReadonlySet<Element> {
+  const omit = new Set<Element>();
+  if (!is(root, packageNs, 'package')) return omit;
+  const parts = plainElementChildren(root)?.filter(
+    (node) =>
+      is(node, packageNs, 'part') &&
+      node.getAttributeNS(packageNs, 'name') === '/word/settings.xml',
+  );
+  if (parts?.length !== 1) return omit;
+  const part = parts[0]!;
+  if (
+    part.getAttributeNS(packageNs, 'contentType') !==
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml'
+  )
+    return omit;
+  const data = plainElementChildren(part);
+  if (data?.length !== 1 || !is(data[0]!, packageNs, 'xmlData')) return omit;
+  const roots = plainElementChildren(data[0]!);
+  if (roots?.length !== 1 || !is(roots[0]!, word, 'settings')) return omit;
+  const settings = roots[0]!;
+  const zooms = plainElementChildren(settings)?.filter((node) => is(node, word, 'zoom'));
+  if (zooms?.length !== 1 || settings.getElementsByTagNameNS(word, 'zoom').length !== 1)
+    return omit;
+  const zoom = zooms[0]!;
+  const attributes = Array.from(zoom.attributes).filter(
+    (attribute) => attribute.namespaceURI !== xmlns,
+  );
+  const percent = attributes[0];
+  if (
+    attributes.length !== 1 ||
+    !percent ||
+    percent.namespaceURI !== word ||
+    percent.localName !== 'percent' ||
+    percent.value !== '100' ||
+    zoom.childNodes.length !== 0
+  )
+    return omit;
+  omit.add(zoom);
+  return omit;
 }
 
 /** Normalize only proven settings-session records in fingerprints, never in the DOM.
@@ -481,6 +534,7 @@ export function fingerprintHeadingContext(xml: string): string {
       aliases,
       emptySnapshotProofs,
       inertTaskpaneNodes,
+      packageDefaultZoomNodes(document.documentElement),
     ),
   );
 }
@@ -1135,6 +1189,7 @@ function parse(
   }
   reportStage?.('fingerprint');
   const sessionValues = packageSessionValues(root);
+  const defaultZoomNodes = packageDefaultZoomNodes(root);
   const support = [...parts]
     .filter(
       ([name, node]) =>
@@ -1145,7 +1200,15 @@ function parse(
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([name, node]) => [
       name === extensionPartName ? canonicalWebextensionPart : name,
-      canonical(node, false, sessionValues, aliases, emptySnapshotProofs, inertTaskpaneNodes),
+      canonical(
+        node,
+        false,
+        sessionValues,
+        aliases,
+        emptySnapshotProofs,
+        inertTaskpaneNodes,
+        defaultZoomNodes,
+      ),
     ]);
   const styleSupport = [...referenced].sort().map((id) => [id, canonical(definitions.get(id)!)]);
   const defaults = direct(styles!, word, 'docDefaults').map((node) => canonical(node));

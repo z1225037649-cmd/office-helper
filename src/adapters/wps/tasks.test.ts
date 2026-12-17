@@ -1,14 +1,22 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRuntime } from '../../app/runtime';
-import type { CellValue, ExtendedActionPlan, NoticeFields } from '../../core/contracts';
+import type {
+  CellValue,
+  ChangeReceipt,
+  ExtendedActionPlan,
+  NoticeFields,
+  SelectionReadOptions,
+} from '../../core/contracts';
 import { noticeText } from '../../core/extended-actions';
 import { autofitColumns, emphasizeHeader } from '../../features/sheet-layout/feature';
 import { WpsAdapter } from './adapter';
 import { withWpsPrintPreview } from './print-preview';
-import { readWpsPrintDiagnostic } from './tasks';
+import { etCells, etPdf } from './sheet-pdf-clipping.test-support';
+import { readWpsPrintDiagnostic, WpsTasks } from './tasks';
 import type {
   WpsApplication,
   WpsDocument,
+  WpsFileSystem,
   WpsPageSetup,
   WpsRange,
   WpsSelection,
@@ -167,6 +175,63 @@ function sheetFixture() {
   return { state, app, book, sheet, range, page, host, preview, printPreview };
 }
 
+function sheetTaskFixture() {
+  const f = sheetFixture();
+  const invalidateText = vi.fn();
+  const documentId = (app: WpsApplication) =>
+    app.ActiveWorkbook!.FullName || app.ActiveWorkbook!.Name;
+  const readSelection = async (options?: SelectionReadOptions) => ({
+    ...(await f.host.readSelection(options)),
+    documentId: documentId(f.app),
+  });
+  const tasks = new WpsTasks({
+    kind: 'sheet',
+    application: () => f.app,
+    documentId,
+    readSelection,
+    invalidateText,
+  });
+  const preview = () => readSelection({ includeSheetLayout: true });
+  return { ...f, tasks, invalidateText, preview };
+}
+
+const wrapPreservationMessage =
+  '当前 WPS 的行高模式无法可靠保留与恢复，助手未执行本次自动换行或恢复。请使用 WPS 原生自动换行或撤销，并核对行高。';
+
+async function retainedWrapFixture() {
+  const f = sheetTaskFixture();
+  const before = await f.preview();
+  const beforeRows = f.state.heights.map((height, r) => ({
+    height,
+    hidden: f.state.hidden[r]!,
+  }));
+  f.state.wraps = f.state.wraps.map((row) => row.map(() => true));
+  f.state.heights = [60, 60, 60];
+  const after = await f.preview();
+  const receipt: ChangeReceipt = {
+    token: 'wps-task:retained-wrap',
+    message: '历史换行凭据',
+    canUndo: true,
+    outcome: 'completed',
+  };
+  // A receipt created by the old implementation can outlive a capability guard.
+  // Construct its confirmed state without executing the unsafe WrapText setter.
+  const change = {
+    token: receipt.token,
+    documentId: before.documentId,
+    range: f.range,
+    address: f.range.Address,
+    values: structuredClone(before.values),
+    before: before.sheetLayout,
+    after: after.sheetLayout,
+    type: 'sheet.wrap',
+    beforeRows,
+    afterRows: f.state.heights.map((height, r) => ({ height, hidden: f.state.hidden[r]! })),
+  };
+  Reflect.set(f.tasks, 'change', change);
+  return { ...f, receipt, change };
+}
+
 function files(app: WpsApplication) {
   const data = new Map<string, string>([['C:\\work\\费用.xlsx', 'PK\u0003\u0004source']]);
   const folders = new Set(['C:\\out', 'C:\\work']);
@@ -289,65 +354,121 @@ function textFixture() {
 }
 
 describe('WPS 扩展格式和逐属性安全恢复', () => {
-  it('换行恢复在逐格恢复之后读回原可见行高，不写入隐藏行行高', async () => {
-    const f = sheetFixture();
-    f.state.hidden[1] = true;
-    f.state.heights[1] = 0;
-    f.state.autoHeight = true;
-    const before = [...f.state.heights];
-    const receipt = await f.host.apply({ type: 'sheet.wrap' }, await f.preview());
-    expect(f.state.heights).toEqual([60, 0, 60]);
-    f.state.writes = [];
-    await f.host.undo(receipt);
-    expect(f.state.heights).toEqual(before);
-    expect(f.state.hidden).toEqual([false, true, false]);
-    expect(f.state.writes).not.toContain('height:2');
-    expect(f.state.writes.slice(-2)).toEqual(['height:1', 'height:3']);
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
-  it.each(['height', 'unchanged-height', 'hidden'] as const)(
-    '换行恢复前发现 %s 后续编辑，整次恢复零写入',
-    async (what) => {
-      const f = sheetFixture();
-      f.state.autoHeight = what !== 'unchanged-height';
-      const receipt = await f.host.apply({ type: 'sheet.wrap' }, await f.preview());
-      if (what === 'hidden') f.state.hidden[2] = true;
-      else f.state.heights[2] = 42;
-      f.state.writes = [];
-      await expect(f.host.undo(receipt)).rejects.toMatchObject({ code: 'STALE_SELECTION' });
-      expect(f.state.writes).toEqual([]);
-    },
-  );
-
-  it.each(['missing-height', 'missing-hidden', 'mixed-height', 'invalid-height'] as const)(
-    '换行执行缺少可靠逐行快照 %s 时零写入',
-    async (what) => {
-      const f = sheetFixture();
-      const readRange = f.sheet.Range!;
-      f.sheet.Range = (address) => {
-        const row = readRange(address);
-        if (!/^A\d+$/u.test(address)) return row;
-        if (what === 'missing-hidden') return { ...row, EntireRow: undefined };
-        return {
-          ...row,
-          RowHeight: what === 'missing-height' ? undefined : what === 'mixed-height' ? null : NaN,
-        } as WpsSelection;
-      };
-      await expect(f.host.apply({ type: 'sheet.wrap' }, await f.preview())).rejects.toMatchObject({
+  it.each(['standard', 'mixed', 'hidden', 'all-hidden', 'already-wrapped'] as const)(
+    '行高模式无法保持时 %s 选区在清凭据及首写前拒绝换行',
+    async (mode) => {
+      const f = sheetTaskFixture();
+      if (mode === 'standard' || mode === 'already-wrapped') f.state.heights = [15, 15, 15];
+      if (mode === 'hidden') {
+        f.state.hidden[1] = true;
+        f.state.heights[1] = 0;
+      }
+      if (mode === 'all-hidden') {
+        f.state.hidden = [true, true, true];
+        f.state.heights = [0, 0, 0];
+      }
+      if (mode === 'already-wrapped')
+        f.state.wraps = f.state.wraps.map((row) => row.map(() => true));
+      f.state.autoHeight = true;
+      f.state.failWrap = true;
+      const before = await f.preview();
+      const heights = [...f.state.heights];
+      const hidden = [...f.state.hidden];
+      const clear = vi.spyOn(f.tasks, 'clear');
+      await expect(f.tasks.apply({ type: 'sheet.wrap' }, before)).rejects.toMatchObject({
         code: 'UNAVAILABLE',
+        message: wrapPreservationMessage,
       });
       expect(f.state.writes).toEqual([]);
+      expect(clear).not.toHaveBeenCalled();
+      expect(f.invalidateText).not.toHaveBeenCalled();
+      expect(await f.preview()).toEqual(before);
+      expect(f.state.heights).toEqual(heights);
+      expect(f.state.hidden).toEqual(hidden);
+      expect(f.range.Columns!.AutoFit).not.toHaveBeenCalled();
+      expect(f.sheet.Range).not.toHaveBeenCalledWith(expect.stringMatching(/^A\d+$/u));
     },
   );
 
-  it('行高写回被宿主忽略时不报告恢复成功，且凭证失效', async () => {
-    const f = sheetFixture();
-    f.state.autoHeight = true;
-    const receipt = await f.host.apply({ type: 'sheet.wrap' }, await f.preview());
-    f.state.ignoreHeight = true;
-    await expect(f.host.undo(receipt)).rejects.toMatchObject({ code: 'INVALID_PLAN' });
-    await expect(f.host.undo(receipt)).rejects.toMatchObject({ code: 'EXPIRED_TASK' });
-  });
+  it.each(['DEV', 'production'] as const)(
+    '%s 换行拒绝使用固定文案且不泄露来源或内容',
+    async (mode) => {
+      vi.stubEnv('DEV', mode === 'DEV');
+      const f = sheetTaskFixture();
+      f.book.FullName = 'C:\\private\\SOURCE_SECRET.xlsx';
+      f.state.values[1]![0] = 'CELL_SECRET';
+      const failure = await f.tasks
+        .apply({ type: 'sheet.wrap' }, await f.preview())
+        .catch((error: unknown) => error);
+      expect(failure).toMatchObject({ code: 'UNAVAILABLE', message: wrapPreservationMessage });
+      expect(JSON.stringify(failure)).not.toMatch(/private|SOURCE_SECRET|CELL_SECRET/u);
+      expect(f.state.writes).toEqual([]);
+      expect(f.invalidateText).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['resized', 'same-numeric-height', 'hidden', 'all-hidden'] as const)(
+    '匹配的历史换行凭据 %s 仍在恢复首写前拒绝并保留',
+    async (mode) => {
+      const f = await retainedWrapFixture();
+      if (mode === 'same-numeric-height') {
+        f.state.heights = f.change.beforeRows.map((row) => row.height);
+        f.change.afterRows = structuredClone(f.change.beforeRows);
+      }
+      if (mode === 'hidden' || mode === 'all-hidden') {
+        f.state.hidden = mode === 'all-hidden' ? [true, true, true] : [false, true, false];
+        for (let r = 0; r < f.state.hidden.length; r++) {
+          if (!f.state.hidden[r]) continue;
+          f.state.heights[r] = 0;
+          f.change.beforeRows[r] = { height: 0, hidden: true };
+          f.change.afterRows[r] = { height: 0, hidden: true };
+        }
+      }
+      const before = await f.preview();
+      const heights = [...f.state.heights];
+      const hidden = [...f.state.hidden];
+      const clear = vi.spyOn(f.tasks, 'clear');
+      for (let attempt = 0; attempt < 2; attempt++) {
+        await expect(f.tasks.undo(f.receipt)).rejects.toMatchObject({
+          code: 'UNAVAILABLE',
+          message: wrapPreservationMessage,
+        });
+        expect(Reflect.get(f.tasks, 'change')).toBe(f.change);
+      }
+      expect(f.state.writes).toEqual([]);
+      expect(clear).not.toHaveBeenCalled();
+      expect(f.invalidateText).not.toHaveBeenCalled();
+      expect(await f.preview()).toEqual(before);
+      expect(f.state.heights).toEqual(heights);
+      expect(f.state.hidden).toEqual(hidden);
+      expect(f.sheet.Range).not.toHaveBeenCalledWith(expect.stringMatching(/^A\d+$/u));
+    },
+  );
+
+  it.each(['token', 'document', 'ownership', 'sheet', 'values', 'address'] as const)(
+    '历史换行凭据仍先核对 %s 并零写入',
+    async (what) => {
+      const f = await retainedWrapFixture();
+      if (what === 'token') f.receipt.token = 'wps-task:another-receipt';
+      if (what === 'document') f.book.FullName = 'C:\\work\\other.xlsx';
+      if (what === 'ownership')
+        f.sheet.Parent = { Name: 'other.xlsx', FullName: 'C:\\work\\other.xlsx' };
+      if (what === 'sheet') f.app.ActiveSheet = { Name: '另一工作表' };
+      if (what === 'values') f.state.values[1]![1] = 999;
+      if (what === 'address') f.range.Address = '$F$2:$G$4';
+      const clear = vi.spyOn(f.tasks, 'clear');
+      await expect(f.tasks.undo(f.receipt)).rejects.toMatchObject({
+        code: what === 'token' ? 'EXPIRED_TASK' : 'STALE_SELECTION',
+      });
+      expect(f.state.writes).toEqual([]);
+      expect(clear).not.toHaveBeenCalled();
+      expect(Reflect.get(f.tasks, 'change')).toBe(f.change);
+    },
+  );
 
   it('版式和打印状态只按需读取，原始混合格式逐列逐格保存', async () => {
     const { host, preview, printPreview } = sheetFixture();
@@ -412,7 +533,7 @@ describe('WPS 扩展格式和逐属性安全恢复', () => {
     expect(f.state.writes).toEqual([]);
   });
 
-  it.each(['sheet.autofit', 'sheet.wrap', 'sheet.header'] as const)(
+  it.each(['sheet.autofit', 'sheet.header'] as const)(
     '%s 执行并恢复原属性，保留其他属性后续修改',
     async (type) => {
       const f = sheetFixture();
@@ -428,30 +549,137 @@ describe('WPS 扩展格式和逐属性安全恢复', () => {
         expect(f.state.bold).toEqual([true, true]);
       } else {
         expect(f.state.widths).toEqual([29, 18]);
-        expect(type === 'sheet.wrap' ? f.state.wraps : f.state.bold).toEqual(
-          type === 'sheet.wrap' ? before.sheetLayout!.wrapText : before.sheetLayout!.headerBold,
-        );
+        expect(f.state.bold).toEqual(before.sheetLayout!.headerBold);
       }
       expect(f.state.values).toEqual(before.values);
       await expect(f.host.undo(receipt)).rejects.toMatchObject({ code: 'EXPIRED_TASK' });
     },
   );
 
+  it.each(['sheet.autofit', 'sheet.header', 'sheet.print'] as const)(
+    '%s 恢复时读取原值期间切换工作簿，必须在首写前拒绝且可回原簿重试',
+    async (type) => {
+      const f = sheetFixture();
+      const before = type === 'sheet.print' ? await f.printPreview() : await f.preview();
+      const receipt = await f.host.apply({ type }, before);
+      const applied = { ...f.page };
+      f.state.writes = [];
+      vi.spyOn(f.range, 'Value2', 'get').mockImplementationOnce(() => {
+        f.app.ActiveWorkbook = { ...f.book, FullName: 'C:\\other\\费用.xlsx' };
+        return structuredClone(f.state.values);
+      });
+      const error = await f.host.undo(receipt).catch((cause: unknown) => cause);
+      expect({ writes: f.state.writes, page: f.page }).toEqual({ writes: [], page: applied });
+      expect(error).toMatchObject({ code: 'STALE_SELECTION' });
+      f.app.ActiveWorkbook = f.book;
+      await f.host.undo(receipt);
+      expect(await (type === 'sheet.print' ? f.printPreview() : f.preview())).toEqual(before);
+    },
+  );
+
+  it.each(['sheet', 'address', 'parent', 'rows', 'protected'] as const)(
+    '恢复读取原值时 %s 发生变化，不写入原范围',
+    async (what) => {
+      const f = sheetFixture();
+      const receipt = await f.host.apply({ type: 'sheet.header' }, await f.preview());
+      f.state.writes = [];
+      vi.spyOn(f.range, 'Value2', 'get').mockImplementationOnce(() => {
+        if (what === 'sheet') f.app.ActiveSheet = { ...f.sheet, Name: '其他' };
+        if (what === 'address') f.range.Address = '$F$2:$G$4';
+        if (what === 'parent') f.range.Parent = { ...f.sheet, Name: '其他' };
+        if (what === 'rows') f.range.Rows!.Count = 2;
+        if (what === 'protected') f.sheet.ProtectContents = true;
+        return structuredClone(f.state.values);
+      });
+      const error = await f.host.undo(receipt).catch((cause: unknown) => cause);
+      expect(f.state.writes).toEqual([]);
+      expect(error).toMatchObject({ code: 'STALE_SELECTION' });
+    },
+  );
+
+  it('恢复读取页面设置时切换窗口，保留本次设置与可重试凭据', async () => {
+    const f = sheetFixture();
+    const before = await f.printPreview();
+    const receipt = await f.host.apply({ type: 'sheet.print' }, before);
+    const applied = { ...f.page };
+    let tall = f.page.FitToPagesTall;
+    Object.defineProperty(f.page, 'FitToPagesTall', {
+      configurable: true,
+      get() {
+        f.app.ActiveWindow = { Hwnd: 12 };
+        return tall;
+      },
+      set(value) {
+        tall = value;
+      },
+    });
+    const error = await f.host.undo(receipt).catch((cause: unknown) => cause);
+    expect(f.page).toEqual(applied);
+    expect(error).toMatchObject({ code: 'STALE_SELECTION' });
+    Object.defineProperty(f.page, 'FitToPagesTall', { value: tall, writable: true });
+    f.app.ActiveWindow = { Hwnd: 9 };
+    await f.host.undo(receipt);
+    expect(await f.printPreview()).toEqual(before);
+  });
+
+  it.each(['sheet', 'book', 'selection'] as const)(
+    '执行前检查自适应能力时 %s 改变，拒绝写入',
+    async (what) => {
+      const f = sheetFixture();
+      const before = await f.preview();
+      const fit = f.range.Columns!.AutoFit;
+      Object.defineProperty(f.range.Columns!, 'AutoFit', {
+        get() {
+          if (what === 'book')
+            f.app.ActiveWorkbook = { ...f.book, FullName: 'C:\\other\\费用.xlsx' };
+          if (what === 'sheet') f.app.ActiveSheet = { ...f.sheet, Name: '其他' };
+          if (what === 'selection') f.app.Selection = { ...f.range, Address: '$F$2:$G$4' };
+          return fit;
+        },
+      });
+      const error = await f.host
+        .apply({ type: 'sheet.autofit' }, before)
+        .catch((cause: unknown) => cause);
+      expect(f.state.writes).toEqual([]);
+      expect(error).toMatchObject({ code: 'STALE_SELECTION' });
+    },
+  );
+
+  it('列宽自适应只调用执行前核对过的列对象和方法', async () => {
+    const f = sheetFixture();
+    const before = await f.preview();
+    const columns = f.range.Columns!;
+    const fit = columns.AutoFit!;
+    const other = { Count: 2, AutoFit: vi.fn() };
+    const checked = vi.fn(function (this: typeof columns) {
+      expect(this).toBe(columns);
+      fit();
+    });
+    Object.defineProperty(columns, 'AutoFit', {
+      get() {
+        f.range.Columns = other;
+        return checked;
+      },
+    });
+    const receipt = await f.host.apply({ type: 'sheet.autofit' }, before);
+    expect(other.AutoFit).not.toHaveBeenCalled();
+    expect(checked).toHaveBeenCalledOnce();
+    expect(f.state.widths).toEqual([20, 18]);
+    await f.host.undo(receipt);
+    expect(f.state.widths).toEqual([10, 18]);
+  });
+
   it('恢复不写入本次原本未改变的列、单元格或表头', async () => {
-    for (const type of ['sheet.autofit', 'sheet.wrap', 'sheet.header'] as const) {
+    for (const type of ['sheet.autofit', 'sheet.header'] as const) {
       const f = sheetFixture();
       const receipt = await f.host.apply({ type }, await f.preview());
       if (type === 'sheet.autofit') f.state.widths[1] = 31;
-      else if (type === 'sheet.wrap') f.state.wraps[0]![1] = false;
       else f.state.bold[1] = false;
       f.state.writes = [];
       await f.host.undo(receipt);
       if (type === 'sheet.autofit') {
         expect(f.state.widths).toEqual([10, 31]);
         expect(f.state.writes).toEqual(['width:1']);
-      } else if (type === 'sheet.wrap') {
-        expect(f.state.wraps[0]![1]).toBe(false);
-        expect(f.state.writes).not.toContain('wrap:1:2');
       } else {
         expect(f.state.bold).toEqual([false, false]);
         expect(f.state.writes).toEqual(['bold:1:1']);
@@ -459,13 +687,12 @@ describe('WPS 扩展格式和逐属性安全恢复', () => {
     }
   });
 
-  it.each(['sheet.autofit', 'sheet.wrap', 'sheet.header'] as const)(
+  it.each(['sheet.autofit', 'sheet.header'] as const)(
     '%s 恢复前发现目标属性冲突则零写入',
     async (type) => {
       const f = sheetFixture();
       const receipt = await f.host.apply({ type }, await f.preview());
       if (type === 'sheet.autofit') f.state.widths[0] = 25;
-      else if (type === 'sheet.wrap') f.state.wraps[1]![1] = false;
       else f.state.bold[0] = false;
       f.state.writes = [];
       await expect(f.host.undo(receipt)).rejects.toMatchObject({ code: 'STALE_SELECTION' });
@@ -522,16 +749,23 @@ describe('WPS 扩展格式和逐属性安全恢复', () => {
     expect(f.state.writes).toEqual([]);
   });
 
-  it.each(['partial', 'ignored'] as const)('原生 %s 写入不发成功凭证，旧凭证失效', async (mode) => {
-    const f = sheetFixture();
-    const old = await f.host.apply({ type: 'sheet.autofit' }, await f.preview());
-    f.state.failWrap = mode === 'partial';
-    f.state.ignoreWrap = mode === 'ignored';
-    await expect(f.host.apply({ type: 'sheet.wrap' }, await f.preview())).rejects.toMatchObject({
-      code: 'INVALID_PLAN',
-    });
-    await expect(f.host.undo(old)).rejects.toMatchObject({ code: 'EXPIRED_TASK' });
-  });
+  it.each(['partial', 'ignored'] as const)(
+    '原生 %s 换行写入不会触发，拒绝后旧列宽凭证仍可恢复',
+    async (mode) => {
+      const f = sheetFixture();
+      const old = await f.host.apply({ type: 'sheet.autofit' }, await f.preview());
+      f.state.failWrap = mode === 'partial';
+      f.state.ignoreWrap = mode === 'ignored';
+      f.state.writes = [];
+      await expect(f.host.apply({ type: 'sheet.wrap' }, await f.preview())).rejects.toMatchObject({
+        code: 'UNAVAILABLE',
+        message: wrapPreservationMessage,
+      });
+      expect(f.state.writes).toEqual([]);
+      await f.host.undo(old);
+      expect(f.state.widths).toEqual([10, 18]);
+    },
+  );
 
   it('普通读取保留非有限数值；格式写入另行拒绝', async () => {
     const f = sheetFixture();
@@ -734,11 +968,13 @@ describe('WPS 页面设置与原生打印预览指引', () => {
     expect(read).toHaveBeenCalledWith({ includePrintSettings: true });
     expect(task.changesDocument).toBe(true);
     expect(f.page).toEqual(original);
-    expect(await runner.execute(task.id)).toMatchObject({
+    const result = await runner.execute(task.id);
+    expect(result).toMatchObject({
       outcome: 'completed',
       canUndo: true,
       message: expect.stringContaining('Ctrl+P'),
     });
+    expect(result.message).toContain('末字');
     expect(f.page).toEqual({
       PrintArea: '$B$2:$C$4',
       Orientation: 2,
@@ -1216,6 +1452,294 @@ describe('WPS 打印失败的有界脱敏诊断', () => {
 });
 
 describe('WPS 保存副本、PDF与opaque结果动作', () => {
+  it.each(['应用', '文件系统', '工作簿'] as const)(
+    '指定目录另存时%s返回新包装器，区分连接与选区变化并指引手动保存',
+    async (connection) => {
+      const f = sheetFixture();
+      const v = files(f.app);
+      const save = vi.fn();
+      f.book.SaveCopyAs = save;
+      const host = new WpsAdapter('sheet', () =>
+        connection === '应用' ? new Proxy(f.app, {}) : f.app,
+      );
+      if (connection === '文件系统')
+        Object.defineProperty(f.app, 'FileSystem', { get: () => new Proxy(v.fs, {}) });
+      if (connection === '工作簿')
+        Object.defineProperty(f.app, 'ActiveWorkbook', { get: () => new Proxy(f.book, {}) });
+      const { runner } = createRuntime(host);
+      const task = await runner.prepare('document.saveCopy', {
+        fileName: '副本.xlsx',
+        folder: 'C:\\out',
+      });
+      const error = await runner.execute(task.id).catch((reason: Error) => reason);
+      expect(error).toMatchObject({
+        code: 'STALE_SELECTION',
+        message: expect.stringContaining(`核对保存位置前，无法确认${connection}连接`),
+      });
+      expect(error.message).toContain('另存为／保存副本');
+      expect(error.message).not.toMatch(/费用|C:\\|范围或内容已改变/u);
+      expect(v.fs.Exists).not.toHaveBeenCalled();
+      expect(save).not.toHaveBeenCalled();
+      expect(v.data.size).toBe(1);
+      expect(runner.history).toHaveLength(0);
+    },
+  );
+
+  it.each(['selection', 'activeSheet', 'document'] as const)(
+    '导出 %s 时文件系统连接变化，提示核对对应的原生 PDF 范围',
+    async (scope) => {
+      const f = pdfFixture();
+      const partial = vi.fn();
+      f.sheet.ExportAsFixedFormat = partial;
+      (f.range as WpsSelection & WpsSheetPdfSource).ExportAsFixedFormat = partial;
+      Object.defineProperty(f.app, 'FileSystem', { get: () => new Proxy(f.fs, {}) });
+      const plan = {
+        type: 'document.exportPdf',
+        fileName: '输出.pdf',
+        folder: 'C:\\out',
+        scope,
+      } as const;
+      const error = await f.host
+        .apply(plan, await f.host.readSelection())
+        .catch((reason: Error) => reason);
+      expect(error).toMatchObject({ code: 'STALE_SELECTION' });
+      expect(error.message).toContain('无法确认文件系统连接');
+      expect(error.message).toContain('输出为 PDF');
+      expect(error.message).toContain(
+        { selection: '仅当前选区', activeSheet: '仅当前工作表', document: '整个工作簿' }[scope],
+      );
+      expect(f.show).not.toHaveBeenCalled();
+      expect(f.exportPdf).not.toHaveBeenCalled();
+      expect(partial).not.toHaveBeenCalled();
+      expect(f.data.size).toBe(1);
+    },
+  );
+
+  it('整簿 PDF 在取得导出对象时切簿，不能用当前原稿的检查结果放行另一工作簿', async () => {
+    const f = pdfFixture();
+    const expected = await f.host.readSelection();
+    const other = pdfFixture();
+    other.book.FullName = 'C:\\work\\另一份.xlsx';
+    const tasks = new WpsTasks({
+      kind: 'sheet',
+      application: () => f.app,
+      documentId: () => expected.documentId,
+      readSelection: async () => expected,
+      invalidateText: vi.fn(),
+    });
+    let first = true;
+    Object.defineProperty(f.app, 'ActiveWorkbook', {
+      get() {
+        if (!first) return f.book;
+        first = false;
+        return other.book;
+      },
+    });
+    await expect(
+      tasks.apply({ type: 'document.exportPdf', fileName: '输出.pdf' }, expected),
+    ).rejects.toMatchObject({ code: 'STALE_SELECTION' });
+    expect(f.show).not.toHaveBeenCalled();
+    expect(other.exportPdf).not.toHaveBeenCalled();
+    expect(f.exportPdf).not.toHaveBeenCalled();
+  });
+
+  it('稳定原稿调用已捕获的方法和receiver，不访问函数自己的call属性', async () => {
+    const f = sheetFixture();
+    const v = files(f.app);
+    const receivers: WpsWorkbook[] = [];
+    const save = function (this: WpsWorkbook, path: string) {
+      receivers.push(this);
+      v.data.set(path, 'PK\u0003\u0004copy');
+    };
+    const ownCall = vi.fn(() => {
+      throw new Error('do not inspect native function.call');
+    });
+    Object.defineProperty(save, 'call', { get: ownCall });
+    f.book.SaveCopyAs = save;
+    const receipt = await f.host.apply(
+      { type: 'document.saveCopy', fileName: '副本.xlsx', folder: 'C:\\out' },
+      await f.host.readSelection(),
+    );
+    expect(receipt.outcome).toBe('completed');
+    expect(receivers).toEqual([f.book]);
+    expect(ownCall).not.toHaveBeenCalled();
+  });
+
+  it('最后Exists期间活动工作簿被同路径对象替换时，不能调用替代SaveCopyAs或报告完成', async () => {
+    const f = sheetFixture();
+    const v = files(f.app);
+    const originalSave = vi.fn();
+    const replacementSave = vi.fn((path: string) => v.data.set(path, 'PK\u0003\u0004other'));
+    f.book.SaveCopyAs = originalSave;
+    const replacement: WpsWorkbook = { ...f.book, SaveCopyAs: replacementSave };
+    const exists = v.fs.Exists.getMockImplementation()!;
+    let targetChecks = 0;
+    v.fs.Exists.mockImplementation((path) => {
+      if (path === 'C:\\out\\副本.xlsx' && ++targetChecks === 2) f.app.ActiveWorkbook = replacement;
+      return exists(path);
+    });
+    await expect(
+      f.host.apply(
+        { type: 'document.saveCopy', fileName: '副本.xlsx', folder: 'C:\\out' },
+        await f.host.readSelection(),
+      ),
+    ).rejects.toMatchObject({
+      code: 'STALE_SELECTION',
+      message: expect.stringContaining('复查目标文件时，无法确认工作簿连接'),
+    });
+    expect(originalSave).not.toHaveBeenCalled();
+    expect(replacementSave).not.toHaveBeenCalled();
+    expect(v.data.has('C:\\out\\副本.xlsx')).toBe(false);
+  });
+
+  it('最后Exists期间文字原稿被同路径对象替换时，不能调用替代Export或报告完成', async () => {
+    const f = textFixture();
+    const v = files(f.app);
+    const originalExport = vi.fn();
+    const replacementExport = vi.fn((path: string) => v.data.set(path, '%PDF-1.7\nother\n%%EOF'));
+    f.source.ExportAsFixedFormat = originalExport;
+    const replacement: WpsDocument = { ...f.source, ExportAsFixedFormat: replacementExport };
+    const exists = v.fs.Exists.getMockImplementation()!;
+    let targetChecks = 0;
+    v.fs.Exists.mockImplementation((path) => {
+      if (path === 'C:\\out\\输出.pdf' && ++targetChecks === 2) f.app.ActiveDocument = replacement;
+      return exists(path);
+    });
+    await expect(
+      f.host.apply(
+        { type: 'document.exportPdf', fileName: '输出.pdf', folder: 'C:\\out' },
+        await f.host.readSelection(),
+      ),
+    ).rejects.toMatchObject({
+      code: 'STALE_SELECTION',
+      message: expect.stringContaining('复查目标文件时，无法确认文档连接'),
+    });
+    expect(originalExport).not.toHaveBeenCalled();
+    expect(replacementExport).not.toHaveBeenCalled();
+    expect(v.data.has('C:\\out\\输出.pdf')).toBe(false);
+  });
+
+  it('读取副本保存方法时目标文件出现，保留新文件并拒绝调用保存方法', async () => {
+    const f = sheetFixture();
+    const v = files(f.app);
+    const target = 'C:\\out\\副本.xlsx';
+    const save = vi.fn((path: string) => v.data.set(path, 'PK\u0003\u0004copy'));
+    Object.defineProperty(f.book, 'SaveCopyAs', {
+      get: () => {
+        if (v.fs.Exists.mock.calls.some(([path]) => path === target))
+          v.data.set(target, '已有文件');
+        return save;
+      },
+    });
+    await expect(
+      f.host.apply(
+        { type: 'document.saveCopy', fileName: '副本.xlsx', folder: 'C:\\out' },
+        await f.host.readSelection(),
+      ),
+    ).rejects.toMatchObject({ code: 'INVALID_PLAN' });
+    expect(save).not.toHaveBeenCalled();
+    expect(v.data.get(target)).toBe('已有文件');
+  });
+
+  it('读取实际SaveCopyAs方法时同路径替换源对象，最终守卫必须先于方法调用', async () => {
+    const f = sheetFixture();
+    const v = files(f.app);
+    const save = vi.fn((path: string) => v.data.set(path, 'PK\u0003\u0004copy'));
+    const replacement: WpsWorkbook = { ...f.book, SaveCopyAs: save };
+    let reads = 0;
+    Object.defineProperty(f.book, 'SaveCopyAs', {
+      get: () => {
+        if (++reads === 2) f.app.ActiveWorkbook = replacement;
+        return save;
+      },
+    });
+    await expect(
+      f.host.apply(
+        { type: 'document.saveCopy', fileName: '副本.xlsx', folder: 'C:\\out' },
+        await f.host.readSelection(),
+      ),
+    ).rejects.toMatchObject({ code: 'STALE_SELECTION' });
+    expect(reads).toBe(2);
+    expect(save).not.toHaveBeenCalled();
+    expect(v.data.has('C:\\out\\副本.xlsx')).toBe(false);
+  });
+
+  it('原生保存后出现同路径替代原稿时保留残件指引，没有completed或结果动作', async () => {
+    const f = sheetFixture();
+    const v = files(f.app);
+    const replacement: WpsWorkbook = { ...f.book };
+    f.book.SaveCopyAs = vi.fn((path: string) => {
+      v.data.set(path, 'PK\u0003\u0004copy');
+      f.app.ActiveWorkbook = replacement;
+    });
+    const receipt = await f.host.apply(
+      { type: 'document.saveCopy', fileName: '副本.xlsx', folder: 'C:\\out' },
+      await f.host.readSelection(),
+    );
+    expect(f.book.SaveCopyAs).toHaveBeenCalledOnce();
+    expect(receipt.outcome).toBe('guidance');
+    expect(receipt.message).toContain('输出文件已出现');
+    expect(receipt.actions).toBeUndefined();
+    expect(v.data.has('C:\\out\\副本.xlsx')).toBe(true);
+  });
+
+  it.each(['filesystem', 'application'] as const)(
+    '最后Exists期间%s连接被另一包装器替换，不能沿用相同方法引用放行保存',
+    async (variant) => {
+      const f = sheetFixture();
+      const v = files(f.app);
+      const save = vi.fn();
+      f.book.SaveCopyAs = save;
+      let currentApp = f.app;
+      const expected = await f.host.readSelection();
+      const tasks = new WpsTasks({
+        kind: 'sheet',
+        application: () => currentApp,
+        documentId: () => expected.documentId,
+        readSelection: async () => expected,
+        invalidateText: vi.fn(),
+      });
+      const exists = v.fs.Exists.getMockImplementation()!;
+      let targetChecks = 0;
+      v.fs.Exists.mockImplementation((path) => {
+        if (path === 'C:\\out\\副本.xlsx' && ++targetChecks === 2) {
+          if (variant === 'filesystem') f.app.FileSystem = { ...v.fs };
+          else currentApp = { ...f.app };
+        }
+        return exists(path);
+      });
+      await expect(
+        tasks.apply(
+          { type: 'document.saveCopy', fileName: '副本.xlsx', folder: 'C:\\out' },
+          expected,
+        ),
+      ).rejects.toMatchObject({ code: 'STALE_SELECTION' });
+      expect(save).not.toHaveBeenCalled();
+      expect(v.data.has('C:\\out\\副本.xlsx')).toBe(false);
+    },
+  );
+
+  it('同字段同方法fresh工作簿别名没有独立native见证时，在路径对话框之前拒绝', async () => {
+    const f = sheetFixture();
+    const v = files(f.app);
+    const save = vi.fn();
+    const show = vi.fn();
+    f.book.SaveCopyAs = save;
+    f.app.FileDialog = vi.fn(() => ({
+      InitialFileName: '',
+      Title: '',
+      ButtonName: '',
+      Show: show,
+    }));
+    const expected = await f.host.readSelection();
+    Object.defineProperty(f.app, 'ActiveWorkbook', { get: () => ({ ...f.book }) });
+    await expect(
+      f.host.apply({ type: 'document.saveCopy', fileName: '副本.xlsx' }, expected),
+    ).rejects.toMatchObject({ code: 'STALE_SELECTION' });
+    expect(show).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+    expect(v.data.has('C:\\out\\副本.xlsx')).toBe(false);
+  });
   it.each(['selection', 'activeSheet'] as const)(
     '%s 遇到工作表分组或未知单表状态时不弹保存窗口，不调用任何导出器',
     async (scope) => {
@@ -1274,6 +1798,34 @@ describe('WPS 保存副本、PDF与opaque结果动作', () => {
     expect(partial).not.toHaveBeenCalled();
     expect(f.app.ActiveWindow!.SelectedSheets!.Count).toBe(2);
   });
+
+  it.each(['document', 'activeSheet', 'selection'] as const)(
+    '最后检查目标时 %s 导出范围改变，停止调用原生导出',
+    async (scope) => {
+      const f = pdfFixture();
+      const partial = vi.fn();
+      f.sheet.ExportAsFixedFormat = partial;
+      (f.range as WpsSheetPdfSource).ExportAsFixedFormat = partial;
+      const exists = f.fs.Exists.getMockImplementation()!;
+      let probes = 0;
+      f.fs.Exists.mockImplementation((path) => {
+        if (path === 'C:\\out\\输出.pdf' && ++probes === 2) {
+          if (scope === 'document') f.sheets[1]!.Visible = 48;
+          else f.app.ActiveWindow!.SelectedSheets!.Count = 2;
+        }
+        return exists(path);
+      });
+      const receipt = await f.host.apply(
+        { type: 'document.exportPdf', fileName: '输出.pdf', folder: 'C:\\out', scope },
+        await f.host.readSelection(),
+      );
+      expect(probes).toBeGreaterThanOrEqual(2);
+      expect(partial).not.toHaveBeenCalled();
+      expect(f.exportPdf).not.toHaveBeenCalled();
+      expect(receipt.outcome).toBe('guidance');
+      expect(f.data.has('C:\\out\\输出.pdf')).toBe(false);
+    },
+  );
 
   it('导出期间工作表成组时提示核对残件，不报告成功', async () => {
     const f = pdfFixture();
@@ -1367,6 +1919,81 @@ describe('WPS 保存副本、PDF与opaque结果动作', () => {
     expect(f.data.has('C:\\out\\输出.pdf')).toBe(false);
   });
 
+  it.each(['selection', 'activeSheet'] as const)(
+    '等待%s选区复核期间目标文件出现，拒绝导出并保留新文件',
+    async (scope) => {
+      const f = pdfFixture();
+      const target = 'C:\\out\\输出.pdf';
+      const partial = vi.fn((_type: number, path: string) =>
+        f.data.set(path, '%PDF-1.7\nnew\n%%EOF'),
+      );
+      const receiver = scope === 'selection' ? (f.range as WpsSheetPdfSource) : f.sheet;
+      receiver.ExportAsFixedFormat = partial;
+      const expected = await f.host.readSelection();
+      const read = f.host.readSelection.bind(f.host);
+      vi.spyOn(f.host, 'readSelection').mockImplementation(async (options) => {
+        const snapshot = await read(options);
+        if (f.fs.Exists.mock.calls.some(([path]) => path === target) && !f.data.has(target))
+          f.data.set(target, '已有文件');
+        return snapshot;
+      });
+      await expect(
+        f.host.apply(
+          { type: 'document.exportPdf', fileName: '输出.pdf', folder: 'C:\\out', scope },
+          expected,
+        ),
+      ).rejects.toMatchObject({ code: 'INVALID_PLAN' });
+      expect(partial).not.toHaveBeenCalled();
+      expect(f.exportPdf).not.toHaveBeenCalled();
+      expect(f.data.get(target)).toBe('已有文件');
+    },
+  );
+
+  it.each(['address', 'values', 'areas', 'during'] as const)(
+    '选区PDF实际导出范围变化（%s），当前选区未变也不能报告成功',
+    async (mode) => {
+      const f = pdfFixture();
+      const captured = { ...f.range };
+      const partial = vi.fn((_type: number, path: string) => {
+        f.data.set(path, '%PDF-1.7\nwrong range\n%%EOF');
+        if (mode === 'during') captured.Address = '$D$2:$E$4';
+      });
+      Object.assign(captured, { ExportAsFixedFormat: partial });
+      const lookup = f.sheet.Range!;
+      let dialogClosed = false;
+      f.sheet.Range = (address) => (dialogClosed ? lookup(address) : captured);
+      f.show.mockImplementation(() => {
+        dialogClosed = true;
+        if (mode === 'address') captured.Address = '$D$2:$E$4';
+        if (mode === 'values')
+          captured.Value2 = [
+            ['a', 'b'],
+            [1, 2],
+            [3, 4],
+          ];
+        if (mode === 'areas') captured.Areas = { Count: 2 };
+        return -1;
+      });
+      const { runner } = createRuntime(f.host);
+      const task = await runner.prepare('document.exportPdf', {
+        fileName: '输出.pdf',
+        exportScope: 'selection',
+      });
+      if (mode === 'during') {
+        const receipt = await runner.execute(task.id);
+        expect(receipt.outcome).toBe('guidance');
+        expect(receipt.actions).toBeUndefined();
+        expect(partial).toHaveBeenCalledOnce();
+      } else {
+        await expect(runner.execute(task.id)).rejects.toMatchObject({ code: 'STALE_SELECTION' });
+        expect(partial).not.toHaveBeenCalled();
+        expect(f.data.has('C:\\out\\输出.pdf')).toBe(false);
+      }
+      expect(f.exportPdf).not.toHaveBeenCalled();
+      expect(runner.history).toHaveLength(0);
+    },
+  );
+
   it('范围PDF导出后数据变化保留残件提醒，不报告完成、不提供可打开的成功结果', async () => {
     const f = pdfFixture();
     (f.range as WpsSelection & WpsSheetPdfSource).ExportAsFixedFormat = vi.fn((_type, path) => {
@@ -1404,6 +2031,81 @@ describe('WPS 保存副本、PDF与opaque结果动作', () => {
     ).toMatchObject({ outcome: 'guidance', message: expect.stringContaining('仅当前选区') });
     expect(f.source.ExportAsFixedFormat).not.toHaveBeenCalled();
     expect(v.fs.Exists).not.toHaveBeenCalled();
+  });
+
+  it('整簿 PDF 首页末字风险时仍提示逐页核对并保留未完成状态', async () => {
+    const f = pdfFixture();
+    const edge =
+      '\rq\r201.96 90.227 50.277 11.985 re\rW* n\r0.042 w\r2 M\r2 J\r2 j\r0 0 0 RG\rq\rBT\r0 0 0 rg\r/FT8 220 Tf\r/GS13 gs\r0.042 0 0 -0.042 203.532 99.875 Tm\r<253F>Tj 216 -0 TD<0E9B>Tj 216 -0 TD<3684>Tj 216 -0 TD<332B>Tj 216 -0 TD<1BE9>Tj 216 -0 TD<153F>Tj\nET\rQ\rQ';
+    const raw = etPdf(edge, etCells([39, 39, 39, 39]));
+    f.exportPdf.mockImplementation((_type, path) => {
+      f.data.set(path, raw);
+    });
+    const { runner } = createRuntime(f.host);
+    const task = await runner.prepare('document.exportPdf', {
+      fileName: '输出.pdf',
+      folder: 'C:\\out',
+      exportScope: 'document',
+    });
+    const result = await runner.execute(task.id);
+    expect(result).toMatchObject({
+      outcome: 'guidance',
+      message: expect.stringMatching(
+        /第 1 页.*末字.*裁切.*逐页核对分页、表头、正文和末行。页数相同也可能缺字。.*不报告完成/u,
+      ),
+    });
+    expect(result.actions).toBeUndefined();
+    expect(runner.history).toHaveLength(0);
+    expect(f.exportPdf).toHaveBeenCalledOnce();
+    expect(f.data.get('C:\\out\\输出.pdf')).toBe(raw);
+  });
+
+  it('工作表第二页疑似裁字时保留首份 PDF，并提示核对整份 PDF，不重试或记成功', async () => {
+    const f = pdfFixture();
+    const raw = etPdf(etCells([39, 39, 39, 39]), etCells([7.8, 7.8, 7.8, 7.8]));
+    const exportOnce = vi.fn((_type: number, path: string) => {
+      f.data.set(path, raw);
+    });
+    f.sheet.ExportAsFixedFormat = exportOnce;
+    const { runner } = createRuntime(f.host);
+    const task = await runner.prepare('document.exportPdf', {
+      fileName: '输出.pdf',
+      folder: 'C:\\out',
+      exportScope: 'activeSheet',
+    });
+    const result = await runner.execute(task.id);
+    expect(result).toMatchObject({
+      outcome: 'guidance',
+      message: expect.stringMatching(
+        /输出\.pdf.*第 2 页.*裁切.*保留首次导出件.*逐页核对分页、表头、正文和末行。页数相同也可能缺字。.*不报告完成/u,
+      ),
+    });
+    expect(result.actions).toBeUndefined();
+    expect(runner.history).toHaveLength(0);
+    expect(exportOnce).toHaveBeenCalledOnce();
+    expect(f.exportPdf).not.toHaveBeenCalled();
+    expect(f.data.get('C:\\out\\输出.pdf')).toBe(raw);
+  });
+
+  it('异步检查时 PDF 被替换，即使替换件有完整文件头尾也不能报告成功', async () => {
+    const f = pdfFixture();
+    f.exportPdf.mockImplementation((_type, path) => {
+      f.data.set(path, etPdf(etCells([39, 39, 39, 39])));
+    });
+    f.fs.readAsBinaryString.mockImplementationOnce((path) => {
+      const raw = f.data.get(path);
+      queueMicrotask(() => f.data.set(path, '%PDF-1.7\nother\n%%EOF'));
+      return raw;
+    });
+    const result = await f.host.apply(
+      { type: 'document.exportPdf', fileName: '输出.pdf', folder: 'C:\\out', scope: 'document' },
+      await f.host.readSelection(),
+    );
+    expect(result).toMatchObject({
+      outcome: 'guidance',
+      message: expect.stringContaining('PDF 已改变'),
+    });
+    expect(f.exportPdf).toHaveBeenCalledOnce();
   });
 
   it.each(['selection', 'activeSheet'] as const)(
@@ -1483,6 +2185,8 @@ describe('WPS 保存副本、PDF与opaque结果动作', () => {
       outcome: 'completed',
       message: expect.stringContaining('仅当前选区'),
     });
+    expect(receipt.message).toContain('选区首尾、字体、字号和换行');
+    expect(receipt.message).toContain('已核对 PDF 文件头和结束标记');
     expect(selected).toHaveBeenCalledExactlyOnceWith(
       'C:\\out\\输出.pdf',
       17,
@@ -1895,8 +2599,8 @@ describe('WPS 保存副本、PDF与opaque结果动作', () => {
     },
   );
 
-  it.each(['string', 'typed-array'] as const)(
-    '超128MiB的%s读回立即降级，不继续转换或比较',
+  it.each(['oversized-string', 'untrusted-proxy'] as const)(
+    '%s读回立即降级，不继续转换或比较',
     async (representation) => {
       const f = sheetFixture();
       const v = files(f.app);
@@ -1905,7 +2609,7 @@ describe('WPS 保存副本、PDF与opaque结果动作', () => {
       };
       const length = 128 * 1024 * 1024 + 1;
       const raw =
-        representation === 'string'
+        representation === 'oversized-string'
           ? 'x'.repeat(length)
           : new Proxy(new Uint8Array(1), {
               get(target, property) {
@@ -1922,6 +2626,627 @@ describe('WPS 保存副本、PDF与opaque结果动作', () => {
       );
       expect(receipt.outcome).toBe('guidance');
       expect(receipt.actions).toBeUndefined();
+    },
+  );
+});
+
+describe('WPS fileBytes DEV有界形状诊断', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  function fixture(raw: unknown, reader: 'readAsBinaryString' | 'ReadFile' = 'readAsBinaryString') {
+    const f = sheetFixture();
+    const v = files(f.app);
+    const fs = f.app.FileSystem!;
+    const read = vi.fn(function (this: WpsFileSystem, _path: string) {
+      expect(this).toBe(f.app.FileSystem);
+      return raw;
+    });
+    fs.readAsBinaryString = reader === 'readAsBinaryString' ? read : undefined;
+    if (reader === 'ReadFile') fs.ReadFile = read;
+    f.book.SaveCopyAs = vi.fn((path) => v.data.set(path, 'PK\u0003\u0004created'));
+    const apply = async () =>
+      f.host.apply(
+        { type: 'document.saveCopy', fileName: '副本.xlsx', folder: 'C:\\out' },
+        await f.host.readSelection(),
+      );
+    return { ...f, ...v, fs, read, apply };
+  }
+
+  function diagnostic(message: string): Record<string, unknown> {
+    const match = /\[WPS fileBytes DEV (\{[^\n]*\})\]/u.exec(message);
+    expect(match).not.toBeNull();
+    expect(match![0].length).toBeLessThan(512);
+    return JSON.parse(match![1]!) as Record<string, unknown>;
+  }
+
+  const unknownMessage =
+    '已请求保存副本，但未通过可靠核验：文件内容无法按字节读回核验。目标位置可能已生成文件，请人工检查；助手不报告完成。';
+
+  it.each([
+    ['undefined', undefined, { returnedType: 'undefined' }],
+    ['null', null, { returnedType: 'object' }],
+    ['number', 4, { returnedType: 'number' }],
+    ['empty-string', '', { returnedType: 'string', stringLength: 0 }],
+    ['unicode-string', 'SECRET秘', { returnedType: 'string', stringLength: 7 }],
+    ['empty-uint8', new Uint8Array(0), { typedArrayLength: 0, typedArrayByteLength: 0 }],
+    ['empty-buffer', new ArrayBuffer(0), { arrayBufferByteLength: 0 }],
+    ['uint16', new Uint16Array(2), { typedArrayLength: 2, typedArrayByteLength: 4 }],
+    ['data-view', new DataView(new ArrayBuffer(5)), { dataViewByteLength: 5 }],
+    ['array', ['SECRET', 'C:\\private\\source.xlsx'], { arrayLength: 2 }],
+    ['unknown-object', { path: 'C:\\private\\source.xlsx', token: 'SECRET' }, {}],
+  ] as const)('DEV拒绝%s，仅报告准确容器形状且不发结果凭证', async (_name, raw, expected) => {
+    vi.stubEnv('DEV', true);
+    const f = fixture(raw);
+    const receipt = await f.apply();
+    expect(receipt.outcome).toBe('guidance');
+    expect(receipt.actions).toBeUndefined();
+    expect(f.read).toHaveBeenCalledExactlyOnceWith('C:\\out\\副本.xlsx');
+    const shape = diagnostic(receipt.message);
+    expect(shape).toStrictEqual({
+      version: 2,
+      readers: {
+        readAsBinaryString: 'function',
+        ReadFileAsArrayBuffer: 'missing',
+        ReadFile: 'missing',
+      },
+      selectedReader: 'readAsBinaryString',
+      returnedType: 'object',
+      arrayBufferIsView: ArrayBuffer.isView(raw),
+      ...expected,
+    });
+    for (const secret of ['SECRET', 'private', 'source.xlsx', '副本.xlsx', 'token'])
+      expect(JSON.stringify(shape)).not.toContain(secret);
+  });
+
+  it('DEV不调用未知值的getter、then或toJSON，也不读取未选择的原生reader getter', async () => {
+    vi.stubEnv('DEV', true);
+    const forbidden = vi.fn(() => {
+      throw new Error('C:\\private\\SECRET.xlsx?token=SECRET');
+    });
+    const raw = new Uint16Array(3);
+    for (const key of ['length', 'byteLength', 'constructor', 'then', 'toJSON'])
+      Object.defineProperty(raw, key, { get: forbidden });
+    const f = fixture(raw);
+    Object.defineProperty(f.fs, 'ReadFile', { get: forbidden });
+    const receipt = await f.apply();
+    expect(receipt.outcome).toBe('guidance');
+    expect(diagnostic(receipt.message)).toStrictEqual({
+      version: 2,
+      readers: {
+        readAsBinaryString: 'function',
+        ReadFileAsArrayBuffer: 'missing',
+        ReadFile: 'accessor-unread',
+      },
+      selectedReader: 'readAsBinaryString',
+      returnedType: 'object',
+      arrayBufferIsView: true,
+      typedArrayLength: 3,
+      typedArrayByteLength: 6,
+    });
+    expect(forbidden).not.toHaveBeenCalled();
+    expect(receipt.message).not.toContain('SECRET');
+    expect(receipt.message).not.toContain('private');
+  });
+
+  it('DEV记录实际选择的继承ReadFile，不调用另一个reader或探测then', async () => {
+    vi.stubEnv('DEV', true);
+    const then = vi.fn(() => {
+      throw new Error('must not await or inspect this thenable');
+    });
+    const f = fixture({ then }, 'ReadFile');
+    delete f.fs.ReadFile;
+    Object.setPrototypeOf(f.fs, { ReadFile: f.read });
+    const receipt = await f.apply();
+    expect(receipt.outcome).toBe('guidance');
+    expect(diagnostic(receipt.message)).toStrictEqual({
+      version: 2,
+      readers: {
+        readAsBinaryString: 'undefined',
+        ReadFileAsArrayBuffer: 'missing',
+        ReadFile: 'function',
+      },
+      selectedReader: 'ReadFile',
+      returnedType: 'object',
+      arrayBufferIsView: false,
+    });
+    expect(f.read).toHaveBeenCalledExactlyOnceWith('C:\\out\\副本.xlsx');
+    expect(then).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])(
+    'DEV=%s时Latin1、Uint8Array、ArrayBuffer继续通过，首选reader不变',
+    async (dev) => {
+      vi.stubEnv('DEV', dev);
+      const content = 'PK\u0003\u0004\u0000\u0080\u00ff';
+      const bytes = Uint8Array.from(content, (character) => character.charCodeAt(0));
+      for (const raw of [content, bytes, bytes.buffer]) {
+        const f = fixture(raw);
+        f.fs.ReadFile = vi.fn(() => {
+          throw new Error('must not fall back');
+        });
+        const receipt = await f.apply();
+        expect(receipt).toMatchObject({ outcome: 'completed', location: 'C:\\out\\副本.xlsx' });
+        expect(receipt.actions).toHaveLength(2);
+        expect(f.read).toHaveBeenCalledOnce();
+        expect(f.fs.ReadFile).not.toHaveBeenCalled();
+        expect(receipt.message).not.toContain('WPS fileBytes DEV');
+      }
+    },
+  );
+
+  it('ReadFile仅接受真实字节容器；看似Latin1的文本不能证明文件字节', async () => {
+    vi.stubEnv('DEV', true);
+    const content = 'PK\u0003\u0004\u00ff';
+    const bytes = Uint8Array.from(content, (character) => character.charCodeAt(0));
+    for (const raw of [content, bytes, bytes.buffer]) {
+      const f = fixture(raw, 'ReadFile');
+      const receipt = await f.apply();
+      expect(receipt.outcome).toBe(typeof raw === 'string' ? 'guidance' : 'completed');
+      if (typeof raw === 'string') {
+        expect(receipt.actions).toBeUndefined();
+        expect(receipt.location).toBeUndefined();
+      }
+      expect(f.read).toHaveBeenCalledOnce();
+    }
+  });
+
+  it.each(['', 'SECRET秘', {}, new Uint8Array(0), new ArrayBuffer(0)])(
+    '生产模式拒绝原有不支持值且错误文本不变（%s）',
+    async (raw) => {
+      vi.stubEnv('DEV', false);
+      const f = fixture(raw);
+      const descriptorInspection = vi.fn(() => {
+        throw new Error('production must not inspect native reader descriptors');
+      });
+      f.app.FileSystem = new Proxy(f.fs, { getOwnPropertyDescriptor: descriptorInspection });
+      const receipt = await f.apply();
+      expect(receipt).toMatchObject({ outcome: 'guidance', message: unknownMessage });
+      expect(receipt.actions).toBeUndefined();
+      expect(descriptorInspection).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([false, true])('DEV=%s时代理容器拒绝且不相信伪造的超限length', async (dev) => {
+    vi.stubEnv('DEV', dev);
+    const length = 128 * 1024 * 1024 + 1;
+    const raw = new Proxy(new Uint8Array(1), {
+      get(_target, property) {
+        if (property === 'length') return length;
+        throw new Error('must not read or convert container contents');
+      },
+    });
+    const f = fixture(raw);
+    const receipt = await f.apply();
+    const reason = '文件内容无法按字节读回核验。';
+    expect(receipt.outcome).toBe('guidance');
+    expect(receipt.actions).toBeUndefined();
+    if (dev)
+      expect(diagnostic(receipt.message)).toStrictEqual({
+        version: 2,
+        readers: {
+          readAsBinaryString: 'function',
+          ReadFileAsArrayBuffer: 'missing',
+          ReadFile: 'missing',
+        },
+        selectedReader: 'readAsBinaryString',
+        returnedType: 'object',
+        arrayBufferIsView: false,
+      });
+    else
+      expect(receipt.message).toBe(
+        `已请求保存副本，但未通过可靠核验：${reason}目标位置可能已生成文件，请人工检查；助手不报告完成。`,
+      );
+    expect(receipt.message).toContain(reason);
+  });
+
+  it('DEV描述符检查失败也保留原拒绝及有界形状', async () => {
+    vi.stubEnv('DEV', true);
+    const f = fixture(undefined);
+    const descriptorInspection = vi.fn(() => {
+      throw new Error('SECRET');
+    });
+    f.app.FileSystem = new Proxy(f.fs, { getOwnPropertyDescriptor: descriptorInspection });
+    const receipt = await f.apply();
+    expect(receipt.outcome).toBe('guidance');
+    expect(receipt.message).toContain('文件内容无法按字节读回核验。');
+    expect(diagnostic(receipt.message)).toMatchObject({
+      readers: { ReadFile: 'inspection-unavailable' },
+      returnedType: 'undefined',
+    });
+    expect(descriptorInspection).toHaveBeenCalledTimes(2);
+    expect(receipt.message).not.toContain('SECRET');
+  });
+});
+
+describe('WPS精确ReadFileAsArrayBuffer字节回退', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  type BufferFileSystem = WpsFileSystem & {
+    ReadFileAsArrayBuffer?: (path: string) => unknown;
+  };
+  const content =
+    'PK\u0003\u0004' +
+    // Synthetic byte corpus, not a native XLSX fixture: exercise every byte without decoding.
+    Array.from({ length: 256 }, (_, index) => String.fromCharCode(index)).join('') +
+    'tail';
+  const byteArray = (value: string) =>
+    Uint8Array.from(value, (character) => character.charCodeAt(0));
+
+  function fixture(raw: unknown) {
+    const f = sheetFixture();
+    const v = files(f.app);
+    const fs = f.app.FileSystem as BufferFileSystem;
+    const preferred = vi.fn((_path: string): unknown => 'unsupported\u4e00');
+    const fallback = vi.fn(function (this: BufferFileSystem, _path: string) {
+      expect(this).toBe(f.app.FileSystem);
+      return raw;
+    });
+    fs.readAsBinaryString = preferred;
+    fs.ReadFileAsArrayBuffer = fallback;
+    const forbiddenTextReader = vi.fn(() => {
+      throw new Error('ReadFile must not be used to repair invalid binary reads');
+    });
+    Object.defineProperty(fs, 'ReadFile', { get: forbiddenTextReader, configurable: true });
+    const save = vi.fn((path: string) => v.data.set(path, content));
+    f.book.SaveCopyAs = save;
+    const apply = async () =>
+      f.host.apply(
+        { type: 'document.saveCopy', fileName: '副本.xlsx', folder: 'C:\\out' },
+        await f.host.readSelection(),
+      );
+    return { ...f, ...v, fs, preferred, fallback, forbiddenTextReader, save, apply };
+  }
+
+  it.each(['string', 'uint8', 'buffer'] as const)(
+    '有效首选%s不会读取未选择的原生getter',
+    async (representation) => {
+      const f = fixture(undefined);
+      const bytes = byteArray(content);
+      f.preferred.mockReturnValue(
+        representation === 'string' ? content : representation === 'uint8' ? bytes : bytes.buffer,
+      );
+      const unused = vi.fn(() => {
+        throw new Error('unused reader getter');
+      });
+      Object.defineProperty(f.fs, 'ReadFileAsArrayBuffer', { get: unused });
+      const receipt = await f.apply();
+      expect(receipt.outcome).toBe('completed');
+      expect(f.preferred).toHaveBeenCalledExactlyOnceWith('C:\\out\\副本.xlsx');
+      expect(f.save).toHaveBeenCalledOnce();
+      expect(unused).not.toHaveBeenCalled();
+      expect(f.forbiddenTextReader).not.toHaveBeenCalled();
+      expect(f.fallback).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ['undefined', undefined],
+    ['empty-string', ''],
+    ['same-length-unicode', '\u4e00'.repeat(content.length)],
+    ['uint16', new Uint16Array(2)],
+  ] as const)(
+    '首选返回不支持值%s时只调用一次精确名称reader，不重复保存',
+    async (_name, preferred) => {
+      const f = fixture(byteArray(content).buffer);
+      f.preferred.mockReturnValue(preferred);
+      const receipt = await f.apply();
+      expect(receipt).toMatchObject({ outcome: 'completed', location: 'C:\\out\\副本.xlsx' });
+      expect(receipt.actions).toHaveLength(2);
+      expect(f.preferred).toHaveBeenCalledExactlyOnceWith('C:\\out\\副本.xlsx');
+      expect(f.fallback).toHaveBeenCalledExactlyOnceWith('C:\\out\\副本.xlsx');
+      expect(f.forbiddenTextReader).not.toHaveBeenCalled();
+      expect(f.save).toHaveBeenCalledOnce();
+      expect(f.state.writes).toEqual([]);
+      expect(f.book.FullName).toBe('C:\\work\\费用.xlsx');
+    },
+  );
+
+  it('首选缺失时可独立使用精确reader，并以FileSystem作为this', async () => {
+    const f = fixture(byteArray(content).buffer);
+    f.fs.readAsBinaryString = undefined;
+    const receipt = await f.apply();
+    expect(receipt.outcome).toBe('completed');
+    expect(f.preferred).not.toHaveBeenCalled();
+    expect(f.fallback).toHaveBeenCalledExactlyOnceWith('C:\\out\\副本.xlsx');
+    expect(f.forbiddenTextReader).not.toHaveBeenCalled();
+    expect(f.save).toHaveBeenCalledOnce();
+  });
+
+  it('精确reader支持继承方法，但readAsArrayBuffer拼写不能替代它', async () => {
+    const f = fixture(byteArray(content).buffer);
+    delete f.fs.ReadFileAsArrayBuffer;
+    const wrongSpelling = vi.fn(() => byteArray(content).buffer);
+    Object.setPrototypeOf(f.fs, { readAsArrayBuffer: wrongSpelling });
+    const blocked = await f.apply();
+    expect(blocked.outcome).toBe('guidance');
+    expect(blocked.actions).toBeUndefined();
+    expect(wrongSpelling).not.toHaveBeenCalled();
+    expect(f.forbiddenTextReader).not.toHaveBeenCalled();
+    expect(f.save).toHaveBeenCalledOnce();
+
+    const g = fixture(byteArray(content).buffer);
+    delete g.fs.ReadFileAsArrayBuffer;
+    Object.setPrototypeOf(g.fs, { ReadFileAsArrayBuffer: g.fallback });
+    expect((await g.apply()).outcome).toBe('completed');
+    expect(g.fallback).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['undefined', undefined],
+    ['null', null],
+    ['empty-buffer', new ArrayBuffer(0)],
+    ['empty-uint8', new Uint8Array(0)],
+    ['latin1-string', content],
+    // Deliberately synthetic five-byte prefix; the native probe did not retain its five characters.
+    ['synthetic-five-byte-string', 'PK\u0003\u0004x'],
+    ['unicode-string', '\u4e00'.repeat(content.length)],
+    ['uint16', new Uint16Array(260)],
+    ['signed-byte', new Int8Array(260)],
+    ['clamped-byte', new Uint8ClampedArray(260)],
+    ['data-view', new DataView(byteArray(content).buffer)],
+    ['ordinary-array', [...byteArray(content)]],
+    ['unknown-object', { byteLength: content.length, data: byteArray(content) }],
+    ['shared-buffer', new SharedArrayBuffer(260)],
+    ['shared-byte-view', new Uint8Array(new SharedArrayBuffer(260))],
+    ['proxy-byte-view', new Proxy(byteArray(content), {})],
+  ] as const)('精确reader的%s不能产生成功凭证或结果动作', async (_name, raw) => {
+    const f = fixture(raw);
+    const { runner } = createRuntime(f.host);
+    const receipt = await runner.execute(
+      (await runner.prepare('document.saveCopy', { fileName: '副本.xlsx', folder: 'C:\\out' })).id,
+    );
+    expect(receipt).toMatchObject({ outcome: 'guidance', canUndo: false });
+    expect(receipt.location).toBeUndefined();
+    expect(receipt.actions).toBeUndefined();
+    expect(receipt.message).toContain('助手不报告完成');
+    expect(f.fallback).toHaveBeenCalledExactlyOnceWith('C:\\out\\副本.xlsx');
+    expect(f.forbiddenTextReader).not.toHaveBeenCalled();
+    expect(f.save).toHaveBeenCalledOnce();
+    expect(runner.history).toHaveLength(0);
+    expect(f.state.writes).toEqual([]);
+    expect(f.data.has('C:\\out\\副本.xlsx')).toBe(true);
+    expect(f.open).not.toHaveBeenCalled();
+  });
+
+  it.each(['buffer', 'uint8'] as const)(
+    '真实%s的shadow getter不参与转换；NUL、80和FF字节保持且打开前比较全部内容',
+    async (representation) => {
+      const backing = byteArray('outside-prefix' + content + 'outside-suffix');
+      const view = new Uint8Array(backing.buffer, 14, content.length);
+      const raw = representation === 'buffer' ? byteArray(content).buffer : view;
+      const forbidden = vi.fn(() => {
+        throw new Error('must not inspect returned object hooks');
+      });
+      for (const key of [
+        'length',
+        'byteLength',
+        'buffer',
+        'byteOffset',
+        'subarray',
+        'constructor',
+        'then',
+        'toJSON',
+        Symbol.iterator,
+        Symbol.toStringTag,
+      ])
+        Object.defineProperty(raw, key, { get: forbidden });
+      const f = fixture(raw);
+      const receipt = await f.apply();
+      expect(receipt.outcome).toBe('completed');
+      backing[0] = 0xff;
+      backing[backing.length - 1] = 0;
+      await f.host.openResult(receipt.actions![0]!.id);
+      expect(f.open).toHaveBeenCalledExactlyOnceWith('C:\\out\\副本.xlsx', '');
+      f.open.mockClear();
+      // A same-length middle-byte change preserves the magic, tail and byte count.
+      const changed = byteArray(content);
+      changed[130] = changed[130]! ^ 1;
+      f.fallback.mockReturnValue(changed);
+      await expect(f.host.openResult(receipt.actions![0]!.id)).rejects.toMatchObject({
+        code: 'STALE_SELECTION',
+      });
+      expect(f.open).not.toHaveBeenCalled();
+      expect(f.forbiddenTextReader).not.toHaveBeenCalled();
+      expect(forbidden).not.toHaveBeenCalled();
+      expect(f.save).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('未知对象的length、then、toJSON及伪造toStringTag不能参与判定', async () => {
+    const forbidden = vi.fn(() => {
+      throw new Error('PRIVATE_TOKEN');
+    });
+    const raw = Object.create(null) as object;
+    for (const key of [
+      'length',
+      'byteLength',
+      'buffer',
+      'constructor',
+      'then',
+      'toJSON',
+      Symbol.toStringTag,
+    ])
+      Object.defineProperty(raw, key, { get: forbidden });
+    const f = fixture(raw);
+    const receipt = await f.apply();
+    expect(receipt.outcome).toBe('guidance');
+    expect(receipt.message).not.toContain('PRIVATE_TOKEN');
+    expect(forbidden).not.toHaveBeenCalled();
+    expect(f.forbiddenTextReader).not.toHaveBeenCalled();
+  });
+
+  it('首选抛异常立即停止，不调用备用reader或重复保存', async () => {
+    const f = fixture(byteArray(content).buffer);
+    f.preferred.mockImplementation(() => {
+      throw new Error('PRIVATE_NATIVE_FAILURE');
+    });
+    const receipt = await f.apply();
+    expect(receipt.outcome).toBe('guidance');
+    expect(receipt.actions).toBeUndefined();
+    expect(receipt.message).not.toContain('PRIVATE_NATIVE_FAILURE');
+    expect(f.fallback).not.toHaveBeenCalled();
+    expect(f.forbiddenTextReader).not.toHaveBeenCalled();
+    expect(f.save).toHaveBeenCalledOnce();
+  });
+
+  it('精确reader抛异常立即停止，不再读取ReadFile或重做保存', async () => {
+    const f = fixture(undefined);
+    f.fallback.mockImplementation(() => {
+      throw new Error('PRIVATE_NATIVE_FAILURE');
+    });
+    const receipt = await f.apply();
+    expect(receipt.outcome).toBe('guidance');
+    expect(receipt.actions).toBeUndefined();
+    expect(receipt.message).not.toContain('PRIVATE_NATIVE_FAILURE');
+    expect(f.fallback).toHaveBeenCalledOnce();
+    expect(f.forbiddenTextReader).not.toHaveBeenCalled();
+    expect(f.save).toHaveBeenCalledOnce();
+  });
+
+  it('真实超限ArrayBuffer在首选和精确reader均立即拒绝，不按影子长度转换', async () => {
+    const oversized = new ArrayBuffer(128 * 1024 * 1024 + 1);
+    const forbidden = vi.fn(() => {
+      throw new Error('must use intrinsic length and stop before conversion');
+    });
+    Object.defineProperty(oversized, 'byteLength', { get: forbidden });
+    for (const reader of ['preferred', 'fallback'] as const) {
+      const f = fixture(oversized);
+      if (reader === 'preferred') f.preferred.mockReturnValue(oversized);
+      const receipt = await f.apply();
+      expect(receipt.outcome).toBe('guidance');
+      expect(receipt.actions).toBeUndefined();
+      expect(receipt.message).toContain('文件超过 128 MiB');
+      expect(f.fallback).toHaveBeenCalledTimes(reader === 'fallback' ? 1 : 0);
+      expect(f.forbiddenTextReader).not.toHaveBeenCalled();
+      expect(f.save).toHaveBeenCalledOnce();
+    }
+    expect(forbidden).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])('DEV=%s诊断仅记录精确reader的有界形状', async (dev) => {
+    vi.stubEnv('DEV', dev);
+    const f = fixture({ token: 'PRIVATE_TOKEN', path: 'C:\\private\\source.xlsx' });
+    const receipt = await f.apply();
+    expect(receipt.outcome).toBe('guidance');
+    if (dev) {
+      const match = /\[WPS fileBytes DEV (\{[^\n]*\})\]/u.exec(receipt.message);
+      expect(match).not.toBeNull();
+      expect(match![0].length).toBeLessThan(512);
+      expect(JSON.parse(match![1]!)).toStrictEqual({
+        version: 2,
+        readers: {
+          readAsBinaryString: 'function',
+          ReadFileAsArrayBuffer: 'function',
+          ReadFile: 'accessor-unread',
+        },
+        selectedReader: 'ReadFileAsArrayBuffer',
+        returnedType: 'object',
+        arrayBufferIsView: false,
+      });
+    } else expect(receipt.message).not.toContain('WPS fileBytes DEV');
+    expect(receipt.message).not.toContain('PRIVATE_TOKEN');
+    expect(receipt.message).not.toContain('private');
+    expect(f.forbiddenTextReader).not.toHaveBeenCalled();
+  });
+
+  it('成功后精确reader变成undefined时打开结果失败，不退回文本reader', async () => {
+    const f = fixture(byteArray(content).buffer);
+    const receipt = await f.apply();
+    expect(receipt.outcome).toBe('completed');
+    f.fallback.mockReturnValue(undefined);
+    await expect(f.host.openResult(receipt.actions![0]!.id)).rejects.toMatchObject({
+      code: 'UNAVAILABLE',
+    });
+    expect(f.open).not.toHaveBeenCalled();
+    expect(f.forbiddenTextReader).not.toHaveBeenCalled();
+    expect(f.save).toHaveBeenCalledOnce();
+  });
+
+  it('首选是合法字节但文件签名错误时停止，不换reader掩盖内容核验失败', async () => {
+    const f = fixture(byteArray(content).buffer);
+    f.preferred.mockReturnValue('wrong-file-signature');
+    const receipt = await f.apply();
+    expect(receipt.outcome).toBe('guidance');
+    expect(receipt.message).toContain('文件内容核验未通过');
+    expect(receipt.actions).toBeUndefined();
+    expect(f.fallback).not.toHaveBeenCalled();
+    expect(f.forbiddenTextReader).not.toHaveBeenCalled();
+    expect(f.save).toHaveBeenCalledOnce();
+  });
+
+  it.each(['valid', 'missing-header', 'missing-eof'] as const)(
+    '精确字节读取后PDF仍执行头尾签名核验（%s）且不改变整工作簿范围',
+    async (mode) => {
+      const f = pdfFixture();
+      const fs = f.app.FileSystem as BufferFileSystem;
+      fs.readAsBinaryString = vi.fn(() => '\u4e00');
+      const read = vi.fn((path: string) => {
+        const value = f.data.get(path)!;
+        return byteArray(
+          mode === 'missing-header'
+            ? value.replace('%PDF-', 'other')
+            : mode === 'missing-eof'
+              ? value.replace('%%EOF', 'other')
+              : value,
+        ).buffer;
+      });
+      fs.ReadFileAsArrayBuffer = read;
+      const receipt = await f.host.apply(
+        { type: 'document.exportPdf', fileName: '输出.pdf', folder: 'C:\\out' },
+        await f.host.readSelection(),
+      );
+      expect(receipt.outcome).toBe(mode === 'valid' ? 'completed' : 'guidance');
+      if (mode !== 'valid') expect(receipt.actions).toBeUndefined();
+      expect(read).toHaveBeenCalledExactlyOnceWith('C:\\out\\输出.pdf');
+      expect(f.exportPdf).toHaveBeenCalledExactlyOnceWith(
+        91,
+        'C:\\out\\输出.pdf',
+        undefined,
+        undefined,
+        true,
+        undefined,
+        undefined,
+        false,
+      );
+      expect(f.page.PrintArea).toBe('$A$1:$F$20');
+      expect(f.state.writes).toEqual([]);
+    },
+  );
+
+  it.each(['unchanged', 'target-middle-byte', 'source-middle-byte'] as const)(
+    '文字副本的%s仍完整比较源、目标和保存后的源字节',
+    async (mode) => {
+      const f = textFixture();
+      const v = files(f.app);
+      const fs = f.app.FileSystem as BufferFileSystem;
+      v.data.set('C:\\work\\原稿.docx', content);
+      fs.readAsBinaryString = vi.fn(() => '\u4e00');
+      const read = vi.fn((path: string) => byteArray(v.data.get(path)!).buffer);
+      fs.ReadFileAsArrayBuffer = read;
+      const different = content.slice(0, 130) + '\u00ff' + content.slice(131);
+      if (mode !== 'unchanged')
+        v.fs.copyFileSync.mockImplementation((source, target) => {
+          v.data.set(target, mode === 'target-middle-byte' ? different : content);
+          if (mode === 'source-middle-byte') v.data.set(source, different);
+        });
+      const receipt = await f.host.apply(
+        { type: 'document.saveCopy', fileName: '副本.docx', folder: 'C:\\out' },
+        await f.host.readSelection(),
+      );
+      expect(receipt.outcome).toBe(mode === 'unchanged' ? 'completed' : 'guidance');
+      if (mode !== 'unchanged') expect(receipt.actions).toBeUndefined();
+      expect(read.mock.calls.map(([path]) => path)).toEqual(
+        mode === 'target-middle-byte'
+          ? ['C:\\work\\原稿.docx', 'C:\\out\\副本.docx']
+          : ['C:\\work\\原稿.docx', 'C:\\out\\副本.docx', 'C:\\work\\原稿.docx'],
+      );
+      expect(v.fs.copyFileSync).toHaveBeenCalledOnce();
+      expect(f.source.FullName).toBe('C:\\work\\原稿.docx');
+      expect(f.sourceWrites()).toBe(0);
     },
   );
 });
@@ -2040,6 +3365,102 @@ describe('WPS新通知与原检查结果定位', () => {
     expect(f.state.selected).toEqual([3, 2]);
   });
 
+  it.each(['workbook', 'sheet', 'rename'] as const)(
+    '逐格核对期间切换或重命名 %s，定位前拒绝',
+    async (change) => {
+      const f = sheetFixture();
+      const original = await f.host.readSelection({ includeCellTypes: true });
+      f.app.WorksheetFunction!.IsError = () => {
+        if (change === 'workbook')
+          f.app.ActiveWorkbook = { ...f.book, FullName: 'C:\\work\\另一份.xlsx' };
+        if (change === 'sheet') f.app.ActiveSheet = { ...f.sheet, Name: '另一表' };
+        if (change === 'rename') f.sheet.Name = '已改名';
+        return false;
+      };
+      await expect(f.host.locate(original, 1, 0)).rejects.toMatchObject({
+        code: 'STALE_SELECTION',
+      });
+      expect(f.state.selected).toEqual([]);
+    },
+  );
+
+  it.each(['move', 'row', 'column', 'size', 'sheet', 'owner'] as const)(
+    '逐格核对期间原区域发生 %s，即使值相同也不调用 Select',
+    async (change) => {
+      const f = sheetFixture();
+      const original = await f.host.readSelection({ includeCellTypes: true });
+      f.app.WorksheetFunction!.IsError = vi
+        .fn(() => false)
+        .mockImplementationOnce(() => {
+          if (change === 'move') Object.assign(f.range, { Address: '$B$3:$C$5', Row: 3 });
+          if (change === 'row') f.range.Row = 3;
+          if (change === 'column') f.range.Column = 3;
+          if (change === 'size') f.range.Rows!.Count = 4;
+          if (change === 'sheet') f.range.Worksheet = { ...f.sheet, Name: '同值另一表' };
+          if (change === 'owner') f.range.Worksheet = { ...f.sheet, Parent: { Name: '其他.xlsx' } };
+          return false;
+        });
+      await expect(f.host.locate(original, 1, 0)).rejects.toMatchObject({
+        code: 'STALE_SELECTION',
+      });
+      expect(f.state.selected).toEqual([]);
+    },
+  );
+
+  it('取定位目标时原值变化，选择前拒绝', async () => {
+    const f = sheetFixture();
+    const original = await f.host.readSelection();
+    const cells = f.range.Cells!;
+    const item = cells.Item;
+    cells.Item = (row, column) => {
+      f.state.values[2]![1] = 888;
+      return item(row, column);
+    };
+    await expect(f.host.locate(original, 1, 0)).rejects.toMatchObject({ code: 'STALE_SELECTION' });
+    expect(f.state.selected).toEqual([]);
+  });
+
+  it('定位后回读相同坐标但属于另一工作簿时不报告成功', async () => {
+    const f = sheetFixture();
+    const original = await f.host.readSelection();
+    f.range.Cells!.Item = () => ({
+      Select: () => {
+        f.app.Selection = {
+          Row: 3,
+          Column: 2,
+          Rows: { Count: 1 },
+          Columns: { Count: 1 },
+          Areas: { Count: 1 },
+          Worksheet: { ...f.sheet, Parent: { Name: '同名表.xlsx' } },
+        };
+      },
+    });
+    await expect(f.host.locate(original, 1, 0)).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+  });
+
+  it('工作表名含感叹号时按完整表名匹配，只将原地址传给 Range', async () => {
+    const f = sheetFixture();
+    f.sheet.Name = 'Sales!2025';
+    const original = await f.host.readSelection({ includeCellTypes: true });
+    f.sheet.Name = 'Sales';
+    await expect(f.host.locate(original, 1, 0)).rejects.toMatchObject({ code: 'STALE_SELECTION' });
+    expect(f.sheet.Range).not.toHaveBeenCalled();
+    expect(f.state.selected).toEqual([]);
+    f.sheet.Name = 'Sales!2025';
+    await f.host.locate(original, 1, 0);
+    expect(f.sheet.Range).toHaveBeenCalledWith('$B$2:$C$4');
+    expect(f.state.selected).toEqual([2, 1]);
+  });
+
+  it('区域标签本身含有表名时不向 Range 提交地址', async () => {
+    const f = sheetFixture();
+    f.range.Address = '别表!$B$2:$C$4';
+    const original = await f.host.readSelection();
+    await expect(f.host.locate(original, 1, 0)).rejects.toMatchObject({ code: 'STALE_SELECTION' });
+    expect(f.sheet.Range).not.toHaveBeenCalled();
+    expect(f.state.selected).toEqual([]);
+  });
+
   it.each([
     [-1, 0],
     [0, -1],
@@ -2056,7 +3477,7 @@ describe('WPS新通知与原检查结果定位', () => {
 
   it('dispose同时撤销恢复凭证与结果动作', async () => {
     const f = sheetFixture();
-    const receipt = await f.host.apply({ type: 'sheet.wrap' }, await f.preview());
+    const receipt = await f.host.apply({ type: 'sheet.header' }, await f.preview());
     f.host.dispose();
     await expect(f.host.undo(receipt)).rejects.toMatchObject({ code: 'EXPIRED_TASK' });
     await expect(f.host.openResult('opaque-id')).rejects.toMatchObject({ code: 'EXPIRED_TASK' });

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta id="body-build-id" name="word-body-probe-build-id" content="5cdac34cf18073c47bc41a5f4abdeb472ddd77878f58842283ba615c5e72749f" />
+    <title>Word Body 原串只读采集（独立验收）</title>
+    <style>
+      :root { font: 16px/1.6 system-ui, sans-serif; color: #233c31; background: #f7f9f7; }
+      body { max-width: 52rem; padding: 1rem; margin: auto; }
+      h1 { font-size: 1.35rem; }
+      button { font: inherit; padding: .65rem .85rem; margin: .3rem .25rem .3rem 0; border: 1px solid #236653; border-radius: .4rem; color: white; background: #236653; cursor: pointer; }
+      button:disabled { color: #5f6b65; border-color: #b6c3ba; background: #e4eae5; cursor: default; }
+      button:focus-visible, input:focus-visible { outline: 3px solid #b07800; outline-offset: 3px; }
+      label { display: block; padding: .6rem 0; }
+      input { width: 1.1rem; height: 1.1rem; }
+      pre, code { overflow-wrap: anywhere; white-space: pre-wrap; font-size: .8rem; }
+      #probe-status { padding: .75rem; background: #eaf0eb; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Word Body 原串只读采集</h1>
+      <p>此独立页连接 Word 后仅查看宿主元数据。勾选声明并点击采集，才主动读取一次 Body OOXML；不会读取完整包、选区，或调用普通助手。</p>
+      <p>本观察限定为专用副本打开、必要的人工保护视图决定之后，操作员在本轮的首次内容调用。它不能证明打开前内存状态，也不能证明其他加载项或 Office 内部此前没有被动读取。</p>
+      <p>采集不改文档。原串含完整正文，只在显式点击下载后请求保存到本机；不会将返回 XML 插入页面。成功只表示取得返回和散列，不表示结构保持验收通过。</p>
+      <p>请先在外部记录当前专用副本的精确路径、打开和人工处理保护提示的顺序。本轮若已主动读取内容，或需要新的采集，应另用独立副本与新观察；刷新页面不能重置“首次”的事实。</p>
+      <p id="probe-status" role="status" aria-live="polite">正在连接 Word；本页尚未调用文档内容读取。</p>
+      <label><input id="operator-first-call" type="checkbox" disabled /> 我已核对专用副本并记录上述顺序，本轮尚未主动调用其他文档内容 API。</label>
+      <button id="capture-body" type="button" disabled>采集 Body 原串（只读，一次）</button>
+      <button id="download-body" type="button" disabled>下载原始 XML</button>
+      <button id="download-report" type="button" disabled>下载调用记录</button>
+      <details>
+        <summary>构建标识与调用记录</summary>
+        <p>构建 ID：<code id="probe-build-id"></code></p>
+        <p>记录只含调用顺序、整体页面观察时间、大小和散列，不含正文或原生错误原文。超时不能取消已发出的宿主调用；迟到结果不能改为成功。</p>
+        <pre id="probe-summary">尚无采集记录。</pre>
+      </details>
+    </main>
+    <script type="module" src="./body-probe.mjs" integrity="sha384-QMtg+reNg9ly+4MjgwFDWb/nq93TvXu/NARQzouaQUZjOaQAUWrjR55X8B9SXorI" crossorigin="anonymous"></script>
+  </body>
+</html>

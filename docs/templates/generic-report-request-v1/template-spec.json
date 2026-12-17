@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "id": "generic-zh-report-request-v1-contract-subset",
+  "version": "1.0.0",
+  "title": "通用报告／请示：现有只读契约支持的规格子集",
+  "sources": [
+    {
+      "id": "public-template",
+      "title": "铜川市印台区政府公开附件：报告、请示类公文规范模板",
+      "reference": "https://opk83.tongchuan.gov.cn/uploadfile/152/file/2021/11/17/20211117152240451.docx ; SHA256 2e913c50a6b843abf4f02b7dff17f46219a902a0f9cf9a3f9b6beb5e49a9571a ; 字体字号取P8/P12–P14，边距取P18与sectPr/pgMar",
+      "provenance": "caller-supplied"
+    },
+    {
+      "id": "project-generic-decision",
+      "title": "用户授权选择通用模板后的项目规则选择，非单位批准或国家标准认证",
+      "reference": "profile.json v1.0.0，2026-12-06：标题行距取P8说明33pt，正文及两级标题取P12–P14说明28pt；源XML均26pt，冲突保留。边距采用源整数twips/20。",
+      "provenance": "caller-supplied"
+    }
+  ],
+  "scope": {
+    "documentRole": "中文报告／请示的显式角色与节绑定",
+    "applicability": "仅比较明确绑定的标题、一级标题、二级标题、正文和节；未列属性保持。此文件是profile.json的受限只读子集，不自动识别角色，不授权原生写入或恢复。"
+  },
+  "unresolvedFields": [
+    "profile已选定标题居中，但现有契约不支持alignment，未在此子集中表达",
+    "profile已选定页眉距28.35pt、页脚距82.2pt，但现有契约不支持这两项",
+    "西文、数字、标点及复杂文字的字体映射保持原值，完整字符集策略未实现",
+    "现有页码、奇偶页脚、分页、缩进和段前段后均保持，未作完整视觉核验",
+    "字体可用性、实际替代及原生排版尚未验证",
+    "通用模板产品入口、原生读写、ActionPlan和逐属性恢复尚未实现",
+    "Word与WPS分别正常预览、取消、确认、读回、恢复和保存复开尚未通过"
+  ],
+  "rules": [
+    {
+      "id": "report-title",
+      "kind": "paragraph",
+      "role": "title",
+      "sourceIds": ["public-template", "project-generic-decision"],
+      "properties": {
+        "fontEastAsia": "方正小标宋简体",
+        "fontSize": { "unit": "pt", "value": 22 },
+        "lineSpacing": { "mode": "exact", "unit": "pt", "value": 33 }
+      }
+    },
+    {
+      "id": "report-level1-heading",
+      "kind": "paragraph",
+      "role": "level1-heading",
+      "sourceIds": ["public-template", "project-generic-decision"],
+      "properties": {
+        "fontEastAsia": "黑体",
+        "fontSize": { "unit": "pt", "value": 16 },
+        "lineSpacing": { "mode": "exact", "unit": "pt", "value": 28 }
+      }
+    },
+    {
+      "id": "report-level2-heading",
+      "kind": "paragraph",
+      "role": "level2-heading",
+      "sourceIds": ["public-template", "project-generic-decision"],
+      "properties": {
+        "fontEastAsia": "楷体_GB2312",
+        "fontSize": { "unit": "pt", "value": 16 },
+        "lineSpacing": { "mode": "exact", "unit": "pt", "value": 28 }
+      }
+    },
+    {
+      "id": "report-body",
+      "kind": "paragraph",
+      "role": "body",
+      "sourceIds": ["public-template", "project-generic-decision"],
+      "properties": {
+        "fontEastAsia": "仿宋_GB2312",
+        "fontSize": { "unit": "pt", "value": 16 },
+        "lineSpacing": { "mode": "exact", "unit": "pt", "value": 28 }
+      }
+    },
+    {
+      "id": "report-section-margins",
+      "kind": "section",
+      "role": "document-section",
+      "sourceIds": ["public-template", "project-generic-decision"],
+      "properties": {
+        "marginTop": { "unit": "pt", "value": 104.9 },
+        "marginRight": { "unit": "pt", "value": 73.7 },
+        "marginBottom": { "unit": "pt", "value": 99.25 },
+        "marginLeft": { "unit": "pt", "value": 79.4 }
+      }
+    }
+  ]
+}

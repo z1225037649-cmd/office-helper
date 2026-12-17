@@ -283,6 +283,7 @@ describe('打印前检查', () => {
       '高度自动',
       '实际页数需在原生打印预览中核对',
       '文字过小',
+      '末字',
       '不会提交打印',
     ]) {
       expect(result.summary).toContain(detail);
@@ -314,6 +315,7 @@ describe('打印前检查', () => {
     expect(result.plan.message).toContain('文件 → 打印');
     expect(result.plan.message).toContain('本次未修改');
     expect(result.plan.message).toContain('原生打印预览');
+    expect(result.plan.message).toContain('末字');
     expect(result.plan.message).toContain('不会提交打印');
   });
 

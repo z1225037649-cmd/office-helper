@@ -1,6 +1,17 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { FeatureRegistry } from '../../core/registry';
+import { TaskRunner } from '../../core/runner';
+import { autofitColumns, emphasizeHeader, wrapCells } from '../../features/sheet-layout/feature';
 import { WpsAdapter } from './adapter';
-import type { WpsApplication, WpsDocument, WpsRange, WpsSelection } from './bridge';
+import type {
+  WpsApplication,
+  WpsDocument,
+  WpsRange,
+  WpsSelection,
+  WpsSheetCell,
+  WpsWorkbook,
+  WpsWorksheet,
+} from './bridge';
 
 interface TextState {
   text: string;
@@ -346,6 +357,41 @@ describe('WPS 字号修改与恢复的安全边界', () => {
     expect(second.original.writes).toEqual([]);
   });
 
+  it.each([
+    ['apply', 'document'],
+    ['undo', 'document'],
+    ['apply', 'readonly'],
+    ['undo', 'readonly'],
+  ] as const)(
+    '%s 在读取独立 Range 格式时 %s 变化，必须先拒绝再允许回原文重试',
+    async (phase, what) => {
+      const { app, document, host, original, rangeFor } = setup();
+      const range = rangeFor(original);
+      const selectionRange = rangeFor(original);
+      vi.spyOn(selectionRange, 'Duplicate', 'get').mockReturnValue(range);
+      vi.spyOn(app.Selection!, 'Range', 'get').mockReturnValue(selectionRange);
+      const before = await host.readSelection();
+      const apply = () => host.apply({ type: 'text.resize', size: 22 }, before);
+      const receipt = phase === 'undo' ? await apply() : undefined;
+      vi.spyOn(range.Font, 'Size', 'get').mockImplementationOnce(() => {
+        if (what === 'document')
+          app.ActiveDocument = { ...document, FullName: 'C:/other/通知.docx' };
+        else document.ReadOnly = true;
+        return original.size;
+      });
+      const attempt = () => (receipt ? host.undo(receipt) : apply());
+      const error = await attempt().catch((cause: unknown) => cause);
+      expect(original.writes).toEqual(receipt ? [22] : []);
+      expect(error).toMatchObject({
+        code: what === 'document' ? 'STALE_SELECTION' : 'UNAVAILABLE',
+      });
+      app.ActiveDocument = document;
+      document.ReadOnly = false;
+      await attempt();
+      expect(original.writes).toEqual(receipt ? [22, 18] : [22]);
+    },
+  );
+
   it('独立 Range 与刚读到的选区不一致时不写入', async () => {
     const { host, app, original, other, selectionFor, rangeFor } = setup();
     const before = await host.readSelection();
@@ -622,4 +668,140 @@ describe('WPS 加粗与取消加粗', () => {
     await expect(host.undo(previous)).rejects.toMatchObject({ code: 'EXPIRED_TASK' });
     expect(original.bold).toBe(-1);
   });
+});
+
+describe('WPS 表格换行能力关闭', () => {
+  function sheetFixture() {
+    const state = { widths: [10, 18], bold: [false, true], writes: [] as string[] };
+    const book: WpsWorkbook = {
+      Name: '费用.xlsx',
+      FullName: 'C:\\work\\费用.xlsx',
+      ReadOnly: false,
+    };
+    const sheet: WpsWorksheet = { Name: '费用', Parent: book, ProtectContents: false };
+    const range: WpsSelection = {
+      Rows: { Count: 2 },
+      Columns: {
+        Count: 2,
+        AutoFit: () => {
+          state.writes.push('autofit');
+          state.widths = [20, 24];
+        },
+      },
+      Areas: { Count: 1 },
+      Row: 2,
+      Column: 2,
+      Address: '$B$2:$C$3',
+      Worksheet: sheet,
+      Value2: [
+        ['项目', '金额'],
+        ['甲', 12],
+      ],
+      Cells: {
+        Item: (row, column): WpsSheetCell => ({
+          get ColumnWidth() {
+            return state.widths[column - 1]!;
+          },
+          set ColumnWidth(value) {
+            state.writes.push(`width:${column}`);
+            state.widths[column - 1] = value!;
+          },
+          MergeCells: false,
+          WrapText: false,
+          Font: {
+            get Bold() {
+              return state.bold[column - 1] ? -1 : 0;
+            },
+            set Bold(value: number | boolean | undefined) {
+              state.writes.push(`bold:${row}:${column}`);
+              state.bold[column - 1] = value === -1 || value === true;
+            },
+          },
+        }),
+      },
+    };
+    sheet.Range = (address) => {
+      if (address !== range.Address) throw new Error(`Unexpected range ${address}`);
+      return range;
+    };
+    const host = new WpsAdapter('sheet', () => ({
+      ActiveWorkbook: book,
+      ActiveSheet: sheet,
+      Selection: range,
+      ActiveWindow: { Hwnd: 9 },
+    }));
+    const registry = new FeatureRegistry([autofitColumns, emphasizeHeader, wrapCells]);
+    return { state, host, registry, runner: new TaskRunner(host, registry) };
+  }
+
+  it('不再声明换行能力，保留相邻表格能力并提供原生处理指引', () => {
+    const { host, registry } = sheetFixture();
+    expect(host.info.capabilities).not.toContain('sheet.wrap');
+    expect(host.info.capabilities).toEqual(
+      expect.arrayContaining([
+        'selection.read',
+        'sheet.autofit',
+        'sheet.header',
+        'sheet.print',
+        'selection.locate',
+        'history.undo',
+      ]),
+    );
+    expect(registry.unavailableReason(wrapCells, host.info)).toBe('当前版本尚未接通这个功能');
+    expect(registry.unavailableReason(autofitColumns, host.info)).toBeUndefined();
+    expect(registry.unavailableReason(emphasizeHeader, host.info)).toBeUndefined();
+    expect(host.info.notice).toContain('计算、定位、列宽、表头与页面设置');
+    expect(host.info.notice).toContain('自动换行请使用 WPS 原生功能并核对行高');
+  });
+
+  it('预览换行在读取原生选区前拒绝', async () => {
+    const application = vi.fn((): WpsApplication => {
+      throw new Error('不应读取原生选区');
+    });
+    const host = new WpsAdapter('sheet', application);
+    const runner = new TaskRunner(host, new FeatureRegistry([wrapCells]));
+    await expect(runner.prepare('sheet.wrap')).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+    expect(application).not.toHaveBeenCalled();
+    expect(runner.canUndo).toBe(false);
+  });
+
+  it.each(['sheet.autofit', 'sheet.header'] as const)(
+    '换行预览及旧预览确认的拒绝不消耗已有 %s 恢复入口',
+    async (featureId) => {
+      const { state, host, runner } = sheetFixture();
+      const before = await host.readSelection({ includeSheetLayout: true });
+      const previous = await runner.prepare(featureId);
+      await runner.execute(previous.id);
+      expect(runner.canUndo).toBe(true);
+      const writeCount = state.writes.length;
+      expect(writeCount).toBeGreaterThan(0);
+
+      await expect(runner.prepare('sheet.wrap')).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+      expect(runner.canUndo).toBe(true);
+
+      // 模拟旧能力声明下已形成的预览，确认时使用当前撤下换行能力的宿主。
+      const capabilities = host.info.capabilities;
+      host.info.capabilities = [...capabilities, 'sheet.wrap'];
+      let oldPreview;
+      try {
+        oldPreview = await runner.prepare('sheet.wrap');
+      } finally {
+        host.info.capabilities = capabilities;
+      }
+      const read = vi.spyOn(host, 'readSelection');
+      const apply = vi.spyOn(host, 'apply');
+      const undo = vi.spyOn(host, 'undo');
+      await expect(runner.execute(oldPreview.id)).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+      expect(read).not.toHaveBeenCalled();
+      expect(apply).not.toHaveBeenCalled();
+      expect(undo).not.toHaveBeenCalled();
+      expect(state.writes).toHaveLength(writeCount);
+      expect(runner.canUndo).toBe(true);
+
+      await runner.undo();
+      expect(undo).toHaveBeenCalledOnce();
+      expect(runner.canUndo).toBe(false);
+      expect(await host.readSelection({ includeSheetLayout: true })).toEqual(before);
+    },
+  );
 });

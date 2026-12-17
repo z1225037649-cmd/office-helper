@@ -121,6 +121,7 @@ export function withWpsPrintPreview(
 
   const decorated: HostAdapter = {
     info: host.info,
+    readSelectionSummary: host.readSelectionSummary?.bind(host),
     readSelection: (options) => host.readSelection(options),
     async apply(plan, expected) {
       active();

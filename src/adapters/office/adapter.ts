@@ -5,15 +5,17 @@ import type {
   CellValue,
   ChangeReceipt,
   DocumentKind,
+  ExcelContextDiagnosticCapture,
   HostAdapter,
   HostInfo,
   SelectionReadOptions,
   SelectionSnapshot,
   TextActionPlan,
+  WordBodyOoxmlDiagnosticCapture,
 } from '../../core/contracts';
 import { isExtendedPlan } from '../../core/contracts';
 import { headingSelectionDiagnostic } from '../../core/document-style-diagnostic';
-import { HelperError } from '../../core/errors';
+import { HelperError, UndoReadbackMismatch } from '../../core/errors';
 import {
   MAX_SELECTION_CELLS,
   MAX_DOCUMENT_PARAGRAPHS,
@@ -22,6 +24,7 @@ import {
   assertSameSelection,
   assertSelectionLimit,
 } from '../../core/selection';
+import { excelSelectionReadUnavailable } from '../../core/selection-read-failure';
 import { projectTextPlan, textPlanMessage, validateTextSelection } from '../../core/text-format';
 import { explicitMultipleSpacing, hasSupportedSpacingContext } from './spacing';
 import {
@@ -35,6 +38,15 @@ import {
   type SafeHeadingStyle,
 } from './heading-ooxml';
 import { OfficeTasks, officeTaskCapabilities } from './tasks';
+import { createBodyOoxmlDiagnosticCapture } from './body-ooxml-diagnostic';
+import { captureExcelContextDiagnostic } from './excel-context-diagnostic';
+import { bidBoundaryObserver } from '../../dev/bid-boundary';
+import { WordTemplateDiagnosticSession } from './template-diagnostic-session';
+import { unlistedWordFonts } from './template-fonts';
+import type {
+  WordTemplateDiagnosticCapture,
+  WordTemplateReadPair,
+} from '../../dev/word-template-diagnostic';
 
 interface WordTarget {
   id: string;
@@ -140,6 +152,7 @@ function headingFinalDiagnostic(
     'bold',
     'paragraphs',
     'documentParagraphs',
+    'documentStyleWriteEligibility',
     'values',
     'cellTypes',
     'rowScope',
@@ -255,13 +268,19 @@ function readCellTypes(value: unknown): CellType[][] | undefined {
 
 export class OfficeAdapter implements HostAdapter {
   readonly info: HostInfo;
+  readonly checkTemplateFonts?: HostAdapter['checkTemplateFonts'];
   private readonly sessionId = crypto.randomUUID();
   private selection?: WordTarget;
   private change?: WordChangeState;
   private disposed = false;
   private readonly tasks: OfficeTasks;
+  private templateDiagnostic?: WordTemplateDiagnosticSession;
 
   constructor(kind: DocumentKind, canWrite = false) {
+    if (kind === 'text') {
+      this.checkTemplateFonts = (names, signal) =>
+        unlistedWordFonts(names, () => !this.disposed && !signal.aborted);
+    }
     this.info = {
       id: 'office',
       label: kind === 'text' ? 'Microsoft Word' : 'Microsoft Excel',
@@ -272,6 +291,7 @@ export class OfficeAdapter implements HostAdapter {
           ? ([
               'text.resize',
               'text.bold',
+              'text.documentRead',
               'text.documentStyles',
               'paragraph.center',
               'paragraph.spacing',
@@ -297,13 +317,64 @@ export class OfficeAdapter implements HostAdapter {
     );
   }
 
+  async captureWordBodyOoxmlDiagnostic(): Promise<WordBodyOoxmlDiagnosticCapture> {
+    this.ensureActive();
+    if (!import.meta.env.DEV || this.info.id !== 'office' || this.info.kind !== 'text')
+      throw new HelperError('UNAVAILABLE', '只读正文 OOXML 诊断仅供开发模式下的 Word 验收使用。');
+    try {
+      return await Word.run(async (context) => {
+        const result = context.document.body.getOoxml();
+        await context.sync();
+        if (typeof result.value !== 'string') throw new Error();
+        return createBodyOoxmlDiagnosticCapture(result.value);
+      });
+    } catch {
+      throw new HelperError('UNAVAILABLE', '只读正文 OOXML 采集未完成，本次采集未执行写入。');
+    }
+  }
+
+  async captureExcelContextDiagnostic(): Promise<ExcelContextDiagnosticCapture> {
+    this.ensureActive();
+    if (!import.meta.env.DEV || this.info.id !== 'office' || this.info.kind !== 'sheet')
+      throw new HelperError(
+        'UNAVAILABLE',
+        '只读 Excel 上下文诊断仅供开发模式下的 Excel 验收使用。',
+      );
+    return captureExcelContextDiagnostic(this.sessionId, () => this.documentIdentity());
+  }
+
+  async captureWordTemplateReadDiagnostic(
+    signal?: AbortSignal,
+    pair?: WordTemplateReadPair,
+  ): Promise<WordTemplateDiagnosticCapture> {
+    this.ensureActive();
+    if (!import.meta.env.DEV || this.info.id !== 'office' || this.info.kind !== 'text')
+      throw new HelperError('UNAVAILABLE', '模板只读采集仅供开发模式下的 Word 验收使用。');
+    this.templateDiagnostic ??= new WordTemplateDiagnosticSession(
+      this.sessionId,
+      () => this.documentIdentity().documentId,
+    );
+    return this.templateDiagnostic.capture(signal, pair);
+  }
+
   async readSelection(options: SelectionReadOptions = {}): Promise<SelectionSnapshot> {
     this.ensureActive();
     if (this.info.kind === 'text') {
-      if (options.includeDocumentParagraphs) {
-        if (!this.info.capabilities.includes('text.documentStyles'))
-          throw new HelperError('UNAVAILABLE', '当前 Word 版本暂不支持安全读取全文标题样式。');
-        return Word.run((context) => this.documentStyleSnapshot(context));
+      if (options.includeDocumentParagraphs || options.includeDocumentTextParagraphs) {
+        if (!this.info.capabilities.includes('text.documentRead'))
+          throw new HelperError('UNAVAILABLE', '当前 Word 版本暂不支持安全读取全文正文。');
+        if (options.includeDocumentTextParagraphs && !options.includeDocumentParagraphs)
+          return Word.run((context) =>
+            import.meta.env.DEV
+              ? this.documentTextSnapshot(context, options)
+              : this.documentTextSnapshot(context),
+          );
+        const snapshot = await Word.run((context) => this.documentStyleSnapshot(context));
+        if (!options.includeDocumentTextParagraphs) return snapshot;
+        const documentTextParagraphs = snapshot.documentParagraphs!.map(
+          ({ index, text, inTable }) => ({ index, text, inTable }),
+        );
+        return { ...snapshot, documentTextParagraphs };
       }
       if (!this.info.capabilities.includes('text.resize')) {
         return Word.run((context) =>
@@ -355,6 +426,10 @@ export class OfficeAdapter implements HostAdapter {
           : {}),
       };
       return this.tasks.capture(context, range, sheet.id, snapshot, options);
+    }).catch((error: unknown) => {
+      // This Excel.run is read-only, including optional tracked read handles.
+      // Apply/write failures can never enter this classification boundary.
+      throw excelSelectionReadUnavailable(error) ?? error;
     });
   }
 
@@ -483,21 +558,33 @@ export class OfficeAdapter implements HostAdapter {
       this.change = undefined;
       return;
     }
-    await Word.run(change.target.range, async (context) => {
-      const state = await this.readTextState(context, change.target);
-      assertSameSelection(change.after, state.snapshot);
-      this.writeFormat(change.target.range, state.paragraphs, change.plan, change.before);
-      await context.sync();
-      const restored = await this.snapshot(context, change.target);
-      assertSameSelection({ ...change.before, revision: restored.revision }, restored);
-      change.target.range.untrack();
-      await context.sync();
-    });
-    this.change = undefined;
+    let started = false;
+    try {
+      await Word.run(change.target.range, async (context) => {
+        const state = await this.readTextState(context, change.target);
+        assertSameSelection(change.after, state.snapshot);
+        // Preflight conflicts are retryable. A partial write must never be replayed.
+        this.change = undefined;
+        started = true;
+        this.writeFormat(change.target.range, state.paragraphs, change.plan, change.before);
+        await context.sync();
+        const restored = await this.snapshot(context, change.target);
+        assertSameSelection({ ...change.before, revision: restored.revision }, restored);
+      });
+    } catch (error) {
+      if (!started) throw error;
+      const message = '格式恢复可能已部分执行，未能核实结果。请检查文档，必要时使用 Word 的撤销。';
+      if (error instanceof HelperError && error.code === 'STALE_SELECTION')
+        throw new UndoReadbackMismatch(message);
+      throw new HelperError('INVALID_PLAN', message);
+    } finally {
+      if (started) this.releaseChange(change);
+    }
   }
 
   dispose(): void {
     this.disposed = true;
+    this.templateDiagnostic?.dispose();
     this.tasks.dispose();
     if (this.selection) this.release(this.selection.range);
     if (this.change) this.releaseChange(this.change);
@@ -524,9 +611,87 @@ export class OfficeAdapter implements HostAdapter {
     return (await this.readTextState(context, target)).snapshot;
   }
 
+  private documentTextSnapshot(
+    context: Word.RequestContext,
+    options?: SelectionReadOptions,
+  ): Promise<SelectionSnapshot>;
+  private async documentTextSnapshot(context: Word.RequestContext): Promise<SelectionSnapshot> {
+    // BID needs text and its body/table scope, not style eligibility or XML
+    // serialization. Keep this path independent of every formatting read.
+    const collection = context.document.body.paragraphs;
+    collection.load('items');
+    await context.sync();
+    if (collection.items.length > MAX_DOCUMENT_PARAGRAPHS)
+      throw new HelperError('SELECTION_TOO_LARGE', '全文段落超出本次安全检查上限。');
+    for (let start = 0; start < collection.items.length; start += 100) {
+      for (const paragraph of collection.items.slice(start, start + 100))
+        paragraph.load(['text', 'tableNestingLevel']);
+      await context.sync();
+    }
+    if (!import.meta.env.DEV) {
+      let textLength = 0;
+      const documentTextParagraphs = collection.items.map((paragraph, index) => {
+        const text = paragraph.text;
+        textLength += text.length;
+        const tableNestingLevel = paragraph.tableNestingLevel;
+        return { index, text, inTable: tableNestingLevel > 0 };
+      });
+      if (textLength > MAX_DOCUMENT_TEXT)
+        throw new HelperError('SELECTION_TOO_LARGE', '全文字符数超出本次安全检查上限。');
+      const snapshot: SelectionSnapshot = {
+        ...this.documentIdentity(),
+        kind: 'text',
+        targetId: 'document-body',
+        targetLabel: `全文（${documentTextParagraphs.length} 个段落）`,
+        revision: JSON.stringify({ textParagraphs: documentTextParagraphs }),
+        documentTextParagraphs,
+      };
+      assertSelectionLimit(snapshot);
+      return snapshot;
+    }
+    const observe = bidBoundaryObserver(arguments[1] as SelectionReadOptions | undefined);
+    const nativeParagraphs: { order: number; text: string; tableNestingLevel: number }[] = [];
+    let textLength = 0;
+    const documentTextParagraphs = collection.items.map((paragraph, index) => {
+      const text = paragraph.text;
+      textLength += text.length;
+      const tableNestingLevel = paragraph.tableNestingLevel;
+      if (import.meta.env.DEV && observe)
+        nativeParagraphs.push({ order: index, text, tableNestingLevel });
+      return { index, text, inTable: tableNestingLevel > 0 };
+    });
+    if (textLength > MAX_DOCUMENT_TEXT)
+      throw new HelperError('SELECTION_TOO_LARGE', '全文字符数超出本次安全检查上限。');
+    const snapshot: SelectionSnapshot = {
+      ...this.documentIdentity(),
+      kind: 'text',
+      targetId: 'document-body',
+      targetLabel: `全文（${documentTextParagraphs.length} 个段落）`,
+      revision: JSON.stringify({ textParagraphs: documentTextParagraphs }),
+      documentTextParagraphs,
+    };
+    assertSelectionLimit(snapshot);
+    try {
+      if (
+        import.meta.env.DEV &&
+        nativeParagraphs.every(({ tableNestingLevel }) => Number.isFinite(tableNestingLevel))
+      )
+        observe?.({
+          host: 'office',
+          sessionId: this.sessionId,
+          documentUrl: snapshot.documentId.slice(this.sessionId.length + 1),
+          paragraphCount: documentTextParagraphs.length,
+          paragraphs: nativeParagraphs,
+        });
+    } catch {
+      // A DEV observation must not change the successful product read.
+    }
+    return snapshot;
+  }
+
   private async documentStyleSnapshot(context: Word.RequestContext): Promise<SelectionSnapshot> {
-    // BID uses the same read-only paragraph snapshot. Unsupported heading XML
-    // must not prevent text extraction or change the document's review settings.
+    // A style preview can still describe paragraphs whose XML is not writable;
+    // strict preservation is required before apply and undo.
     return (await this.documentStyleState(context, false)).snapshot;
   }
 
@@ -547,6 +712,30 @@ export class OfficeAdapter implements HostAdapter {
         'UNAVAILABLE',
         '全文标题操作暂不支持开启修订的文档，请保留原修订设置并使用 Word 原生样式功能。',
       );
+    if (requirePreservation) {
+      // Paragraph XML does not cover table properties, and Body.getOoxml can
+      // already omit row exceptions. Require an empty native table collection
+      // until complete table preservation can be proved for apply and undo.
+      let hasTables: boolean;
+      try {
+        const tables = context.document.body.tables;
+        tables.load('items');
+        await context.sync();
+        const items = tables.items;
+        if (!Array.isArray(items)) throw new Error('Incomplete table collection');
+        hasTables = items.length > 0;
+      } catch {
+        throw new HelperError(
+          'UNAVAILABLE',
+          '无法可靠读取全文表格状态，暂不能应用或恢复全文标题样式。',
+        );
+      }
+      if (hasTables)
+        throw new HelperError(
+          'UNAVAILABLE',
+          '全文标题操作暂不支持包含表格的文档，请使用 Word 原生样式功能。',
+        );
+    }
     if (collection.items.length > MAX_DOCUMENT_PARAGRAPHS)
       throw new HelperError('SELECTION_TOO_LARGE', '全文段落超出本次安全检查上限。');
     for (let start = 0; start < collection.items.length; start += 100) {
@@ -645,6 +834,12 @@ export class OfficeAdapter implements HostAdapter {
         contexts: [...contexts],
       }),
       documentParagraphs,
+      documentStyleWriteEligibility: [...xml].map(([index, state]) => ({
+        index,
+        styles: (['Heading1', 'Heading2', 'Heading3'] as const).filter(
+          (style) => !!state.styleIds[style],
+        ),
+      })),
       ...(import.meta.env.DEV && documentStyleReadDiagnostics.length
         ? { documentStyleReadDiagnostics }
         : {}),

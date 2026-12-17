@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { DocumentParagraphSnapshot, SelectionSnapshot } from '../../core/contracts';
+import type { DocumentTextParagraphSnapshot, SelectionSnapshot } from '../../core/contracts';
 import { bidChecklist } from './feature';
 
 function prepareParagraph(text: string) {
-  const paragraph: DocumentParagraphSnapshot = {
+  const paragraph: DocumentTextParagraphSnapshot = {
     index: 0,
     text,
-    style: 'Normal',
-    isListItem: false,
     inTable: false,
   };
   const selection: SelectionSnapshot = {
@@ -17,7 +15,7 @@ function prepareParagraph(text: string) {
     targetId: 'document-body',
     targetLabel: '全文',
     revision: 'test-revision',
-    documentParagraphs: [paragraph],
+    documentTextParagraphs: [paragraph],
   };
   const prepared = bidChecklist.prepare(selection);
   if (prepared.plan.type !== 'report') throw new Error('Expected a read-only report');
@@ -25,6 +23,30 @@ function prepareParagraph(text: string) {
 }
 
 describe('bidChecklist finding display boundaries', () => {
+  it('reports instructions to explain exemptions without treating exemptions as duties', () => {
+    const requirement = '  投标人必须说明无需提供授权书的原因。  ';
+    const text = [
+      '🌏 背景说明',
+      requirement,
+      'The bidder is not required to confirm that no further permits are required.',
+      'No bidder shall be required to submit paper copies.',
+    ].join('\r\n');
+    const { prepared, findings } = prepareParagraph(text);
+
+    expect(prepared.plan.type).toBe('report');
+    expect(prepared.summary).toContain('共发现 1 条候选要求');
+    expect(findings).toEqual([
+      expect.objectContaining({
+        row: 0,
+        sourceExcerpt: requirement,
+        startOffset: text.indexOf(requirement),
+        endOffset: text.indexOf(requirement) + requirement.length,
+        status: 'manual-review',
+      }),
+    ]);
+    expect(findings[0]?.description).toContain('未关联证明材料');
+  });
+
   it('caps excerpts without splitting a surrogate pair and preserves full source offsets', () => {
     const text = `${'x'.repeat(499)}😀 必须提交投标文件。`;
     const { findings } = prepareParagraph(text);
@@ -59,16 +81,14 @@ describe('bidChecklist finding display boundaries', () => {
       targetId: 'document-body',
       targetLabel: '全文',
       revision: 'scope-revision',
-      documentParagraphs: [
+      documentTextParagraphs: [
         {
           index: 0,
           text: '投标人必须具备有效营业执照。',
-          style: 'Normal',
-          isListItem: false,
           inTable: false,
         },
-        { index: 4, text: '必须提交盖章附件。', style: 'Normal', isListItem: false, inTable: true },
-        { index: 5, text: '普通背景说明。', style: 'Normal', isListItem: false, inTable: true },
+        { index: 4, text: '必须提交盖章附件。', inTable: true },
+        { index: 5, text: '普通背景说明。', inTable: true },
       ],
     });
     if (prepared.plan.type !== 'report') throw new Error('Expected a read-only report');

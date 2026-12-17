@@ -3,7 +3,7 @@ import { HelperError } from '../../core/errors';
 import { validateExtendedPlan } from '../../core/extended-actions';
 
 const printGuidance =
-  '请回到原生表格，选择“文件 → 打印”（或按 Ctrl+P），核对打印区域、横向方向、宽度 1 页和高度自动；在原生打印预览中检查分页、漏列和文字可读性。压缩到一页宽可能使文字过小，需要时调整纸张或分为多页。助手不估算页数，也不会提交打印。';
+  '请用“文件 → 打印”或 Ctrl+P 打开原生打印预览，核对打印区域、横向、宽度 1 页和高度自动。检查分页和漏列。即使所有列都在一页，窄列也可能截字。请放大预览，对照原表核对长文字的末字。若缩放后文字过小，可调整纸张或分为多页。助手不估算页数，也不会提交打印。';
 
 export const printCheck: FeatureDefinition = {
   id: 'sheet.print',

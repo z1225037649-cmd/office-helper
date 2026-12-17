@@ -5,6 +5,7 @@
       <tab id="OfficeHelperTab" label="小帮手">
         <group id="OfficeHelperGroup" label="日常办公">
           <button id="OpenOfficeHelper" label="帮我一下" size="large" onAction="OnOpenHelper" />
+          <button id="ReloadOfficeHelper" label="重新加载窗格" onAction="OnReloadHelper" />
         </group>
       </tab>
     </tabs>

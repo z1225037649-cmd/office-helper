@@ -200,11 +200,17 @@ internal sealed class HelperWindow : Form
         catch (Exception ex) { status.Text = Explain(ex.Message); }
         finally { SetBusy(false); }
     }
+    internal static ProcessStartInfo CreateControllerStartInfo(string packageRoot, string action, string hosts, bool allow) {
+        var info = new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell\\v1.0\\powershell.exe"));
+        info.Arguments = "-NoProfile -NonInteractive -File \"" + Path.Combine(packageRoot, "app\\controller.ps1") + "\" -Action " + action + " -Hosts " + hosts + (allow ? " -AllowTrust" : "");
+        info.UseShellExecute = false; info.CreateNoWindow = true; info.RedirectStandardOutput = true; info.RedirectStandardError = true; info.StandardOutputEncoding = Encoding.UTF8; info.StandardErrorEncoding = Encoding.UTF8; info.WorkingDirectory = packageRoot;
+        // The controller uses built-in Windows PowerShell modules, even when launched from PowerShell 7.
+        info.EnvironmentVariables["PSModulePath"] = Path.Combine(Path.GetDirectoryName(info.FileName), "Modules");
+        return info;
+    }
     private Task<Dictionary<string, object>> Controller(string action, string hosts, bool allow) {
         return Task.Run(() => {
-            var info = new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell\\v1.0\\powershell.exe"));
-            info.Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + Path.Combine(root, "app\\controller.ps1") + "\" -Action " + action + " -Hosts " + hosts + (allow ? " -AllowTrust" : "");
-            info.UseShellExecute = false; info.CreateNoWindow = true; info.RedirectStandardOutput = true; info.RedirectStandardError = true; info.StandardOutputEncoding = Encoding.UTF8; info.StandardErrorEncoding = Encoding.UTF8; info.WorkingDirectory = root;
+            var info = CreateControllerStartInfo(root, action, hosts, allow);
             using (var process = Process.Start(info)) {
                 var output = process.StandardOutput.ReadToEndAsync(); var errors = process.StandardError.ReadToEndAsync();
                 process.WaitForExit(); Task.WaitAll(output, errors);
@@ -245,6 +251,8 @@ internal sealed class HelperWindow : Form
         if (value.Contains("OFFICE_NOT_FOUND")) return "没有找到 Microsoft Word / Excel，请取消勾选或先安装 Office。";
         if (value.Contains("WPS_NOT_FOUND")) return "没有找到 WPS，请取消勾选或先安装 WPS。";
         if (value.Contains("PACKAGE_INCOMPLETE")) return "便携包不完整，请完整解压后再启动，不要只复制启动程序。";
+        if (value.Contains("START_HELPER_FIRST")) return "当前版本的试用文件尚未准备好，请点击“检查与修复”后再试。";
+        if (value.Contains("SAMPLE_CONFLICT")) return "试用文件与来源记录不一致。请先备份用户目录 OfficeHelperPortable 下的 samples 文件夹，再检查文件。已有试用文件已保留。";
         if (value.Contains("REMOVE_PARTIAL")) return "部分配置未能移除，其他项目已尝试清理。请保留本程序并重试。\n" + value;
         if (value.Contains("WPS_CONFIG_UNEXPECTED")) return "WPS 插件配置无法读取。已停止修改，请先检查 WPS 是否正常运行。";
         return "这一步没有完成，可以点击“检查与修复”。\n" + (value.Length > 240 ? value.Substring(0, 240) : value);
