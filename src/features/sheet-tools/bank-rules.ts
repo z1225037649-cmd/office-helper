@@ -45,7 +45,8 @@ export const bankRuleLimits = {
   work: 20_000_000,
 } as const;
 const csvHeaders = ['id', 'priority', 'field', 'mode', 'pattern', 'direction', 'account'] as const;
-const storageKey = 'office-helper.bank-rules.v1';
+export const bankRulesStorageKey = 'office-helper.bank-rules.v1';
+const storageKey = bankRulesStorageKey;
 interface RegexToken {
   test: RegExp;
   repetition: '' | '?' | '*' | '+';

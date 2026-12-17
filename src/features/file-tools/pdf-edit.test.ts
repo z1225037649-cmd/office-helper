@@ -423,6 +423,10 @@ describe('PDF 编辑参数与结构保护', () => {
     { stamp: { ...stamp(), yRatio: Infinity } },
     { stamp: { ...stamp(), pagesSpec: '3' } },
     { stamp: { ...stamp(), pagesSpec: '1,' } },
+    { stamp: { ...stamp(), mode: 'crossPage', pagesSpec: '1' } },
+    { stamp: { ...stamp(), mode: 'crossPage', pagesSpec: '1,1' } },
+    { stamp: { ...stamp(), mode: 'invalid' } },
+    { stamp: { ...stamp(), mode: 'crossPage', edge: 'top' } },
     { rotations: [{ page: 0, angle: 90 }] },
     { rotations: [{ page: 3, angle: 90 }] },
     { rotations: [{ page: 1, angle: 45 }] },
@@ -844,6 +848,52 @@ describe('透明印章、页码和中文水印', () => {
       ),
     ).toBe(true);
     expect(state.renders).toHaveLength(0);
+  });
+
+  it('骑缝章按指定页数切分并贴齐边缘，保留透明度和释放画布', async () => {
+    const widePng = png.slice();
+    new DataView(widePng.buffer).setUint32(16, 4);
+    new DataView(widePng.buffer).setUint32(20, 4);
+    vi.stubGlobal('createImageBitmap', async () => ({
+      width: 4,
+      height: 4,
+      close: vi.fn(),
+    }));
+    await expect(
+      editPdf(await source(5), {
+        stamp: {
+          ...stamp(),
+          pngBytes: widePng,
+          pagesSpec: '1-5',
+          mode: 'crossPage',
+          edge: 'right',
+        },
+      }),
+    ).rejects.toThrow('宽度像素不足');
+
+    const { output } = await editPdf(await source(3), {
+      stamp: {
+        ...stamp(),
+        pngBytes: widePng,
+        pagesSpec: '1-3',
+        mode: 'crossPage',
+        edge: 'right',
+        opacity: 0.65,
+        widthMm: 30,
+      },
+    });
+    const pdf = await PDFDocument.load(await output.blob.arrayBuffer());
+    expect(alphaValues(pdf)).toContain(0.65);
+    const fullWidth = (30 * 72) / 25.4;
+    const sliceWidth = fullWidth * (1 / 4);
+    const matrices = streams(pdf)
+      .split(String.fromCharCode(10))
+      .filter((line) => line.endsWith(' cm'))
+      .map((line) => line.split(' ').slice(0, 6).map(Number));
+    expect(matrices.some((m) => Math.abs(m[4]! - (400 - sliceWidth)) < 0.05)).toBe(true);
+    expect(
+      state.canvases.every((record) => record.canvas.width === 0 && record.canvas.height === 0),
+    ).toBe(true);
   });
 });
 

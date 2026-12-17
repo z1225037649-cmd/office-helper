@@ -51,6 +51,8 @@ function recoveryScope(plan: ActionPlan): string {
       return '选中文字的字号';
     case 'text.bold':
       return '选中文字的粗体状态';
+    case 'text.cleanPunctuation':
+      return '选中文字的标点与空格原文';
     case 'text.documentStyles':
       return `${plan.assignments.length} 个标题段落的样式`;
     case 'paragraph.center':
@@ -71,6 +73,8 @@ function recoveryScope(plan: ActionPlan): string {
       return '当前单元格的原值、公式和格式';
     case 'sheet.cleanValues':
       return '金额原值、公式、数字格式及涉及列的列宽';
+    case 'sheet.cleanDates':
+      return '日期原值、数字格式及涉及列的列宽';
     default:
       return '本次操作修改的属性';
   }

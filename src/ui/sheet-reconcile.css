@@ -2,10 +2,10 @@
   display: grid;
   gap: 10px;
   margin-top: 14px;
-  padding: 13px;
-  border: 1px solid var(--border, #dce4df);
-  border-radius: 11px;
-  background: #f8fbf9;
+  padding: 14px;
+  border: 1px solid var(--border, #dfe6e2);
+  border-radius: 12px;
+  background: var(--surface, #fff);
   font-size: 13px;
   line-height: 1.6;
 }

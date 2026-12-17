@@ -1,5 +1,10 @@
-import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
+import { useRef, lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
 import { ClipboardCheck, FileClock, MousePointerClick, ScanLine } from 'lucide-react';
+import {
+  clearLocalConfig,
+  importLocalConfigBackup,
+  serializeLocalConfigBackup,
+} from '../services/config-backup';
 import {
   MAX_UNDO_STEPS,
   type HostAdapter,
@@ -439,6 +444,129 @@ export function BeginnerGuide({
           </button>
         )}
       </div>
+    </details>
+  );
+}
+
+export function ConfigBackupPanel({ busy = false }: { busy?: boolean }) {
+  const [mode, setMode] = useState<'merge' | 'replace'>('merge');
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+  const picker = useRef<HTMLInputElement>(null);
+
+  function handleExport() {
+    setError('');
+    setStatus('');
+    try {
+      const json = serializeLocalConfigBackup(window.localStorage);
+      downloadFile(
+        'office-helper-config-backup.json',
+        new Blob([json], { type: 'application/json;charset=utf-8' }),
+        false,
+      );
+      setStatus('已导出本机模板、银行流水规则和常用功能设置。');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : '无法导出本机配置。');
+    }
+  }
+
+  async function handleImport(file?: File) {
+    if (!file) return;
+    setError('');
+    setStatus('');
+    try {
+      if (file.size > 512_000 || !/\.json$/iu.test(file.name))
+        throw new TypeError('请选择不超过 500 KB 的 .json 配置备份文件。');
+      const counts = importLocalConfigBackup(window.localStorage, await file.text(), mode);
+      setStatus(
+        `已${mode === 'merge' ? '合并' : '覆盖'}导入：${counts.templates} 份模板、${counts.bankRules} 条流水规则、${counts.pinnedFeatures} 项常用功能。重新打开对应面板后生效。`,
+      );
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : '配置导入失败，原设置未改动。');
+    }
+  }
+
+  return (
+    <details
+      className="support-panel"
+      onToggle={(event) => {
+        if (!event.currentTarget.open) setConfirmClear(false);
+      }}
+    >
+      <summary>个人配置备份与迁移</summary>
+      <p>
+        导出或导入本机保存的个人 DOCX
+        模板、银行流水分类规则与固定常用功能（不包含任何文档正文或表格数据）。升级新版便携压缩包时可一键迁移配置。
+      </p>
+      <div className="preview-buttons">
+        <button type="button" className="secondary-button" disabled={busy} onClick={handleExport}>
+          导出配置备份
+        </button>
+        <button
+          type="button"
+          className="secondary-button"
+          disabled={busy}
+          onClick={() => picker.current?.click()}
+        >
+          导入配置备份
+        </button>
+      </div>
+      <label className="backup-option">
+        <input
+          type="checkbox"
+          checked={mode === 'replace'}
+          disabled={busy}
+          onChange={(event) => setMode(event.currentTarget.checked ? 'replace' : 'merge')}
+        />
+        导入时覆盖原有配置（不勾选则按编号合并保留）
+      </label>
+      <input
+        ref={picker}
+        type="file"
+        accept=".json,application/json"
+        hidden
+        onChange={(event) => {
+          const next = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          void handleImport(next);
+        }}
+      />
+      {status && <p role="status">{status}</p>}
+      {error && (
+        <p role="alert" className="error-card">
+          {error}
+        </p>
+      )}
+      {confirmClear ? (
+        <div className="preview-buttons">
+          <button type="button" className="secondary-button" onClick={() => setConfirmClear(false)}>
+            取消
+          </button>
+          <button
+            type="button"
+            className="primary-button"
+            disabled={busy}
+            onClick={() => {
+              clearLocalConfig(window.localStorage);
+              setConfirmClear(false);
+              setError('');
+              setStatus('已清空本机模板、流水规则与常用功能设置。');
+            }}
+          >
+            确认清空配置
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="support-link"
+          disabled={busy}
+          onClick={() => setConfirmClear(true)}
+        >
+          清空本机配置
+        </button>
+      )}
     </details>
   );
 }

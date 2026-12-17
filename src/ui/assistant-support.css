@@ -1,49 +1,84 @@
 .scenario-group {
-  margin-block: 22px;
+  margin-block: 18px;
   padding-top: 18px;
-  border-top: 1px solid #dce5df;
+  border-top: 1px solid #e7ece9;
   min-width: 0;
 }
 .scenario-group > h2 {
-  margin: 0 0 8px;
-  color: #244b38;
-  font-size: 1.1em;
+  margin: 0 0 6px;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }
 .scenario-description {
-  margin: 0 0 16px;
-  color: #53635a;
-  font-size: 0.95em;
-  line-height: 1.65;
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.scenario-callout {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  margin: 14px 0;
+}
+.scenario-callout h2 {
+  margin: 0 0 4px;
+  color: var(--ink);
+  font-size: 14.5px;
+  font-weight: 700;
+}
+.scenario-callout p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.55;
 }
 .support-panel {
   margin: 10px 0;
   border: 1px solid var(--border);
   border-radius: 12px;
-  padding: 0 12px;
+  padding: 0 14px;
   font-size: 14px;
   line-height: 1.6;
   color: var(--ink);
   overflow-wrap: anywhere;
   background: var(--surface);
   text-align: left;
+  transition:
+    border-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+.support-panel:hover {
+  border-color: var(--green-border);
 }
 .support-panel[open] {
-  padding-bottom: 12px;
+  padding-bottom: 14px;
+  border-color: var(--green-border);
+  box-shadow: var(--shadow-sm);
 }
 .support-panel summary,
 .support-link,
 .guide-step {
   display: flex;
   align-items: center;
-  gap: 7px;
-  min-height: 44px;
+  gap: 8px;
+  min-height: 46px;
   font-weight: 600;
-  color: var(--green);
+  font-size: 14.5px;
+  color: var(--ink);
   cursor: pointer;
+}
+.support-panel > summary > svg {
+  color: var(--green);
 }
 .support-panel summary::after {
   content: '＋';
   margin-left: auto;
+  color: var(--green);
+  font-weight: 600;
 }
 .support-panel details[open] > summary::after,
 .support-panel[open] > summary::after {
@@ -149,6 +184,7 @@
 }
 .support-link {
   font-size: 14px;
+  color: var(--green);
   background: transparent;
   padding: 0;
 }
@@ -161,8 +197,16 @@
 }
 .sheet-tool-entry {
   width: 100%;
-  min-height: 44px;
-  margin-top: 12px;
+  min-height: 46px;
+  margin-top: 10px;
+  background: var(--green-soft);
+  color: var(--green);
+  border: 1px solid var(--green-border);
+  font-weight: 600;
+}
+.sheet-tool-entry:not(:disabled):hover {
+  background: #dff0e8;
+  border-color: var(--green);
 }
 .backup-option {
   display: flex;

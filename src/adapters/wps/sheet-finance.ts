@@ -7,7 +7,11 @@ import type {
 } from '../../core/contracts';
 import { HelperError, UndoReadbackMismatch } from '../../core/errors';
 import { assertSameSelection } from '../../core/selection';
-import { amountNumberFormat, validateSheetFinancePlan } from '../../features/sheet-finance/model';
+import {
+  amountNumberFormat,
+  dateTextFormat,
+  validateSheetFinancePlan,
+} from '../../features/sheet-finance/model';
 import { parseArea } from '../../features/sheet-tools/formulas';
 import { UndoStack } from '../shared/undo-stack';
 import type { WpsApplication, WpsSelection, WpsSheetCell } from './bridge';
@@ -223,7 +227,10 @@ export class WpsSheetFinance {
     const before = this.capture(range);
     if (!same(before.values, expected.values) || !same(before.write, expected.sheetWrite))
       throw stale();
-    if (plan.type === 'sheet.cleanValues' && typeof range.Columns?.AutoFit !== 'function')
+    if (
+      (plan.type === 'sheet.cleanValues' || plan.type === 'sheet.cleanDates') &&
+      typeof range.Columns?.AutoFit !== 'function'
+    )
       throw new HelperError('UNAVAILABLE', '当前 WPS 无法安全调整并恢复列宽，请使用原生功能。');
     this.guard(context, expected.documentId, true);
     // Re-read all cells after acquiring the retained native range and before the first setter.
@@ -235,6 +242,18 @@ export class WpsSheetFinance {
         const cell = cellAt(range, 0, 0);
         if (bool(cell.MergeCells)) throw unavailable();
         cell.Formula = plan.formula;
+      } else if (plan.type === 'sheet.cleanDates') {
+        for (const { row, column, value } of plan.cells) {
+          this.guard(context, expected.documentId, true);
+          const cell = cellAt(range, row, column);
+          if (bool(cell.MergeCells)) throw unavailable();
+          cell.NumberFormat = dateTextFormat;
+          if (cell.NumberFormat !== dateTextFormat) throw unavailable();
+          this.guard(context, expected.documentId, true);
+          cell.Value2 = value;
+        }
+        this.guard(context, expected.documentId, true);
+        range.Columns!.AutoFit!();
       } else {
         for (const { row, column, value } of plan.cells) {
           this.guard(context, expected.documentId, true);
@@ -253,9 +272,10 @@ export class WpsSheetFinance {
       if (plan.type === 'sheet.writeFormula') {
         projected.write.formulas[0]![0] = plan.formula;
       } else {
+        const format = plan.type === 'sheet.cleanDates' ? dateTextFormat : amountNumberFormat;
         for (const { row, column, value } of plan.cells) {
           projected.values[row]![column] = value;
-          projected.write.numberFormats[row]![column] = amountNumberFormat;
+          projected.write.numberFormats[row]![column] = format;
         }
         projected.write.columnWidths = after.write.columnWidths;
       }
@@ -271,7 +291,7 @@ export class WpsSheetFinance {
         before,
         after,
         cells: cells.map(({ row, column }) => ({ row, column })),
-        widthsChanged: plan.type === 'sheet.cleanValues',
+        widthsChanged: plan.type !== 'sheet.writeFormula',
       });
       return {
         token,
@@ -279,7 +299,9 @@ export class WpsSheetFinance {
         message:
           plan.type === 'sheet.writeFormula'
             ? `已将 ${plan.formula} 写入 ${expected.targetLabel}，可撤回。`
-            : `已清洗 ${plan.cells.length} 格金额，显示两位小数并自适应列宽，可撤回。`,
+            : plan.type === 'sheet.cleanDates'
+              ? `已统一 ${plan.cells.length} 格日期为 YYYY-MM-DD 文本并自适应列宽，可撤回。`
+              : `已清洗 ${plan.cells.length} 格金额，显示两位小数并自适应列宽，可撤回。`,
       };
     } catch {
       this.clear();

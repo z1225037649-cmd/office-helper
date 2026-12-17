@@ -9,7 +9,11 @@ import type {
   SelectionSnapshot,
 } from '../../core/contracts';
 import { isExtendedPlan, isSheetFinancePlan } from '../../core/contracts';
-import { amountNumberFormat, validateSheetFinancePlan } from '../../features/sheet-finance/model';
+import {
+  amountNumberFormat,
+  dateTextFormat,
+  validateSheetFinancePlan,
+} from '../../features/sheet-finance/model';
 import { HelperError } from '../../core/errors';
 import { noticeText, validateExtendedPlan } from '../../core/extended-actions';
 import { assertSameSelection } from '../../core/selection';
@@ -43,6 +47,7 @@ export class MockAdapter implements HostAdapter {
           ? ([
               'text.resize',
               'text.bold',
+              'text.cleanPunctuation',
               'text.documentRead',
               'text.documentStyles',
               'paragraph.center',
@@ -57,6 +62,7 @@ export class MockAdapter implements HostAdapter {
               'sheet.print',
               'sheet.writeFormula',
               'sheet.cleanValues',
+              'sheet.cleanDates',
               'selection.locate',
             ] as const)),
       ],
@@ -233,9 +239,10 @@ export class MockAdapter implements HostAdapter {
         this.snapshot.values![0]![0] = null;
         this.snapshot.sheetWrite.errors[0]![0] = false;
       } else {
+        const format = plan.type === 'sheet.cleanDates' ? dateTextFormat : amountNumberFormat;
         for (const { row, column, value } of plan.cells) {
           this.snapshot.values![row]![column] = value;
-          this.snapshot.sheetWrite.numberFormats[row]![column] = amountNumberFormat;
+          this.snapshot.sheetWrite.numberFormats[row]![column] = format;
         }
         this.snapshot.sheetWrite.columnWidths = this.snapshot.sheetWrite.columnWidths.map(
           (_, column) =>
@@ -259,7 +266,9 @@ export class MockAdapter implements HostAdapter {
         message:
           plan.type === 'sheet.writeFormula'
             ? `演示：已记录公式 ${plan.formula}；真实 WPS 会计算结果，可撤回。`
-            : `演示：已清洗 ${plan.cells.length} 格金额并统一数字格式、调整列宽，可撤回。`,
+            : plan.type === 'sheet.cleanDates'
+              ? `演示：已统一 ${plan.cells.length} 格日期为 YYYY-MM-DD 文本并调整列宽，可撤回。`
+              : `演示：已清洗 ${plan.cells.length} 格金额并统一数字格式、调整列宽，可撤回。`,
       };
     }
     if (plan.type === 'text.documentStyles') {

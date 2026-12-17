@@ -558,6 +558,8 @@ interface PdfUiSettings {
   watermarkAngle: number;
   tiled: boolean;
   stamp: boolean;
+  stampMode: 'single' | 'crossPage';
+  stampEdge: 'right' | 'left';
   removeWhite: boolean;
   whiteStrength: number;
   stampWidth: number;
@@ -582,6 +584,8 @@ const pdfDefaults: PdfUiSettings = {
   watermarkAngle: -35,
   tiled: false,
   stamp: false,
+  stampMode: 'single',
+  stampEdge: 'right',
   removeWhite: true,
   whiteStrength: 50,
   stampWidth: 42,
@@ -1000,6 +1004,8 @@ function PdfEditPanel({
                 opacity: settings.stampOpacity,
                 xRatio: settings.stampX,
                 yRatio: settings.stampY,
+                mode: settings.stampMode,
+                edge: settings.stampEdge,
               }
             : undefined,
         compress: settings.compress
@@ -1134,7 +1140,12 @@ function PdfEditPanel({
                     aria-label="印章位置，可拖动或使用方向键移动"
                     disabled={disabled || loading || interaction === 'redact'}
                     style={{
-                      left: settings.stampX * 100 + '%',
+                      left:
+                        settings.stampMode === 'crossPage'
+                          ? settings.stampEdge === 'left'
+                            ? '6%'
+                            : '94%'
+                          : settings.stampX * 100 + '%',
                       top: settings.stampY * 100 + '%',
                       width: ((settings.stampWidth * (72 / 25.4)) / preview.widthPt) * 100 + '%',
                       opacity: settings.stampOpacity,
@@ -1396,6 +1407,40 @@ function PdfEditPanel({
                     />
                   </label>
                   {stampFile && <p className="pdf-file-name">{stampFile.name}（仅存本次内存）</p>}
+                  <label>
+                    盖章方式
+                    <select
+                      value={settings.stampMode}
+                      onChange={(event) => {
+                        const mode = event.target.value as PdfUiSettings['stampMode'];
+                        update({
+                          stampMode: mode,
+                          ...(mode === 'crossPage' &&
+                          settings.stampPages.trim() === String(current) &&
+                          total > 1
+                            ? { stampPages: '全部' }
+                            : {}),
+                        });
+                      }}
+                    >
+                      <option value="single">普通盖章（单页或多页同位置）</option>
+                      <option value="crossPage">多页骑缝章（按页数纵向切分边缘）</option>
+                    </select>
+                  </label>
+                  {settings.stampMode === 'crossPage' && (
+                    <label>
+                      骑缝位置
+                      <select
+                        value={settings.stampEdge}
+                        onChange={(event) =>
+                          update({ stampEdge: event.target.value as PdfUiSettings['stampEdge'] })
+                        }
+                      >
+                        <option value="right">右侧边缘骑缝</option>
+                        <option value="left">左侧边缘骑缝</option>
+                      </select>
+                    </label>
+                  )}
                   <label className="tool-option">
                     <input
                       type="checkbox"
@@ -1484,12 +1529,20 @@ function PdfEditPanel({
                       onChange={(event) => update({ stampPages: event.target.value })}
                     />
                   </label>
-                  <button
-                    className="secondary-button"
-                    onClick={() => update({ stampPages: String(current) })}
-                  >
-                    仅当前第 {current} 页
-                  </button>
+                  <div className="preview-buttons">
+                    <button
+                      className="secondary-button"
+                      onClick={() => update({ stampPages: String(current) })}
+                    >
+                      仅当前第 {current} 页
+                    </button>
+                    <button
+                      className="secondary-button"
+                      onClick={() => update({ stampPages: '全部' })}
+                    >
+                      全部页面
+                    </button>
+                  </div>
                   {stampPageError && (
                     <p role="alert" className="pdf-field-error">
                       {stampPageError}

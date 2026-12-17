@@ -7,10 +7,12 @@ import { features } from '..';
 import {
   amountNumberFormat,
   cleanAmountCells,
+  cleanDateCells,
+  dateTextFormat,
   formulaFromInput,
   validateSheetFinancePlan,
 } from './model';
-import { cleanValues, writeFormula } from './feature';
+import { cleanDates, cleanValues, writeFormula } from './feature';
 
 function fixture(values: CellValue[][] = [['old']]): SelectionSnapshot {
   return {
@@ -164,6 +166,38 @@ describe('金额清洗与保护', () => {
   });
 });
 
+describe('选区日期清洗', () => {
+  it('统一文本日期，保留公式、数字、空白与无效值并校验计划', () => {
+    const selection = fixture([
+      ['开票日期', '摘要'],
+      [' 2026.12.17 ', '20261201'],
+      ['2026年1月5日', '=TODAY()'],
+      [46373, '不是日期'],
+      [null, '2026-02-30'],
+    ]);
+    selection.sheetWrite!.formulas[2]![1] = '=TODAY()';
+    const options = { columns: [0, 1], hasHeader: true };
+    const { cells, kept } = cleanDateCells(selection, options);
+    expect(cells).toEqual([
+      { row: 1, column: 0, value: '2026-12-17' },
+      { row: 1, column: 1, value: '2026-12-01' },
+      { row: 2, column: 0, value: '2026-01-05' },
+    ]);
+    expect(kept).toEqual({ formulas: 1, other: 3, blank: 1 });
+    expect(() =>
+      validateSheetFinancePlan(
+        { type: 'sheet.cleanDates', options, cells: [{ row: 1, column: 0, value: '2026-12-18' }] },
+        selection,
+      ),
+    ).toThrow('不一致');
+  });
+  it('已规范日期产生只读报告', () => {
+    const selection = fixture([['2026-12-17']]);
+    selection.sheetWrite!.numberFormats[0]![0] = dateTextFormat;
+    expect(cleanDates.prepare(selection).plan.type).toBe('report');
+  });
+});
+
 describe('Mock 预览、确认与撤回', () => {
   function setup(selection: SelectionSnapshot) {
     const host = new MockAdapter('sheet');
@@ -184,6 +218,17 @@ describe('Mock 预览、确认与撤回', () => {
       ['001234'],
     ]);
     expect(runner.canUndo).toBe(true);
+    await runner.undo();
+    expect(await host.readSelection({ includeSheetWriteState: true })).toEqual(original);
+  });
+  it('日期清洗预览、确认并撤回原文本与数字格式', async () => {
+    const { host, runner } = setup(fixture([['2026.12.17'], ['20261201'], ['1234567890']]));
+    const original = await host.readSelection({ includeSheetWriteState: true });
+    await runner.execute((await runner.prepare('sheet.cleanDates')).id);
+    expect(await host.readSelection({ includeSheetWriteState: true })).toMatchObject({
+      values: [['2026-12-17'], ['2026-12-01'], ['1234567890']],
+      sheetWrite: { numberFormats: [['@'], ['@'], ['General']] },
+    });
     await runner.undo();
     expect(await host.readSelection({ includeSheetWriteState: true })).toEqual(original);
   });

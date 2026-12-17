@@ -81,6 +81,7 @@ export class WpsAdapter extends ReadOnlyAdapter {
     documentId: string;
     storyType?: number;
     type: TextActionPlan['type'];
+    beforeText?: string;
     beforeSize?: number;
     beforeBold?: boolean;
     afterText: string;
@@ -114,6 +115,7 @@ export class WpsAdapter extends ReadOnlyAdapter {
           ? ([
               'text.resize',
               'text.bold',
+              'text.cleanPunctuation',
               // Validate the active document on each requested read. A temporary bridge
               // failure or an oversized document must not permanently disable BID.
               'text.documentRead',
@@ -129,6 +131,7 @@ export class WpsAdapter extends ReadOnlyAdapter {
               'sheet.print',
               'sheet.writeFormula',
               'sheet.cleanValues',
+              'sheet.cleanDates',
               'selection.locate',
             ] as const)),
       ],
@@ -371,14 +374,17 @@ export class WpsAdapter extends ReadOnlyAdapter {
     try {
       if (plan.type === 'text.resize') range.Font.Size = plan.size;
       else if (plan.type === 'text.bold') range.Font.Bold = plan.bold ? -1 : 0;
+      else if (plan.type === 'text.cleanPunctuation') range.Text = plan.afterText;
       else writeWpsParagraphs(beforeParagraphs!, plan);
       afterText = range.Text;
       afterSize = readSize(range.Font.Size);
       afterBold = readBold(range.Font);
       afterParagraphs = readWpsParagraphs(range, app);
+      const expectedAfterText =
+        plan.type === 'text.cleanPunctuation' ? plan.afterText : expected.text;
       if (
         readStoryType(range) !== storyType ||
-        afterText !== expected.text ||
+        afterText !== expectedAfterText ||
         afterSize !== (plan.type === 'text.resize' ? plan.size : expected.fontSize) ||
         afterBold !== (plan.type === 'text.bold' ? plan.bold : expected.bold) ||
         (beforeParagraphs && !afterParagraphs) ||
@@ -401,6 +407,7 @@ export class WpsAdapter extends ReadOnlyAdapter {
       documentId: expected.documentId,
       storyType,
       type: plan.type,
+      beforeText: expected.text,
       beforeSize: expected.fontSize,
       beforeBold: expected.bold,
       afterText,
@@ -485,10 +492,13 @@ export class WpsAdapter extends ReadOnlyAdapter {
     try {
       if (change.type === 'text.resize') change.range.Font.Size = change.beforeSize!;
       else if (change.type === 'text.bold') change.range.Font.Bold = change.beforeBold ? -1 : 0;
+      else if (change.type === 'text.cleanPunctuation') change.range.Text = change.beforeText!;
       else restoreWpsParagraphs(change.beforeParagraphs!, change.type);
+      const expectedBeforeText =
+        change.type === 'text.cleanPunctuation' ? change.beforeText : change.afterText;
       if (
         readStoryType(change.range) !== change.storyType ||
-        change.range.Text !== change.afterText ||
+        change.range.Text !== expectedBeforeText ||
         readSize(change.range.Font.Size) !== change.beforeSize ||
         readBold(change.range.Font) !== change.beforeBold ||
         readWpsParagraphs(change.range, app)?.revision !== change.beforeParagraphs?.revision

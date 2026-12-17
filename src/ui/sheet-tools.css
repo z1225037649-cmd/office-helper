@@ -1,19 +1,45 @@
 .sheet-tools {
-  margin-block: 16px;
-  border: 1px solid #cddbd2;
-  border-radius: 10px;
+  margin-block: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
   color: var(--ink);
-  background: #f8fbf8;
+  background: var(--surface);
   font-size: 15px;
   line-height: 1.55;
   overflow-wrap: anywhere;
+  transition:
+    border-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+.sheet-tools:hover {
+  border-color: var(--green-border);
+}
+.sheet-tools[open] {
+  border-color: var(--green-border);
+  box-shadow: var(--shadow-sm);
 }
 .sheet-tools summary {
-  padding: 12px;
-  min-height: 44px;
-  color: var(--green);
-  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  min-height: 46px;
+  color: var(--ink);
+  font-weight: 600;
   cursor: pointer;
+  list-style: none;
+}
+.sheet-tools summary::-webkit-details-marker {
+  display: none;
+}
+.sheet-tools summary::after {
+  content: '＋';
+  margin-left: auto;
+  color: var(--green);
+  font-weight: 600;
+}
+.sheet-tools[open] > summary::after {
+  content: '−';
 }
 .sheet-tools-body,
 .sheet-tools-fields,

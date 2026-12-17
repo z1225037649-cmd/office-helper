@@ -66,24 +66,48 @@ export function AcceptanceSnapshotLink() {
   return (
     <div
       aria-label="验收版本入口"
-      style={{ padding: '8px 12px', borderBottom: '1px solid #dce5d7', fontSize: 12 }}
+      style={{
+        display: 'flex',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 8,
+        padding: '6px 16px',
+        background: '#ebf0ed',
+        borderBottom: '1px solid #d9e2dd',
+        fontSize: 12,
+        color: '#4e6158',
+      }}
     >
       {snapshot && (
-        <>
+        <div>
           <a
             href={snapshot.href}
             title={`构建 ${snapshot.buildId}；清单 SHA-256 ${snapshot.manifestSha256}`}
-            style={{ textDecoration: 'underline' }}
+            style={{ textDecoration: 'underline', color: '#166549', fontWeight: 500 }}
           >
             打开固定验收版本 · {snapshot.buildId.slice(0, 12)}
           </a>
-          <div style={{ color: '#68776e', marginTop: 4 }}>切换会清空当前窗格的预览和临时来源。</div>
-          <a href={snapshot.integrityProbeHref} style={{ display: 'block', marginTop: 4 }}>
+          <div style={{ color: '#62746b', marginTop: 2 }}>切换会清空当前窗格的预览和临时来源。</div>
+          <a href={snapshot.integrityProbeHref} style={{ display: 'block', marginTop: 2 }}>
             检查此窗格的资源完整性校验
           </a>
-        </>
+        </div>
       )}
-      <button type="button" onClick={() => setAttempt((current) => current + 1)}>
+      <button
+        type="button"
+        onClick={() => setAttempt((current) => current + 1)}
+        style={{
+          marginLeft: 'auto',
+          padding: '4px 10px',
+          borderRadius: 7,
+          border: '1px solid #cfd9d3',
+          background: '#ffffff',
+          color: '#3e5048',
+          fontSize: 12,
+          fontWeight: 500,
+        }}
+      >
         刷新验收入口
       </button>
     </div>

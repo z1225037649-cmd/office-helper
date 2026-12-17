@@ -84,7 +84,8 @@ export function FeatureForms({
   );
   const [cleanOptions, setCleanOptions] = useState<SheetCleanOptions>(
     () =>
-      initialParameters?.cleanValues ?? {
+      initialParameters?.cleanValues ??
+      initialParameters?.cleanDates ?? {
         columns: Array.from({ length: columnCount }, (_, index) => index),
         hasHeader: false,
       },
@@ -101,6 +102,7 @@ export function FeatureForms({
   const [notice, setNotice] = useState<NoticeFields>(
     initialParameters?.notice ?? { title: '', time: '', location: '', body: '', contact: '' },
   );
+  const [residualTerms, setResidualTerms] = useState(initialParameters?.residualTerms ?? '');
   const baseName = selection.documentName.replace(/\.[^.]+$/, '');
   const extension =
     feature.id === 'document.exportPdf'
@@ -218,6 +220,14 @@ export function FeatureForms({
         }
         if (feature.form === 'amount-clean') {
           onSubmit({ cleanValues: cleanOptions });
+          return;
+        }
+        if (feature.form === 'date-clean') {
+          onSubmit({ cleanDates: cleanOptions });
+          return;
+        }
+        if (feature.form === 'residuals') {
+          onSubmit({ residualTerms });
           return;
         }
         onSubmit(
@@ -488,23 +498,29 @@ export function FeatureForms({
           </fieldset>
         </>
       )}
-      {feature.form === 'amount-clean' && (
+      {(feature.form === 'amount-clean' || feature.form === 'date-clean') && (
         <>
           <p>
-            选择金额列，把含空格、人民币符号或千位逗号的文本金额转成数值，显示为
-            #,##0.00，并自适应当前选区涉及的整列宽度。可撤回原值、数字格式和列宽。
+            {feature.form === 'date-clean'
+              ? '选择日期列，把 2026.12.17、20261217、年月日等文本日期统一为 YYYY-MM-DD 文本，并自适应选区涉及的整列宽度。可撤回原值、数字格式和列宽。'
+              : '选择金额列，把含空格、人民币符号或千位逗号的文本金额转成数值，显示为 #,##0.00，并自适应当前选区涉及的整列宽度。可撤回原值、数字格式和列宽。'}
           </p>
           <p className="form-note">
-            保留公式、日期、布尔值、空白和无法识别的金额；前导零编号与 16
-            位以上的文本编号按原样保留。
+            {feature.form === 'date-clean'
+              ? '保留公式、数字、布尔值、空白和无法识别的日期文本。'
+              : '保留公式、日期、布尔值、空白和无法识别的金额；前导零编号与 16 位以上的文本编号按原样保留。'}
           </p>
           <fieldset disabled={busy}>
-            <legend>清洗哪些金额列</legend>
+            <legend>{feature.form === 'date-clean' ? '清洗哪些日期列' : '清洗哪些金额列'}</legend>
             {Array.from({ length: columnCount }, (_, column) => (
               <label className="check-option" key={column}>
                 <input
                   type="checkbox"
-                  aria-label={'选区第 ' + (column + 1) + ' 列为金额'}
+                  aria-label={
+                    '选区第 ' +
+                    (column + 1) +
+                    (feature.form === 'date-clean' ? ' 列为日期' : ' 列为金额')
+                  }
                   checked={cleanOptions.columns.includes(column)}
                   onChange={() =>
                     setCleanOptions({
@@ -807,6 +823,27 @@ export function FeatureForms({
               )}
             </label>
           ))}
+        </>
+      )}
+      {feature.form === 'residuals' && (
+        <>
+          <p>
+            只读扫描正文与表格中的常见占位符（【填写】、XX公司、待补充、TODO、TBD）以及下方填写的旧项目残留词。
+          </p>
+          <label className="form-field">
+            旧项目残留词（可选，每行一项，最多 30 项）
+            <textarea
+              disabled={busy}
+              rows={4}
+              maxLength={3200}
+              placeholder={'例如：\n旧采购人名称\n2025年度某项目'}
+              value={residualTerms}
+              onChange={(event) => setResidualTerms(event.currentTarget.value)}
+            />
+            <span className="form-note">
+              按字面文字精确匹配，每项 2 至 100 字。页眉、页脚、批注和扫描图片不在检查范围内。
+            </span>
+          </label>
         </>
       )}
       {feature.form === 'save' && (

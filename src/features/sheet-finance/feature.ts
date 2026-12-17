@@ -1,6 +1,7 @@
 import type { FeatureDefinition } from '../../core/contracts';
 import {
   cleanAmountCells,
+  cleanDateCells,
   formulaFromInput,
   requireSheetWrite,
   validateSheetFinancePlan,
@@ -81,6 +82,53 @@ export const cleanValues: FeatureDefinition = {
                 id: 'amount-more',
                 label: '其余转换',
                 description: `另有 ${cells.length - 100} 格按相同规则转换。`,
+              },
+            ]
+          : []),
+      ],
+    };
+  },
+};
+
+export const cleanDates: FeatureDefinition = {
+  id: 'sheet.cleanDates',
+  title: '清洗选区日期',
+  description: '将 2026.12.17、20261217、年月日等文本日期统一为 YYYY-MM-DD 文本并调整列宽。',
+  icon: 'inspect',
+  kinds: ['sheet'],
+  requires: ['selection.read', 'sheet.cleanDates', 'history.undo'],
+  phrases: ['清洗选区日期', '清洗日期', '统一日期格式'],
+  form: 'date-clean',
+  readOptions: { includeSheetWriteState: true },
+  prepare(selection, parameters) {
+    const { columns } = requireSheetWrite(selection);
+    const options = parameters?.cleanDates ?? {
+      columns: Array.from({ length: columns }, (_, i) => i),
+      hasHeader: false,
+    };
+    const { cells, kept } = cleanDateCells(selection, options);
+    const note = `保留 ${kept.formulas} 个公式、${kept.other} 个数字或无法识别的值和 ${kept.blank} 个空白。`;
+    return {
+      summary: cells.length
+        ? `将 ${cells.length} 格日期统一为 YYYY-MM-DD 文本格式，并自适应选区涉及的列宽。${note}可撤回值、格式和列宽。`
+        : `当前没有需要统一的文本日期。${note}`,
+      plan: cells.length
+        ? { type: 'sheet.cleanDates', options, cells }
+        : { type: 'report', message: `无需修改。${note}` },
+      confirmLabel: cells.length ? '确认清洗日期' : '查看结果',
+      previewDetails: [
+        { id: 'date-keep', label: '保留内容', description: note },
+        ...cells.slice(0, 100).map(({ row, column, value }) => ({
+          id: `date-${row}-${column}`,
+          label: `选区第 ${row + 1} 行 · 第 ${column + 1} 列`,
+          description: `${String(selection.values![row]![column]).slice(0, 180)} → ${value}（文本）`,
+        })),
+        ...(cells.length > 100
+          ? [
+              {
+                id: 'date-more',
+                label: '其余转换',
+                description: `另有 ${cells.length - 100} 格按相同规则统一为日期文本。`,
               },
             ]
           : []),

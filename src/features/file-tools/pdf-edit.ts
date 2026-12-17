@@ -29,6 +29,8 @@ export interface PdfEditOptions {
     /** Center in the final page's visible, top-left coordinate system. */
     xRatio: number;
     yRatio: number;
+    mode?: 'single' | 'crossPage';
+    edge?: 'right' | 'left';
   };
   redactions?: readonly {
     page: number;
@@ -100,6 +102,10 @@ function validateOptions(options: PdfEditOptions, total: number) {
     range(stamp.opacity, 0.1, 1, '印章不透明度');
     range(stamp.xRatio, 0, 1, '印章横向位置');
     range(stamp.yRatio, 0, 1, '印章纵向位置');
+    if (stamp.mode !== undefined && !['single', 'crossPage'].includes(stamp.mode))
+      throw new Error('印章模式无效。');
+    if (stamp.edge !== undefined && !['right', 'left'].includes(stamp.edge))
+      throw new Error('骑缝章边缘位置无效。');
     if (
       !(stamp.pngBytes instanceof Uint8Array) ||
       !stamp.pngBytes.length ||
@@ -108,6 +114,11 @@ function validateOptions(options: PdfEditOptions, total: number) {
       throw new Error('请选用不超过 20 MB 的有效 PNG 印章。');
     if (typeof stamp.pagesSpec !== 'string') throw new Error('请填写盖章页码。');
     stampPages = pageNumbers(stamp.pagesSpec.trim() === '全部' ? '' : stamp.pagesSpec, total);
+    if (stamp.mode === 'crossPage') {
+      if (stampPages.length < 2) throw new Error('骑缝章至少需要选择 2 页。');
+      if (new Set(stampPages).size !== stampPages.length) throw new Error('骑缝章页码不能重复。');
+      if (stampPages.length > 200) throw new Error('骑缝章一次最多跨越 200 页，请分批处理。');
+    }
   }
   const redactions = options.redactions ?? [];
   if (redactions.length > 5000) throw new Error('涂黑框最多 5000 个，请分批处理。');
@@ -125,7 +136,7 @@ function validateOptions(options: PdfEditOptions, total: number) {
       throw new Error('压缩清晰度仅支持 96、150、200 DPI。');
     range(options.compress.jpegQuality, 0.5, 0.92, 'JPEG 质量');
   }
-  return new Set(stampPages);
+  return { stampPages: new Set(stampPages), stampOrder: stampPages };
 }
 
 async function loadEditablePdf(file: File) {
@@ -396,7 +407,7 @@ async function watermarkImage(
   }
 }
 
-async function stampImage(pdf: PDFDocument, bytes: Uint8Array) {
+function validatePngBytes(bytes: Uint8Array) {
   const signature = [137, 80, 78, 71, 13, 10, 26, 10];
   if (bytes.length < 24 || signature.some((value, index) => bytes[index] !== value))
     throw new Error('印章必须是有效的 PNG 图片，请重新选择印章图片。');
@@ -405,6 +416,11 @@ async function stampImage(pdf: PDFDocument, bytes: Uint8Array) {
   const height = header.getUint32(20);
   if (!width || !height || Math.max(width, height) > 8192 || width * height > 16_000_000)
     throw new Error('印章图片尺寸过大，请缩小图片后重试。');
+  return { width, height };
+}
+
+async function stampImage(pdf: PDFDocument, bytes: Uint8Array) {
+  validatePngBytes(bytes);
   try {
     return await pdf.embedPng(bytes);
   } catch (cause) {
@@ -412,10 +428,66 @@ async function stampImage(pdf: PDFDocument, bytes: Uint8Array) {
   }
 }
 
+interface CrossPageSlice {
+  image: PDFImage;
+  widthRatio: number;
+  aspectRatio: number;
+}
+
+async function crossPageStampSlices(
+  pdf: PDFDocument,
+  bytes: Uint8Array,
+  pages: readonly number[],
+): Promise<Map<number, CrossPageSlice>> {
+  const { width, height } = validatePngBytes(bytes);
+  if (width < pages.length)
+    throw new Error('印章图片宽度像素不足以切分给 ' + pages.length + ' 页骑缝章。');
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(
+      new Blob([new Uint8Array(bytes).buffer], { type: 'image/png' }),
+    );
+  } catch (cause) {
+    throw new Error('无法切分骑缝章图片，请更换 PNG 印章后重试。', { cause });
+  }
+  const result = new Map<number, CrossPageSlice>();
+  try {
+    const srcW = bitmap.width || width;
+    const srcH = bitmap.height || height;
+    if (srcW < pages.length)
+      throw new Error('印章图片宽度像素不足以切分给 ' + pages.length + ' 页骑缝章。');
+    for (const [index, pageNumber] of pages.entries()) {
+      const startX = Math.round((index * srcW) / pages.length);
+      const endX = Math.round(((index + 1) * srcW) / pages.length);
+      const sliceW = Math.max(1, endX - startX);
+      const canvas = document.createElement('canvas');
+      canvas.width = sliceW;
+      canvas.height = srcH;
+      try {
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('当前窗口无法切分骑缝章图片。');
+        ctx.drawImage(bitmap, startX, 0, sliceW, srcH, 0, 0, sliceW, srcH);
+        const sliceBytes = new Uint8Array(await (await canvasBlob(canvas)).arrayBuffer());
+        const embedded = await stampImage(pdf, sliceBytes);
+        result.set(pageNumber, {
+          image: embedded,
+          widthRatio: sliceW / srcW,
+          aspectRatio: srcH / srcW,
+        });
+      } finally {
+        releaseCanvas(canvas);
+      }
+    }
+    return result;
+  } finally {
+    bitmap.close();
+  }
+}
+
 export async function editPdf(file: File, options: PdfEditOptions, progress: Progress = () => {}) {
   const source = await loadEditablePdf(file);
   const total = source.getPageCount();
-  const stampPages = validateOptions(options, total);
+  const { stampPages, stampOrder } = validateOptions(options, total);
   // Geometry is identical to the interactive preview. Raster pages never enter the output
   // as PDF objects: removing a page from a loaded PDF would leave its streams recoverable.
   const redactedPages = new Set(options.redactions?.map((rect) => rect.page));
@@ -428,7 +500,13 @@ export async function editPdf(file: File, options: PdfEditOptions, progress: Pro
       : new Set<number>();
   const normalized = needsRaster ? await geometryDocument(source, options, progress) : undefined;
   const target = await PDFDocument.create();
-  const stamp = options.stamp ? await stampImage(target, options.stamp.pngBytes) : undefined;
+  const isCrossPage = options.stamp?.mode === 'crossPage';
+  const stamp =
+    options.stamp && !isCrossPage ? await stampImage(target, options.stamp.pngBytes) : undefined;
+  const crossSlices =
+    options.stamp && isCrossPage
+      ? await crossPageStampSlices(target, options.stamp.pngBytes, stampOrder)
+      : undefined;
   const renderedPdf = normalized ? await openPdfDocument(await normalized.save()) : undefined;
   let rasterBytes = 0;
   try {
@@ -471,7 +549,15 @@ export async function editPdf(file: File, options: PdfEditOptions, progress: Pro
         page = await addVectorPage(target, original, geometry, safe?.resources, safe?.contents);
       }
 
-      await addOverlays(target, page, n, total, options, stampPages.has(n) ? stamp : undefined);
+      await addOverlays(
+        target,
+        page,
+        n,
+        total,
+        options,
+        stampPages.has(n) ? stamp : undefined,
+        crossSlices?.get(n),
+      );
     }
     if (options.compress) return await compressPdf(target, file, options.compress, progress);
     return await editedOutput(target, file);
@@ -487,6 +573,7 @@ async function addOverlays(
   total: number,
   options: PdfEditOptions,
   stamp?: PDFImage,
+  crossSlice?: CrossPageSlice,
 ) {
   const { width, height } = page.getSize();
   if (options.watermark) {
@@ -509,7 +596,23 @@ async function addOverlays(
       height: rendered.height,
     });
   }
-  if (stamp && options.stamp) {
+  if (crossSlice && options.stamp) {
+    const fullWidth = options.stamp.widthMm * PT_PER_MM;
+    const drawWidth = fullWidth * crossSlice.widthRatio;
+    const drawHeight = fullWidth * crossSlice.aspectRatio;
+    const x = options.stamp.edge === 'left' ? 0 : width - drawWidth;
+    const y = Math.max(
+      0,
+      Math.min(height - drawHeight, height * (1 - options.stamp.yRatio) - drawHeight / 2),
+    );
+    page.drawImage(crossSlice.image, {
+      x,
+      y,
+      width: drawWidth,
+      height: drawHeight,
+      opacity: options.stamp.opacity,
+    });
+  } else if (stamp && options.stamp) {
     const drawWidth = options.stamp.widthMm * PT_PER_MM;
     const drawHeight = (drawWidth * stamp.height) / stamp.width;
     page.drawImage(stamp, {

@@ -1,6 +1,7 @@
 import type { FeatureDefinition, SelectionSnapshot, TextActionPlan } from '../../core/contracts';
 import { HelperError, UnchangedFormatError } from '../../core/errors';
 import { projectTextPlan, requireParagraphs, validateTextSelection } from '../../core/text-format';
+import { normalizePunctuationAndWhitespace } from '../word-tools/text-cleaning';
 
 const alignmentNames: Record<string, string> = {
   Left: '左对齐',
@@ -110,5 +111,44 @@ export const indentParagraph: FeatureDefinition = {
       type: 'paragraph.indent',
       points: parameters.firstLineIndentPoints,
     });
+  },
+};
+
+export const cleanPunctuation: FeatureDefinition = {
+  id: 'text.cleanPunctuation',
+  title: '清理标点与空格',
+  description: '将选中纯文字中的中文半角标点和多余空格清理规范，保留小数点、网址与编号',
+  icon: 'text',
+  kinds: ['text'],
+  requires: ['selection.read', 'text.cleanPunctuation'],
+  phrases: ['清理标点', '清理空格', '标点空格清理', '规范标点'],
+  prepare(selection) {
+    if (selection.kind !== 'text' || !selection.text?.trim())
+      throw new HelperError('EMPTY_SELECTION', '请先选中要清理标点和空格的文字。');
+    const cleaned = normalizePunctuationAndWhitespace(selection.text).text;
+    if (cleaned === selection.text) {
+      // Run selection/format checks even when unchanged so unsupported selections report clearly.
+      if (/[\r\n\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffc]/u.test(selection.text))
+        throw new HelperError(
+          'UNAVAILABLE',
+          '当前只支持清理同一段内的纯文字，暂不支持跨段落、表格或含对象区域。',
+        );
+      return {
+        summary: '选中文字的标点与空格已经很规范，无需修改。',
+        plan: { type: 'report', message: '选中文字的标点与空格已经很规范，无需修改。' },
+      };
+    }
+    const plan: TextActionPlan = {
+      type: 'text.cleanPunctuation',
+      beforeText: selection.text,
+      afterText: cleaned,
+    };
+    validateTextSelection(plan, selection);
+    const snippet = (value: string) => (value.length > 40 ? `${value.slice(0, 40)}…` : value);
+    return {
+      summary: `只处理选中的同一段纯文字。原文「${snippet(selection.text)}」→ 清理后「${snippet(cleaned)}」。`,
+      plan,
+      confirmLabel: '确认清理标点空格',
+    };
   },
 };

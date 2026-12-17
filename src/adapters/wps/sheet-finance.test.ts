@@ -552,4 +552,26 @@ describe('WPS 财务与版式的统一撤回顺序', () => {
     await f.host.undo(second);
     await expect(f.host.undo(first)).rejects.toMatchObject({ code: 'EXPIRED_TASK' });
   });
+
+  it('WPS 选区日期清洗先设文本格式再写 YYYY-MM-DD，并可精确撤回', async () => {
+    const f = fixture('$B$2:$B$4');
+    f.state.values[1]![1] = '2026.12.17';
+    f.state.values[2]![1] = '20261201';
+    f.state.values[3]![1] = '2026-02-30';
+    f.state.formats[1]![1] = 'General';
+    f.state.formats[2]![1] = '00000000';
+    const before = await f.preview();
+    const { cleanDates } = await import('../../features/sheet-finance/feature');
+    const { plan } = cleanDates.prepare(before);
+    expect(plan.type).toBe('sheet.cleanDates');
+    if (plan.type !== 'sheet.cleanDates') return;
+    const receipt = await f.host.apply(plan, before);
+    expect(f.state.values[1]![1]).toBe('2026-12-17');
+    expect(f.state.values[2]![1]).toBe('2026-12-01');
+    expect(f.state.values[3]![1]).toBe('2026-02-30');
+    expect(f.state.formats[1]![1]).toBe('@');
+    expect(f.state.formats[2]![1]).toBe('@');
+    await f.host.undo(receipt);
+    expect(await f.preview()).toEqual(before);
+  });
 });

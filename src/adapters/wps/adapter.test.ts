@@ -1072,4 +1072,16 @@ describe('WPS 表格换行能力关闭', () => {
       expect(await host.readSelection({ includeSheetLayout: true })).toEqual(before);
     },
   );
+
+  it('WPS 文字标点空格清理读回校验并可撤回原文', async () => {
+    const { host, original } = setup();
+    original.text = '投标人 应确认 3.14 万元 ,谢谢!';
+    const runner = new TaskRunner(host, new FeatureRegistry(features));
+    const preview = await runner.prepare('text.cleanPunctuation');
+    expect(preview.summary).toContain('投标人应确认 3.14 万元，谢谢！');
+    await runner.execute(preview.id);
+    expect(original.text).toBe('投标人应确认 3.14 万元，谢谢！');
+    await runner.undo();
+    expect(original.text).toBe('投标人 应确认 3.14 万元 ,谢谢!');
+  });
 });

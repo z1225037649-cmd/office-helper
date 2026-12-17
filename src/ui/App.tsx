@@ -34,7 +34,13 @@ import { FeatureBrowser } from './FeatureBrowser';
 import { FeatureForms, type FeatureFormContext } from './FeatureForms';
 import { MockAdapter } from '../adapters/mock/adapter';
 import { WpsHeadingDiagnostic } from './WpsHeadingDiagnostic';
-import { BeginnerGuide, EnvironmentCheck, RecentFiles, UndoHistory } from './AssistantSupport';
+import {
+  BeginnerGuide,
+  ConfigBackupPanel,
+  EnvironmentCheck,
+  RecentFiles,
+  UndoHistory,
+} from './AssistantSupport';
 import { WorkflowControls } from './WorkflowControls';
 import { resolveWorkflow, type WorkflowStep } from '../services/workflows';
 import { sheetWorkflowKind } from '../features/sheet-tools/workflow-intent';
@@ -130,11 +136,9 @@ export function LocalFilesApp({ reconnect }: { reconnect?: () => void }) {
             <div className="welcome">
               <p>选择电脑上的文件进行处理，结果会另存为副本。</p>
             </div>
-            <section className="scenario-group" aria-label="当前 WPS 快修">
+            <section className="scenario-callout" aria-label="当前 WPS 快修">
               <h2>当前 WPS 快修</h2>
-              <p className="scenario-description">
-                在 WPS 的“小帮手”侧栏中选中内容，可调整格式、写入公式和清洗金额。
-              </p>
+              <p>在 WPS 的“小帮手”侧栏中选中内容，可调整格式、写入公式和清洗金额。</p>
             </section>
             <DocumentPanels busy={busy} setBusy={setBusy} />
             <section className="scenario-group" aria-label="财务清洗与对账">
@@ -158,6 +162,7 @@ export function LocalFilesApp({ reconnect }: { reconnect?: () => void }) {
             </section>
             <LocalFilePanel busy={busy} />
             <RecentFiles busy={busy} />
+            <ConfigBackupPanel busy={busy} />
             <EnvironmentCheck local />
           </div>
         </div>
@@ -1155,6 +1160,7 @@ export function App({
               }}
             />
             <EnvironmentCheck host={host} connected={!!displayedSelection} busy={busy} />
+            <ConfigBackupPanel busy={busy} />
             <button
               className="undo-button"
               disabled={busy || !runner.canUndo}

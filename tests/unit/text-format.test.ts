@@ -87,6 +87,8 @@ describe('文字格式的预览、确认和恢复', () => {
 
   it.each([
     { type: 'text.bold', bold: 'true' },
+    { type: 'text.cleanPunctuation', beforeText: '甲,乙', afterText: '甲,乙' },
+    { type: 'text.cleanPunctuation', beforeText: '第一行\r第二行', afterText: '第一行\r第二行' },
     { type: 'paragraph.spacing', multiple: NaN },
     { type: 'paragraph.spacing', multiple: 0.5 },
     { type: 'paragraph.spacing', multiple: 4 },
@@ -99,5 +101,26 @@ describe('文字格式的预览、确认和恢复', () => {
     { type: 'delete' },
   ])('执行器拒绝不合法格式参数 %j', (plan) => {
     expect(() => validateTextPlan(plan as ActionPlan)).toThrow();
+  });
+
+  it('标点与空格清理保护网址小数点、预览不写入且支持撤回', async () => {
+    const host = new MockAdapter();
+    (
+      host as unknown as { snapshot: { text: string; paragraphs: { text: string }[] } }
+    ).snapshot.text = '请 核对 3.14 元,详见 https://a.cn/x?a=1 谢谢 !';
+    (
+      host as unknown as { snapshot: { text: string; paragraphs: { text: string }[] } }
+    ).snapshot.paragraphs[0]!.text = '请 核对 3.14 元,详见 https://a.cn/x?a=1 谢谢 !';
+    const runner = new TaskRunner(host, new FeatureRegistry(features));
+    const before = await host.readSelection();
+    const preview = await runner.prepare('text.cleanPunctuation');
+    expect(await host.readSelection()).toEqual(before);
+    expect(preview.changesDocument).toBe(true);
+    await runner.execute(preview.id);
+    expect((await host.readSelection()).text).toBe(
+      '请核对 3.14 元，详见 https://a.cn/x?a=1 谢谢！',
+    );
+    await runner.undo();
+    expect({ ...(await host.readSelection()), revision: before.revision }).toEqual(before);
   });
 });

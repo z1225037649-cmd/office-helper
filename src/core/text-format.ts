@@ -1,5 +1,8 @@
 import type { ActionPlan, ParagraphSnapshot, SelectionSnapshot, TextActionPlan } from './contracts';
 import { HelperError } from './errors';
+import { normalizePunctuationAndWhitespace } from '../features/word-tools/text-cleaning';
+
+const unsupportedCleanChars = /[\r\n\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffc]/u;
 
 export function validateTextPlan(plan: ActionPlan): asserts plan is TextActionPlan {
   switch (plan.type) {
@@ -14,6 +17,18 @@ export function validateTextPlan(plan: ActionPlan): asserts plan is TextActionPl
       break;
     case 'text.bold':
       if (typeof plan.bold === 'boolean') return;
+      break;
+    case 'text.cleanPunctuation':
+      if (
+        typeof plan.beforeText === 'string' &&
+        typeof plan.afterText === 'string' &&
+        plan.beforeText.trim().length > 0 &&
+        plan.afterText.trim().length > 0 &&
+        plan.beforeText !== plan.afterText &&
+        !unsupportedCleanChars.test(plan.beforeText) &&
+        !unsupportedCleanChars.test(plan.afterText)
+      )
+        return;
       break;
     case 'text.documentStyles': {
       if (
@@ -94,6 +109,24 @@ export function validateTextSelection(plan: TextActionPlan, selection: Selection
     throw new HelperError('UNAVAILABLE', '请先选中字号相同的一段文字，便于准确恢复。');
   if (plan.type === 'text.bold' && typeof selection.bold !== 'boolean')
     throw new HelperError('UNAVAILABLE', '选中文字的粗细不一致，请先选择粗细相同的一段。');
+  if (plan.type === 'text.cleanPunctuation') {
+    if (unsupportedCleanChars.test(selection.text))
+      throw new HelperError(
+        'UNAVAILABLE',
+        '当前只支持清理同一段内的纯文字，暂不支持跨段落、表格或含对象区域。',
+      );
+    if (!selection.fontSize || typeof selection.bold !== 'boolean')
+      throw new HelperError(
+        'UNAVAILABLE',
+        '选中文字的字号或粗细不一致，请先选择格式一致的一段纯文字。',
+      );
+    if (
+      plan.beforeText !== selection.text ||
+      plan.afterText !== normalizePunctuationAndWhitespace(selection.text).text
+    )
+      throw new HelperError('STALE_SELECTION', '选中的文字或清理结果已变化，请重新预览。');
+    return;
+  }
   if (!plan.type.startsWith('paragraph.')) return;
   const paragraphs = requireParagraphs(selection);
   if (
@@ -134,7 +167,10 @@ export function projectTextPlan(
   const next = structuredClone(selection);
   if (plan.type === 'text.resize') next.fontSize = plan.size;
   else if (plan.type === 'text.bold') next.bold = plan.bold;
-  else if (plan.type === 'text.documentStyles')
+  else if (plan.type === 'text.cleanPunctuation') {
+    next.text = plan.afterText;
+    if (next.paragraphs?.length === 1) next.paragraphs[0]!.text = plan.afterText;
+  } else if (plan.type === 'text.documentStyles')
     for (const assignment of plan.assignments) {
       const paragraph = next.documentParagraphs?.[assignment.paragraphIndex];
       if (paragraph) paragraph.style = assignment.style;
@@ -154,6 +190,8 @@ export function textPlanMessage(plan: TextActionPlan): string {
       return `已把选中文字调整为 ${plan.size} 磅。`;
     case 'text.bold':
       return plan.bold ? '已把选中文字加粗。' : '已取消选中文字的加粗。';
+    case 'text.cleanPunctuation':
+      return '已按中文排版规范清理选中文字的标点与多余空格。';
     case 'text.documentStyles':
       return `已统一全文 ${plan.assignments.length} 个标题段落的内置样式。`;
     case 'paragraph.center':

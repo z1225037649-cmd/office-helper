@@ -4,6 +4,7 @@ export type Capability =
   | 'selection.read'
   | 'text.resize'
   | 'text.bold'
+  | 'text.cleanPunctuation'
   | 'text.documentRead'
   | 'text.documentStyleRead'
   | 'text.documentStyles'
@@ -16,6 +17,7 @@ export type Capability =
   | 'sheet.print'
   | 'sheet.writeFormula'
   | 'sheet.cleanValues'
+  | 'sheet.cleanDates'
   | 'document.saveCopy'
   | 'document.exportPdf'
   | 'document.notice'
@@ -307,6 +309,7 @@ export interface SelectionSnapshot {
 export type TextActionPlan =
   | { type: 'text.resize'; size: number }
   | { type: 'text.bold'; bold: boolean }
+  | { type: 'text.cleanPunctuation'; beforeText: string; afterText: string }
   | {
       type: 'text.documentStyles';
       assignments: { paragraphIndex: number; style: 'Heading1' | 'Heading2' | 'Heading3' }[];
@@ -343,10 +346,19 @@ export type SheetFinanceActionPlan =
       type: 'sheet.cleanValues';
       options: SheetCleanOptions;
       cells: { row: number; column: number; value: number }[];
+    }
+  | {
+      type: 'sheet.cleanDates';
+      options: SheetCleanOptions;
+      cells: { row: number; column: number; value: string }[];
     };
 
 export function isSheetFinancePlan(plan: ActionPlan): plan is SheetFinanceActionPlan {
-  return plan.type === 'sheet.writeFormula' || plan.type === 'sheet.cleanValues';
+  return (
+    plan.type === 'sheet.writeFormula' ||
+    plan.type === 'sheet.cleanValues' ||
+    plan.type === 'sheet.cleanDates'
+  );
 }
 
 export function isExtendedPlan(plan: ActionPlan): plan is ExtendedActionPlan {
@@ -372,6 +384,8 @@ export interface FeatureParameters {
   bidAssociations?: BidRequirementAssociation[];
   formula?: SheetFormulaInput;
   cleanValues?: SheetCleanOptions;
+  cleanDates?: SheetCleanOptions;
+  residualTerms?: string;
 }
 
 export interface ChangeReceipt {
@@ -445,7 +459,15 @@ export interface FeatureDefinition {
   readOptions?: SelectionReadOptions;
   /** A parameterized button focuses the request field instead of inventing a value. */
   inputPrompt?: { prefix: string; message: string };
-  form?: 'duplicates' | 'notice' | 'save' | 'bid-associations' | 'formula' | 'amount-clean';
+  form?:
+    | 'duplicates'
+    | 'notice'
+    | 'save'
+    | 'bid-associations'
+    | 'formula'
+    | 'amount-clean'
+    | 'date-clean'
+    | 'residuals';
   prepare(
     selection: SelectionSnapshot,
     parameters?: FeatureParameters,

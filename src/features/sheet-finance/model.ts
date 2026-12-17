@@ -6,9 +6,10 @@ import type {
 } from '../../core/contracts';
 import { HelperError } from '../../core/errors';
 import { generateFormula } from '../sheet-tools/formulas';
-import { parseSheetAmount } from '../sheet-tools/fields';
+import { parseSheetAmount, parseSheetDate } from '../sheet-tools/fields';
 
 export const amountNumberFormat = '#,##0.00';
+export const dateTextFormat = '@';
 
 export function formulaFromInput(input: SheetFormulaInput): string {
   if (!input || typeof input !== 'object')
@@ -105,7 +106,11 @@ export function requireSheetWrite(selection: SelectionSnapshot) {
   return { state, values, columns };
 }
 
-export function cleanAmountCells(selection: SelectionSnapshot, options: SheetCleanOptions) {
+function validateCleanSelection(
+  selection: SelectionSnapshot,
+  options: SheetCleanOptions,
+  emptyColumnMessage: string,
+) {
   const { values, state, columns } = requireSheetWrite(selection);
   if (
     !options ||
@@ -115,7 +120,12 @@ export function cleanAmountCells(selection: SelectionSnapshot, options: SheetCle
     new Set(options.columns).size !== options.columns.length ||
     options.columns.some((c) => !Number.isInteger(c) || c < 0 || c >= columns)
   )
-    throw new HelperError('INVALID_PLAN', '请明确选择至少一列金额。');
+    throw new HelperError('INVALID_PLAN', emptyColumnMessage);
+  return { values, state };
+}
+
+export function cleanAmountCells(selection: SelectionSnapshot, options: SheetCleanOptions) {
+  const { values, state } = validateCleanSelection(selection, options, '请明确选择至少一列金额。');
   const cells: Extract<SheetFinanceActionPlan, { type: 'sheet.cleanValues' }>['cells'] = [];
   const kept = { formulas: 0, identifiers: 0, other: 0, blank: 0 };
   for (let row = options.hasHeader ? 1 : 0; row < values.length; row++) {
@@ -159,6 +169,37 @@ export function cleanAmountCells(selection: SelectionSnapshot, options: SheetCle
   return { cells, kept };
 }
 
+export function cleanDateCells(selection: SelectionSnapshot, options: SheetCleanOptions) {
+  const { values, state } = validateCleanSelection(selection, options, '请明确选择至少一列日期。');
+  const cells: Extract<SheetFinanceActionPlan, { type: 'sheet.cleanDates' }>['cells'] = [];
+  const kept = { formulas: 0, other: 0, blank: 0 };
+  for (let row = options.hasHeader ? 1 : 0; row < values.length; row++) {
+    for (const column of options.columns) {
+      const value = values[row]![column];
+      if (state.formulas[row]![column]) {
+        kept.formulas++;
+        continue;
+      }
+      if (state.errors[row]![column]) {
+        kept.other++;
+        continue;
+      }
+      if (value === null || value === '') {
+        kept.blank++;
+        continue;
+      }
+      const parsed = parseSheetDate(value);
+      if (!parsed) {
+        kept.other++;
+        continue;
+      }
+      if (value !== parsed || state.numberFormats[row]![column] !== dateTextFormat)
+        cells.push({ row, column, value: parsed });
+    }
+  }
+  return { cells, kept };
+}
+
 export function validateSheetFinancePlan(
   plan: SheetFinanceActionPlan,
   selection: SelectionSnapshot,
@@ -171,6 +212,15 @@ export function validateSheetFinancePlan(
       throw new HelperError('UNAVAILABLE', '当前格含有无法完整恢复的原生错误值，请另选结果格。');
     if (plan.formula !== formulaFromInput(plan.input))
       throw new HelperError('INVALID_PLAN', '公式与预览要求不一致，请重新生成。');
+    return;
+  }
+  if (plan.type === 'sheet.cleanDates') {
+    if (
+      !Array.isArray(plan.cells) ||
+      !plan.cells.length ||
+      JSON.stringify(plan.cells) !== JSON.stringify(cleanDateCells(selection, plan.options).cells)
+    )
+      throw new HelperError('INVALID_PLAN', '日期清洗计划与原选区不一致，请重新预览。');
     return;
   }
   if (
