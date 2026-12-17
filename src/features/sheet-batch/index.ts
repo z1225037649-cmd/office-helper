@@ -35,6 +35,8 @@ export type {
   SheetBatchSource,
   SheetBatchSourceSummary,
   SheetCellValue,
+  SheetNumberFormat,
+  SheetNumberFormats,
   SheetBatchSourceProvenance,
 } from './types';
 export type { XlsxParseLimits, XlsxRangePreview, XlsxWorksheetInfo } from './xlsx';

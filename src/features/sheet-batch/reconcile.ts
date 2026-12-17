@@ -1,5 +1,10 @@
 import { validateSheetBatchXlsxOutputSize } from './limits';
-import type { SheetBatchSource, SheetCellValue } from './types';
+import type {
+  SheetBatchSource,
+  SheetCellValue,
+  SheetNumberFormat,
+  SheetNumberFormats,
+} from './types';
 
 export interface ReconcileColumnPair {
   readonly left: string;
@@ -46,6 +51,7 @@ export interface SheetReconcilePlan {
   readonly outputColumns: readonly string[];
   /** Complete set of output rows. Use the bounded view for UI rendering. */
   readonly rows: readonly (readonly SheetCellValue[])[];
+  readonly numberFormats?: SheetNumberFormats;
   readonly counts: SheetReconcileCounts;
 }
 
@@ -350,6 +356,7 @@ export function createSheetReconcilePlan(
     rightAmbiguous: 0,
   };
   const resultRows: (readonly SheetCellValue[])[] = [];
+  const numberFormats: (SheetNumberFormat | undefined)[][] = [];
   const addRecord = (
     status: SheetReconcileRowStatus,
     leftRecord?: SourceRecord,
@@ -371,6 +378,7 @@ export function createSheetReconcilePlan(
                   : status
     ] += 1;
     const values: SheetCellValue[] = Array.from({ length: output.columns.length }, () => null);
+    const formats: (SheetNumberFormat | undefined)[] = [];
     values[0] = statusLabel(status);
     if (leftRecord && rightRecord && status === 'different') {
       values[1] = comparisons
@@ -384,12 +392,15 @@ export function createSheetReconcilePlan(
     if (leftRecord) {
       leftRecord.values.forEach((value, index) => {
         values[2 + index] = value ?? null;
+        formats[2 + index] = left.source.numberFormats?.[leftRecord.rowIndex]?.[index];
       });
     }
     const rightStart = 2 + left.source.headers.length;
     if (rightRecord) {
       output.rightIndexes.forEach((sourceIndex, outputIndex) => {
         values[rightStart + outputIndex] = rightRecord.values[sourceIndex] ?? null;
+        formats[rightStart + outputIndex] =
+          right.source.numberFormats?.[rightRecord.rowIndex]?.[sourceIndex];
       });
     }
     const provenanceStart = rightStart + output.rightIndexes.length;
@@ -405,6 +416,7 @@ export function createSheetReconcilePlan(
     appendProvenance(left.source, leftRecord);
     appendProvenance(right.source, rightRecord);
     resultRows.push(values);
+    numberFormats.push(formats);
   };
 
   const pairedRightKeys = new Set<string>();
@@ -463,6 +475,7 @@ export function createSheetReconcilePlan(
     compareColumns: comparisons.map(({ names }) => names),
     outputColumns: output.columns,
     rows: resultRows,
+    ...(numberFormats.some((row) => row.some(Boolean)) ? { numberFormats } : {}),
     counts,
   };
 }

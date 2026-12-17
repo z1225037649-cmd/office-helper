@@ -1,13 +1,10 @@
-import type { SheetBatchPlan, SheetCellValue } from './types';
+import type { SheetBatchPlan, SheetBatchSource, SheetCellValue, SheetNumberFormats } from './types';
 
 export interface SheetBatchExportTable {
   readonly columns: readonly string[];
   readonly rows: readonly (readonly SheetCellValue[])[];
-  readonly source: {
-    readonly sourceLabel: string;
-    readonly headers: readonly string[];
-    readonly rows: readonly (readonly SheetCellValue[])[];
-  };
+  readonly numberFormats?: SheetNumberFormats;
+  readonly source: SheetBatchSource;
 }
 
 export interface ProvenanceColumnNames {
@@ -60,9 +57,13 @@ export function createSheetBatchExportTable(plan: SheetBatchPlan): SheetBatchExp
       recordNumber,
     ];
   });
+  const formats = plan.rows.some((row) => row.numberFormats)
+    ? { numberFormats: plan.rows.map((row) => row.numberFormats ?? []) }
+    : {};
   return {
     columns,
     rows,
-    source: { sourceLabel: 'merged.csv', headers: columns, rows },
+    ...formats,
+    source: { sourceLabel: 'merged.csv', headers: columns, rows, ...formats },
   };
 }

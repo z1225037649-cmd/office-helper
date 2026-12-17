@@ -1,4 +1,9 @@
-import type { SheetBatchPlan, SheetCellValue } from './types';
+import type {
+  SheetBatchPlan,
+  SheetCellValue,
+  SheetNumberFormat,
+  SheetNumberFormats,
+} from './types';
 import { createProvenanceColumnNames } from './provenance';
 import { serializeSheetBatchCsv } from './delimited';
 import { parseSheetAmount, parseSheetDate } from '../sheet-tools/fields';
@@ -15,7 +20,7 @@ export type SheetCleaningFields = Readonly<Record<string, SheetCleaningFieldType
 export const sheetCleaningRuleLabels: Readonly<Record<SheetCleaningRule, string>> = {
   'trim-text-whitespace': '去除文本首尾空格',
   'blank-text-to-empty': '将仅含空格的文本清为空字符串',
-  'normalize-amount': '指定金额列转为数值',
+  'normalize-amount': '指定金额列转为数值并显示两位小数',
   'normalize-date': '指定日期列统一为年-月-日文本',
   'identifier-as-text': '指定编号列强制保留文本',
 };
@@ -33,6 +38,7 @@ export interface SheetCleaningChange {
 
 export interface SheetCleaningPreview {
   readonly rows: readonly (readonly SheetCellValue[])[];
+  readonly numberFormats?: SheetNumberFormats;
   readonly changes: readonly SheetCleaningChange[];
   readonly issues: readonly SheetCleaningIssue[];
 }
@@ -69,7 +75,10 @@ export function previewSheetCleaning(
   const rules = new Set(selectedRules);
   const changes: SheetCleaningChange[] = [];
   const issues: SheetCleaningIssue[] = [];
+  const numberFormats: (SheetNumberFormat | undefined)[][] = [];
   const rows = plan.rows.map((row) => {
+    const formats = [...(row.numberFormats ?? [])];
+    numberFormats.push(formats);
     const values = row.values.map((oldValue, columnIndex) => {
       const columnName = plan.columns[columnIndex] ?? `第 ${columnIndex + 1} 列`;
       const originalRecordNumber = row.provenance?.firstDataRow
@@ -82,8 +91,10 @@ export function previewSheetCleaning(
       if (oldValue !== null && oldValue !== undefined && oldValue !== '') {
         if (fieldType === 'amount') {
           const amount = parseSheetAmount(cleaned.value);
-          if (amount) cleaned = { value: amount.value, rule: 'normalize-amount' };
-          else {
+          if (amount) {
+            cleaned = { value: amount.value, rule: 'normalize-amount' };
+            formats[columnIndex] = '#,##0.00';
+          } else {
             cleaned = { value: oldValue };
             issue('金额格式不明确、含编号特征或超出分精度范围，保留原值待复核。');
           }
@@ -108,7 +119,8 @@ export function previewSheetCleaning(
           }
         }
       }
-      if (cleaned.value === oldValue) return oldValue;
+      const formatChanged = formats[columnIndex] !== row.numberFormats?.[columnIndex];
+      if (cleaned.value === oldValue && !formatChanged) return oldValue;
       if (!cleaned.rule) return cleaned.value;
       const provenance = row.provenance;
       changes.push({
@@ -125,7 +137,12 @@ export function previewSheetCleaning(
     });
     return values;
   });
-  return { rows, changes, issues };
+  return {
+    rows,
+    changes,
+    issues,
+    ...(numberFormats.some((row) => row.some(Boolean)) ? { numberFormats } : {}),
+  };
 }
 
 export function serializeSheetCleaningCsv(

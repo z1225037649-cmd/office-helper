@@ -37,6 +37,16 @@ export function createSheetBatchPlan(sources: readonly SheetBatchSource[]): Shee
         const sourceIndex = sourceIndexes.get(column);
         return sourceIndex === undefined ? undefined : row[sourceIndex];
       }),
+      ...(source.numberFormats
+        ? {
+            numberFormats: columns.map((column) => {
+              const sourceIndex = sourceIndexes.get(column);
+              return sourceIndex === undefined
+                ? undefined
+                : source.numberFormats?.[originalRowIndex]?.[sourceIndex];
+            }),
+          }
+        : {}),
       sourceLabel: source.sourceLabel,
       originalRowIndex,
       ...(source.provenance ? { provenance: source.provenance } : {}),

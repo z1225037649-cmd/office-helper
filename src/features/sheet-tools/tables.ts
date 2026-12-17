@@ -1,12 +1,18 @@
 import { createSheetBatchPlan } from '../sheet-batch/consolidate';
 import { sheetBatchOutputLimits, validateSheetBatchXlsxOutputSize } from '../sheet-batch/limits';
 import { createSheetBatchExportTable } from '../sheet-batch/provenance';
-import type { SheetBatchPlan, SheetBatchSource, SheetCellValue } from '../sheet-batch/types';
+import type {
+  SheetBatchPlan,
+  SheetBatchSource,
+  SheetCellValue,
+  SheetNumberFormats,
+} from '../sheet-batch/types';
 
 export interface ToolTable {
   name: string;
   columns: readonly string[];
   rows: readonly (readonly SheetCellValue[])[];
+  numberFormats?: SheetNumberFormats;
 }
 
 export interface ToolResult {
@@ -72,7 +78,19 @@ export function withResults(
     ...derive(plan.rows[index]!.values, index),
     ...row,
   ]);
-  return { name, columns, rows };
+  return {
+    name,
+    columns,
+    rows,
+    ...(source.numberFormats
+      ? {
+          numberFormats: source.numberFormats.map((row) => [
+            ...Array<undefined>(headings.length).fill(undefined),
+            ...row,
+          ]),
+        }
+      : {}),
+  };
 }
 
 export function matchColumns(

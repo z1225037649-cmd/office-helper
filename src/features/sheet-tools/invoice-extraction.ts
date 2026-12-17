@@ -342,6 +342,7 @@ export function invoiceRecordsToSource(
         record.location,
       ];
     }),
+    numberFormats: records.map(() => [undefined, undefined, undefined, '#,##0.00']),
     provenance: { sourceFile: sourceLabel },
   };
 }

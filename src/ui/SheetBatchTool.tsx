@@ -41,6 +41,7 @@ import type {
   NormalizationFinding,
   SheetBatchSource,
   SheetCellValue,
+  SheetNumberFormats,
 } from '../features/sheet-batch/types';
 import type {
   XlsxA4Print,
@@ -441,6 +442,7 @@ export function SheetBatchTool({
         sourceLabel: 'cleaned.csv',
         headers: exportTable.columns,
         rows,
+        numberFormats: cleaningPreview.numberFormats,
       },
       log: {
         sourceLabel: 'cleaning-changes.csv',
@@ -455,6 +457,19 @@ export function SheetBatchTool({
           '规则',
         ],
         rows: logRows,
+        numberFormats: cleaningPreview.changes.map((change) =>
+          change.rule === 'normalize-amount'
+            ? ([
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                '#,##0.00',
+                '#,##0.00',
+              ] as const)
+            : [],
+        ),
       },
     };
   }, [plan, exportTable, cleaningPreview]);
@@ -655,6 +670,7 @@ export function SheetBatchTool({
     columns: readonly string[],
     rows: readonly (readonly SheetCellValue[])[],
     cleaning?: SheetCleaningPreview,
+    numberFormats?: SheetNumberFormats,
   ) {
     setError('');
     setNeedsReconfirmation(false);
@@ -671,6 +687,7 @@ export function SheetBatchTool({
       if (!isCurrent()) return;
       const { bytes, longTextCells, compactedCount } = prepareSheetBatchXlsx(columns, rows, {
         a4Print,
+        numberFormats,
       });
       const file = new Blob([bytes], {
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -999,7 +1016,13 @@ export function SheetBatchTool({
 
   function downloadMerged() {
     if (!exportTable || busy || loading) return;
-    void downloadXlsxOutput('合并结果.xlsx', exportTable.columns, exportTable.rows);
+    void downloadXlsxOutput(
+      '合并结果.xlsx',
+      exportTable.columns,
+      exportTable.rows,
+      undefined,
+      exportTable.numberFormats,
+    );
   }
 
   function downloadMergedCsv() {
@@ -1079,6 +1102,7 @@ export function SheetBatchTool({
       cleaningExportSources.result.headers,
       cleaningExportSources.result.rows,
       confirmedCleaning,
+      cleaningExportSources.result.numberFormats,
     );
   }
 
@@ -1090,6 +1114,7 @@ export function SheetBatchTool({
       cleaningExportSources.log.headers,
       cleaningExportSources.log.rows,
       confirmedCleaning,
+      cleaningExportSources.log.numberFormats,
     );
   }
 

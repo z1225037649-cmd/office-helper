@@ -253,7 +253,9 @@ export function SheetReconcileTool({
     setError('');
     try {
       const { serializeSheetBatchXlsx } = await import('../features/sheet-batch/xlsx');
-      const bytes = serializeSheetBatchXlsx(plan.outputColumns, plan.rows);
+      const bytes = serializeSheetBatchXlsx(plan.outputColumns, plan.rows, {
+        numberFormats: plan.numberFormats,
+      });
       if (!mountedRef.current || activeStateTokenRef.current !== expectedStateToken) {
         if (mountedRef.current) setStatus('所选来源或规则已变化，请重新生成对账结果后下载。');
         return;

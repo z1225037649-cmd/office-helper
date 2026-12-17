@@ -116,7 +116,9 @@ export function BankRulesTool({ plan, busy }: { plan: SheetBatchPlan; busy: bool
     try {
       const { prepareSheetBatchXlsx } = await import('../features/sheet-batch/xlsx');
       if (id !== request.current || active.current !== current) return;
-      const output = prepareSheetBatchXlsx(current.table.columns, current.table.rows);
+      const output = prepareSheetBatchXlsx(current.table.columns, current.table.rows, {
+        numberFormats: current.table.numberFormats,
+      });
       downloadFile(
         '银行流水-规则分类.xlsx',
         new Blob([output.bytes], {

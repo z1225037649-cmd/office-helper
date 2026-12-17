@@ -20,6 +20,7 @@ export function mapXlsxRangeColumns(
     sourceLabel: preview.sourceLabel,
     headers,
     rows: preview.rows,
+    ...(preview.numberFormats ? { numberFormats: preview.numberFormats } : {}),
     provenance: preview.provenance,
   };
   validateSources([source]);

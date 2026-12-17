@@ -1,6 +1,11 @@
 /** Primitive values accepted from a table reader. A missing cell is represented as undefined. */
 export type SheetCellValue = string | number | boolean | Date | null | undefined;
 
+/** The only imported numeric display formats retained by scalar table tools. */
+export type SheetNumberFormat = '0.00' | '#,##0.00';
+/** Data rows only, aligned by row/column index; never changes the underlying value. */
+export type SheetNumberFormats = readonly (readonly (SheetNumberFormat | undefined)[])[];
+
 export interface SheetBatchSourceProvenance {
   readonly sourceFile: string;
   readonly sheetName?: string;
@@ -14,6 +19,7 @@ export interface SheetBatchSource {
   readonly sourceLabel: string;
   readonly headers: readonly string[];
   readonly rows: readonly (readonly SheetCellValue[])[];
+  readonly numberFormats?: SheetNumberFormats;
   readonly provenance?: SheetBatchSourceProvenance;
 }
 
@@ -29,6 +35,7 @@ export interface SheetBatchSourceSummary {
 export interface SheetBatchPreviewRow {
   /** Values aligned with the plan's `columns`; absent source cells are undefined. */
   readonly values: readonly SheetCellValue[];
+  readonly numberFormats?: readonly (SheetNumberFormat | undefined)[];
   readonly sourceLabel: string;
   /**
    * Zero-based logical data-record index in the source's `rows` array; the header

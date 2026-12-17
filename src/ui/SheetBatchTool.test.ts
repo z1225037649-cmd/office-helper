@@ -1,4 +1,5 @@
 import { parseHTML } from 'linkedom';
+import * as XLSX from '@e965/xlsx';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -132,5 +133,38 @@ describe('批次重复与漏填检查的缺失列保护', () => {
         .find((label) => label.textContent?.includes('MissingRequired（已选，当前批次缺失）'))
         ?.querySelector('input')?.checked,
     ).toBe(true);
+  });
+
+  it('清洗下载带明确金额格式，编号保持文本且不猜测未选列', async () => {
+    const createObjectURL = vi.fn((_blob: Blob) => 'blob:cleaned-finance');
+    vi.stubGlobal('URL', { createObjectURL, revokeObjectURL: vi.fn() });
+    Object.defineProperty(window.HTMLElement.prototype, 'scrollIntoView', {
+      value: vi.fn(),
+      configurable: true,
+    });
+    await loadFiles(
+      new File(
+        ['金额,未选列,编号\n"1,234.50",12,00123456789012345678\n0.00,0,00012345\n'],
+        'bank.csv',
+      ),
+    );
+    const selected = document.querySelector<HTMLSelectElement>('[aria-label="金额 清洗字段类型"]')!;
+    selected.querySelector<HTMLOptionElement>('option[value="amount"]')!.selected = true;
+    act(() => selected.dispatchEvent(new window.Event('change', { bubbles: true })));
+    clickButton('确认清洗并生成下载');
+    await act(async () => {
+      clickButton('下载清洗结果 XLSX');
+      await vi.waitFor(() => expect(createObjectURL).toHaveBeenCalledOnce());
+    });
+    const blob = createObjectURL.mock.calls[0]![0];
+    const sheet = XLSX.read(await blob.arrayBuffer(), { type: 'array', cellNF: true }).Sheets[
+      '合并结果'
+    ]!;
+    expect(sheet.A2).toMatchObject({ t: 'n', v: 1234.5, z: '#,##0.00' });
+    expect(XLSX.utils.format_cell(sheet.A2!)).toBe('1,234.50');
+    expect(XLSX.utils.format_cell(sheet.A3!)).toBe('0.00');
+    expect(XLSX.utils.format_cell(sheet.B2!)).toBe('12');
+    expect(sheet.C2).toMatchObject({ t: 's', v: '00123456789012345678' });
+    expect(sheet.C3).toMatchObject({ t: 's', v: '00012345' });
   });
 });

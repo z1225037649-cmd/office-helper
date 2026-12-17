@@ -1,6 +1,6 @@
 import * as XLSX from '@e965/xlsx';
 import { validateSheetBatchXlsxOutputSize } from './limits';
-import type { SheetCellValue } from './types';
+import type { SheetCellValue, SheetNumberFormat, SheetNumberFormats } from './types';
 
 export interface XlsxWorksheetInfo {
   readonly name: string;
@@ -11,6 +11,7 @@ export interface XlsxRangePreview {
   readonly sourceLabel: string;
   readonly sourceHeaders: readonly string[];
   readonly rows: readonly (readonly SheetCellValue[])[];
+  readonly numberFormats?: SheetNumberFormats;
   readonly provenance: {
     readonly sourceFile: string;
     readonly sheetName: string;
@@ -1185,11 +1186,17 @@ function serializeScalarWorkbook(
   );
 }
 
+export interface XlsxOutputOptions {
+  readonly a4Print?: XlsxA4Print;
+  readonly sheetName?: string;
+  readonly numberFormats?: SheetNumberFormats;
+}
+
 /** Serialize one-sheet output with explicit cell types; text values are never formulas. */
 export function serializeSheetBatchXlsx(
   columns: readonly string[],
   rows: readonly (readonly SheetCellValue[])[],
-  optionsOrName?: string | { a4Print?: XlsxA4Print; sheetName?: string },
+  optionsOrName?: string | XlsxOutputOptions,
 ): ArrayBuffer {
   const options = typeof optionsOrName === 'string' ? { sheetName: optionsOrName } : optionsOrName;
   return prepareSheetBatchXlsx(columns, rows, options).bytes;
@@ -1199,7 +1206,7 @@ export function serializeSheetBatchXlsx(
 export function prepareSheetBatchXlsx(
   columns: readonly string[],
   rows: readonly (readonly SheetCellValue[])[],
-  options?: { a4Print?: XlsxA4Print; sheetName?: string },
+  options?: XlsxOutputOptions,
 ): { bytes: ArrayBuffer; longTextCells: readonly XlsxLongTextCell[]; compactedCount: number } {
   validateSheetBatchXlsxOutputSize(rows.length, columns.length);
 
@@ -1229,7 +1236,11 @@ export function prepareSheetBatchXlsx(
       } else if (typeof value === 'boolean') {
         worksheet[address] = { t: 'b', v: value };
       } else if (typeof value === 'number' && Number.isFinite(value)) {
-        worksheet[address] = { t: 'n', v: value };
+        const format =
+          rowIndex > 0 ? options?.numberFormats?.[rowIndex - 1]?.[columnIndex] : undefined;
+        if (format !== undefined && format !== '0.00' && format !== '#,##0.00')
+          throw new TypeError('XLSX 数值格式仅支持明确指定的两位小数。');
+        worksheet[address] = { t: 'n', v: value, ...(format ? { z: format } : {}) };
       } else {
         throw new TypeError(`第 ${rowIndex + 1} 行第 ${columnIndex + 1} 列含不支持的值。`);
       }
@@ -1346,10 +1357,22 @@ export function readXlsxRange(
     );
   }
 
+  const numberFormats: (SheetNumberFormat | undefined)[][] = rows.map((row, rowIndex) =>
+    row.map((value, columnIndex) => {
+      if (typeof value !== 'number') return undefined;
+      const address = XLSX.utils.encode_cell({
+        r: range.start.row + rowIndex,
+        c: range.start.column + columnIndex - 1,
+      });
+      const format = worksheet[address]?.z;
+      return format === '0.00' || format === '#,##0.00' ? format : undefined;
+    }),
+  );
   return {
     sourceLabel,
     sourceHeaders,
     rows,
+    ...(numberFormats.some((row) => row.some(Boolean)) ? { numberFormats } : {}),
     provenance: {
       sourceFile,
       sheetName,
