@@ -86,6 +86,7 @@ export class TaskRunner {
   private readonly pending = new Map<string, PendingTask>();
   private recovery: RecoveryPoint[] = [];
   private backup?: FileBackup & { time: number };
+  private backupGroup?: { documentId: string; tokens: string[] };
   private entries: ActivityEntry[] = [];
   private report?: { selection: SelectionSnapshot; findings: ReportFinding[] };
   private resultActions = new Set<string>();
@@ -115,6 +116,20 @@ export class TaskRunner {
     return this.host.canBackupFile === true && typeof this.host.captureFileBackup === 'function';
   }
 
+  reusesFileBackup(id: string): boolean {
+    const task = this.pending.get(id);
+    return !!task && writesSource(task.plan) && this.hasGroupBackup(task.selection.documentId);
+  }
+
+  private hasGroupBackup(documentId: string): boolean {
+    return (
+      !!this.backup &&
+      this.backupGroup?.documentId === documentId &&
+      !!this.backupGroup.tokens.length &&
+      this.backupGroup.tokens[0] === this.recovery[0]?.receipt.token
+    );
+  }
+
   get fileBackup() {
     if (!this.backup) return undefined;
     const { name, bytes, time } = this.backup;
@@ -128,10 +143,12 @@ export class TaskRunner {
 
   clearFileBackup() {
     this.backup = undefined;
+    this.backupGroup = undefined;
   }
 
   private clearRecovery() {
     this.recovery = [];
+    this.backupGroup = undefined;
     this.host.retainUndo?.([]);
   }
 
@@ -139,6 +156,12 @@ export class TaskRunner {
     const tokens = this.recovery.slice(0, MAX_UNDO_STEPS).map((point) => point.receipt.token);
     const count = this.host.retainUndo?.(tokens) ?? 1;
     this.recovery = this.recovery.slice(0, Math.min(tokens.length, count));
+    if (
+      this.backupGroup?.tokens.some(
+        (token) => !this.recovery.some((point) => point.receipt.token === token),
+      )
+    )
+      this.backupGroup = undefined;
   }
 
   private remember(task: PendingTask, receipt: ChangeReceipt, time: number) {
@@ -179,6 +202,7 @@ export class TaskRunner {
         'prepare',
         feature.readOptions,
       );
+      if (selection.documentId !== this.backupGroup?.documentId) this.backupGroup = undefined;
       if (expectedSelection) assertSameSelection(expectedSelection, selection);
       assertSelectionLimit(selection);
       if (!feature.kinds.includes(selection.kind))
@@ -309,17 +333,28 @@ export class TaskRunner {
           : undefined;
       } else {
         const changesSource = writesSource(task.plan);
+        const reuseBackup =
+          changesSource && options.backupFile && this.hasGroupBackup(task.selection.documentId);
+        let capturedBackup = false;
         if (changesSource && options.backupFile) {
-          if (!this.canBackupFile || !this.host.captureFileBackup)
-            throw new HelperError(
-              'UNAVAILABLE',
-              '当前文件无法创建整份备份。请先保存副本，再重新预览。',
+          if (!reuseBackup) {
+            if (!this.canBackupFile || !this.host.captureFileBackup)
+              throw new HelperError(
+                'UNAVAILABLE',
+                '当前文件无法创建整份备份。请先保存副本，再重新预览。',
+              );
+            const backup = await this.host.captureFileBackup(task.selection);
+            // Reuse begins only after a verified backup and a successful undoable write.
+            // WPS can recreate its unsaved native wrappers, so later edits in the same
+            // recovery group retain these original bytes instead of calling SaveCopyAs.
+            assertSameSelection(
+              task.selection,
+              await this.readPreflight(task, feature.readOptions),
             );
-          const backup = await this.host.captureFileBackup(task.selection);
-          // A native full-document read can take seconds. Check the same feature-specific
-          // target again before replacing the last good backup or requesting a write.
-          assertSameSelection(task.selection, await this.readPreflight(task, feature.readOptions));
-          this.backup = { ...backup, time: Date.now() };
+            this.backup = { ...backup, time: Date.now() };
+            this.backupGroup = undefined;
+            capturedBackup = true;
+          }
         }
         let receipt: ChangeReceipt;
         try {
@@ -345,9 +380,23 @@ export class TaskRunner {
           .map((action) => ({ id: action.id, label: action.label }));
         this.resultActions = new Set(actions?.map((action) => action.id));
         completedAt = Date.now();
-        if (receipt.canUndo && this.host.info.capabilities.includes('history.undo'))
+        if (receipt.canUndo && this.host.info.capabilities.includes('history.undo')) {
           this.remember(task, receipt, completedAt);
-        else if (changesSource && outcome === 'completed') this.clearRecovery();
+          if (
+            changesSource &&
+            (capturedBackup || (reuseBackup && this.backupGroup)) &&
+            outcome === 'completed'
+          ) {
+            const covered = reuseBackup ? (this.backupGroup?.tokens ?? []) : [];
+            this.backupGroup = {
+              documentId: task.selection.documentId,
+              tokens: [receipt.token, ...covered].filter((token) =>
+                this.recovery.some((point) => point.receipt.token === token),
+              ),
+            };
+            if (!this.backupGroup.tokens.length) this.backupGroup = undefined;
+          } else if (changesSource) this.backupGroup = undefined;
+        } else if (changesSource && outcome === 'completed') this.clearRecovery();
       }
       if (outcome === 'completed')
         this.entries = [
@@ -438,6 +487,10 @@ export class TaskRunner {
           );
         }
         this.recovery.shift();
+        if (this.backupGroup?.tokens[0] === point.receipt.token) {
+          this.backupGroup.tokens.shift();
+          if (!this.backupGroup.tokens.length) this.backupGroup = undefined;
+        } else this.backupGroup = undefined;
         this.pending.clear();
         this.report = undefined;
         this.resultActions.clear();

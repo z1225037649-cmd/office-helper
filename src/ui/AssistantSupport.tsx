@@ -301,7 +301,7 @@ export function RecentFiles({
         <div>
           <strong>{backup.name}</strong>
           <p>
-            最近一次整份备份 · {new Date(backup.time).toLocaleTimeString('zh-CN')} ·{' '}
+            本组修改前的整份备份 · {new Date(backup.time).toLocaleTimeString('zh-CN')} ·{' '}
             {Math.ceil(backup.size / 1024)} KB
           </p>
           <button

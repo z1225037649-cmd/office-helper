@@ -215,7 +215,10 @@ export function App({
   const workflowRef = useRef<HTMLElement>(null);
   const [nativeFiles, setNativeFiles] = useState<TaskResult[]>([]);
   const [skipBackupId, setSkipBackupId] = useState<string>();
-  const offerBackup = !!preview && runner.changesSource(preview.id) && runner.canBackupFile;
+  const offerBackup =
+    !!preview &&
+    runner.changesSource(preview.id) &&
+    (runner.canBackupFile || runner.reusesFileBackup(preview.id));
   const [hint, setHint] = useState('');
   const [findingFeedback, setFindingFeedback] = useState<{
     finding: ReportFinding;
@@ -925,9 +928,10 @@ export function App({
                       checked={skipBackupId !== preview.id}
                       onChange={(e) => setSkipBackupId(e.target.checked ? undefined : preview.id)}
                     />
-                    修改前备份整份文件，最多 128
-                    MB。本次打开期间只保留最近一份，可在“最近文件”取回。
-                    {host.info.id === 'wps' && '有未保存修改时，WPS 还会在原文件夹创建独立备份。'}
+                    保留本组修改前的整份备份，最多 128 MB。同一文件连续修改沿用这份备份，
+                    各步仍可独立恢复。可在“最近文件”取回；重新开始一组时替换上一份备份。
+                    {host.info.id === 'wps' &&
+                      '开始前有未保存修改时，需 WPS 支持可核对的副本接口。'}
                   </label>
                 )}
                 {host.info.id === 'wps' && !offerBackup && runner.changesSource(preview.id) && (
