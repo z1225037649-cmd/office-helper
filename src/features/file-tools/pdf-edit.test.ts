@@ -25,11 +25,19 @@ const state = vi.hoisted(() => ({
   canvases: [] as CanvasRecord[],
   renders: [] as { page: number; text: string; record: CanvasRecord }[],
   encodeFails: false,
+  jpegPadding: 0,
+  jpegExceedsLimit: false,
   stampPixels: undefined as readonly number[] | undefined,
 }));
 const png = Uint8Array.from(
   Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==',
+    'base64',
+  ),
+);
+const transparentPng = Uint8Array.from(
+  Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DQAAAEgQGALFXOsAAAAABJRU5ErkJggg==',
     'base64',
   ),
 );
@@ -93,8 +101,17 @@ function makeCanvas() {
     width: 0,
     height: 0,
     getContext: () => context,
-    toBlob: (callback: BlobCallback, type = 'image/png') =>
-      callback(state.encodeFails ? null : new Blob([type === 'image/jpeg' ? jpeg : png], { type })),
+    toBlob: (callback: BlobCallback, type = 'image/png') => {
+      const blob = new Blob(
+        type === 'image/jpeg' ? [jpeg, new Uint8Array(state.jpegPadding)] : [png],
+        { type },
+      );
+      if (type === 'image/jpeg' && state.jpegExceedsLimit)
+        Object.defineProperty(blob, 'arrayBuffer', {
+          value: async () => ({ byteLength: 150 * 1024 * 1024 + 1 }),
+        });
+      callback(state.encodeFails ? null : blob);
+    },
   } as unknown as HTMLCanvasElement;
   Object.assign(record, { canvas, context });
   state.canvases.push(record);
@@ -148,6 +165,36 @@ async function source(count = 2, configure?: (pdf: PDFDocument) => void) {
     });
   configure?.(pdf);
   return new File([new Uint8Array(await pdf.save())], '材料.pdf');
+}
+
+async function scanSource(count = 1) {
+  const pdf = await PDFDocument.create();
+  let seed = 0x12345678;
+  const pixels = Uint8Array.from({ length: 256 * 256 * 3 }, () => {
+    seed ^= seed << 13;
+    seed ^= seed >>> 17;
+    seed ^= seed << 5;
+    return seed & 255;
+  });
+  const image = pdf.context.register(
+    pdf.context.flateStream(pixels, {
+      Type: 'XObject',
+      Subtype: 'Image',
+      Width: 256,
+      Height: 256,
+      ColorSpace: 'DeviceRGB',
+      BitsPerComponent: 8,
+    }),
+  );
+  for (let index = 0; index < count; index++) {
+    const page = pdf.addPage([400, 300]);
+    page.node.set(PDFName.of('Resources'), pdf.context.obj({ XObject: { Scan: image } }));
+    page.node.set(
+      PDFName.of('Contents'),
+      pdf.context.register(pdf.context.flateStream('q 400 0 0 300 0 0 cm /Scan Do Q')),
+    );
+  }
+  return new File([new Uint8Array(await pdf.save())], '扫描件.pdf');
 }
 
 async function resourceLeakSource(nested: boolean) {
@@ -366,6 +413,17 @@ function streams(pdf: PDFDocument) {
     .join(String.fromCharCode(10));
 }
 
+function imageStreams(pdf: PDFDocument) {
+  return pdf.context
+    .enumerateIndirectObjects()
+    .map(([, object]) => object)
+    .filter(
+      (object): object is PDFRawStream =>
+        object instanceof PDFRawStream &&
+        object.dict.get(PDFName.of('Subtype')) === PDFName.of('Image'),
+    );
+}
+
 function alphaValues(pdf: PDFDocument) {
   const values: number[] = [];
   const seen = new Set<unknown>();
@@ -475,6 +533,8 @@ beforeEach(() => {
   state.canvases.length = 0;
   state.renders.length = 0;
   state.encodeFails = false;
+  state.jpegPadding = 0;
+  state.jpegExceedsLimit = false;
   state.stampPixels = undefined;
   vi.stubGlobal('document', { createElement: () => makeCanvas().canvas });
   vi.stubGlobal('createImageBitmap', async () => ({
@@ -486,13 +546,20 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('真打码的内容销毁和内存释放', () => {
-  it.each(['contents', 'form', 'nested-form', 'image', 'mask'] as const)(
-    '裁剪页实际共用 %s 时栅格化关联页，删除隐藏原件并保留独立页的矢量文字',
-    async (kind) => {
+  it.each(
+    (['contents', 'form', 'nested-form', 'image', 'mask'] as const).flatMap((kind) =>
+      [false, true].map((compress) => ({ kind, compress })),
+    ),
+  )(
+    '裁剪页共用 $kind 时栅格化关联页并删除隐藏原件，压缩回退=$compress',
+    async ({ kind, compress }) => {
+      if (compress) state.jpegPadding = 40_000;
       const { file, pixels } = await sharedDrawingSource(kind);
-      const { output } = await editPdf(file, {
+      const { output, compression } = await editPdf(file, {
         redactions: [{ page: 1, xRatio: 0.02, yRatio: 0.3, wRatio: 0.96, hRatio: 0.5 }],
+        ...(compress ? { compress: { dpi: 150 as const, jpegQuality: 0.8 } } : {}),
       });
+      if (compress) expect(compression?.applied).toBe(false);
       const after = await inspect(output.blob);
       expect(after.map((page) => [page.width, page.height])).toEqual([
         [300, 200],
@@ -502,7 +569,9 @@ describe('真打码的内容销毁和内存释放', () => {
       expect(after[0]?.items).toHaveLength(0);
       expect(after[1]?.items).toHaveLength(0);
       expect(after[2]?.items.map((item) => item.text).join('')).toBe('INDEPENDENT-PUBLIC-TEXT');
-      expect(state.renders.map((render) => render.page)).toEqual([1, 2]);
+      expect(state.renders.map((render) => render.page)).toEqual(
+        compress ? [1, 2, 1, 2, 3] : [1, 2],
+      );
       expect(state.renders[0]?.record.fills.length).toBeGreaterThan(0);
       expect(state.renders[1]?.record.fills).toHaveLength(0);
       const pdf = await PDFDocument.load(await output.blob.arrayBuffer());
@@ -651,13 +720,15 @@ describe('真打码的内容销毁和内存释放', () => {
     );
   });
 
-  it('压缩最后执行，将全部页变为无原始文字层的图片页', async () => {
-    const { output } = await editPdf(await source(), {
+  it('选中较小的压缩结果时，安全底稿转为无原始文字层的图片页', async () => {
+    const { output, compression } = await editPdf(await source(), {
       redactions: [{ page: 1, xRatio: 0.1, yRatio: 0.2, wRatio: 0.6, hRatio: 0.2 }],
       stamp: stamp(),
       compress: { dpi: 150, jpegQuality: 0.8 },
     });
     const pages = await inspect(output.blob);
+    expect(compression?.applied).toBe(true);
+    expect(output.blob.size).toBe(compression?.candidateSize);
     expect(pages).toHaveLength(2);
     expect(pages.every((page) => page.items.length === 0)).toBe(true);
     const pdf = await PDFDocument.load(await output.blob.arrayBuffer());
@@ -712,6 +783,149 @@ describe('真打码的内容销毁和内存释放', () => {
     for (const [, object] of pdf.context.enumerateIndirectObjects())
       if (object instanceof PDFDict)
         expect(object.get(PDFName.of('Subtype'))).not.toBe(PDFName.of('Link'));
+  });
+});
+
+describe('压缩结果选择与清晰覆盖图层', () => {
+  it('压缩候选提前超过150MB时释放画布并回退到安全编辑结果', async () => {
+    state.jpegExceedsLimit = true;
+    const { output, compression } = await editPdf(await source(), {
+      redactions: [{ page: 1, xRatio: 0.1, yRatio: 0.2, wRatio: 0.8, hRatio: 0.5 }],
+      compress: { dpi: 150, jpegQuality: 0.8 },
+    });
+    expect(compression).toEqual({ applied: false, uncompressedSize: output.blob.size });
+    const pages = await inspect(output.blob);
+    expect(pages[0]?.items).toHaveLength(0);
+    expect(pages[1]?.items.map((item) => item.text).join('')).toBe('KEEP-VECTOR-TEXT');
+    expect(streams(await PDFDocument.load(await output.blob.arrayBuffer()))).not.toContain(
+      'SECRET',
+    );
+    expect(state.canvases.every(({ canvas }) => canvas.width === 0 && canvas.height === 0)).toBe(
+      true,
+    );
+  });
+
+  it('未压缩安全底稿超过150MB时仍可导出合规的较小压缩候选', async () => {
+    const file = await source();
+    const NativeBlob = Blob;
+    let pdfBlobs = 0;
+    vi.stubGlobal(
+      'Blob',
+      class extends NativeBlob {
+        private readonly oversized: boolean;
+        constructor(parts: BlobPart[], options: BlobPropertyBag) {
+          super(parts, options);
+          this.oversized = options.type === 'application/pdf' && pdfBlobs++ === 0;
+        }
+        get size() {
+          return this.oversized ? 150 * 1024 * 1024 + 1 : super.size;
+        }
+      },
+    );
+    const { output, compression } = await editPdf(file, {
+      compress: { dpi: 150, jpegQuality: 0.8 },
+    });
+    expect(compression?.applied).toBe(true);
+    expect(compression?.uncompressedSize).toBe(150 * 1024 * 1024 + 1);
+    expect(output.blob.size).toBe(compression?.candidateSize);
+    expect(output.blob.size).toBeLessThan(150 * 1024 * 1024);
+  });
+
+  it.each([false, true])('压缩变大时保留全部修改和安全资源，嵌套资源=%s', async (nested) => {
+    state.jpegPadding = 40_000;
+    const file = await resourceLeakSource(nested);
+    const { output, compression } = await editPdf(file, {
+      rotations: [{ page: 1, angle: 90 }],
+      normalizeToA4: true,
+      redactions: [{ page: 1, xRatio: 0.1, yRatio: 0.2, wRatio: 0.8, hRatio: 0.5 }],
+      stamp: stamp(),
+      watermark: { text: '机密', opacity: 0.2, fontSizePt: 28, angle: 0, tiled: false },
+      pageNumber: {
+        format: 'page-of-total',
+        position: 'bottom-center',
+        skipFirstPage: false,
+        fontSizePt: 10,
+      },
+      compress: { dpi: 150, jpegQuality: 0.8 },
+    });
+    expect(compression?.applied).toBe(false);
+    expect(compression!.candidateSize).toBeGreaterThan(compression!.uncompressedSize);
+    expect(output.blob.size).toBe(compression!.uncompressedSize);
+    const pages = await inspect(output.blob);
+    expect(pages[0]?.items).toHaveLength(0);
+    expect(pages[1]?.items.map((item) => item.text).join('')).toBe('PUBLIC_TEXT');
+    for (const page of pages) {
+      expect(page.width).toBeCloseTo(595.28, 1);
+      expect(page.height).toBeCloseTo(841.89, 1);
+    }
+    const pdf = await PDFDocument.load(await output.blob.arrayBuffer());
+    const decoded = streams(pdf);
+    expect(decoded).not.toContain('SECRET_PHONE_13800138000');
+    expect(decoded.toLowerCase()).not.toContain(
+      Buffer.from('SECRET_PHONE_13800138000').toString('hex'),
+    );
+    expect(alphaValues(pdf)).toEqual(expect.arrayContaining([0.4, 0.2]));
+    for (const page of pdf.getPages())
+      expect(
+        page.node.Resources()!.lookup(PDFName.of('XObject'), PDFDict).entries().length,
+      ).toBeGreaterThanOrEqual(3);
+    expect(state.canvases.flatMap(({ words }) => words)).toEqual(
+      expect.arrayContaining(['机密', '第 1 页 / 共 2 页', '第 2 页 / 共 2 页']),
+    );
+    // The original sensitive page is read once for redaction. Compression reads
+    // only the safe base and never sees its removed text or any overlay pixels.
+    expect(state.renders[0]?.record.fills.length).toBeGreaterThan(0);
+    expect(state.renders.slice(1).every(({ text }) => !text.includes('SECRET'))).toBe(true);
+    expect(
+      imageStreams(pdf).some(
+        (image) => image.dict.get(PDFName.of('Filter')) === PDFName.of('DCTDecode'),
+      ),
+    ).toBe(false);
+    expect(state.canvases.every(({ canvas }) => canvas.width === 0 && canvas.height === 0)).toBe(
+      true,
+    );
+  });
+
+  it('扫描图像确实缩小时采用压缩结果，印章、页码和水印仍是独立无损透明图层', async () => {
+    const file = await scanSource();
+    expect(file.size).toBeGreaterThan(150_000);
+    const { output, compression } = await editPdf(file, {
+      stamp: { ...stamp(), pngBytes: transparentPng },
+      watermark: { text: '清晰水印', opacity: 0.2, fontSizePt: 28, angle: 0, tiled: false },
+      pageNumber: {
+        format: 'page-only',
+        position: 'bottom-center',
+        skipFirstPage: false,
+        fontSizePt: 10,
+      },
+      compress: { dpi: 150, jpegQuality: 0.8 },
+    });
+    expect(compression?.applied).toBe(true);
+    expect(output.blob.size).toBe(compression!.candidateSize);
+    expect(output.blob.size).toBeLessThan(compression!.uncompressedSize / 10);
+    const pdf = await PDFDocument.load(await output.blob.arrayBuffer());
+    const pageImages = pdf.getPage(0).node.Resources()!.lookup(PDFName.of('XObject'), PDFDict);
+    const images = pageImages.entries().map(([, ref]) => {
+      const image = pdf.context.lookup(ref);
+      if (!(image instanceof PDFRawStream)) throw new Error('Expected an image stream');
+      return image;
+    });
+    expect(images.map((image) => image.dict.get(PDFName.of('Filter')))).toEqual([
+      PDFName.of('DCTDecode'),
+      PDFName.of('FlateDecode'),
+      PDFName.of('FlateDecode'),
+      PDFName.of('FlateDecode'),
+    ]);
+    expect(images.at(-1)!.dict.has(PDFName.of('SMask'))).toBe(true);
+    const alpha = pdf.context.lookup(images.at(-1)!.dict.get(PDFName.of('SMask')));
+    if (!(alpha instanceof PDFRawStream)) throw new Error('Expected a stamp alpha stream');
+    expect(Array.from(decodePDFRawStream(alpha).decode())).toEqual([128]);
+    expect(alphaValues(pdf)).toEqual(expect.arrayContaining([0.4, 0.2]));
+    expect(state.renders).toHaveLength(1);
+    expect(state.renders[0]?.record.words).toHaveLength(0);
+    expect(state.canvases.every(({ canvas }) => canvas.width === 0 && canvas.height === 0)).toBe(
+      true,
+    );
   });
 });
 
@@ -850,51 +1064,75 @@ describe('透明印章、页码和中文水印', () => {
     expect(state.renders).toHaveLength(0);
   });
 
-  it('骑缝章按指定页数切分并贴齐边缘，保留透明度和释放画布', async () => {
-    const widePng = png.slice();
-    new DataView(widePng.buffer).setUint32(16, 4);
-    new DataView(widePng.buffer).setUint32(20, 4);
-    vi.stubGlobal('createImageBitmap', async () => ({
-      width: 4,
-      height: 4,
-      close: vi.fn(),
-    }));
-    await expect(
-      editPdf(await source(5), {
-        stamp: {
-          ...stamp(),
-          pngBytes: widePng,
-          pagesSpec: '1-5',
-          mode: 'crossPage',
-          edge: 'right',
-        },
-      }),
-    ).rejects.toThrow('宽度像素不足');
+  it.each([false, true])(
+    '骑缝章切分贴齐边缘并保留清晰图层、透明度和释放画布，压缩=%s',
+    async (compress) => {
+      const widePng = png.slice();
+      new DataView(widePng.buffer).setUint32(16, 4);
+      new DataView(widePng.buffer).setUint32(20, 4);
+      vi.stubGlobal('createImageBitmap', async () => ({
+        width: 4,
+        height: 4,
+        close: vi.fn(),
+      }));
+      await expect(
+        editPdf(await source(5), {
+          stamp: {
+            ...stamp(),
+            pngBytes: widePng,
+            pagesSpec: '1-5',
+            mode: 'crossPage',
+            edge: 'right',
+          },
+        }),
+      ).rejects.toThrow('宽度像素不足');
 
-    const { output } = await editPdf(await source(3), {
-      stamp: {
-        ...stamp(),
-        pngBytes: widePng,
-        pagesSpec: '1-3',
-        mode: 'crossPage',
-        edge: 'right',
-        opacity: 0.65,
-        widthMm: 30,
-      },
-    });
-    const pdf = await PDFDocument.load(await output.blob.arrayBuffer());
-    expect(alphaValues(pdf)).toContain(0.65);
-    const fullWidth = (30 * 72) / 25.4;
-    const sliceWidth = fullWidth * (1 / 4);
-    const matrices = streams(pdf)
-      .split(String.fromCharCode(10))
-      .filter((line) => line.endsWith(' cm'))
-      .map((line) => line.split(' ').slice(0, 6).map(Number));
-    expect(matrices.some((m) => Math.abs(m[4]! - (400 - sliceWidth)) < 0.05)).toBe(true);
-    expect(
-      state.canvases.every((record) => record.canvas.width === 0 && record.canvas.height === 0),
-    ).toBe(true);
-  });
+      const { output, compression } = await editPdf(
+        compress ? await scanSource(3) : await source(3),
+        {
+          stamp: {
+            ...stamp(),
+            pngBytes: widePng,
+            pagesSpec: '1-3',
+            mode: 'crossPage',
+            edge: 'right',
+            opacity: 0.65,
+            widthMm: 30,
+          },
+          ...(compress ? { compress: { dpi: 150 as const, jpegQuality: 0.8 } } : {}),
+        },
+      );
+      const pdf = await PDFDocument.load(await output.blob.arrayBuffer());
+      if (compress) {
+        expect(compression?.applied).toBe(true);
+        for (const page of pdf.getPages()) {
+          const images = page.node.Resources()!.lookup(PDFName.of('XObject'), PDFDict).entries();
+          expect(images).toHaveLength(2);
+          const base = pdf.context.lookup(images[0]![1]);
+          const slice = pdf.context.lookup(images[1]![1]);
+          expect(base).toBeInstanceOf(PDFRawStream);
+          expect(slice).toBeInstanceOf(PDFRawStream);
+          expect((base as PDFRawStream).dict.get(PDFName.of('Filter'))).toBe(
+            PDFName.of('DCTDecode'),
+          );
+          expect((slice as PDFRawStream).dict.get(PDFName.of('Filter'))).toBe(
+            PDFName.of('FlateDecode'),
+          );
+        }
+      }
+      expect(alphaValues(pdf)).toContain(0.65);
+      const fullWidth = (30 * 72) / 25.4;
+      const sliceWidth = fullWidth * (1 / 4);
+      const matrices = streams(pdf)
+        .split(String.fromCharCode(10))
+        .filter((line) => line.endsWith(' cm'))
+        .map((line) => line.split(' ').slice(0, 6).map(Number));
+      expect(matrices.some((m) => Math.abs(m[4]! - (400 - sliceWidth)) < 0.05)).toBe(true);
+      expect(
+        state.canvases.every((record) => record.canvas.width === 0 && record.canvas.height === 0),
+      ).toBe(true);
+    },
+  );
 });
 
 describe('PDF 编辑的视觉坐标与矢量保留', () => {
