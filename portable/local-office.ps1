@@ -141,17 +141,31 @@ try {
         $application.EnableEvents = $false
         $application.DisplayAlerts = $false
         $document = $application.Workbooks.Open($source, 0, $true, [Type]::Missing, '', '', $true)
-        foreach ($sheet in $document.Worksheets) {
-            # Some WPS builds expose 0 DPI for files without printer settings.
-            # ExportAsFixedFormat then shrinks cell geometry but keeps full-size
-            # text, clipping labels and replacing readable amounts with ####.
-            # Use a valid DPI only for that unset state, on this temporary copy.
-            if ($sheet.PageSetup.PrintQuality(1) -eq 0 -or $sheet.PageSetup.PrintQuality(2) -eq 0) {
-                $sheet.PageSetup.PrintQuality = 600
-                if ($sheet.PageSetup.PrintQuality(1) -ne 600 -or $sheet.PageSetup.PrintQuality(2) -ne 600) {
-                    throw 'WPS print resolution could not be initialized.'
-                }
-            }
+        for ($sheetIndex = 1; $sheetIndex -le $document.Worksheets.Count; $sheetIndex++) {
+            $sheet = $document.Worksheets.Item($sheetIndex)
+            # Materialize WPS print and range geometry before exporting the copy.
+            # All accesses are read-only; preserve the workbook's layout settings.
+            $usedRange = $sheet.UsedRange
+            $sheetName = $sheet.Name
+            $sheetVisible = $sheet.Visible
+            $pageSetup = $sheet.PageSetup
+            $horizontalDpi = $pageSetup.PrintQuality(1)
+            $verticalDpi = $pageSetup.PrintQuality(2)
+            $printArea = $pageSetup.PrintArea
+            $zoom = $pageSetup.Zoom
+            $fitWide = $pageSetup.FitToPagesWide
+            $fitTall = $pageSetup.FitToPagesTall
+            $paperSize = $pageSetup.PaperSize
+            $orientation = $pageSetup.Orientation
+            $leftMargin = $pageSetup.LeftMargin
+            $rightMargin = $pageSetup.RightMargin
+            $topMargin = $pageSetup.TopMargin
+            $bottomMargin = $pageSetup.BottomMargin
+            $usedAddress = $usedRange.Address()
+            $usedWidth = $usedRange.Width
+            $usedHeight = $usedRange.Height
+            $columnWidth = $usedRange.ColumnWidth
+            $rowHeight = $usedRange.RowHeight
         }
         $document.ExportAsFixedFormat(0, $pdf, 0, $true, $false)
     } else {

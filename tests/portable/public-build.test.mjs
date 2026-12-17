@@ -26,14 +26,20 @@ test('a production Vite build excludes DEV evidence while the dev server still s
   const workRoot = await mkdtemp(join(projectRoot, '.local', 'vite-public-'));
   const previousTemp = process.env.TEMP;
   const previousTmp = process.env.TMP;
+  let server;
   process.env.TEMP = workRoot;
   process.env.TMP = workRoot;
   t.after(async () => {
-    if (previousTemp === undefined) delete process.env.TEMP;
-    else process.env.TEMP = previousTemp;
-    if (previousTmp === undefined) delete process.env.TMP;
-    else process.env.TMP = previousTmp;
-    await rm(workRoot, { recursive: true, force: true });
+    try {
+      // Stop Vite's watcher and dependency scan before removing their files.
+      await server?.close();
+    } finally {
+      if (previousTemp === undefined) delete process.env.TEMP;
+      else process.env.TEMP = previousTemp;
+      if (previousTmp === undefined) delete process.env.TMP;
+      else process.env.TMP = previousTmp;
+      await rm(workRoot, { recursive: true, force: true });
+    }
   });
   const outDir = join(workRoot, 'dist');
   const publicDir = join(workRoot, 'public');
@@ -81,14 +87,13 @@ test('a production Vite build excludes DEV evidence while the dev server still s
     await assert.rejects(readFile(join(outDir, path)));
   }
 
-  const server = await createServer({
+  server = await createServer({
     configFile,
     root: projectRoot,
     publicDir,
     logLevel: 'silent',
     server: { host: '127.0.0.1', port: 0, strictPort: false },
   });
-  t.after(() => server.close());
   await server.listen();
   const address = server.httpServer?.address();
   assert.ok(address && typeof address === 'object');
