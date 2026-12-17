@@ -558,11 +558,18 @@ export async function editPdf(
     }
     // Rasterize the safe edited base, then add the same clean PNG overlays to both
     // candidates. JPEG recompression must never blur stamp slices or their alpha.
+    const safeBase = options.compress ? await target.save() : undefined;
     const compressed = options.compress
-      ? await compressPdf(target, options.compress, progress)
+      ? await compressPdf(safeBase!, options.compress, progress)
       : undefined;
-    await addDocumentOverlays(target, options, stampPages, stampOrder);
-    const uncompressed = await editedOutput(target, file);
+    // pdf-lib caches serialized content streams. Reload the immutable safe base
+    // before adding operators, otherwise a fallback can save the cached streams
+    // without painting its newly added stamps, page numbers or watermarks.
+    const uncompressedPdf = safeBase
+      ? await PDFDocument.load(safeBase, { updateMetadata: false })
+      : target;
+    await addDocumentOverlays(uncompressedPdf, options, stampPages, stampOrder);
+    const uncompressed = await editedOutput(uncompressedPdf, file);
     if (!options.compress) return checkedOutput(uncompressed);
     if (!compressed)
       return checkedOutput({
@@ -686,13 +693,13 @@ function checkedOutput(result: PdfEditResult) {
 }
 
 async function compressPdf(
-  source: PDFDocument,
+  safeBase: Uint8Array,
   options: NonNullable<PdfEditOptions['compress']>,
   progress: Progress,
 ) {
   // The input already has erased pixels and safe resources. Overlays are added
   // afterwards so stamps, page numbers and watermarks stay lossless.
-  const doc = await openPdfDocument(await source.save());
+  const doc = await openPdfDocument(safeBase);
   const target = await PDFDocument.create();
   let size = 0;
   try {

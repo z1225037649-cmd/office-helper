@@ -424,6 +424,36 @@ function imageStreams(pdf: PDFDocument) {
     );
 }
 
+function expectPageImagesPainted(pdf: PDFDocument, index: number) {
+  const page = pdf.getPage(index);
+  const contents = page.node.Contents();
+  const objects = contents instanceof PDFArray ? contents.asArray() : [contents];
+  const content = objects
+    .map((object) => pdf.context.lookup(object))
+    .flatMap((object) =>
+      object instanceof PDFRawStream
+        ? [Buffer.from(decodePDFRawStream(object).decode()).toString('latin1')]
+        : [],
+    )
+    .join('\n');
+  const resources = page.node.Resources()!;
+  const imageNames = resources
+    .lookup(PDFName.of('XObject'), PDFDict)
+    .entries()
+    .filter(([, ref]) => {
+      const object = pdf.context.lookup(ref);
+      return (
+        object instanceof PDFRawStream &&
+        object.dict.get(PDFName.of('Subtype')) === PDFName.of('Image')
+      );
+    })
+    .map(([name]) => name.asString());
+  for (const name of imageNames) expect(content).toContain(name + ' Do');
+  for (const [name] of resources.lookup(PDFName.of('ExtGState'), PDFDict).entries())
+    expect(content).toContain(name.asString() + ' gs');
+  return imageNames.length;
+}
+
 function alphaValues(pdf: PDFDocument) {
   const values: number[] = [];
   const seen = new Set<unknown>();
@@ -787,6 +817,41 @@ describe('真打码的内容销毁和内存释放', () => {
 });
 
 describe('压缩结果选择与清晰覆盖图层', () => {
+  it.each(
+    (['single', 'crossPage'] as const).flatMap((mode) =>
+      [false, true].map((applied) => ({ mode, applied })),
+    ),
+  )('最终页内容流实际绘制$mode章、页码和水印，采用压缩=$applied', async ({ mode, applied }) => {
+    if (!applied) state.jpegPadding = 40_000;
+    const widePng = png.slice();
+    new DataView(widePng.buffer).setUint32(16, 4);
+    new DataView(widePng.buffer).setUint32(20, 4);
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 4, height: 4, close: vi.fn() }));
+    const { output, compression } = await editPdf(applied ? await scanSource(3) : await source(3), {
+      stamp: {
+        ...stamp(),
+        pngBytes: mode === 'crossPage' ? widePng : transparentPng,
+        mode,
+        pagesSpec: '1-3',
+      },
+      watermark: { text: '每页可见', opacity: 0.2, fontSizePt: 28, angle: 0, tiled: false },
+      pageNumber: {
+        format: 'page-of-total',
+        position: 'bottom-center',
+        skipFirstPage: false,
+        fontSizePt: 10,
+      },
+      compress: { dpi: 150, jpegQuality: 0.8 },
+    });
+    expect(compression?.applied).toBe(applied);
+    const pdf = await PDFDocument.load(await output.blob.arrayBuffer());
+    for (let index = 0; index < 3; index++) {
+      // Decode only streams reachable from this page's /Contents. Images and
+      // opacity dictionaries in /Resources do not prove that anything is drawn.
+      expect(expectPageImagesPainted(pdf, index)).toBe(applied ? 4 : 3);
+    }
+  });
+
   it('压缩候选提前超过150MB时释放画布并回退到安全编辑结果', async () => {
     state.jpegExceedsLimit = true;
     const { output, compression } = await editPdf(await source(), {
@@ -865,6 +930,7 @@ describe('压缩结果选择与清晰覆盖图层', () => {
       Buffer.from('SECRET_PHONE_13800138000').toString('hex'),
     );
     expect(alphaValues(pdf)).toEqual(expect.arrayContaining([0.4, 0.2]));
+    for (let index = 0; index < pdf.getPageCount(); index++) expectPageImagesPainted(pdf, index);
     for (const page of pdf.getPages())
       expect(
         page.node.Resources()!.lookup(PDFName.of('XObject'), PDFDict).entries().length,
@@ -921,6 +987,7 @@ describe('压缩结果选择与清晰覆盖图层', () => {
     if (!(alpha instanceof PDFRawStream)) throw new Error('Expected a stamp alpha stream');
     expect(Array.from(decodePDFRawStream(alpha).decode())).toEqual([128]);
     expect(alphaValues(pdf)).toEqual(expect.arrayContaining([0.4, 0.2]));
+    expect(expectPageImagesPainted(pdf, 0)).toBe(4);
     expect(state.renders).toHaveLength(1);
     expect(state.renders[0]?.record.words).toHaveLength(0);
     expect(state.canvases.every(({ canvas }) => canvas.width === 0 && canvas.height === 0)).toBe(
