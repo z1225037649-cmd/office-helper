@@ -1044,6 +1044,11 @@ function PdfEditPanel({
           fileSize(result.originalSize) +
           ' → 新大小 ' +
           fileSize(result.output.blob.size) +
+          (result.compression
+            ? result.compression.applied
+              ? '。已采用较小的图片压缩结果，印章、页码和水印保留清晰图层'
+              : '。压缩后未变小，已保留较小的已编辑结果；打码和其他修改均已保留，未打码页可能仍可选择文字'
+            : '') +
           '。请翻页核对处理结果后下载。',
       );
     } catch (reason) {
@@ -1682,7 +1687,7 @@ function PdfEditPanel({
                   checked={settings.compress}
                   onChange={(event) => update({ compress: event.target.checked })}
                 />
-                压缩文件体积 / 转成图片版 PDF
+                尝试压缩文件体积（变大时保留较小结果）
               </label>
               {settings.compress && (
                 <div className="pdf-option-fields">
@@ -1711,8 +1716,8 @@ function PdfEditPanel({
                     />
                   </label>
                   <p>
-                    所有页面都会转成图片，文字不能直接选择复制，仍可通过 OCR
-                    识别。生成后的大小取决于原文件内容。
+                    尝试将页面内容转成图片压缩，印章、页码和水印保留清晰图层。若压缩后更大，
+                    保留较小的已编辑结果，未打码页可能仍可选择文字。涂黑区域始终移除底层文字。
                   </p>
                 </div>
               )}

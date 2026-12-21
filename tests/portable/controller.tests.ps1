@@ -2,10 +2,15 @@
 $testRoot=Join-Path $env:TEMP ('WpsControllerTests-'+[Guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($testRoot)
 $source=[IO.File]::ReadAllText((Join-Path $PSScriptRoot '../../portable/controller.ps1'))
+$source=$source.Replace('function Write-Json(', 'function Write-JsonCore(')
 $source=$source.Replace('function Assert-WpsSourceUnchanged(', 'function Assert-WpsSourceUnchangedCore(')
 $stubs=@'
 function Find-Application { return 'C:/test/wps.exe' }
 function Assert-PortFree {}
+function Write-Json($Path,$Value) {
+ if ($Action -eq 'Remove' -and $Path -ceq $ownershipPath -and [IO.File]::Exists((Join-Path ([IO.Path]::GetDirectoryName($StateDirectory)) 'fail-receipt-write'))) { throw 'FIXTURE_RECEIPT_WRITE_FAILED' }
+ Write-JsonCore $Path $Value
+}
 function Assert-WpsSourceUnchanged($Source) {
  $script:wpsSourceChecks++
  $scenarioRoot=[IO.Path]::GetDirectoryName($StateDirectory)
@@ -39,7 +44,8 @@ $source=$source.Replace('$configurationMutex = $null',($stubs+'$configurationMut
 $fixture=Join-Path $testRoot 'controller.ps1'
 [IO.File]::WriteAllText($fixture,$source,(New-Object Text.UTF8Encoding($true)))
 $script:passed=0
-function Assert-True([bool]$value,[string]$message){if(-not $value){throw $message}}
+$script:assertions=0
+function Assert-True([bool]$value,[string]$message){$script:assertions++;if(-not $value){throw $message}}
 function Scenario {
  $dir=Join-Path $testRoot ([Guid]::NewGuid().ToString('N'))
  foreach($file in @('site/index.html','runtime/node.exe','app/server.mjs','app/local-office.mjs','app/local-office.ps1','app/site-policy.mjs','site/wps/writer/ribbon.xml','site/wps/sheet/ribbon.xml')){
@@ -50,7 +56,7 @@ function Scenario {
 }
 function Run([string]$dir,[string]$action){
  $env:APPDATA=Join-Path $dir 'roaming';$env:LOCALAPPDATA=Join-Path $dir 'local'
- $result=& (Join-Path $env:WINDIR 'System32/WindowsPowerShell/v1.0/powershell.exe') -NoProfile -NonInteractive -File $fixture -Action $action -PackageRoot (Join-Path $dir 'package') -StateDirectory (Join-Path $dir 'state')
+ $result=& (Join-Path $env:WINDIR 'System32/WindowsPowerShell/v1.0/powershell.exe') -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $fixture -Action $action -PackageRoot (Join-Path $dir 'package') -StateDirectory (Join-Path $dir 'state')
  return ($result|ConvertFrom-Json)
 }
 function PublishPath([string]$dir){return (Join-Path $dir 'roaming/kingsoft/wps/jsaddons/publish.xml')}
@@ -89,13 +95,66 @@ try {
   Assert-True (-not $result.ok -and $result.error -like '*OWNERSHIP*') 'collision accepted'
   Assert-True ([IO.File]::ReadAllText((PublishPath $dir)) -ceq $before) 'collision overwrote config'
   Assert-True (-not (Run $dir 'Remove').ok) 'unowned removal accepted'
+  $result=Run $dir 'Inspect'
+  Assert-True (-not $result.ok -and $result.error -like '*OWNERSHIP*' -and $result.ownershipKnown -and -not $result.cleanupPending) 'inspection accepted an unowned mount or reported owned cleanup'
+  Assert-True ([IO.File]::ReadAllText((PublishPath $dir)) -ceq $before) 'inspection changed an unowned mount'
+ }
+ Case 'cleared ownership receipts do not hide later foreign same-name entries' {
+  $dir=Scenario;Assert-True (Run $dir 'Prepare').ok 'prepare failed'
+  Assert-True (Run $dir 'Remove').ok 'remove failed'
+  SaveXml $dir ([xml]'<jsplugins><jspluginonline name="OfficeHelperPortableSheet" url="other"/></jsplugins>')
+  $before=FileBytes (PublishPath $dir);$receipt=FileBytes (Join-Path $dir 'state/ownership.json')
+  foreach($action in @('Inspect','Remove')) {
+   $result=Run $dir $action
+   Assert-True (-not $result.ok -and $result.error -like '*OWNERSHIP*' -and $result.ownershipKnown -and -not $result.cleanupPending) ($action+' accepted a foreign mount with a cleared receipt')
+   Assert-True ((FileBytes (PublishPath $dir)) -ceq $before) ($action+' changed foreign configuration')
+   Assert-True ((FileBytes (Join-Path $dir 'state/ownership.json')) -ceq $receipt) ($action+' rewrote a cleared receipt')
+  }
+ }
+ Case 'inspection distinguishes missing mounts from pending ownership cleanup' {
+  $dir=Scenario;Assert-True (Run $dir 'Prepare').ok 'prepare failed'
+  $receipt=FileBytes (Join-Path $dir 'state/ownership.json')
+  [IO.File]::Delete((PublishPath $dir))
+  $result=Run $dir 'Inspect'
+  Assert-True ($result.ok -and -not $result.mounted -and $result.cleanupPending) 'missing mount was reported as mounted or discarded cleanup state'
+  Assert-True ((FileBytes (Join-Path $dir 'state/ownership.json')) -ceq $receipt) 'inspection changed pending ownership'
+  Assert-True (-not [IO.File]::Exists((PublishPath $dir))) 'inspection recreated a missing shared configuration'
+  Assert-True (Run $dir 'Remove').ok 'stale ownership cleanup failed'
+  $result=Run $dir 'Inspect'
+  Assert-True ($result.ok -and -not $result.mounted -and -not $result.cleanupPending) 'stale ownership remained after cleanup'
  }
  Case 'modified mount is preserved while unchanged sibling is removed' {
   $dir=Scenario;Assert-True (Run $dir 'Prepare').ok 'prepare failed'
   $xml=[xml][IO.File]::ReadAllText((PublishPath $dir));$xml.jsplugins.FirstChild.SetAttribute('url','changed');SaveXml $dir $xml
+  $before=FileBytes (PublishPath $dir);$result=Run $dir 'Inspect'
+  Assert-True (-not $result.ok -and $result.cleanupPending -and $result.ownershipKnown) 'inspection reported a changed mount as healthy'
+  Assert-True ((FileBytes (PublishPath $dir)) -ceq $before) 'inspection changed a modified mount'
   Assert-True (-not (Run $dir 'Remove').ok) 'modified entry not rejected'
   $xml=[xml][IO.File]::ReadAllText((PublishPath $dir))
   Assert-True ($xml.jsplugins.ChildNodes.Count -eq 1 -and $xml.jsplugins.FirstChild.GetAttribute('url') -eq 'changed') 'modified entry changed'
+ }
+ Case 'ambiguous duplicate names are preserved and remain retryable' {
+  $dir=Scenario;Assert-True (Run $dir 'Prepare').ok 'prepare failed'
+  $xml=[xml][IO.File]::ReadAllText((PublishPath $dir))
+  $foreign=$xml.jsplugins.FirstChild.CloneNode($true);$foreign.SetAttribute('url','foreign')
+  [void]$xml.DocumentElement.AppendChild($foreign);SaveXml $dir $xml
+  Assert-True (-not (Run $dir 'Inspect').ok) 'inspection accepted ambiguous duplicate names'
+  $result=Run $dir 'Remove'
+  Assert-True (-not $result.ok -and $result.cleanupPending) 'duplicate removal lost cleanup state'
+  $xml=[xml][IO.File]::ReadAllText((PublishPath $dir))
+  Assert-True ($xml.jsplugins.ChildNodes.Count -eq 2 -and @($xml.jsplugins.ChildNodes|Where-Object {$_.GetAttribute('name') -eq 'OfficeHelperPortableWriter'}).Count -eq 2) 'ambiguous entries were modified or intact sibling was not removed'
+  [void]$xml.DocumentElement.RemoveChild(@($xml.jsplugins.ChildNodes|Where-Object {$_.GetAttribute('url') -eq 'foreign'})[0]);SaveXml $dir $xml
+  Assert-True (Run $dir 'Remove').ok 'cleanup could not retry after duplicate conflict was resolved'
+ }
+ Case 'partial ownership cannot hide foreign entries under the removed sibling name' {
+  $dir=Scenario;Assert-True (Run $dir 'Prepare').ok 'prepare failed'
+  $xml=[xml][IO.File]::ReadAllText((PublishPath $dir));$xml.jsplugins.FirstChild.SetAttribute('url','changed');SaveXml $dir $xml
+  Assert-True (-not (Run $dir 'Remove').ok) 'changed mount was not retained'
+  SaveXml $dir ([xml]'<jsplugins><jspluginonline name="OfficeHelperPortableSheet" url="foreign"/></jsplugins>')
+  $before=FileBytes (PublishPath $dir);$result=Run $dir 'Remove'
+  Assert-True (-not $result.ok -and $result.error -like '*OWNERSHIP*' -and -not $result.cleanupPending) 'partial receipt hid a foreign sibling or kept absent owned cleanup'
+  Assert-True ((FileBytes (PublishPath $dir)) -ceq $before) 'foreign sibling was changed'
+  Assert-True (-not (Run $dir 'Inspect').ok) 'inspection accepted the surviving foreign sibling'
  }
  Case 'invalid XML and missing package stop before mount writes' {
   $dir=Scenario;$path=PublishPath $dir;[void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path));[IO.File]::WriteAllText($path,'broken xml')
@@ -104,6 +163,19 @@ try {
   $dir=Scenario;[IO.File]::Delete((Join-Path $dir 'package/site/index.html'))
   Assert-True (-not (Run $dir 'Prepare').ok) 'incomplete package accepted'
   Assert-True (-not [IO.File]::Exists((PublishPath $dir))) 'incomplete package mutated mount'
+ }
+ Case 'failed ownership receipt persistence retains cleanup state for retry' {
+  $dir=Scenario;Assert-True (Run $dir 'Prepare').ok 'prepare failed'
+  $receipt=FileBytes (Join-Path $dir 'state/ownership.json')
+  [IO.File]::WriteAllText((Join-Path $dir 'fail-receipt-write'),'fixture')
+  $result=Run $dir 'Remove'
+  Assert-True (-not $result.ok -and $result.error -like '*FIXTURE_RECEIPT_WRITE_FAILED*' -and $result.cleanupPending) 'failed receipt write discarded pending cleanup state'
+  Assert-True ((FileBytes (Join-Path $dir 'state/ownership.json')) -ceq $receipt) 'failed receipt write changed the persisted receipt'
+  $inspection=Run $dir 'Inspect'
+  Assert-True ($inspection.ok -and -not $inspection.mounted -and $inspection.cleanupPending) 'inspection did not expose the remaining receipt after mounts were removed'
+  [IO.File]::Delete((Join-Path $dir 'fail-receipt-write'))
+  Assert-True (Run $dir 'Remove').ok 'receipt cleanup retry failed'
+  Assert-True (-not (Run $dir 'Inspect').cleanupPending) 'retry left pending ownership state'
  }
  Case 'prepare rejects a concurrent user add-in without overwriting latest bytes' {
   $dir=Scenario;SaveXml $dir ([xml]'<jsplugins><jspluginonline name="Other"/></jsplugins>')
@@ -150,7 +222,8 @@ try {
   Assert-True (-not $result.ok -and $result.error -like '*WPS_CONFIG_CHANGED*') 'remove did not detect concurrent deletion'
   Assert-True ([IO.File]::Exists((Join-Path $dir 'concurrent-triggered'))) 'concurrent deletion did not execute'
   Assert-True (-not [IO.File]::Exists((PublishPath $dir))) 'remove recreated the deleted user configuration'
-  Assert-True (Run $dir 'Inspect').mounted 'concurrent deletion discarded the retry receipt'
+  $inspection=Run $dir 'Inspect'
+  Assert-True ($inspection.ok -and -not $inspection.mounted -and $inspection.cleanupPending) 'concurrent deletion lost the retry receipt or reported a nonexistent mount'
  }
  Case 'failed prepare rollback also refuses to overwrite concurrent updates' {
   $dir=Scenario;SaveXml $dir ([xml]'<jsplugins><jspluginonline name="Other"/></jsplugins>')
@@ -167,7 +240,7 @@ try {
   $xml=[xml][IO.File]::ReadAllText((PublishPath $dir))
   Assert-True ($xml.jsplugins.ChildNodes.Count -eq 2) 'rollback retry removed foreign configuration'
  }
- Write-Output ('PASS: '+$script:passed+' isolated WPS lifecycle cases')
+ Write-Output ('PASS: '+$script:passed+' isolated WPS lifecycle cases; '+$script:assertions+' assertions')
 } finally {
  $env:APPDATA=$savedAppData;$env:LOCALAPPDATA=$savedLocal
  $absolute=[IO.Path]::GetFullPath($testRoot)

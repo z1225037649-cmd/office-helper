@@ -21,6 +21,27 @@ internal static class Program {
         }
     }
 }
+internal interface IServerProcess : IDisposable {
+    bool HasExited { get; }
+    void RequestStop();
+    bool WaitForExit(int milliseconds);
+    void Kill();
+}
+internal sealed class ServerProcess : IServerProcess {
+    internal readonly Process Process;
+    private bool started;
+    internal ServerProcess(ProcessStartInfo info) { Process = new Process { StartInfo = info, EnableRaisingEvents = true }; }
+    internal void Start() { started = Process.Start(); if (!started) throw new Exception("SERVER_START_FAILED"); }
+    public bool HasExited { get { return !started || Process.HasExited; } }
+    public void RequestStop() { try { Process.StandardInput.WriteLine("stop"); } finally { Process.StandardInput.Close(); } }
+    public bool WaitForExit(int milliseconds) { return Process.WaitForExit(milliseconds); }
+    public void Kill() { Process.Kill(); }
+    public void Dispose() { Process.Dispose(); }
+}
+internal sealed class ControllerFailure : Exception {
+    internal readonly Dictionary<string, object> Result;
+    internal ControllerFailure(string message, Dictionary<string, object> result) : base(message) { Result = result; }
+}
 internal sealed class HelperWindow : Form {
     private readonly string root = AppDomain.CurrentDomain.BaseDirectory;
     private readonly JavaScriptSerializer json = new JavaScriptSerializer();
@@ -30,8 +51,8 @@ internal sealed class HelperWindow : Form {
     private readonly Button stop = new Button { Text = "停止并清理挂载", Dock = DockStyle.Fill };
     private readonly Label status = new Label { Text = "正在检查 WPS…", AutoSize = true, MaximumSize = new Size(560, 0) };
     private readonly ProgressBar progress = new ProgressBar { Dock = DockStyle.Fill, Height = 8, Visible = false, Style = ProgressBarStyle.Marquee };
-    private Process server;
-    private bool busy, closing, running, mounted;
+    private IServerProcess server;
+    private bool busy, closing, running, mounted, cleanupPending;
     private string lastServerError = "";
     internal HelperWindow(string snapshotPath) {
         Text = "办公小帮手 · WPS 便携版"; Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -54,7 +75,7 @@ internal sealed class HelperWindow : Form {
         start.Click += async (s, e) => await StartHelper();
         openWps.Click += async (s, e) => { SetBusy(true); try { await Controller("OpenWps"); } catch (Exception ex) { status.Text = Explain(ex.Message); } finally { SetBusy(false); } };
         openFiles.Click += async (s, e) => await OpenFiles();
-        stop.Click += async (s, e) => { SetBusy(true); try { await StopAndClean(); status.Text = "已停止服务并清理挂载。"; } catch (Exception ex) { status.Text = Explain(ex.Message); } finally { SetBusy(false); } };
+        stop.Click += async (s, e) => { SetBusy(true); try { status.Text = await StopAndClean(); } catch (Exception ex) { status.Text = Explain(ex.Message); } finally { SetBusy(false); } };
         FormClosing += async (s, e) => {
             if (closing) return; e.Cancel = true;
             if (busy) { status.Text = "正在完成操作，请稍候再关闭。"; return; }
@@ -68,7 +89,8 @@ internal sealed class HelperWindow : Form {
                 closing = true; Close(); return;
             }
             SetBusy(true);
-            try { var info = await Controller("Inspect"); mounted = Boolean(info, "mounted"); status.Text = "点击开始使用挂载 WPS，或打开本机文件工具。"; }
+            try { var info = await Controller("Inspect"); ApplyMountState(info); status.Text = cleanupPending ? "检测到挂载记录，可先停止并清理挂载，再重新开始；也可使用本机文件工具。" : "点击开始使用挂载 WPS，或打开本机文件工具。"; }
+            catch (ControllerFailure ex) { ApplyMountState(ex.Result); status.Text = Explain(ex.Message); }
             catch (Exception ex) { status.Text = Explain(ex.Message); } finally { SetBusy(false); }
         };
     }
@@ -77,20 +99,21 @@ internal sealed class HelperWindow : Form {
     private static bool Boolean(Dictionary<string, object> source, string name) { object value; return source != null && source.TryGetValue(name, out value) && value is bool && (bool)value; }
     private static string TextValue(Dictionary<string, object> source, string name) { object value; return source != null && source.TryGetValue(name, out value) && value != null ? Convert.ToString(value) : ""; }
     private void SetBusy(bool value) { busy = value; progress.Visible = value; UpdateButtons(); }
-    private void UpdateButtons() { start.Enabled = !busy && !mounted; openFiles.Enabled = !busy; openWps.Enabled = !busy; stop.Enabled = !busy && (running || mounted); }
+    private void ApplyMountState(Dictionary<string, object> info) { if (Boolean(info, "ownershipKnown")) { mounted = Boolean(info, "mounted"); cleanupPending = Boolean(info, "cleanupPending"); } }
+    private void UpdateButtons() { start.Enabled = !busy && !mounted; openFiles.Enabled = !busy; openWps.Enabled = !busy; stop.Enabled = !busy && (server != null || running || mounted || cleanupPending); }
     private async Task StartHelper() {
         SetBusy(true);
         string problem = null;
         try {
             await StopServer();
-            var prepared = await Controller("Prepare"); mounted = true;
+            var prepared = await Controller("Prepare"); mounted = true; cleanupPending = true;
             await StartServer(TextValue(prepared, "configPath")); running = true;
             status.Text = "已启动。请在 WPS 小帮手功能区打开侧栏。";
         } catch (Exception ex) {
             problem = ex.Message;
         }
         if (problem != null) {
-            try { mounted = Boolean(await Controller("Inspect"), "mounted"); } catch (Exception inspect) { problem += "\n" + inspect.Message; }
+            try { ApplyMountState(await Controller("Inspect")); } catch (ControllerFailure inspect) { ApplyMountState(inspect.Result); problem += "\n" + inspect.Message; } catch (Exception inspect) { problem += "\n" + inspect.Message; }
             try { await StopAndClean(); } catch (Exception cleanup) { problem += "\n" + cleanup.Message; }
             status.Text = Explain(problem);
         }
@@ -99,12 +122,21 @@ internal sealed class HelperWindow : Form {
     private async Task OpenFiles() {
         SetBusy(true);
         try {
-            if (!running) { await StartServer("--files"); running = true; }
+            if (!running) { await StopServer(); await StartServer("--files"); running = true; }
             Process.Start(new ProcessStartInfo("http://127.0.0.1:18765/?host=files") { UseShellExecute = true });
             status.Text = "本机文件工具已打开。";
         } catch (Exception ex) { status.Text = Explain(ex.Message); } finally { SetBusy(false); }
     }
-    private async Task StopAndClean() { await StopServer(); if (mounted) await Controller("Remove"); mounted = false; }
+    private async Task<string> StopAndClean() {
+        await StopServer();
+        try { await Controller("Remove"); mounted = false; cleanupPending = false; return "已停止服务并清理挂载。"; }
+        catch (ControllerFailure ex) {
+            ApplyMountState(ex.Result);
+            if (Boolean(ex.Result, "ownershipKnown") && !cleanupPending && ex.Message.StartsWith("OWNERSHIP_CONFLICT", StringComparison.Ordinal))
+                return "本机服务已停止。WPS 同名挂载归属检查未通过，已保留现有配置；仍可打开本机文件工具。";
+            throw;
+        }
+    }
     internal static ProcessStartInfo CreateControllerStartInfo(string packageRoot, string action) {
         var info = new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell\\v1.0\\powershell.exe"));
         // Limit the policy override to this child process; no machine or user setting is changed.
@@ -120,7 +152,7 @@ internal sealed class HelperWindow : Form {
                 process.WaitForExit(); Task.WaitAll(output, errors);
                 Dictionary<string, object> result;
                 try { result = json.Deserialize<Dictionary<string, object>>(output.Result.Trim()); } catch { throw new Exception("CONFIG_FAILED: " + errors.Result.Trim()); }
-                if (process.ExitCode != 0 || !Boolean(result, "ok")) throw new Exception(TextValue(result, "error"));
+                if (process.ExitCode != 0 || !Boolean(result, "ok")) throw new ControllerFailure(TextValue(result, "error"), result);
                 return result;
             }
         });
@@ -130,28 +162,40 @@ internal sealed class HelperWindow : Form {
         var ready = new TaskCompletionSource<bool>(); lastServerError = "";
         var info = new ProcessStartInfo(Path.Combine(root, "runtime\\node.exe"), "\"" + Path.Combine(root, "app\\server.mjs") + "\" \"" + config + "\"");
         info.UseShellExecute = false; info.CreateNoWindow = true; info.RedirectStandardInput = true; info.RedirectStandardOutput = true; info.RedirectStandardError = true; info.StandardOutputEncoding = Encoding.UTF8; info.StandardErrorEncoding = Encoding.UTF8; info.WorkingDirectory = root;
-        server = new Process { StartInfo = info, EnableRaisingEvents = true };
-        var launching = server;
-        server.OutputDataReceived += (s, e) => { if (e.Data != null && e.Data.Contains("\"ready\":true")) ready.TrySetResult(true); };
-        server.ErrorDataReceived += (s, e) => { if (e.Data != null) lastServerError = e.Data; };
-        server.Exited += (s, e) => {
+        var launching = new ServerProcess(info); server = launching; var process = launching.Process;
+        process.OutputDataReceived += (s, e) => { if (e.Data != null && e.Data.Contains("\"ready\":true")) ready.TrySetResult(true); };
+        process.ErrorDataReceived += (s, e) => { if (e.Data != null) lastServerError = e.Data; };
+        process.Exited += (s, e) => {
             ready.TrySetException(new Exception(lastServerError.Length > 0 ? lastServerError : "SERVER_STOPPED"));
             if (!closing && IsHandleCreated) BeginInvoke(new Action(() => { if (running && Object.ReferenceEquals(server, launching)) { running = false; status.Text = mounted ? "连接服务已停止，请先停止并清理挂载，再重新开始。" : "连接服务已停止，请点击“开始使用”重试。"; UpdateButtons(); } }));
         };
-        server.Start(); server.BeginOutputReadLine(); server.BeginErrorReadLine();
+        launching.Start(); process.BeginOutputReadLine(); process.BeginErrorReadLine();
         if (await Task.WhenAny(ready.Task, Task.Delay(20000)) != ready.Task) throw new Exception("SERVER_TIMEOUT");
         await ready.Task;
     }
-    private Task StopServer() {
-        running = false; var owned = server; server = null;
-        return Task.Run(() => {
-            if (owned == null) return;
-            try { if (!owned.HasExited) { owned.StandardInput.WriteLine("stop"); owned.StandardInput.Close(); if (!owned.WaitForExit(5000)) owned.Kill(); } } catch (InvalidOperationException) { } finally { owned.Dispose(); }
-        });
+    private async Task StopServer() {
+        var owned = server;
+        if (owned == null) { running = false; return; }
+        await Task.Run(() => StopOwnedServer(owned));
+        // Keep the owned handle available for retry until termination is confirmed.
+        if (Object.ReferenceEquals(server, owned)) { server = null; running = false; }
+        owned.Dispose();
+    }
+    internal static void StopOwnedServer(IServerProcess owned) {
+        try {
+            if (owned.HasExited) return;
+            try { owned.RequestStop(); } catch (IOException) { } catch (InvalidOperationException) { }
+            if (!owned.WaitForExit(5000)) {
+                try { owned.Kill(); } catch { if (!owned.HasExited) throw; }
+                if (!owned.WaitForExit(5000)) throw new Exception("The owned service did not exit after termination was requested.");
+            }
+            if (!owned.HasExited) throw new Exception("The owned service is still running.");
+        } catch (Exception ex) { throw new Exception("SERVER_STOP_FAILED: " + ex.Message, ex); }
     }
     private static string Explain(string value) {
         if (value.Contains("PORT_IN_USE")) return "本机端口正在使用，请关闭另一份助手后重试。";
         if (value.Contains("WPS_NOT_FOUND")) return "未找到 WPS，仍可使用本机文件工具。";
+        if (value.Contains("SERVER_STOP_FAILED")) return "本机服务尚未确认停止，已保留进程记录。请再次点击“停止并清理挂载”重试。";
         if (value.Contains("OWNERSHIP")) return "挂载记录与 WPS 配置不一致，已保留现有配置，请检查后重试。";
         if (value.Contains("WPS_CONFIG_CHANGED")) return "WPS 配置刚被其他程序更新，已保留最新配置，请重试。";
         return "操作未完成，请重试。\n" + (value.Length > 240 ? value.Substring(0,240) : value);

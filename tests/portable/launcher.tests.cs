@@ -1,0 +1,106 @@
+using System;
+using System.IO;
+using System.Reflection;
+using System.Runtime.Serialization;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+
+internal sealed class FakeServer : IServerProcess {
+    internal bool Exited, PipeFails, KillFails, Killed, ExitOnWait = true, ExitAfterKill = true;
+    internal int Stops, Waits, Kills, Disposes;
+    public bool HasExited { get { return Exited; } }
+    public void RequestStop() { Stops++; if (PipeFails) throw new IOException("closed stdin"); }
+    public bool WaitForExit(int milliseconds) {
+        if (milliseconds != 5000) throw new Exception("unexpected shutdown deadline");
+        Waits++;
+        if ((!Killed && ExitOnWait) || (Killed && ExitAfterKill)) Exited = true;
+        return Exited;
+    }
+    public void Kill() { Kills++; if (KillFails) throw new InvalidOperationException("termination denied"); Killed = true; }
+    public void Dispose() { Disposes++; }
+}
+
+internal static class LauncherLifecycleTests {
+    private static readonly BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
+    private static int passed, assertions;
+    private static string root;
+    private static void Check(bool value, string message) { assertions++; if (!value) throw new Exception(message); }
+    private static void Set(HelperWindow window, string name, object value) { typeof(HelperWindow).GetField(name, Private).SetValue(window, value); }
+    private static object Get(HelperWindow window, string name) { return typeof(HelperWindow).GetField(name, Private).GetValue(window); }
+    private static HelperWindow Window(FakeServer process) {
+        // Run the actual async methods without constructing a desktop window.
+        var window = (HelperWindow)FormatterServices.GetUninitializedObject(typeof(HelperWindow));
+        GC.SuppressFinalize(window);
+        Set(window, "root", root); Set(window, "json", new JavaScriptSerializer());
+        Set(window, "server", process); Set(window, "running", process != null);
+        return window;
+    }
+    private static Task Invoke(HelperWindow window, string method) { return (Task)typeof(HelperWindow).GetMethod(method, Private).Invoke(window, null); }
+    private static void Stop(HelperWindow window) { Invoke(window, "StopServer").GetAwaiter().GetResult(); }
+    private static string Clean(HelperWindow window) { return ((Task<string>)Invoke(window, "StopAndClean")).GetAwaiter().GetResult(); }
+    private static void Fails(Action action, string code) {
+        try { action(); } catch (Exception error) { Check(error.Message.Contains(code), "wrong failure: " + error.Message); return; }
+        throw new Exception("expected " + code);
+    }
+    private static void Case(string name, Action action) { action(); passed++; Console.WriteLine("PASS: " + name); }
+    private static void Mode(string mode) { File.WriteAllText(Path.Combine(root, "mode.txt"), mode); File.WriteAllText(Path.Combine(root, "calls.txt"), ""); }
+    private static string Calls() { return File.ReadAllText(Path.Combine(root, "calls.txt")); }
+    private static int Main(string[] args) {
+        root = args[0];
+        try {
+            Case("graceful shutdown confirms exit before releasing the owned process", () => {
+                var process = new FakeServer(); var window = Window(process); Stop(window);
+                Check(process.Stops == 1 && process.Waits == 1 && process.Kills == 0 && process.Disposes == 1, "graceful shutdown sequence changed");
+                Check(Get(window, "server") == null && !(bool)Get(window, "running"), "exited process handle was retained");
+                Stop(window); Check(process.Disposes == 1, "repeat stop disposed twice");
+            });
+            Case("a broken stdin still falls back to kill and waits for termination", () => {
+                var process = new FakeServer { PipeFails = true, ExitOnWait = false }; var window = Window(process); Stop(window);
+                Check(process.Stops == 1 && process.Kills == 1 && process.Waits == 2 && process.Exited && process.Disposes == 1, "broken pipe prevented confirmed termination");
+            });
+            Case("failed termination keeps the live handle and retries the same process", () => {
+                var process = new FakeServer { ExitOnWait = false, KillFails = true }; var window = Window(process);
+                Fails(() => Stop(window), "SERVER_STOP_FAILED");
+                Check(Object.ReferenceEquals(Get(window, "server"), process) && (bool)Get(window, "running") && process.Disposes == 0, "failed stop discarded its process handle");
+                process.KillFails = false; Stop(window);
+                Check(process.Kills == 2 && process.Exited && process.Disposes == 1 && Get(window, "server") == null, "retry did not stop the original owned process");
+            });
+            Case("kill without observed exit remains pending until a later confirmed exit", () => {
+                var process = new FakeServer { ExitOnWait = false, ExitAfterKill = false }; var window = Window(process);
+                Fails(() => Stop(window), "SERVER_STOP_FAILED");
+                Check(Object.ReferenceEquals(Get(window, "server"), process) && process.Disposes == 0 && process.Waits == 2, "unconfirmed termination was treated as stopped");
+                process.Exited = true; Stop(window);
+                Check(process.Stops == 1 && process.Kills == 1 && process.Disposes == 1 && Get(window, "server") == null, "later exit could not complete cleanup");
+            });
+            Case("already exited process is disposed without requesting another stop", () => {
+                var process = new FakeServer { Exited = true }; var window = Window(process); Stop(window);
+                Check(process.Stops == 0 && process.Kills == 0 && process.Waits == 0 && process.Disposes == 1, "already exited process was touched");
+            });
+            Case("files-only stop still checks mount ownership and reports foreign conflicts", () => {
+                Mode("foreign"); var process = new FakeServer(); var window = Window(process); var message = Clean(window);
+                Check(Calls() == "Remove", "files-only stop skipped the controller");
+                Check(message.Contains("已保留现有配置") && !message.Contains("已停止服务并清理挂载"), "foreign conflict was reported as successful mount cleanup");
+                Check(Get(window, "server") == null && !(bool)Get(window, "cleanupPending"), "foreign-only conflict trapped files cleanup");
+                Check(process.Disposes == 1, "files-only server was not stopped");
+            });
+            Case("owned mount conflicts remain pending and cleanup can retry", () => {
+                Mode("owned"); var window = Window(new FakeServer()); Set(window, "mounted", true); Set(window, "cleanupPending", true);
+                Fails(() => Clean(window), "OWNERSHIP_CONFLICT");
+                Check((bool)Get(window, "cleanupPending") && Calls() == "Remove", "owned conflict lost retry state");
+                Mode("success"); Check(Clean(window) == "已停止服务并清理挂载。", "cleanup retry did not succeed");
+                Check(!(bool)Get(window, "mounted") && !(bool)Get(window, "cleanupPending"), "successful cleanup left stale mount state");
+            });
+            Case("unknown ownership never authorizes skipping owned cleanup", () => {
+                Mode("unknown"); var window = Window(null); Set(window, "mounted", true); Set(window, "cleanupPending", true);
+                Fails(() => Clean(window), "OWNERSHIP_INVALID");
+                Check((bool)Get(window, "mounted") && (bool)Get(window, "cleanupPending"), "unknown ownership discarded previous cleanup state");
+            });
+            Case("failed service stop does not remove a still-live server mount", () => {
+                Mode("success"); var process = new FakeServer { ExitOnWait = false, KillFails = true }; var window = Window(process); Set(window, "cleanupPending", true);
+                Fails(() => Clean(window), "SERVER_STOP_FAILED");
+                Check(Calls() == "" && (bool)Get(window, "cleanupPending") && Object.ReferenceEquals(Get(window, "server"), process), "live service failure still removed mount ownership");
+            });
+            Console.WriteLine("PASS: " + passed + " launcher lifecycle cases; " + assertions + " assertions"); return 0;
+        } catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+    }
+}

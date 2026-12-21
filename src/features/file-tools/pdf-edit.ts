@@ -42,6 +42,18 @@ export interface PdfEditOptions {
   compress?: { dpi: 96 | 150 | 200; jpegQuality: number };
 }
 
+export interface PdfEditResult {
+  output: OutputFile;
+  count: number;
+  originalSize: number;
+  compression?: {
+    applied: boolean;
+    uncompressedSize: number;
+    /** Omitted when the candidate exceeded the output limit before it finished. */
+    candidateSize?: number;
+  };
+}
+
 const A4 = { width: 595.28, height: 841.89 };
 const PT_PER_MM = 72 / 25.4;
 const MAX_OUTPUT = 150 * 1024 * 1024;
@@ -484,7 +496,11 @@ async function crossPageStampSlices(
   }
 }
 
-export async function editPdf(file: File, options: PdfEditOptions, progress: Progress = () => {}) {
+export async function editPdf(
+  file: File,
+  options: PdfEditOptions,
+  progress: Progress = () => {},
+): Promise<PdfEditResult> {
   const source = await loadEditablePdf(file);
   const total = source.getPageCount();
   const { stampPages, stampOrder } = validateOptions(options, total);
@@ -494,19 +510,11 @@ export async function editPdf(file: File, options: PdfEditOptions, progress: Pro
   const needsRaster = redactedPages.size > 0;
   // A differently cropped page can expose the same original scan or Form. Flatten
   // those related pages too so they cannot retain pixels/text erased elsewhere.
-  const relatedPages =
-    needsRaster && !options.compress
-      ? redactionSharedPages(source.getPages(), redactedPages)
-      : new Set<number>();
+  const relatedPages = needsRaster
+    ? redactionSharedPages(source.getPages(), redactedPages)
+    : new Set<number>();
   const normalized = needsRaster ? await geometryDocument(source, options, progress) : undefined;
   const target = await PDFDocument.create();
-  const isCrossPage = options.stamp?.mode === 'crossPage';
-  const stamp =
-    options.stamp && !isCrossPage ? await stampImage(target, options.stamp.pngBytes) : undefined;
-  const crossSlices =
-    options.stamp && isCrossPage
-      ? await crossPageStampSlices(target, options.stamp.pngBytes, stampOrder)
-      : undefined;
   const renderedPdf = normalized ? await openPdfDocument(await normalized.save()) : undefined;
   let rasterBytes = 0;
   try {
@@ -518,7 +526,6 @@ export async function editPdf(file: File, options: PdfEditOptions, progress: Pro
       const geometry = pageGeometry(original, angle, options.normalizeToA4 ?? false);
       const { width, height } = geometry;
       const redactions = options.redactions?.filter((rect) => rect.page === n) ?? [];
-      let page: PDFPage;
       if (redactions.length || relatedPages.has(n)) {
         const rendered = await renderPdfPage(renderedPdf!, n, { dpi: 200 });
         try {
@@ -537,7 +544,7 @@ export async function editPdf(file: File, options: PdfEditOptions, progress: Pro
           rasterBytes += bytes.byteLength;
           if (rasterBytes > MAX_OUTPUT) throw new Error('页面图像超过 150 MB，请分批处理。');
           const image = await target.embedPng(bytes);
-          page = target.addPage([width, height]);
+          const page = target.addPage([width, height]);
           page.drawImage(image, { x: 0, y: 0, width, height });
         } finally {
           rendered.dispose();
@@ -545,25 +552,71 @@ export async function editPdf(file: File, options: PdfEditOptions, progress: Pro
       } else {
         // Shared resource dictionaries can retain unused forms from a redacted page.
         // Import only this page's drawing resources into mixed vector/raster output.
-        const safe = needsRaster && !options.compress ? safeVectorResources(original) : undefined;
-        page = await addVectorPage(target, original, geometry, safe?.resources, safe?.contents);
+        const safe = needsRaster ? safeVectorResources(original) : undefined;
+        await addVectorPage(target, original, geometry, safe?.resources, safe?.contents);
       }
-
-      await addOverlays(
-        target,
-        page,
-        n,
-        total,
-        options,
-        stampPages.has(n) ? stamp : undefined,
-        crossSlices?.get(n),
-      );
     }
-    if (options.compress) return await compressPdf(target, file, options.compress, progress);
-    return await editedOutput(target, file);
+    // Rasterize the safe edited base, then add the same clean PNG overlays to both
+    // candidates. JPEG recompression must never blur stamp slices or their alpha.
+    const safeBase = options.compress ? await target.save() : undefined;
+    const compressed = options.compress
+      ? await compressPdf(safeBase!, options.compress, progress)
+      : undefined;
+    // pdf-lib caches serialized content streams. Reload the immutable safe base
+    // before adding operators, otherwise a fallback can save the cached streams
+    // without painting its newly added stamps, page numbers or watermarks.
+    const uncompressedPdf = safeBase
+      ? await PDFDocument.load(safeBase, { updateMetadata: false })
+      : target;
+    await addDocumentOverlays(uncompressedPdf, options, stampPages, stampOrder);
+    const uncompressed = await editedOutput(uncompressedPdf, file);
+    if (!options.compress) return checkedOutput(uncompressed);
+    if (!compressed)
+      return checkedOutput({
+        ...uncompressed,
+        compression: { applied: false, uncompressedSize: uncompressed.output.blob.size },
+      });
+    await addDocumentOverlays(compressed, options, stampPages, stampOrder);
+    const candidate = await editedOutput(compressed, file);
+    const applied = candidate.output.blob.size < uncompressed.output.blob.size;
+    // Both choices contain every requested edit and permanent redaction. Never
+    // fall back to the uploaded original, which can still contain erased data.
+    return checkedOutput({
+      ...(applied ? candidate : uncompressed),
+      compression: {
+        applied,
+        uncompressedSize: uncompressed.output.blob.size,
+        candidateSize: candidate.output.blob.size,
+      },
+    });
   } finally {
     await renderedPdf?.destroy();
   }
+}
+
+async function addDocumentOverlays(
+  pdf: PDFDocument,
+  options: PdfEditOptions,
+  stampPages: ReadonlySet<number>,
+  stampOrder: readonly number[],
+) {
+  const isCrossPage = options.stamp?.mode === 'crossPage';
+  const stamp =
+    options.stamp && !isCrossPage ? await stampImage(pdf, options.stamp.pngBytes) : undefined;
+  const crossSlices =
+    options.stamp && isCrossPage
+      ? await crossPageStampSlices(pdf, options.stamp.pngBytes, stampOrder)
+      : undefined;
+  for (const [index, page] of pdf.getPages().entries())
+    await addOverlays(
+      pdf,
+      page,
+      index + 1,
+      pdf.getPageCount(),
+      options,
+      stampPages.has(index + 1) ? stamp : undefined,
+      crossSlices?.get(index + 1),
+    );
 }
 
 async function addOverlays(
@@ -625,9 +678,8 @@ async function addOverlays(
   }
 }
 
-async function editedOutput(pdf: PDFDocument, file: File) {
+async function editedOutput(pdf: PDFDocument, file: File): Promise<PdfEditResult> {
   const bytes = new Uint8Array(await pdf.save());
-  if (bytes.byteLength > MAX_OUTPUT) throw new Error('处理结果超过 150 MB，请分批处理。');
   const output: OutputFile = {
     name: safeName(file.name.replace(/\.pdf$/iu, '') + '_已处理') + '.pdf',
     blob: new Blob([bytes.buffer], { type: 'application/pdf' }),
@@ -635,14 +687,19 @@ async function editedOutput(pdf: PDFDocument, file: File) {
   return { output, count: pdf.getPageCount(), originalSize: file.size };
 }
 
+function checkedOutput(result: PdfEditResult) {
+  if (result.output.blob.size > MAX_OUTPUT) throw new Error('处理结果超过 150 MB，请分批处理。');
+  return result;
+}
+
 async function compressPdf(
-  source: PDFDocument,
-  file: File,
+  safeBase: Uint8Array,
   options: NonNullable<PdfEditOptions['compress']>,
   progress: Progress,
 ) {
-  // Last pass includes the erased pixels and every overlay; no text or source objects survive.
-  const doc = await openPdfDocument(await source.save());
+  // The input already has erased pixels and safe resources. Overlays are added
+  // afterwards so stamps, page numbers and watermarks stay lossless.
+  const doc = await openPdfDocument(safeBase);
   const target = await PDFDocument.create();
   let size = 0;
   try {
@@ -654,7 +711,10 @@ async function compressPdf(
           await canvasBlob(rendered.canvas, 'image/jpeg', options.jpegQuality)
         ).arrayBuffer();
         size += bytes.byteLength;
-        if (size > MAX_OUTPUT) throw new Error('压缩结果超过 150 MB，请分批处理。');
+        // This candidate is already too large to export. Keep the safe edited
+        // alternative available instead of turning an optional compression into
+        // an operation failure. The finally blocks still release page/doc memory.
+        if (size > MAX_OUTPUT) return undefined;
         const image = await target.embedJpg(bytes);
         const page = target.addPage([rendered.widthPt, rendered.heightPt]);
         page.drawImage(image, { x: 0, y: 0, width: rendered.widthPt, height: rendered.heightPt });
@@ -662,7 +722,7 @@ async function compressPdf(
         rendered.dispose();
       }
     }
-    return await editedOutput(target, file);
+    return target;
   } finally {
     await doc.destroy();
   }

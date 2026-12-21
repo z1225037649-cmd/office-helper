@@ -139,19 +139,26 @@ function Prepare-Wps($Previous,$Owned) {
   Save-WpsDocument $xml $source
 }
 function Remove-Wps($Owned) {
-  if (-not $Owned.wps) { return }
   $source = $null
   $xml = Read-WpsDocument ([ref]$source)
   $remaining = @(); $conflicts = @(); $changed = $false
-  foreach ($record in @($Owned.wps.entries)) {
-    $entries = @(Get-WpsNamedEntries $xml $record.name)
-    $matches = @($entries | Where-Object { $_.OuterXml -ceq $record.xml })
-    if ($matches.Count -eq 1) { [void]$xml.DocumentElement.RemoveChild($matches[0]); $changed = $true }
-    elseif ($entries.Count -gt 0) { $remaining += $record; $conflicts += $record.name }
+  $records = if ($null -ne $Owned -and $null -ne $Owned.wps) { @($Owned.wps.entries) } else { @() }
+  foreach ($name in $wpsNames) {
+    $entries = @(Get-WpsNamedEntries $xml $name)
+    $record = @($records | Where-Object { $_.name -ceq $name })
+    if ($record.Count -eq 0) {
+      if ($entries.Count -gt 0) { $conflicts += $name }
+    } elseif ($entries.Count -eq 1 -and $entries[0].OuterXml -ceq $record[0].xml) {
+      [void]$xml.DocumentElement.RemoveChild($entries[0]); $changed = $true
+    } elseif ($entries.Count -gt 0) { $remaining += $record[0]; $conflicts += $name }
   }
-  if ($changed) { Save-WpsDocument $xml $source }
-  if ($remaining.Count) { $Owned.wps.entries = $remaining } else { $Owned.wps = $null }
-  Write-Json $ownershipPath $Owned
+  if ($changed) { Save-WpsDocument $xml $source } else { Assert-WpsSourceUnchanged $source }
+  if ($null -ne $Owned -and $null -ne $Owned.wps) {
+    $updated = ($Owned | ConvertTo-Json -Depth 8) | ConvertFrom-Json
+    if ($remaining.Count) { $updated.wps.entries = $remaining } else { $updated.wps = $null }
+    Write-Json $ownershipPath $updated
+    $Owned.wps = $updated.wps
+  }
   if ($conflicts.Count) { throw ('OWNERSHIP_CONFLICT: WPS entries changed or are ambiguous: ' + ($conflicts -join ', ')) }
 }
 function Find-Application([string]$Executable) {
@@ -183,6 +190,7 @@ function Assert-Package {
 }
 $configurationMutex = $null
 $configurationLocked = $false
+$ownershipInspected = $false
 try {
   if ($Action -in @('Prepare','Remove')) {
     $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
@@ -193,7 +201,16 @@ try {
   $applications = @{ wps=(Find-Application 'wps.exe') }
   if ($Action -eq 'Inspect') {
     $owned = Read-Ownership
-    $result = @{ok=$true;applications=$applications;mounted=($null -ne $owned -and $null -ne $owned.wps)}
+    $ownershipInspected = $true
+    $xml = Read-WpsDocument
+    Assert-WpsOwnership $owned $xml
+    $mounted = $false
+    if ($null -ne $owned -and $null -ne $owned.wps) {
+      foreach ($record in @($owned.wps.entries)) {
+        if (@(Get-WpsNamedEntries $xml $record.name).Count -eq 1) { $mounted = $true }
+      }
+    }
+    $result = @{ok=$true;applications=$applications;mounted=$mounted;ownershipKnown=$true;cleanupPending=($null -ne $owned -and $null -ne $owned.wps)}
   } elseif ($Action -eq 'Prepare') {
     if (-not $applications.wps) { throw 'WPS_NOT_FOUND' }
     Assert-Package
@@ -221,10 +238,9 @@ try {
     $result = @{ok=$true;configPath=$configPath;mounted=$true}
   } elseif ($Action -eq 'Remove') {
     $owned = Read-Ownership
-    if (-not $owned) {
-      Assert-WpsOwnership (New-Ownership) (Read-WpsDocument)
-    } else {
-      Remove-Wps $owned
+    $ownershipInspected = $true
+    Remove-Wps $owned
+    if ($owned) {
       $configPath = Join-Path $StateDirectory 'runtime.json'
       Assert-NotReparsePoint $configPath
       if ([IO.File]::Exists($configPath)) { [IO.File]::Delete($configPath) }
@@ -237,7 +253,7 @@ try {
   }
   $result | ConvertTo-Json -Depth 8 -Compress
 } catch {
-  @{ok=$false;error=$_.Exception.Message} | ConvertTo-Json -Compress
+  @{ok=$false;error=$_.Exception.Message;ownershipKnown=$ownershipInspected;cleanupPending=($ownershipInspected -and $null -ne $owned -and $null -ne $owned.wps)} | ConvertTo-Json -Compress
   exit 1
 } finally {
   if ($configurationLocked) { $configurationMutex.ReleaseMutex() }

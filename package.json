@@ -1,6 +1,6 @@
 {
   "name": "office-helper",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "type": "module",
   "engines": {
@@ -12,9 +12,9 @@
     "build": "node scripts/build-wps-entries.mjs && tsc --noEmit && vite build",
     "build:portable": "npm run build && node scripts/build-portable.mjs",
     "package:portable": "node scripts/build-portable.mjs",
-    "test:portable": "node --test tests/portable/*.test.mjs && powershell.exe -NoProfile -File tests/portable/controller.tests.ps1",
-    "setup:wps": "node scripts/build-wps-entries.mjs && powershell.exe -NoProfile -File scripts/register-wps.ps1 -Action Install",
-    "remove:wps": "powershell.exe -NoProfile -File scripts/register-wps.ps1 -Action Remove",
+    "test:portable": "node --test tests/portable/*.test.mjs && powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/portable/controller.tests.ps1",
+    "setup:wps": "node scripts/build-wps-entries.mjs && powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File scripts/register-wps.ps1 -Action Install",
+    "remove:wps": "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File scripts/register-wps.ps1 -Action Remove",
     "preview": "vite preview --host 127.0.0.1",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
