@@ -5,6 +5,13 @@ export interface PageOptions {
   footer: string;
 }
 
+export class NativeOfficeUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'NativeOfficeUnavailableError';
+  }
+}
+
 async function requestOffice(action: string, body: Blob, options?: PageOptions) {
   const response = await fetch(`/local-office/${action}`, {
     method: 'POST',
@@ -18,7 +25,15 @@ async function requestOffice(action: string, body: Blob, options?: PageOptions) 
   }).catch(() => undefined);
   if (response?.headers.get('X-Office-Helper') !== 'local-file')
     throw new Error('请在 Windows 便携版中启动小帮手，再使用本机 WPS 功能。');
-  if (!response.ok) throw new Error(await response.text());
+  if (!response.ok) {
+    const message = await response.text();
+    if (
+      response.status === 503 &&
+      response.headers.get('X-Office-Helper-Error') === 'native-unavailable'
+    )
+      throw new NativeOfficeUnavailableError(message);
+    throw new Error(message);
+  }
   return response;
 }
 

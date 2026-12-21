@@ -22,6 +22,7 @@ import {
   type OutputFile,
 } from '../features/file-tools/outputs';
 import { backupFiles, downloadFile } from '../services/local-files';
+import { NativeOfficeUnavailableError } from '../services/native-office';
 import {
   editPdf,
   preparePdfPreview,
@@ -218,6 +219,7 @@ function FileOperation({
   const [split, setSplit] = useState(false);
   const [repeatHeader, setRepeatHeader] = useState(false);
   const [originalLayout, setOriginalLayout] = useState(false);
+  const [canUseBuiltin, setCanUseBuiltin] = useState(false);
   const [rule, setRule] = useState('{日期}-{编号}-{原名}');
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
@@ -232,6 +234,7 @@ function FileOperation({
   const limit = search ? 300 : read ? 1 : 30;
   function reset() {
     setError('');
+    setCanUseBuiltin(false);
     setStatus('');
     setDetails([]);
     setOutput(undefined);
@@ -255,7 +258,7 @@ function FileOperation({
       return setError('所选文件合计超过 100 MB，请分批处理。');
     setInputs(selected.map((file) => ({ file, pages: '' })));
   }
-  async function processBatch(reader: LocalReader) {
+  async function processBatch(reader: LocalReader, preserveLayout: boolean) {
     const result: string[] = [];
     const files: OutputFile[] = [];
     const used = new Set<string>();
@@ -290,7 +293,7 @@ function FileOperation({
           ? ((await reader.read(file, /\.pdf$/iu.test(file.name) ? '1' : ''))[0]?.text ?? '')
           : '';
         files.push({ name: renamedFile(file, rule, index, text, used), blob: file });
-      } else files.push(await convertPdf(file, used, repeatHeader, originalLayout));
+      } else files.push(await convertPdf(file, used, repeatHeader, preserveLayout));
       bytes += files.at(-1)!.blob.size;
       if (bytes > 150 * 1024 * 1024) throw new Error('结果超过 150 MB，请分批处理。');
       result.push(`${file.name} → ${files.at(-1)!.name}`);
@@ -309,7 +312,8 @@ function FileOperation({
     }
     setDetails(result);
   }
-  async function run() {
+  async function run(preserveLayout = originalLayout) {
+    if (busy || working) return;
     reset();
     setWorking(true);
     cancelled.current = false;
@@ -328,11 +332,12 @@ function FileOperation({
         const planned = await arrangePdf(inputs, split);
         setOutput(planned.output);
         setStatus(`共 ${planned.count} 页，${split ? '逐页输出并打包' : '已按指定顺序合并'}。`);
-      } else await processBatch(reader);
+      } else await processBatch(reader, preserveLayout);
       if (cancelled.current) setStatus('处理已停止。');
     } catch (reason) {
       setStatus('');
       setError(reason instanceof Error ? reason.message : '无法处理所选文件。');
+      setCanUseBuiltin(op === 'convert' && reason instanceof NativeOfficeUnavailableError);
     } finally {
       try {
         await reader.close();
@@ -360,7 +365,7 @@ function FileOperation({
             <p>
               {originalLayout
                 ? '在本机用 WPS 文字和 WPS 表格导出 DOCX 和 XLSX，保留插图、图表和打印布局。表格按工作簿的打印区域导出。其他格式使用本地排版。'
-                : 'DOCX 正文、可见表格和文本会重新排版，可搜索和复制文字。Word 普通表格最多保留 8 列的行列结构，复杂表格按段落排列。图片单独成页。'}
+                : '使用助手内置工具转换，无需调用本机 WPS。DOCX 正文、可见表格和文本会重新排版，可搜索和复制文字。Word 普通表格最多保留 8 列的行列结构，复杂表格按段落排列。图片单独成页。'}
             </p>
           </>
         )}
@@ -517,9 +522,25 @@ function FileOperation({
         </button>
       )}
       {error && (
-        <p role="alert" className="error-card">
-          {error}
-        </p>
+        <div role="alert" className="error-card native-office-fallback">
+          <p>{error}</p>
+          {canUseBuiltin && (
+            <>
+              <p>内置转换会重新排版，插图、图表和打印布局可能变化，请核对生成结果。</p>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={busy || working}
+                onClick={() => {
+                  setOriginalLayout(false);
+                  void run(false);
+                }}
+              >
+                改用内置 DOCX/PDF 工具生成预览
+              </button>
+            </>
+          )}
+        </div>
       )}
       {status && <p role="status">{status}</p>}
       {!!details.length && (

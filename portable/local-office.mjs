@@ -92,7 +92,7 @@ async function processOffice(action, body, settings) {
 }
 
 // Only same-origin loopback clients can submit an in-memory copy. All paths are server-owned.
-export async function localOffice(request, response) {
+export async function localOffice(request, response, runOffice = processOffice) {
   const { host, origin } = request.headers;
   const protocol = request.socket.encrypted ? 'https' : 'http';
   const action = request.url.slice('/local-office/'.length);
@@ -133,7 +133,7 @@ export async function localOffice(request, response) {
       }
     }
     if (process.platform !== 'win32') return fail(503, '此功能需要 Windows 桌面环境。');
-    const bytes = await processOffice(action, body, settings);
+    const bytes = await runOffice(action, body, settings);
     if (!bytes) return response.writeHead(204).end();
     response.setHeader('Content-Type', action.endsWith('-pdf') ? 'application/pdf' : docx);
     response.end(bytes);
@@ -160,11 +160,10 @@ export async function localOffice(request, response) {
     if (error.code === 22) return fail(422, '未找到可更新的 WPS 原生目录，请先生成动态目录。');
     if (error.code === 23)
       return fail(422, '文件含有外部数据连接、嵌入程序、宏或不支持的内容，请用原软件检查后导出。');
-    if (error.code === 25)
-      return fail(
-        503,
-        '当前 WPS 未提供本机 COM 组件，请改用助手内的纯前端 DOCX/PDF 工具，或在 WPS 中手动导出。',
-      );
+    if (error.code === 25) {
+      response.setHeader('X-Office-Helper-Error', 'native-unavailable');
+      return fail(503, '当前 WPS 无法提供自动处理功能，请改用助手内置的 DOCX/PDF 工具。');
+    }
     if (error.code === 26)
       return fail(409, 'WPS 返回了正在使用的实例。请保存文档后重试，或改用纯前端 DOCX/PDF 工具。');
     return fail(

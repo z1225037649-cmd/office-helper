@@ -7,6 +7,7 @@ import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import JSZip from 'jszip';
+import { localOffice } from '../../portable/local-office.mjs';
 import { createStaticHandler, startServers } from '../../portable/server.mjs';
 
 const offlineCsp =
@@ -71,6 +72,44 @@ test('local WPS operations check the client, file and options and release the qu
   if (process.platform === 'win32') assert.match(await malformed.text(), /不支持的内容/u);
   assert.equal((await send('contents', 'text')).status, 400);
 });
+
+test(
+  'local Office marks unavailable native automation for the built-in tools prompt',
+  { skip: process.platform !== 'win32' },
+  async (t) => {
+    const server = http.createServer((request, response) => {
+      void localOffice(request, response, async () => {
+        throw Object.assign(new Error('Native Office automation is unavailable.'), { code: 25 });
+      });
+    });
+    await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+    t.after(
+      () =>
+        new Promise((ok) => {
+          server.closeAllConnections();
+          server.close(ok);
+        }),
+    );
+
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    const archive = await new JSZip()
+      .file('report.txt', 'Report')
+      .generateAsync({ type: 'nodebuffer' });
+    const response = await fetch(`${origin}/local-office/word-pdf`, {
+      method: 'POST',
+      headers: {
+        origin,
+        'x-office-helper': 'local-file',
+        'content-type': 'application/octet-stream',
+      },
+      body: archive,
+    });
+
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get('x-office-helper-error'), 'native-unavailable');
+    assert.match(await response.text(), /助手内置的 DOCX\/PDF 工具/u);
+  },
+);
 
 test('portable server serves built assets only and rejects hostile requests', async () => {
   const root = await mkdtemp(join(tmpdir(), 'office-helper-server-'));

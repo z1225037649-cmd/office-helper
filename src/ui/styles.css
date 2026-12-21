@@ -1122,6 +1122,13 @@ p {
   font-size: var(--body-copy-size);
   line-height: 1.75;
 }
+.error-card.native-office-fallback {
+  display: block;
+}
+.native-office-fallback .secondary-button {
+  width: auto;
+  margin: 4px 0 0;
+}
 .error-card svg {
   margin-top: 3px;
 }

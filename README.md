@@ -24,7 +24,7 @@ Windows 10／11 x64 用户完整解压 `OfficeHelper-0.3.0-win-x64.zip` 后双�
 
 使用者无需安装 Node.js、npm、证书或安装程序。挂载记录保存在 `%LOCALAPPDATA%\OfficeHelperWpsPortable`，WPS 配置使用当前用户的 `publish.xml`；同名但无法确认归属的插件不会覆盖。旧版配置、证书和用户文件不自动迁移或删除。详见 [便携版使用与构建](docs/portable.md)。
 
-本机 WPS 导出 PDF、更新目录与页码依赖 `KWPS.Application`／`KET.Application` COM 组件；版本缺少组件、存在正在编辑的文档或接口不兼容时，界面提供明确提示与手动／前端工具选项。
+本机 WPS 保留原版式导出 PDF、刷新动态目录和按实际分页设置页码依赖 `KWPS.Application`／`KET.Application`。接口不可用时，批量转 PDF 可改用助手内置 DOCX/PDF 工具，动态目录和页码可继续用内置文档工具处理。
 
 ## 源码开发
 

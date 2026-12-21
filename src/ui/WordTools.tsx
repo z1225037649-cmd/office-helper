@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { backupFiles, downloadFile } from '../services/local-files';
+import { NativeOfficeUnavailableError } from '../services/native-office';
 import {
   readSavedDocxTemplates,
   type SavedDocxTemplate,
@@ -124,10 +125,14 @@ export function WordTools({ busy }: { busy: boolean }) {
   const [page, setPage] = useState(0);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState('');
+  const [nativeUnavailable, setNativeUnavailable] = useState(false);
+  const [contentsMode, setContentsMode] = useState<'static' | 'dynamic' | 'word'>('static');
+  const [useWordPagination, setUseWordPagination] = useState(false);
   const [message, setMessage] = useState('');
   const [profiles, setProfiles] = useState<SavedDocxTemplate[]>([]);
   const [libraryError, setLibraryError] = useState('');
   const generation = useRef(0);
+  const form = useRef<HTMLFormElement>(null);
   const blocked = working || busy;
   const multiple = !['structure', 'audit', 'residuals', 'contents', 'split'].includes(kind);
   function reloadProfiles() {
@@ -154,9 +159,12 @@ export function WordTools({ busy }: { busy: boolean }) {
     setPage(0);
     setMessage('');
     setError('');
+    setNativeUnavailable(false);
   }
-  async function prepare(data: FormData) {
+  async function prepare(data: FormData, useBuiltinOfficeTools = false) {
     if (blocked) return;
+    if (useBuiltinOfficeTools && kind === 'contents') setContentsMode('dynamic');
+    if (useBuiltinOfficeTools && kind === 'pages') setUseWordPagination(false);
     invalidate();
     const current = ++generation.current;
     setWorking(true);
@@ -170,12 +178,22 @@ export function WordTools({ busy }: { busy: boolean }) {
         if (bytes.length !== file.size) throw new Error('文件大小发生变化，请重新选择。');
         input.push({ name: file.name, bytes });
       }
-      const result = await previewWordAction(options(kind, data, template, profiles), input);
+      const action = options(kind, data, template, profiles);
+      const result = await previewWordAction(
+        useBuiltinOfficeTools && action.kind === 'contents'
+          ? { ...action, mode: 'dynamic' }
+          : useBuiltinOfficeTools && action.kind === 'pages'
+            ? { ...action, useWord: false }
+            : action,
+        input,
+      );
       if (current !== generation.current) cancelWordPreview(result);
       else setPreview(result);
     } catch (reason) {
-      if (current === generation.current)
+      if (current === generation.current) {
         setError(reason instanceof Error ? reason.message : '处理失败，请检查文件后重试。');
+        setNativeUnavailable(reason instanceof NativeOfficeUnavailableError);
+      }
     } finally {
       if (current === generation.current) setWorking(false);
     }
@@ -196,6 +214,7 @@ export function WordTools({ busy }: { busy: boolean }) {
     <details className="activity word-tools">
       <summary>Word 文档工具</summary>
       <form
+        ref={form}
         onChangeCapture={invalidate}
         onSubmit={(event) => {
           event.preventDefault();
@@ -210,6 +229,8 @@ export function WordTools({ busy }: { busy: boolean }) {
               onChange={(event) => {
                 setKind(event.currentTarget.value as Tool);
                 setFiles([]);
+                setContentsMode('static');
+                setUseWordPagination(false);
                 if (event.currentTarget.value === 'audit') reloadProfiles();
               }}
             >
@@ -322,7 +343,13 @@ export function WordTools({ busy }: { busy: boolean }) {
           {kind === 'contents' && (
             <label>
               目录处理方式
-              <select name="contentsMode">
+              <select
+                name="contentsMode"
+                value={contentsMode}
+                onChange={(event) =>
+                  setContentsMode(event.currentTarget.value as typeof contentsMode)
+                }
+              >
                 <option value="static">生成静态目录或核对已有目录</option>
                 <option value="dynamic">写入动态目录，打开后更新页码</option>
                 <option value="word">动态目录并用本机 WPS 文字 刷新页码（便携版）</option>
@@ -367,7 +394,12 @@ export function WordTools({ busy }: { busy: boolean }) {
                 允许在副本中替换已有页脚和指定的页眉
               </label>
               <label className="word-tools-check">
-                <input type="checkbox" name="useWord" />
+                <input
+                  type="checkbox"
+                  name="useWord"
+                  checked={useWordPagination}
+                  onChange={(event) => setUseWordPagination(event.currentTarget.checked)}
+                />
                 使用本机 WPS 文字 重新分页定位（便携版）
               </label>
             </>
@@ -437,9 +469,39 @@ export function WordTools({ busy }: { busy: boolean }) {
       </form>
       {working && <p role="status">正在本机检查文档…</p>}
       {error && (
-        <p className="error-card" role="alert">
-          {error}
-        </p>
+        <div className="error-card native-office-fallback" role="alert">
+          <p>{error}</p>
+          {nativeUnavailable && kind === 'contents' && (
+            <>
+              <p>改用内置工具写入动态目录，打开副本后再更新页码。</p>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={blocked}
+                onClick={() => {
+                  if (form.current) void prepare(new FormData(form.current), true);
+                }}
+              >
+                改用内置文档工具继续
+              </button>
+            </>
+          )}
+          {nativeUnavailable && kind === 'pages' && (
+            <>
+              <p>内置页码工具按文档已有分页标记定位，请核对处理后的实际分页。</p>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={blocked}
+                onClick={() => {
+                  if (form.current) void prepare(new FormData(form.current), true);
+                }}
+              >
+                改用内置文档工具继续
+              </button>
+            </>
+          )}
+        </div>
       )}
       {message && <p role="status">{message}</p>}
       {preview && (
