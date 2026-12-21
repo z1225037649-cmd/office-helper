@@ -139,6 +139,12 @@ await run(compiler, [
 ]);
 await copyFile('portable/Launcher.exe.config', join(destination, 'Launcher.exe.config'));
 await copyFile('portable/使用说明.txt', join(destination, '使用说明.txt'));
+const quickStartImage = join('docs', 'office-helper-v' + pkg.version + '-quick-start.png');
+await writeFile(
+  join(destination, '快速上手.png'),
+  await readFile(quickStartImage),
+  { flag: 'wx' },
+);
 await writeFile(
   join(destination, 'build-info.json'),
   JSON.stringify(

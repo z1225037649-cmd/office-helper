@@ -76,6 +76,10 @@ FIXED_FILES = {
     "build-info.json", "使用说明.txt", "Launcher.exe", "Launcher.exe.config",
     "app/helper.ico", "runtime/node.exe",
 } | {"app/" + name for name in SCRIPTS} | LICENSE_FILES
+QUICK_START_FILE = "快速上手.png"
+QUICK_START_SOURCE = ROOT / f"docs/office-helper-v{VERSION}-quick-start.png"
+if tuple(map(int, VERSION.split("."))) >= (0, 3, 2):
+    FIXED_FILES.add(QUICK_START_FILE)
 
 
 def sha(data):
@@ -215,6 +219,8 @@ assert sha(baseline_bytes) == pre.get("distManifestSha256"), "Baseline evidence 
 assert json.loads((ROOT / "package.json").read_bytes())["version"] == VERSION, "Repository version mismatch"
 expected = hash_map(baseline.get("dist"), "baseline dist")
 inputs = hash_map(baseline.get("inputs"), "baseline inputs")
+if QUICK_START_FILE in FIXED_FILES:
+    assert QUICK_START_SOURCE.relative_to(ROOT).as_posix() in inputs, "Baseline must freeze quick-start image"
 verify_inputs(inputs)
 assert expected == hash_map(pre.get("dist"), "prepackage dist"), "Prepackage dist mismatch"
 verify_site(expected)
@@ -274,6 +280,9 @@ with zipfile.ZipFile(io.BytesIO(payload)) as archive:
     guide = files["使用说明.txt"].decode("utf-8")
     assert f"便携版 {VERSION} · WPS 专用版" in guide
     assert "Launcher.exe" in guide and "http://127.0.0.1:18765" in guide
+    if QUICK_START_FILE in FIXED_FILES:
+        assert QUICK_START_SOURCE.is_file(), "Missing quick-start image source"
+        assert files[QUICK_START_FILE] == QUICK_START_SOURCE.read_bytes(), "Quick-start image mismatch"
     for name, data in files.items():
         if name.endswith((".js", ".mjs", ".ps1", ".html", ".xml", ".txt", ".json", ".config", ".css", ".svg")):
             safe_content(data, name)

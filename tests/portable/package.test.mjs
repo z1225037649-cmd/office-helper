@@ -215,6 +215,7 @@ test('package, lockfile and portable instructions agree on the release version',
   );
   const guide = await readFile(new URL('../../portable/使用说明.txt', import.meta.url), 'utf8');
   assert.equal(pkg.version, '0.3.2');
+  assert.match(guide, /快速上手\.png/u);
   assert.ok(guide.split(/\r?\n/u)[0].includes(`便携版 ${pkg.version} · WPS 专用版`));
   assert.equal(lock.version, pkg.version);
   assert.equal(lock.packages[''].version, pkg.version);
