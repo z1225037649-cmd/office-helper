@@ -86,6 +86,16 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def portable_ribbon(source, component):
+    source_name = {
+        "writer": "OfficeHelperWriter",
+        "sheet": "OfficeHelperSheet",
+    }[component]
+    portable_name = source_name.replace("OfficeHelper", "OfficeHelperPortable", 1)
+    return source.decode("utf-8").replace(source_name, portable_name).replace(
+        'label="小帮手"', 'label="小帮手（便携版）"', 1).encode("utf-8")
+
+
 def inventory(folder, allowed_directories=None):
     assert folder.is_dir() and not folder.is_symlink() and not folder.is_junction(), "Missing or linked directory"
     result = {}
@@ -259,8 +269,7 @@ with zipfile.ZipFile(io.BytesIO(payload)) as archive:
         expected_bytes = source
         component = name.split("/")[1] if name.startswith("wps/") else ""
         if component in ["writer", "sheet"] and name.endswith("/ribbon.xml"):
-            expected_bytes = source.decode("utf-8").replace("OfficeHelper", "OfficeHelperPortable").replace(
-                'label="小帮手"', 'label="小帮手（便携版）"', 1).encode("utf-8")
+            expected_bytes = portable_ribbon(source, component)
             transforms.append(name)
         elif component in ["writer", "sheet"] and name.endswith("/manifest.xml"):
             host = "OfficeHelperPortable" + ("Writer" if component == "writer" else "Sheet")
