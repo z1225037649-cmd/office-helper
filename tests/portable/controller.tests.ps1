@@ -92,6 +92,7 @@ try {
  Case 'publish backups have age and count limits while keeping the latest source copy' {
   $dir=Scenario;SaveXml $dir ([xml]'<jsplugins><jspluginonline name="Other"/></jsplugins>')
   $original=FileBytes (PublishPath $dir)
+  [IO.File]::SetLastWriteTimeUtc((PublishPath $dir),[DateTime]::UtcNow.AddDays(-120))
   $backupDir=Join-Path $dir 'state/backups';[void][IO.Directory]::CreateDirectory($backupDir)
   for($i=0;$i -lt 24;$i++) {
    $path=Join-Path $backupDir ('publish-fixture-'+$i+'.xml')
@@ -103,7 +104,9 @@ try {
   $remaining=@(Backups $dir)
   Assert-True ($remaining.Count -le 20) 'backup count exceeded the retention limit'
   Assert-True (-not [IO.File]::Exists((Join-Path $backupDir 'publish-fixture-23.xml'))) 'backup older than 90 days was retained'
-  Assert-True (@($remaining|Where-Object {(FileBytes $_.FullName) -ceq $original}).Count -eq 1) 'latest configuration snapshot was not retained'
+  $current=@($remaining|Where-Object {(FileBytes $_.FullName) -ceq $original})
+  Assert-True ($current.Count -eq 1) 'latest configuration snapshot was not retained'
+  Assert-True ($current[0].LastWriteTimeUtc -gt [DateTime]::UtcNow.AddMinutes(-2)) 'new archive inherited the old source timestamp'
  }
  Case 'unowned same-name entries are preserved' {
   $dir=Scenario;SaveXml $dir ([xml]'<jsplugins><jspluginonline name="OfficeHelperPortableWriter" url="other"/></jsplugins>')

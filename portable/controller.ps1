@@ -113,9 +113,17 @@ function Save-WpsDocument($Document,$Source) {
   $temp = $wpsPublishPath + '.' + [Guid]::NewGuid().ToString('N') + '.tmp'
   $previous = $temp + '.previous'
   $archive = Join-Path $backup ('publish-' + [Guid]::NewGuid().ToString('N') + '.xml')
+  $currentArchive = $null
   try {
     $Document.Save($temp)
-    if ($Source.exists) { [IO.File]::WriteAllBytes($archive,[byte[]]$Source.bytes) }
+    if ($Source.exists) {
+      [IO.File]::WriteAllBytes($archive,[byte[]]$Source.bytes)
+      $currentArchive = $archive
+      # Copying a previous file preserves its old LastWriteTime. Set the
+      # archive timestamp for this save explicitly so retention measures the
+      # snapshot's creation time rather than the source file's age.
+      [IO.File]::SetLastWriteTimeUtc($currentArchive,[DateTime]::UtcNow)
+    }
     # Recheck after serialization: WPS and other add-ins do not share our mutex.
     Assert-WpsSourceUnchanged $Source
     if ($Source.exists) {
@@ -123,6 +131,8 @@ function Save-WpsDocument($Document,$Source) {
       # Roaming APPDATA and local state may be on different volumes. Keep the
       # replacement backup beside publish.xml until its exact bytes are archived.
       [IO.File]::Copy($previous,$archive,$true)
+      $currentArchive = $archive
+      [IO.File]::SetLastWriteTimeUtc($currentArchive,[DateTime]::UtcNow)
       [IO.File]::Delete($previous)
     } else { [IO.File]::Move($temp,$wpsPublishPath) }
     # Keep local recovery copies useful while bounding persistent state. Retain
@@ -131,11 +141,13 @@ function Save-WpsDocument($Document,$Source) {
       $cutoff = [DateTime]::UtcNow.AddDays(-90)
       $archives = @(Get-ChildItem -LiteralPath $backup -Filter 'publish-*.xml' -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTimeUtc -Descending)
       foreach ($item in $archives) {
-        if ($item.LastWriteTimeUtc -lt $cutoff) { Remove-Item -LiteralPath $item.FullName -Force }
+        if ($item.FullName -cne $currentArchive -and $item.LastWriteTimeUtc -lt $cutoff) { Remove-Item -LiteralPath $item.FullName -Force }
       }
-      $recent = @($archives | Where-Object { $_.LastWriteTimeUtc -ge $cutoff })
+      $recent = @($archives | Where-Object { $_.FullName -ceq $currentArchive -or $_.LastWriteTimeUtc -ge $cutoff })
       if ($recent.Count -gt 20) {
-        foreach ($item in $recent[20..($recent.Count - 1)]) { Remove-Item -LiteralPath $item.FullName -Force }
+        foreach ($item in $recent[20..($recent.Count - 1)]) {
+          if ($item.FullName -cne $currentArchive) { Remove-Item -LiteralPath $item.FullName -Force }
+        }
       }
     } catch { }
   } finally {

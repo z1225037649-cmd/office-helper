@@ -104,23 +104,47 @@ internal sealed class HelperWindow : Form {
     private async Task StartHelper() {
         SetBusy(true);
         string problem = null;
+        bool prepareInvoked = false;
         bool rollbackRequired = false;
         try {
             await StopServer();
+            // Re-read ownership immediately before Prepare. The window's
+            // initial inspection can be stale, and Prepare persists its
+            // receipt before it starts changing the shared WPS file.
+            var beforePrepare = await Controller("Inspect");
+            ApplyMountState(beforePrepare);
+            prepareInvoked = true;
             var prepared = await Controller("Prepare"); mounted = true; cleanupPending = true;
             rollbackRequired = true;
-            await StartServer(TextValue(prepared, "configPath")); running = true;
+            await StartServer(TextValue(prepared, "configPath"));
             status.Text = "已启动。请在 WPS 小帮手功能区打开侧栏。";
         } catch (Exception ex) {
             problem = ex.Message;
-            // Prepare writes its ownership receipt before mutating WPS. If its
-            // own rollback fails, it reports CLEANUP_PENDING and a second
-            // cleanup attempt is both necessary and safe.
-            if (problem.Contains("CLEANUP_PENDING")) rollbackRequired = true;
+        }
+        // A controller can persist ownership and then crash, emit invalid
+        // JSON, or be terminated before the caller receives its result.
+        // Inspect the receipt after every attempted Prepare so we clean up
+        // only state that actually exists. If inspection itself fails,
+        // retain a visible pending state and leave the receipt for a safe
+        // retry instead of guessing that no mutation happened.
+        if (problem != null && prepareInvoked) {
+            try {
+                var afterPrepare = await Controller("Inspect");
+                ApplyMountState(afterPrepare);
+                rollbackRequired = Boolean(afterPrepare, "mounted") || Boolean(afterPrepare, "cleanupPending");
+            } catch (ControllerFailure inspect) {
+                ApplyMountState(inspect.Result);
+                rollbackRequired = Boolean(inspect.Result, "mounted") || Boolean(inspect.Result, "cleanupPending");
+                if (!rollbackRequired) cleanupPending = true;
+                problem += "\n" + (rollbackRequired ? inspect.Message : "CLEANUP_PENDING: " + inspect.Message);
+            } catch (Exception inspect) {
+                cleanupPending = true;
+                rollbackRequired = false;
+                problem += "\nCLEANUP_PENDING: " + inspect.Message;
+            }
         }
         if (problem != null) {
             if (rollbackRequired) {
-                try { ApplyMountState(await Controller("Inspect")); } catch (ControllerFailure inspect) { ApplyMountState(inspect.Result); problem += "\n" + inspect.Message; } catch (Exception inspect) { problem += "\n" + inspect.Message; }
                 try { await StopAndClean(); } catch (Exception cleanup) { problem += "\n" + cleanup.Message; }
             }
             status.Text = Explain(problem);
@@ -133,7 +157,7 @@ internal sealed class HelperWindow : Form {
         try {
             string problem = null;
             try {
-                if (!running) { await StopServer(); launchFailed = true; await StartServer("--files"); running = true; launchFailed = false; }
+                if (!running) { await StopServer(); launchFailed = true; await StartServer("--files"); launchFailed = false; }
                 Process.Start(new ProcessStartInfo("http://127.0.0.1:18765/?host=files") { UseShellExecute = true });
                 status.Text = "本机文件工具已打开。";
             } catch (Exception ex) { problem = ex.Message; }
@@ -183,11 +207,33 @@ internal sealed class HelperWindow : Form {
         process.ErrorDataReceived += (s, e) => { if (e.Data != null) lastServerError = e.Data; };
         process.Exited += (s, e) => {
             ready.TrySetException(new Exception(lastServerError.Length > 0 ? lastServerError : "SERVER_STOPPED"));
-            if (!closing && IsHandleCreated) BeginInvoke(new Action(() => { if (running && Object.ReferenceEquals(server, launching)) { running = false; status.Text = mounted ? "连接服务已停止，请先停止并清理挂载，再重新开始。" : "连接服务已停止，请点击“开始使用”重试。"; UpdateButtons(); } }));
+            if (closing || IsDisposed || Disposing || !IsHandleCreated) return;
+            try {
+                BeginInvoke(new Action(() => {
+                    if (closing || IsDisposed || Disposing) return;
+                    if (Object.ReferenceEquals(server, launching)) {
+                        running = false;
+                        status.Text = mounted ? "连接服务已停止，请先停止并清理挂载，再重新开始。" : "连接服务已停止，请点击“开始使用”重试。";
+                        UpdateButtons();
+                    }
+                }));
+            } catch (InvalidOperationException) { }
         };
         launching.Start(); process.BeginOutputReadLine(); process.BeginErrorReadLine();
         if (await Task.WhenAny(ready.Task, Task.Delay(20000)) != ready.Task) throw new Exception("SERVER_TIMEOUT");
         await ready.Task;
+        // Complete the running transition here, on the UI continuation. A
+        // child may report ready and exit before the caller resumes; checking
+        // both sides of the assignment prevents a false running state.
+        if (launching.HasExited) {
+            running = false;
+            throw new Exception(lastServerError.Length > 0 ? lastServerError : "SERVER_STOPPED");
+        }
+        running = true;
+        if (launching.HasExited) {
+            running = false;
+            throw new Exception(lastServerError.Length > 0 ? lastServerError : "SERVER_STOPPED");
+        }
     }
     private async Task StopServer() {
         var owned = server;

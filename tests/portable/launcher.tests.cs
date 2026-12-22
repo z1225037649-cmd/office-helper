@@ -2,8 +2,10 @@ using System;
 using System.IO;
 using System.Reflection;
 using System.Runtime.Serialization;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
+using System.Windows.Forms;
 
 internal sealed class FakeServer : IServerProcess {
     internal bool Exited, PipeFails, KillFails, Killed, ExitOnWait = true, ExitAfterKill = true;
@@ -35,8 +37,25 @@ internal static class LauncherLifecycleTests {
         Set(window, "server", process); Set(window, "running", process != null);
         return window;
     }
-    private static Task Invoke(HelperWindow window, string method) { return (Task)typeof(HelperWindow).GetMethod(method, Private).Invoke(window, null); }
+    private static HelperWindow StartWindow() {
+        var window = new HelperWindow(null);
+        Set(window, "root", root);
+        Set(window, "mounted", false); Set(window, "cleanupPending", false);
+        Set(window, "closing", false); Set(window, "busy", false);
+        // No desktop message loop is running in this lifecycle harness. Keep
+        // async controller continuations on the thread pool so the test can
+        // synchronously wait for the real StartHelper state machine.
+        SynchronizationContext.SetSynchronizationContext(null);
+        typeof(Control).GetMethod("CreateHandle", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(window, null);
+        return window;
+    }
+    private static Task Invoke(HelperWindow window, string method, params object[] args) { return (Task)typeof(HelperWindow).GetMethod(method, Private).Invoke(window, args); }
     private static void Stop(HelperWindow window) { Invoke(window, "StopServer").GetAwaiter().GetResult(); }
+    private static void Start(HelperWindow window) {
+        var task = Invoke(window, "StartHelper");
+        if (!task.Wait(15000)) throw new Exception("StartHelper timed out; calls=" + Calls());
+        task.GetAwaiter().GetResult();
+    }
     private static string Clean(HelperWindow window) { return ((Task<string>)Invoke(window, "StopAndClean")).GetAwaiter().GetResult(); }
     private static void Fails(Action action, string code) {
         try { action(); } catch (Exception error) { Check(error.Message.Contains(code), "wrong failure: " + error.Message); return; }
@@ -46,6 +65,11 @@ internal static class LauncherLifecycleTests {
     private static void Mode(string mode) { File.WriteAllText(Path.Combine(root, "mode.txt"), mode); File.WriteAllText(Path.Combine(root, "calls.txt"), ""); }
     private static string Calls() { return File.ReadAllText(Path.Combine(root, "calls.txt")); }
     private static int Main(string[] args) {
+        if (args.Length > 0 && args[0].EndsWith("server.mjs", StringComparison.OrdinalIgnoreCase)) {
+            Console.WriteLine("{\"ready\":true}");
+            Thread.Sleep(100);
+            return 0;
+        }
         root = args[0];
         try {
             Case("graceful shutdown confirms exit before releasing the owned process", () => {
@@ -104,6 +128,25 @@ internal static class LauncherLifecycleTests {
                 var explain = typeof(HelperWindow).GetMethod("Explain", BindingFlags.Static | BindingFlags.NonPublic);
                 var message = (string)explain.Invoke(null, new object[] { "PORT_IN_USE\nSERVER_STOP_FAILED: pending" });
                 Check(message.Contains("本机服务尚未确认停止") && !message.Contains("端口正在使用"), "a preparation error hid the live service warning");
+            });
+            Case("invalid Prepare output is inspected and rolled back", () => {
+                Mode("prepare-invalid"); var window = StartWindow(); Start(window);
+                Check(Calls() == "InspectPrepareInspectRemove", "invalid Prepare output skipped post-failure ownership inspection");
+                Check(!(bool)Get(window, "mounted") && !(bool)Get(window, "cleanupPending"), "invalid Prepare output left mount state active");
+            });
+            Case("Prepare crash is inspected and rolled back", () => {
+                Mode("prepare-crash"); var window = StartWindow(); Start(window);
+                Check(Calls() == "InspectPrepareInspectRemove", "Prepare crash skipped post-failure ownership inspection");
+                Check(!(bool)Get(window, "mounted") && !(bool)Get(window, "cleanupPending"), "Prepare crash left mount state active");
+            });
+            Case("ready followed by immediate exit never becomes running", () => {
+                var window = StartWindow();
+                try { Invoke(window, "StartServer", "fixture").GetAwaiter().GetResult(); }
+                catch (Exception error) { Check(error.Message.Contains("SERVER_STOPPED"), "wrong launch failure: " + error.Message); }
+                Thread.Sleep(300); Application.DoEvents();
+                Check(!(bool)Get(window, "running"), "ready then exit left a false running state (handle=" + window.IsHandleCreated + ")");
+                if (Get(window, "server") != null) { Stop(window); }
+                Check(Get(window, "server") == null, "exited launch handle could not be released safely");
             });
             Console.WriteLine("PASS: " + passed + " launcher lifecycle cases; " + assertions + " assertions"); return 0;
         } catch (Exception error) { Console.Error.WriteLine(error); return 1; }

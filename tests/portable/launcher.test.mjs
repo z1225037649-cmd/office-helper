@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { copyFile, mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { copyFile, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -50,13 +50,16 @@ test(
       resolve('portable/Launcher.cs'),
       resolve('tests/portable/launcher.tests.cs'),
     ]);
+    await mkdir(join(root, 'runtime'));
+    await copyFile(executable, join(root, 'runtime/node.exe'));
+    await writeFile(join(root, 'app/server.mjs'), 'fixture');
     const { stdout, stderr } = await run(executable, [root], {
       timeout: 90_000,
       env: { ...process.env, APPDATA: join(root, 'roaming'), LOCALAPPDATA: join(root, 'local') },
       encoding: 'utf8',
     });
     assert.equal(stderr, '');
-    assert.match(stdout, /PASS: 10 launcher lifecycle cases/);
+    assert.match(stdout, /PASS: 13 launcher lifecycle cases/);
     t.diagnostic(stdout.trim().split(/\r?\n/).at(-1));
   },
 );
