@@ -242,10 +242,10 @@ export async function localOffice(request, response, runOffice = processOffice) 
       return fail(503, '当前 WPS 无法提供自动处理功能，请改用助手内置的 DOCX/PDF 工具。');
     }
     if (error.code === 26)
-    return fail(
-      409,
-      '无法确认本次 WPS 是否为独立实例。请关闭其他 WPS 窗口后重试，或改用纯前端 DOCX/PDF 工具。',
-    );
+      return fail(
+        409,
+        '无法确认本次 WPS 是否为独立实例。请关闭其他 WPS 窗口后重试，或改用纯前端 DOCX/PDF 工具。',
+      );
     return fail(
       422,
       '当前 WPS 版本不支持这项本机操作，或文件无法正常打开。请改用纯前端 DOCX/PDF 工具，或在 WPS 中手动处理。',

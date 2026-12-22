@@ -11,21 +11,23 @@ function Hold-Com([object]$Value) {
         foreach ($reference in $script:comReferences) {
             if ([object]::ReferenceEquals($reference, $Value)) { $exists = $true; break }
         }
-        if (-not $exists) { $script:comReferences.Add($Value) }
+        if (-not $exists) { [void]$script:comReferences.Add($Value) }
     }
-    return $Value
+    return ,$Value
 }
 
 function Release-Com([object]$Value) {
     if ($null -eq $Value -or -not [Runtime.InteropServices.Marshal]::IsComObject($Value)) { return }
-    $found = $false
+    $foundAt = -1
     for ($index = $script:comReferences.Count - 1; $index -ge 0; $index--) {
         if ([object]::ReferenceEquals($script:comReferences[$index], $Value)) {
-            $script:comReferences.RemoveAt($index)
-            $found = $true
+            $foundAt = $index
+            break
         }
     }
-    if ($found) { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($Value) }
+    if ($foundAt -lt 0) { return }
+    [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($Value)
+    [void]$script:comReferences.RemoveAt($foundAt)
 }
 
 function Release-ComChildren([object[]]$Keep) {
@@ -37,9 +39,10 @@ function Release-ComChildren([object[]]$Keep) {
             if ([object]::ReferenceEquals($value, $item)) { $preserve = $true; break }
         }
         if ($preserve) { continue }
-        try { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($value) }
-        catch { if ($null -eq $firstError) { $firstError = $_.Exception } }
-        $script:comReferences.RemoveAt($index)
+        try {
+            [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($value)
+            [void]$script:comReferences.RemoveAt($index)
+        } catch { if ($null -eq $firstError) { $firstError = $_.Exception } }
     }
     if ($null -ne $firstError) { throw $firstError }
 }
@@ -59,20 +62,20 @@ if ($Action -eq 'reveal') {
         $downloads = Hold-Com ($shell.NameSpace('shell:Downloads'))
         $self = Hold-Com ($downloads.Self)
         $dir = $self.Path
-    $stem = [regex]::Escape([IO.Path]::GetFileNameWithoutExtension($settings.name))
-    $ext = [regex]::Escape([IO.Path]::GetExtension($settings.name))
-    $pattern = '^' + $stem + '(?: \([0-9]+\))?' + $ext + '$'
-    $candidates = Get-ChildItem -LiteralPath $dir -File | Where-Object {
-        $_.Name -match $pattern -and $_.Length -eq $settings.size -and
-        -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint)
-    } | Sort-Object LastWriteTimeUtc -Descending
-    foreach ($file in $candidates) {
-        if ((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash -eq $settings.digest) {
-            $shell.ShellExecute((Join-Path $env:WINDIR 'explorer.exe'), ('/select,"' + $file.FullName + '"'), '', 'open', 1)
+        $stem = [regex]::Escape([IO.Path]::GetFileNameWithoutExtension($settings.name))
+        $ext = [regex]::Escape([IO.Path]::GetExtension($settings.name))
+        $pattern = '^' + $stem + '(?: \([0-9]+\))?' + $ext + '$'
+        $candidates = Get-ChildItem -LiteralPath $dir -File | Where-Object {
+            $_.Name -match $pattern -and $_.Length -eq $settings.size -and
+            -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint)
+        } | Sort-Object LastWriteTimeUtc -Descending
+        foreach ($file in $candidates) {
+            if ((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash -eq $settings.digest) {
+                $shell.ShellExecute((Join-Path $env:WINDIR 'explorer.exe'), ('/select,"' + $file.FullName + '"'), '', 'open', 1)
                 $revealCode = 0
                 break
+            }
         }
-    }
     } finally {
         Release-ComChildren @()
     }
@@ -137,6 +140,7 @@ function Set-DocumentPages($Document, $Options) {
             $breakPosition = $before.Start
             [void]$before.Delete()
             Release-Com $before
+            Release-Com $start
             $start = $Document.Range($breakPosition, $breakPosition)
             $start = Hold-Com $start
         } else {
@@ -389,6 +393,9 @@ try {
         try { $application.Quit() } catch { if ($_.Exception.GetBaseException().HResult -ne -2147023174 -and $null -eq $cleanupException) { $cleanupException = $_.Exception } }
     }
     if ($application) { try { Release-Com $application } catch { if ($null -eq $cleanupException) { $cleanupException = $_.Exception } } }
+    # A transient COM release failure remains tracked so a later retry can succeed. Retry
+    # after Close/Quit and after the owned roots have otherwise been released.
+    try { Release-ComChildren @() } catch { if ($null -eq $cleanupException) { $cleanupException = $_.Exception } }
     if ($code -eq 0 -and $null -ne $cleanupException) { $code = 27; Write-AutomationFailure $cleanupException }
 }
 exit $code
