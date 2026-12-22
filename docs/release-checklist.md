@@ -79,6 +79,8 @@ if ($LASTEXITCODE -ne 0) { throw 'verify-release failed' }
 - [ ] 静态报告通过，记录实际 ZIP 的 SHA-256 与字节数；确认候选目录与 ZIP 内容、许可证、运行时和旧产物保护核验均通过。
 - [ ] 如需包内运行时／HTTP 冒烟，先查看 `node tests/portable/verify-release-runtime.mjs --help`，按当前脚本参数执行并单独留证。该检查不能证明真实 WPS／COM 操作成功。
 
+运行时探针需要 Windows PowerShell 5.1 加载启动器程序集。本机已观察到仓库 Desktop 下的自定义 TEMP 会触发 CLR CAS 加载异常；静态解压与后续运行时探针应使用真正用户 TEMP 并核对来源和哈希，不通过修改系统信任或反射方法消除失败。详见 [r4 与历史证据记录](release-v0.3.3.md)。
+
 ## 5. 对同一候选包执行实机验收
 
 - [ ] 按本轮范围完成真实 WPS 和本机输出读回；v0.3.3 必须关闭焦点、干净普通版 WPS 电脑、清缓存物理断网三项门槛。
