@@ -52,7 +52,7 @@ internal sealed class HelperWindow : Form {
     private readonly Label status = new Label { Text = "正在检查 WPS…", AutoSize = true, MaximumSize = new Size(560, 0) };
     private readonly ProgressBar progress = new ProgressBar { Dock = DockStyle.Fill, Height = 8, Visible = false, Style = ProgressBarStyle.Marquee };
     private IServerProcess server;
-    private bool busy, closing, running, mounted, cleanupPending;
+    private bool busy, closing, running, mounted, cleanupPending, localOfficeCleanupPending, mountCleanupConfirmed;
     private string lastServerError = "";
     internal HelperWindow(string snapshotPath) {
         Text = "办公小帮手 · WPS 便携版"; Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -80,7 +80,12 @@ internal sealed class HelperWindow : Form {
             if (closing) return; e.Cancel = true;
             if (busy) { status.Text = "正在完成操作，请稍候再关闭。"; return; }
             SetBusy(true);
-            try { await StopAndClean(); closing = true; Close(); } catch (Exception ex) { status.Text = Explain(ex.Message); } finally { SetBusy(false); }
+            try { await StopAndClean(); closing = true; Close(); } catch (Exception ex) {
+                status.Text = Explain(ex.Message);
+                if (CanCloseWithRetainedTasks() && MessageBox.Show(this,
+                    "本机服务和助手挂载已停止，仍有无法安全回收的 WPS 临时副本。恢复记录将保留，不能视为清理完成。\n\n是否保留记录并退出？下次启动仍会检查这些记录。",
+                    "保留待清理记录", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes) { closing = true; Close(); }
+            } finally { SetBusy(false); }
         };
         Shown += async (s, e) => {
             if (snapshotPath != null) {
@@ -89,7 +94,7 @@ internal sealed class HelperWindow : Form {
                 closing = true; Close(); return;
             }
             SetBusy(true);
-            try { var info = await Controller("Inspect"); ApplyMountState(info); status.Text = cleanupPending ? "检测到挂载记录，可先停止并清理挂载，再重新开始；也可使用本机文件工具。" : "点击开始使用挂载 WPS，或打开本机文件工具。"; }
+            try { var info = await Controller("Inspect"); ApplyMountState(info); await RecoverLocalTasks(); status.Text = cleanupPending ? "检测到挂载记录，可先停止并清理挂载，再重新开始；也可使用本机文件工具。" : "点击开始使用挂载 WPS，或打开本机文件工具。"; }
             catch (ControllerFailure ex) { ApplyMountState(ex.Result); status.Text = Explain(ex.Message); }
             catch (Exception ex) { status.Text = Explain(ex.Message); } finally { SetBusy(false); }
         };
@@ -100,7 +105,8 @@ internal sealed class HelperWindow : Form {
     private static string TextValue(Dictionary<string, object> source, string name) { object value; return source != null && source.TryGetValue(name, out value) && value != null ? Convert.ToString(value) : ""; }
     private void SetBusy(bool value) { busy = value; progress.Visible = value; UpdateButtons(); }
     private void ApplyMountState(Dictionary<string, object> info) { if (Boolean(info, "ownershipKnown")) { mounted = Boolean(info, "mounted"); cleanupPending = Boolean(info, "cleanupPending"); } }
-    private void UpdateButtons() { start.Enabled = !busy && !mounted; openFiles.Enabled = !busy; openWps.Enabled = !busy; stop.Enabled = !busy && (server != null || running || mounted || cleanupPending); }
+    private void UpdateButtons() { start.Enabled = !busy && !mounted; openFiles.Enabled = !busy; openWps.Enabled = !busy; stop.Enabled = !busy && (server != null || running || mounted || cleanupPending || localOfficeCleanupPending); }
+    private bool CanCloseWithRetainedTasks() { return mountCleanupConfirmed && localOfficeCleanupPending && server == null && !running && !mounted && !cleanupPending; }
     private async Task StartHelper() {
         SetBusy(true);
         string problem = null;
@@ -168,14 +174,43 @@ internal sealed class HelperWindow : Form {
         } finally { SetBusy(false); }
     }
     private async Task<string> StopAndClean() {
+        mountCleanupConfirmed = false;
         await StopServer();
-        try { await Controller("Remove"); mounted = false; cleanupPending = false; return "已停止服务并清理挂载。"; }
+        string message = "已停止服务并清理挂载。";
+        try { await Controller("Remove"); mounted = false; cleanupPending = false; }
         catch (ControllerFailure ex) {
             ApplyMountState(ex.Result);
-            if (Boolean(ex.Result, "ownershipKnown") && !cleanupPending && ex.Message.StartsWith("OWNERSHIP_CONFLICT", StringComparison.Ordinal))
-                return "本机服务已停止。WPS 同名挂载归属检查未通过，已保留现有配置；仍可打开本机文件工具。";
-            throw;
+            if (Boolean(ex.Result, "ownershipKnown") && !cleanupPending && ex.Message.StartsWith("OWNERSHIP_CONFLICT", StringComparison.Ordinal)) {
+                message = "本机服务已停止。WPS 同名挂载归属检查未通过，已保留现有配置；仍可打开本机文件工具。";
+            }
+            else throw;
         }
+        mountCleanupConfirmed = !mounted && !cleanupPending;
+        await RecoverLocalTasks();
+        return message;
+    }
+    private async Task RecoverLocalTasks() {
+        localOfficeCleanupPending = true;
+        if (status != null) status.Text = "正在核对 WPS 临时副本，请稍候…";
+        await Task.Run(() => {
+            var info = new ProcessStartInfo(Path.Combine(root, "runtime\\node.exe"), "\"" + Path.Combine(root, "app\\server.mjs") + "\" --recover-only");
+            info.UseShellExecute = false; info.CreateNoWindow = true; info.RedirectStandardOutput = true; info.RedirectStandardError = true; info.StandardOutputEncoding = Encoding.UTF8; info.StandardErrorEncoding = Encoding.UTF8; info.WorkingDirectory = root;
+            using (var process = Process.Start(info)) {
+                var output = process.StandardOutput.ReadToEndAsync(); var errors = process.StandardError.ReadToEndAsync();
+                // Each identity probe has its own deadline. Wait for the finite
+                // scan to finish instead of killing its host mid-probe and
+                // potentially leaving an unobserved PowerShell child behind.
+                process.WaitForExit();
+                Task.WaitAll(output, errors);
+                Dictionary<string, object> result;
+                try { result = json.Deserialize<Dictionary<string, object>>(output.Result.Trim()); }
+                catch { throw new Exception("LOCAL_OFFICE_CLEANUP_PENDING: invalid recovery result"); }
+                object pending;
+                if (process.ExitCode != 0 || !Boolean(result, "recovered") || !result.TryGetValue("pendingCount", out pending) || !(pending is int) || (int)pending != 0)
+                    throw new Exception("LOCAL_OFFICE_CLEANUP_PENDING");
+            }
+        });
+        localOfficeCleanupPending = false;
     }
     internal static ProcessStartInfo CreateControllerStartInfo(string packageRoot, string action) {
         var info = new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell\\v1.0\\powershell.exe"));
@@ -261,6 +296,7 @@ internal sealed class HelperWindow : Form {
         // A stale/live child process changes the safety of every other retry
         // path, so surface this outcome even when an earlier operation also failed.
         if (value.Contains("SERVER_STOP_FAILED")) return "本机服务尚未确认停止，已保留进程记录。请再次点击“停止并清理挂载”重试。";
+        if (value.Contains("LOCAL_OFFICE_CLEANUP_PENDING")) return "WPS 临时副本尚未确认回收，已保留恢复记录。请检查助手打开的 WPS 副本窗口，关闭后再次点击“停止并清理挂载”。无法确认归属的记录会保留，不能视为清理完成。";
         if (value.Contains("CLEANUP_PENDING")) return "本次挂载状态尚未确认，已保留恢复记录。请点击“停止并清理挂载”重试；仍未完成时，请保留启动器目录以便恢复。";
         if (value.Contains("PORT_IN_USE")) return "本机端口正在使用，请关闭另一份助手后重试。";
         if (value.Contains("WPS_NOT_FOUND")) return "未找到 WPS，仍可使用本机文件工具。";

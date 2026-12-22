@@ -59,7 +59,7 @@ test(
       encoding: 'utf8',
     });
     assert.equal(stderr, '');
-    assert.match(stdout, /PASS: 14 launcher lifecycle cases/);
+    assert.match(stdout, /PASS: 18 launcher lifecycle cases/);
     t.diagnostic(stdout.trim().split(/\r?\n/).at(-1));
   },
 );

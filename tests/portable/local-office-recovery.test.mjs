@@ -1,0 +1,386 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFile, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { randomBytes } from 'node:crypto';
+import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { processOffice, recoverLocalOfficeTasks } from '../../portable/local-office.mjs';
+
+const run = promisify(execFile);
+const powershell = join(process.env.WINDIR, 'System32/WindowsPowerShell/v1.0/powershell.exe');
+
+test('another Node cannot reclaim a live writer prepared task, and can recover it after writer exit', async (t) => {
+  const { taskRoot } = await fixture(t);
+  const childCode = [
+    'const { processOffice } = await import(process.env.OFFICE_HELPER_TEST_MODULE);',
+    'const keepAlive = setInterval(() => {}, 1000);',
+    'await processOffice("word-pdf", Buffer.from("private test copy"), undefined, {',
+    'taskRoot: process.env.OFFICE_HELPER_TEST_ROOT,',
+    'execute: async () => { console.log("prepared"); await new Promise(() => {}); }',
+    '});',
+    'clearInterval(keepAlive);',
+  ].join('\n');
+  const child = spawn(process.execPath, ['--input-type=module', '-e', childCode], {
+    windowsHide: true,
+    env: {
+      ...process.env,
+      OFFICE_HELPER_TEST_MODULE: new URL('../../portable/local-office.mjs', import.meta.url).href,
+      OFFICE_HELPER_TEST_ROOT: taskRoot,
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const closed = once(child, 'exit');
+  t.after(async () => {
+    if (child.exitCode === null && child.signalCode === null) child.kill();
+    await closed;
+  });
+  let stderr = '';
+  child.stderr.on('data', (part) => {
+    stderr += part;
+  });
+  const ready = await Promise.race([
+    once(child.stdout, 'data').then(([part]) => part.toString()),
+    closed.then(() => {
+      throw new Error('Writer exited before ready: ' + stderr);
+    }),
+  ]);
+  assert.match(ready, /prepared/u);
+  assert.deepEqual(await recoverLocalOfficeTasks({ taskRoot }), {
+    pendingCount: 1,
+    recoveredCount: 0,
+  });
+  const [name] = await readdir(taskRoot);
+  assert.equal(await readFile(join(taskRoot, name, 'input.docx'), 'utf8'), 'private test copy');
+  child.kill();
+  await closed;
+  assert.deepEqual(await recoverLocalOfficeTasks({ taskRoot }), {
+    pendingCount: 0,
+    recoveredCount: 1,
+  });
+  assert.deepEqual(await readdir(taskRoot), []);
+});
+
+async function fixture(t) {
+  const root = await mkdtemp(join(tmpdir(), 'office-helper-recovery-test-'));
+  const taskRoot = join(root, 'tasks');
+  await mkdir(taskRoot);
+  t.after(() => rm(root, { recursive: true, force: true }));
+  return { root, taskRoot };
+}
+
+async function task(taskRoot, state = {}, action = 'word-pdf') {
+  const id = randomBytes(16).toString('hex');
+  const folder = join(taskRoot, 'task-' + id);
+  await mkdir(folder);
+  await writeFile(
+    join(folder, 'task.json'),
+    JSON.stringify({
+      schema: 1,
+      product: 'office-helper-local-office',
+      id,
+      action,
+      ownerProcessId: 2147483647,
+      ownerStartTicks: '638000000000000000',
+    }),
+  );
+  await writeFile(
+    join(folder, 'automation.json'),
+    JSON.stringify({ schema: 1, id, phase: 'pending', ...state }),
+  );
+  await writeFile(join(folder, 'input.docx'), 'test copy');
+  return { id, folder };
+}
+
+async function privateProcess(t) {
+  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+    windowsHide: true,
+    stdio: 'ignore',
+  });
+  await once(child, 'spawn');
+  const closed = once(child, 'exit');
+  t.after(async () => {
+    if (child.exitCode === null && child.signalCode === null) child.kill();
+    await closed;
+  });
+  const { stdout } = await run(
+    powershell,
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      '$process = [Diagnostics.Process]::GetProcessById([int]$env:OFFICE_HELPER_TEST_PID); try { $process.StartTime.ToUniversalTime().Ticks.ToString() } finally { $process.Dispose() }',
+    ],
+    { windowsHide: true, env: { ...process.env, OFFICE_HELPER_TEST_PID: String(child.pid) } },
+  );
+  return { child, closed, processId: child.pid, processStartTicks: stdout.trim() };
+}
+
+test('recovery preserves a live exact process and reclaims the copy only after it exits', async (t) => {
+  const { taskRoot } = await fixture(t);
+  const process = await privateProcess(t);
+  const { folder } = await task(taskRoot, {
+    processId: process.processId,
+    processStartTicks: process.processStartTicks,
+  });
+  assert.deepEqual(await recoverLocalOfficeTasks({ taskRoot }), {
+    pendingCount: 1,
+    recoveredCount: 0,
+  });
+  assert.equal(await readFile(join(folder, 'input.docx'), 'utf8'), 'test copy');
+  assert.equal(process.child.exitCode, null, 'recovery must never terminate a process');
+  process.child.kill();
+  await process.closed;
+  assert.deepEqual(await recoverLocalOfficeTasks({ taskRoot }), {
+    pendingCount: 0,
+    recoveredCount: 1,
+  });
+  assert.deepEqual(await readdir(taskRoot), []);
+});
+
+test('PID reuse leaves an unrelated current process intact while reclaiming an exited task', async (t) => {
+  const { taskRoot } = await fixture(t);
+  const process = await privateProcess(t);
+  await task(taskRoot, {
+    processId: process.processId,
+    processStartTicks: (BigInt(process.processStartTicks) - 10000n).toString(),
+  });
+  assert.deepEqual(await recoverLocalOfficeTasks({ taskRoot }), {
+    pendingCount: 0,
+    recoveredCount: 1,
+  });
+  assert.equal(process.child.exitCode, null);
+});
+
+test('unknown activation, invalid receipts and inaccessible process probes remain pending', async (t) => {
+  const { taskRoot } = await fixture(t);
+  await task(taskRoot, { phase: 'activating' });
+  const broken = await task(taskRoot, { phase: 'safe' });
+  await writeFile(join(broken.folder, 'task.json'), '{');
+  await task(taskRoot, { processId: 123, processStartTicks: '638000000000000000' });
+  let probes = 0;
+  const summary = await recoverLocalOfficeTasks({
+    taskRoot,
+    execute: async (file, args, options) => {
+      if (args.at(-3) === 'recover-owner') return run(file, args, options);
+      probes++;
+      throw new Error('Access denied');
+    },
+  });
+  assert.deepEqual(summary, { pendingCount: 3, recoveredCount: 0 });
+  assert.equal(probes, 1, 'unknown activation must not guess an identity');
+  assert.equal((await readdir(taskRoot)).length, 3);
+});
+
+test('recovery rereads activation state after proving the writer exited', async (t) => {
+  const { taskRoot } = await fixture(t);
+  const { folder, id } = await task(taskRoot, { phase: 'prepared' });
+  assert.deepEqual(
+    await recoverLocalOfficeTasks({
+      taskRoot,
+      execute: async (_file, args) => {
+        assert.equal(args.at(-3), 'recover-owner');
+        await writeFile(
+          join(folder, 'automation.json'),
+          JSON.stringify({ schema: 1, id, phase: 'activating' }),
+        );
+        return { stdout: JSON.stringify({ id, processState: 'exited' }) };
+      },
+    }),
+    { pendingCount: 1, recoveredCount: 0 },
+  );
+  assert.equal(await readFile(join(folder, 'input.docx'), 'utf8'), 'test copy');
+});
+
+test('prepared tasks recover without COM while foreign content and junctions are preserved', async (t) => {
+  const { root, taskRoot } = await fixture(t);
+  await task(taskRoot, { phase: 'prepared' });
+  const unexpected = await task(taskRoot, { phase: 'safe' });
+  await writeFile(join(unexpected.folder, 'unrelated.txt'), 'keep');
+  const outside = join(root, 'outside');
+  await mkdir(outside);
+  await writeFile(join(outside, 'keep.txt'), 'keep');
+  await symlink(outside, join(taskRoot, 'task-' + 'a'.repeat(32)), 'junction');
+  assert.deepEqual(
+    await recoverLocalOfficeTasks({
+      taskRoot,
+      execute: async (file, args, options) => {
+        assert.equal(args.at(-3), 'recover-owner', 'only a writer identity probe may run');
+        return run(file, args, options);
+      },
+    }),
+    { pendingCount: 2, recoveredCount: 1 },
+  );
+  assert.equal(await readFile(join(outside, 'keep.txt'), 'utf8'), 'keep');
+  assert.equal(await readFile(join(unexpected.folder, 'unrelated.txt'), 'utf8'), 'keep');
+});
+
+test('a successful conversion reads the result and removes its confirmed safe task', async (t) => {
+  const { taskRoot } = await fixture(t);
+  const bytes = await processOffice('word-pdf', Buffer.from('input'), undefined, {
+    taskRoot,
+    execute: async (_file, args) => {
+      const [action, folder, id] = args.slice(-3);
+      assert.equal(action, 'word-pdf');
+      assert.equal(await readFile(join(folder, 'input.docx'), 'utf8'), 'input');
+      await writeFile(join(folder, 'result.pdf'), '%PDF-test result');
+      await writeFile(
+        join(folder, 'automation.json'),
+        JSON.stringify({ schema: 1, id, phase: 'safe' }),
+      );
+      return { stdout: '' };
+    },
+  });
+  assert.equal(bytes.toString(), '%PDF-test result');
+  assert.deepEqual(await readdir(taskRoot), []);
+});
+
+test('an invalid package fails before COM activation and leaves no task copies', async (t) => {
+  const { taskRoot } = await fixture(t);
+  await assert.rejects(
+    processOffice('word-pdf', Buffer.from('invalid package'), undefined, { taskRoot }),
+    (error) => !error.cleanupFailed && !error.cleanupPending,
+  );
+  assert.deepEqual(await readdir(taskRoot), []);
+});
+
+test('PowerShell atomically persists process identity without changing the task receipt', async (t) => {
+  const { taskRoot } = await fixture(t);
+  const { folder, id } = await task(taskRoot, { phase: 'prepared' });
+  const receipt = await readFile(join(folder, 'task.json'), 'utf8');
+  const source = await readFile(
+    new URL('../../portable/local-office.ps1', import.meta.url),
+    'utf8',
+  );
+  const code = String.raw`
+$ErrorActionPreference = 'Stop'
+$tokens = $null; $errors = $null
+$ast = [System.Management.Automation.Language.Parser]::ParseInput($env:OFFICE_HELPER_STATE_SOURCE, [ref]$tokens, [ref]$errors)
+if ($errors.Count) { throw $errors[0] }
+$definition = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Write-TaskState' }, $true)
+. ([scriptblock]::Create($definition.Extent.Text))
+$Folder = $env:OFFICE_HELPER_STATE_FOLDER; $TaskId = $env:OFFICE_HELPER_STATE_ID
+$statePath = Join-Path $Folder 'automation.json'
+$script:applicationProcessId = 42; $script:applicationStartTicks = '638000000000000000'
+Write-TaskState 'identified'
+`;
+  await run(powershell, ['-NoProfile', '-NonInteractive', '-Command', code], {
+    windowsHide: true,
+    env: {
+      ...process.env,
+      OFFICE_HELPER_STATE_SOURCE: source,
+      OFFICE_HELPER_STATE_FOLDER: folder,
+      OFFICE_HELPER_STATE_ID: id,
+    },
+  });
+  assert.deepEqual(JSON.parse(await readFile(join(folder, 'automation.json'), 'utf8')), {
+    schema: 1,
+    id,
+    phase: 'identified',
+    processId: 42,
+    processStartTicks: '638000000000000000',
+  });
+  assert.equal(await readFile(join(folder, 'task.json'), 'utf8'), receipt);
+  assert.equal((await readdir(folder)).includes('automation.tmp'), false);
+});
+
+for (const timeout of [false, true]) {
+  test(
+    (timeout ? 'timeout' : 'ordinary Close failure') + ' retains a live copy until later recovery',
+    async (t) => {
+      const { taskRoot } = await fixture(t);
+      const process = await privateProcess(t);
+      await assert.rejects(
+        processOffice('word-pdf', Buffer.from('input'), undefined, {
+          taskRoot,
+          execute: async (file, args, options) => {
+            const [action, folder, id] = args.slice(-3);
+            if (action === 'recover') return run(file, args, options);
+            await writeFile(
+              join(folder, 'automation.json'),
+              JSON.stringify({
+                schema: 1,
+                id,
+                phase: 'pending',
+                processId: process.processId,
+                processStartTicks: process.processStartTicks,
+              }),
+            );
+            throw Object.assign(new Error('Automation failed'), {
+              code: timeout ? null : 27,
+              killed: timeout,
+            });
+          },
+        }),
+        (error) => error.cleanupPending === true && error.cleanupFailed === true,
+      );
+      const [name] = await readdir(taskRoot);
+      assert.equal(await readFile(join(taskRoot, name, 'input.docx'), 'utf8'), 'input');
+      assert.equal(process.child.exitCode, null);
+      await assert.rejects(
+        processOffice('word-pdf', Buffer.from('second'), undefined, {
+          taskRoot,
+          execute: async (file, args, options) => {
+            assert.equal(args.at(-3), 'recover', 'pending recovery must block a new activation');
+            return run(file, args, options);
+          },
+        }),
+        (error) => error.cleanupPending === true,
+      );
+      process.child.kill();
+      await process.closed;
+      assert.deepEqual(await recoverLocalOfficeTasks({ taskRoot }), {
+        pendingCount: 0,
+        recoveredCount: 1,
+      });
+    },
+  );
+}
+
+test('cleanup ownership guard refuses visible sessions, foreign files and nonempty Quit', async () => {
+  const source = await readFile(
+    new URL('../../portable/local-office.ps1', import.meta.url),
+    'utf8',
+  );
+  const code = String.raw`
+$ErrorActionPreference = 'Stop'
+$tokens = $null; $errors = $null
+$ast = [System.Management.Automation.Language.Parser]::ParseInput($env:OFFICE_HELPER_GUARD_SOURCE, [ref]$tokens, [ref]$errors)
+if ($errors.Count) { throw $errors[0] }
+foreach ($name in @('Hold-Com','Release-Com','Test-PrivateApplicationForCleanup')) {
+  $definition = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true)
+  . ([scriptblock]::Create($definition.Extent.Text))
+}
+function Get-RecordedProcessState { return $script:processState }
+function Get-ComApplicationProcessId { return $script:probePid }
+$script:processState = 'same'; $script:probePid = 9; $script:applicationProcessId = 9
+$script:document = [pscustomobject]@{FullName='C:\Tasks\input.docx'}
+$documents = [pscustomobject]@{Count=1}
+$documents | Add-Member ScriptMethod Item { param($index) return $script:document }
+$application = [pscustomobject]@{Visible=$false;Documents=$documents;Workbooks=$documents}
+$source = [IO.Path]::GetFullPath('C:\Tasks\input.docx')
+foreach ($excel in @($false,$true)) {
+  if (-not (Test-PrivateApplicationForCleanup $application $excel $source $false)) { throw 'Own hidden copy was refused' }
+  if (Test-PrivateApplicationForCleanup $application $excel $source $true) { throw 'Quit accepted a nonempty session' }
+  $application.Visible = $true
+  if (Test-PrivateApplicationForCleanup $application $excel $source $false) { throw 'Visible session accepted' }
+  $application.Visible = $false; $documents.Count = 2
+  if (Test-PrivateApplicationForCleanup $application $excel $source $false) { throw 'Other user document accepted' }
+  $documents.Count = 1; $script:document.FullName = 'C:\Tasks\user.docx'
+  if (Test-PrivateApplicationForCleanup $application $excel $source $false) { throw 'Foreign document accepted' }
+  $script:document.FullName = $source; $script:probePid = 10
+  if (Test-PrivateApplicationForCleanup $application $excel $source $false) { throw 'Changed process accepted' }
+  $script:probePid = 9; $script:processState = 'unknown'
+  if (Test-PrivateApplicationForCleanup $application $excel $source $false) { throw 'Unknown identity accepted' }
+  $script:processState = 'same'; $documents.Count = 0
+  if (-not (Test-PrivateApplicationForCleanup $application $excel $source $true)) { throw 'Hidden empty instance refused' }
+  $documents.Count = 1
+}
+`;
+  await run(powershell, ['-NoProfile', '-NonInteractive', '-Command', code], {
+    windowsHide: true,
+    env: { ...process.env, OFFICE_HELPER_GUARD_SOURCE: source },
+  });
+});

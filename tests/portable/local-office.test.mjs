@@ -41,6 +41,7 @@ test('a killed PowerShell timeout reports that WPS state is unknown and the copy
       throw Object.assign(new Error('Timed out'), {
         killed: true,
         cleanupFailed: true,
+        cleanupPending: true,
         signal: 'SIGTERM',
       });
     });
@@ -69,5 +70,41 @@ test('a killed PowerShell timeout reports that WPS state is unknown and the copy
   });
 
   assert.equal(response.status, 504);
+  assert.equal(response.headers.get('x-office-helper-error'), 'cleanup-pending');
   assert.match(await response.text(), /无法确认 WPS 是否退出/u);
+});
+
+test('ordinary pending cleanup blocks another native task with a recoverable status', async (t) => {
+  const server = http.createServer((request, response) => {
+    void localOffice(request, response, async () => {
+      throw Object.assign(new SyntaxError('Damaged recovery record'), {
+        cleanupPending: true,
+        cleanupFailed: true,
+      });
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(
+    () =>
+      new Promise((resolve) => {
+        server.closeAllConnections();
+        server.close(resolve);
+      }),
+  );
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const archive = await new JSZip()
+    .file('report.txt', 'Report')
+    .generateAsync({ type: 'nodebuffer' });
+  const response = await fetch(origin + '/local-office/word-pdf', {
+    method: 'POST',
+    headers: {
+      origin,
+      'x-office-helper': 'local-file',
+      'content-type': 'application/octet-stream',
+    },
+    body: archive,
+  });
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get('x-office-helper-error'), 'cleanup-pending');
+  assert.match(await response.text(), /尚未安全清理/u);
 });

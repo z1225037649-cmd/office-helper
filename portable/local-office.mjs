@@ -1,7 +1,8 @@
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { lstat, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
@@ -12,9 +13,196 @@ const maxFile = 100 * 1024 * 1024;
 const docx = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 let processing = false;
 const activeOperations = new Set();
+const activeTaskFolders = new Set();
+let ownerIdentityPromise;
+const taskProduct = 'office-helper-local-office';
+const taskName = /^task-([a-f0-9]{32})$/u;
+const taskFiles = new Set([
+  'task.json',
+  'automation.json',
+  'automation.tmp',
+  'settings.json',
+  'input.docx',
+  'input.xlsx',
+  'result.pdf',
+  '~$input.docx',
+  '~$input.xlsx',
+]);
+
+function localOfficeOptions(options = {}) {
+  const powershell =
+    options.powershell ??
+    join(process.env.WINDIR ?? '', 'System32/WindowsPowerShell/v1.0/powershell.exe');
+  return {
+    taskRoot:
+      options.taskRoot ??
+      join(process.env.LOCALAPPDATA ?? tmpdir(), 'OfficeHelperWpsPortable/local-office-tasks'),
+    execute: options.execute ?? run,
+    timeoutMs: options.timeoutMs ?? 120_000,
+    powershell,
+  };
+}
+
+function samePath(left, right) {
+  return process.platform === 'win32'
+    ? resolve(left).toLowerCase() === resolve(right).toLowerCase()
+    : resolve(left) === resolve(right);
+}
+
+async function currentOwnerIdentity(powershell) {
+  if (!ownerIdentityPromise) {
+    ownerIdentityPromise = run(
+      powershell,
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        '$ErrorActionPreference = "Stop"; $process = [Diagnostics.Process]::GetProcessById([int]$env:OFFICE_HELPER_OWNER_PID); try { $process.StartTime.ToUniversalTime().Ticks.ToString() } finally { $process.Dispose() }',
+      ],
+      {
+        windowsHide: true,
+        env: { ...process.env, OFFICE_HELPER_OWNER_PID: String(process.pid) },
+        timeout: 10_000,
+      },
+    )
+      .then(({ stdout }) => {
+        const ownerStartTicks = stdout.trim();
+        if (!/^[0-9]{10,20}$/u.test(ownerStartTicks))
+          throw new Error('Unknown task writer identity');
+        return { ownerProcessId: process.pid, ownerStartTicks };
+      })
+      .catch((error) => {
+        ownerIdentityPromise = undefined;
+        throw error;
+      });
+  }
+  return ownerIdentityPromise;
+}
+
+async function checkedTaskRoot(root, create) {
+  if (create) await mkdir(root, { recursive: true });
+  const info = await lstat(root);
+  if (!info.isDirectory() || info.isSymbolicLink() || !samePath(await realpath(root), root))
+    throw new Error('Unexpected local Office task root');
+}
+
+async function readTask(root, name) {
+  const match = taskName.exec(name);
+  if (!match) throw new Error('Unexpected local Office task name');
+  const folder = join(root, name);
+  const info = await lstat(folder);
+  if (
+    !info.isDirectory() ||
+    info.isSymbolicLink() ||
+    !samePath(dirname(await realpath(folder)), root)
+  )
+    throw new Error('Unexpected local Office task directory');
+  for (const entry of await readdir(folder)) {
+    const child = await lstat(join(folder, entry));
+    if (!taskFiles.has(entry) || !child.isFile() || child.isSymbolicLink())
+      throw new Error('Unexpected local Office task entry');
+  }
+  const receipt = JSON.parse(await readFile(join(folder, 'task.json'), 'utf8'));
+  const state = JSON.parse(await readFile(join(folder, 'automation.json'), 'utf8'));
+  if (
+    receipt.schema !== 1 ||
+    receipt.product !== taskProduct ||
+    receipt.id !== match[1] ||
+    !Number.isInteger(receipt.ownerProcessId) ||
+    receipt.ownerProcessId <= 0 ||
+    !/^[0-9]{10,20}$/u.test(receipt.ownerStartTicks ?? '') ||
+    !actions.has(receipt.action) ||
+    state.schema !== 1 ||
+    state.id !== receipt.id
+  )
+    throw new Error('Invalid local Office task receipt');
+  return { folder, receipt, state };
+}
+
+async function recoverTask(root, name, options, allowOwnActive = false) {
+  const { folder, receipt } = await readTask(root, name);
+  let isCurrentOwner = false;
+  if (receipt.ownerProcessId === process.pid) {
+    const owner = await currentOwnerIdentity(options.powershell);
+    isCurrentOwner = receipt.ownerStartTicks === owner.ownerStartTicks;
+  }
+  const mayRecoverOwn = isCurrentOwner && (allowOwnActive || !activeTaskFolders.has(folder));
+  const probe = async (action) => {
+    const result = await options.execute(
+      options.powershell,
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-STA',
+        '-File',
+        script,
+        action,
+        folder,
+        receipt.id,
+      ],
+      {
+        windowsHide: true,
+        env: { ...process.env, PSModulePath: join(dirname(options.powershell), 'Modules') },
+        timeout: 10_000,
+      },
+    );
+    const status = JSON.parse(result.stdout);
+    return status.id === receipt.id && status.processState === 'exited';
+  };
+  // Another server can see this task between mkdir, COM activation and state updates.
+  // Its writer must be proved gone before even a prepared/safe record may be reclaimed.
+  if (!mayRecoverOwn && !(await probe('recover-owner'))) return false;
+  // The automation child may have advanced to activating while the writer exited.
+  // Read its atomic state again only after the writer check, never trust an older prepared copy.
+  const { state } = await readTask(root, name);
+  // Reveal passes only parsed settings to Shell.Application; its task files never enter WPS.
+  let safe = receipt.action === 'reveal' || state.phase === 'prepared' || state.phase === 'safe';
+  if (!safe && Number.isInteger(state.processId) && state.processId > 0) {
+    if (!/^[0-9]{10,20}$/u.test(state.processStartTicks ?? '')) return false;
+    safe = await probe('recover');
+  }
+  if (!safe) return false;
+  // Recheck the receipt and path immediately before removing only this exact owned task.
+  const current = await readTask(root, name);
+  if (current.receipt.id !== receipt.id) return false;
+  await rm(folder, { recursive: true, force: true, maxRetries: 4 });
+  return true;
+}
+
+export async function recoverLocalOfficeTasks(overrides = {}) {
+  const options = localOfficeOptions(overrides);
+  const summary = { pendingCount: 0, recoveredCount: 0 };
+  try {
+    await checkedTaskRoot(options.taskRoot, false);
+  } catch (error) {
+    if (error.code !== 'ENOENT') summary.pendingCount++;
+    return summary;
+  }
+  let entries;
+  try {
+    entries = await readdir(options.taskRoot);
+  } catch {
+    summary.pendingCount++;
+    return summary;
+  }
+  for (const name of entries) {
+    if (activeTaskFolders.has(join(options.taskRoot, name))) continue;
+    try {
+      if (await recoverTask(options.taskRoot, name, options)) summary.recoveredCount++;
+      else summary.pendingCount++;
+    } catch {
+      // Missing/corrupt receipts, inaccessible processes and unexpected files stay pending.
+      summary.pendingCount++;
+    }
+  }
+  return summary;
+}
 
 export async function waitForLocalOfficeIdle() {
   await Promise.all(activeOperations);
+  return recoverLocalOfficeTasks();
 }
 
 function validPageSettings(options) {
@@ -96,19 +284,42 @@ function readRequestBody(request, size) {
   });
 }
 
-async function processOffice(action, body, settings) {
-  const root = tmpdir();
-  const folder = await mkdtemp(join(root, 'OfficeHelper-'));
+export async function processOffice(action, body, settings, overrides = {}) {
+  const options = localOfficeOptions(overrides);
+  const recovery = await recoverLocalOfficeTasks(options);
+  if (recovery.pendingCount)
+    throw Object.assign(new Error('Local Office cleanup is pending'), {
+      cleanupFailed: true,
+      cleanupPending: true,
+    });
+  const root = options.taskRoot;
+  const owner = await currentOwnerIdentity(options.powershell);
+  await checkedTaskRoot(root, true);
+  const id = randomBytes(16).toString('hex');
+  const name = 'task-' + id;
+  const folder = join(root, name);
+  await mkdir(folder);
+  activeTaskFolders.add(folder);
   let failure;
-  let retainFolder = false;
   try {
+    await writeFile(
+      join(folder, 'task.json'),
+      JSON.stringify({ schema: 1, product: taskProduct, id, action, ...owner }),
+      { flag: 'wx' },
+    );
+    await writeFile(
+      join(folder, 'automation.json'),
+      JSON.stringify({ schema: 1, id, phase: 'prepared' }),
+      {
+        flag: 'wx',
+      },
+    );
     const input = action === 'excel-pdf' ? 'input.xlsx' : 'input.docx';
     if (action !== 'reveal') await writeFile(join(folder, input), body, { flag: 'wx' });
     if (settings)
       await writeFile(join(folder, 'settings.json'), JSON.stringify(settings), { flag: 'wx' });
-    const powershell = join(process.env.WINDIR, 'System32/WindowsPowerShell/v1.0/powershell.exe');
-    await run(
-      powershell,
+    await options.execute(
+      options.powershell,
       // The override applies only to this bundled-script child process.
       [
         '-NoProfile',
@@ -120,11 +331,12 @@ async function processOffice(action, body, settings) {
         script,
         action,
         folder,
+        id,
       ],
       {
         windowsHide: true,
-        env: { ...process.env, PSModulePath: join(dirname(powershell), 'Modules') },
-        timeout: 120_000,
+        env: { ...process.env, PSModulePath: join(dirname(options.powershell), 'Modules') },
+        timeout: options.timeoutMs,
       },
     );
     if (action === 'reveal') return;
@@ -139,23 +351,17 @@ async function processOffice(action, body, settings) {
     return bytes;
   } catch (error) {
     failure = error;
-    // Killing the PowerShell automation host does not prove that its out-of-process WPS
-    // server exited. Preserve the input copy for inspection and avoid reporting cleanup as
-    // successful when a driver or COM server may still have the file open.
-    if (error.killed) {
-      retainFolder = true;
-      error.cleanupFailed = true;
-    }
     throw error;
   } finally {
-    if (!retainFolder) {
-      try {
-        if (dirname(folder) !== root) throw new Error('Unexpected temporary folder');
-        await rm(folder, { recursive: true, force: true, maxRetries: 4 });
-      } catch (error) {
-        if (!failure) throw Object.assign(error, { cleanupFailed: true });
-        failure.cleanupFailed = true;
-      }
+    try {
+      if (!(await recoverTask(root, name, options, true)))
+        throw new Error('Local Office cleanup pending');
+    } catch (error) {
+      if (!failure) throw Object.assign(error, { cleanupFailed: true, cleanupPending: true });
+      failure.cleanupFailed = true;
+      failure.cleanupPending = true;
+    } finally {
+      activeTaskFolders.delete(folder);
     }
   }
 }
@@ -215,16 +421,24 @@ export async function localOffice(request, response, runOffice = processOffice) 
     response.setHeader('Content-Type', action.endsWith('-pdf') ? 'application/pdf' : docx);
     response.end(bytes);
   } catch (error) {
-    if (error instanceof SyntaxError || error instanceof URIError)
+    if ((error instanceof SyntaxError || error instanceof URIError) && !error.cleanupFailed)
       return fail(400, '本机操作参数无效。');
+    if (error.cleanupPending) response.setHeader('X-Office-Helper-Error', 'cleanup-pending');
     if (error.killed)
       return fail(
         504,
         error.cleanupFailed
-          ? '本机操作超时，无法确认 WPS 是否退出。临时副本已保留，请检查 WPS 后再清理系统临时文件夹。'
+          ? '本机操作超时，无法确认 WPS 是否退出。临时副本已保留；请正常关闭助手创建的 WPS 窗口，再点击停止并清理挂载或重新尝试。'
           : '本机操作超时，请检查办公软件后重试。',
       );
-    if (error.cleanupFailed) return fail(500, '临时副本清理失败，请检查系统临时文件夹和办公软件。');
+    if (error.cleanupPending) {
+      response.setHeader('X-Office-Helper-Error', 'cleanup-pending');
+      return fail(
+        503,
+        '本机任务尚未安全清理，临时副本已保留。请正常关闭助手创建的 WPS 窗口，再点击停止并清理挂载或重新尝试；不要结束其他文档的进程。',
+      );
+    }
+    if (error.cleanupFailed) return fail(500, '任务副本清理失败，请检查办公软件并重试停止清理。');
     if (error.code === 'ENOSPC') return fail(507, '本机磁盘空间不足，请清理后重试。');
     if (error.code === 24)
       return fail(

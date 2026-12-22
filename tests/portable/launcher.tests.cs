@@ -66,6 +66,12 @@ internal static class LauncherLifecycleTests {
     private static string Calls() { return File.ReadAllText(Path.Combine(root, "calls.txt")); }
     private static int Main(string[] args) {
         if (args.Length > 0 && args[0].EndsWith("server.mjs", StringComparison.OrdinalIgnoreCase)) {
+            if (args.Length > 1 && args[1] == "--recover-only") {
+                var fixtureRoot = Path.GetDirectoryName(Path.GetDirectoryName(args[0]));
+                var pending = File.ReadAllText(Path.Combine(fixtureRoot, "mode.txt")) == "local-pending";
+                Console.WriteLine(pending ? "{\"recovered\":true,\"pendingCount\":1}" : "{\"recovered\":true,\"pendingCount\":0}");
+                return pending ? 28 : 0;
+            }
             Console.WriteLine("{\"ready\":true}");
             Thread.Sleep(100);
             return 0;
@@ -118,6 +124,31 @@ internal static class LauncherLifecycleTests {
                 Mode("unknown"); var window = Window(null); Set(window, "mounted", true); Set(window, "cleanupPending", true);
                 Fails(() => Clean(window), "OWNERSHIP_INVALID");
                 Check((bool)Get(window, "mounted") && (bool)Get(window, "cleanupPending"), "unknown ownership discarded previous cleanup state");
+            });
+            Case("local Office pending cleanup remains visible after mount removal and can retry", () => {
+                Mode("local-pending"); var window = Window(new FakeServer()); Set(window, "mounted", true);
+                Fails(() => Clean(window), "LOCAL_OFFICE_CLEANUP_PENDING");
+                Check(!(bool)Get(window, "mounted") && (bool)Get(window, "localOfficeCleanupPending"), "local cleanup lost its independent retry state");
+                Mode("success"); Check(Clean(window) == "已停止服务并清理挂载。", "pending local cleanup retry failed");
+                Check(!(bool)Get(window, "localOfficeCleanupPending"), "recovered local tasks left a stale pending state");
+            });
+            Case("local Office cleanup guidance does not claim service or mount removal", () => {
+                var explain = typeof(HelperWindow).GetMethod("Explain", BindingFlags.Static | BindingFlags.NonPublic);
+                var message = (string)explain.Invoke(null, new object[] { "LOCAL_OFFICE_CLEANUP_PENDING" });
+                Check(message.Contains("临时副本尚未确认回收") && message.Contains("停止并清理挂载") && !message.Contains("挂载已停止"), "local cleanup uncertainty was reported as success");
+            });
+            Case("unknown retained tasks allow an explicit exit only after service and mount cleanup", () => {
+                var window = Window(null); Set(window, "localOfficeCleanupPending", true); Set(window, "mountCleanupConfirmed", true);
+                var canClose = typeof(HelperWindow).GetMethod("CanCloseWithRetainedTasks", Private);
+                Check((bool)canClose.Invoke(window, null), "unknown tasks trapped an otherwise stopped launcher");
+                Set(window, "mounted", true); Check(!(bool)canClose.Invoke(window, null), "owned mount still allowed retained-task exit");
+                Set(window, "mounted", false); Set(window, "server", new FakeServer()); Check(!(bool)canClose.Invoke(window, null), "owned server still allowed retained-task exit");
+            });
+            Case("failed ownership inspection cannot reuse an earlier mount cleanup confirmation", () => {
+                Mode("unknown"); var window = Window(null); Set(window, "localOfficeCleanupPending", true); Set(window, "mountCleanupConfirmed", true);
+                Fails(() => Clean(window), "OWNERSHIP_INVALID");
+                var canClose = typeof(HelperWindow).GetMethod("CanCloseWithRetainedTasks", Private);
+                Check(!(bool)Get(window, "mountCleanupConfirmed") && !(bool)canClose.Invoke(window, null), "failed Remove allowed a false mount-cleaned exit");
             });
             Case("failed service stop does not remove a still-live server mount", () => {
                 Mode("success"); var process = new FakeServer { ExitOnWait = false, KillFails = true }; var window = Window(process); Set(window, "cleanupPending", true);

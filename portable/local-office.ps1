@@ -1,9 +1,53 @@
 param(
-    [Parameter(Mandatory)][ValidateSet('word-pdf','excel-pdf','pages','contents','reveal')][string]$Action,
-    [Parameter(Mandatory)][string]$Folder
+    [Parameter(Mandatory)][ValidateSet('word-pdf','excel-pdf','pages','contents','reveal','recover','recover-owner')][string]$Action,
+    [Parameter(Mandatory)][string]$Folder,
+    [Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{32}$')][string]$TaskId
 )
 $ErrorActionPreference = 'Stop'
 $script:comReferences = New-Object 'System.Collections.Generic.List[object]'
+$Folder = [IO.Path]::GetFullPath($Folder)
+$statePath = Join-Path $Folder 'automation.json'
+$receiptPath = Join-Path $Folder 'task.json'
+foreach ($path in @($Folder, $receiptPath, $statePath)) {
+    if ((Get-Item -LiteralPath $path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Invalid task path.' }
+}
+$receipt = [IO.File]::ReadAllText($receiptPath) | ConvertFrom-Json
+if ($receipt.schema -ne 1 -or $receipt.product -cne 'office-helper-local-office' -or $receipt.id -cne $TaskId -or
+    [IO.Path]::GetFileName($Folder) -cne ('task-' + $TaskId) -or
+    ($Action -notin 'recover','recover-owner' -and $receipt.action -cne $Action)) { throw 'Invalid task receipt.' }
+$script:applicationProcessId = 0
+$script:applicationStartTicks = $null
+
+function Write-TaskState([string]$Phase) {
+    $state = @{schema=1;id=$TaskId;phase=$Phase;processId=$script:applicationProcessId;processStartTicks=$script:applicationStartTicks}
+    $temporary = Join-Path $Folder 'automation.tmp'
+    if ([IO.File]::Exists($temporary) -and ((Get-Item -LiteralPath $temporary -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Invalid task state path.' }
+    [IO.File]::WriteAllText($temporary, ($state | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding($false)))
+    [IO.File]::Replace($temporary, $statePath, [System.Management.Automation.Language.NullString]::Value)
+}
+
+function Get-RecordedProcessState([int]$ProcessId, [string]$StartTicks, [int]$WaitMilliseconds = 0) {
+    if ($ProcessId -le 0 -or $StartTicks -cnotmatch '^[0-9]{10,20}$') { return 'unknown' }
+    $process = $null
+    try {
+        try { $process = [Diagnostics.Process]::GetProcessById($ProcessId) } catch [ArgumentException] { return 'exited' }
+        if ($process.StartTime.ToUniversalTime().Ticks.ToString() -cne $StartTicks) { return 'exited' }
+        if ($process.HasExited -or ($WaitMilliseconds -gt 0 -and $process.WaitForExit($WaitMilliseconds))) { return 'exited' }
+        return 'same'
+    } catch { return 'unknown' } finally { if ($null -ne $process) { $process.Dispose() } }
+}
+
+if ($Action -eq 'recover-owner') {
+    @{id=$TaskId;processState=(Get-RecordedProcessState $receipt.ownerProcessId $receipt.ownerStartTicks)} | ConvertTo-Json -Compress
+    exit 0
+}
+
+if ($Action -eq 'recover') {
+    $state = [IO.File]::ReadAllText($statePath) | ConvertFrom-Json
+    if ($state.schema -ne 1 -or $state.id -cne $TaskId) { throw 'Invalid task state.' }
+    @{id=$TaskId;processState=(Get-RecordedProcessState $state.processId $state.processStartTicks)} | ConvertTo-Json -Compress
+    exit 0
+}
 
 function Hold-Com([object]$Value) {
     if ($null -ne $Value -and [Runtime.InteropServices.Marshal]::IsComObject($Value)) {
@@ -258,6 +302,31 @@ function Get-ComApplicationProcessId([object]$Application) {
     return [int]$processId
 }
 
+function Remember-ApplicationProcess([object]$Application) {
+    $processId = Get-ComApplicationProcessId $Application
+    $process = [Diagnostics.Process]::GetProcessById($processId)
+    try {
+        $script:applicationProcessId = $processId
+        $script:applicationStartTicks = $process.StartTime.ToUniversalTime().Ticks.ToString()
+    } finally { $process.Dispose() }
+    Write-TaskState 'identified'
+    return $processId
+}
+
+function Test-PrivateApplicationForCleanup([object]$Application, [bool]$Excel, [string]$Source, [bool]$RequireEmpty) {
+    if ((Get-RecordedProcessState $script:applicationProcessId $script:applicationStartTicks) -cne 'same' -or
+        (Get-ComApplicationProcessId $Application) -ne $script:applicationProcessId -or $Application.Visible) { return $false }
+    $documents = $null
+    try {
+        $documents = if ($Excel) { Hold-Com ($Application.Workbooks) } else { Hold-Com ($Application.Documents) }
+        $count = $documents.Count
+        if ($count -eq 0) { return $true }
+        if ($RequireEmpty -or $count -ne 1) { return $false }
+        $item = Hold-Com ($documents.Item(1))
+        try { return [string]::Equals([IO.Path]::GetFullPath($item.FullName), $Source, [StringComparison]::OrdinalIgnoreCase) } finally { Release-Com $item }
+    } finally { if ($null -ne $documents) { Release-Com $documents } }
+}
+
 function Get-ProcessIdSnapshot {
     $ids = New-Object 'System.Collections.Generic.HashSet[int]'
     foreach ($process in [Diagnostics.Process]::GetProcesses()) {
@@ -274,14 +343,23 @@ $pdf = [IO.Path]::Combine($Folder, 'result.pdf')
 $application = $null
 $document = $null
 $owned = $false
+$activationAttempted = $false
+$activationUnavailable = $false
+$existingInstance = $false
 $code = 0
 $processIdsBeforeActivation = Get-ProcessIdSnapshot
 try {
     if ($excel) {
-        try { $application = Hold-Com (New-Object -ComObject KET.Application) } catch { $code = 25; throw }
+        Write-TaskState 'activating'
+        if ((Get-RecordedProcessState $receipt.ownerProcessId $receipt.ownerStartTicks) -cne 'same') { throw 'Task writer is no longer alive.' }
+        $activationAttempted = $true
+        try { $application = Hold-Com (New-Object -ComObject KET.Application) } catch {
+            $activationUnavailable = $_.Exception.GetBaseException().HResult -eq -2147221164
+            $code = 25; throw
+        }
         try {
-            $applicationProcessId = Get-ComApplicationProcessId $application
-            if ($processIdsBeforeActivation.Contains($applicationProcessId)) { $code = 26; throw 'WPS process ownership is unknown.' }
+            $applicationProcessId = Remember-ApplicationProcess $application
+            if ($processIdsBeforeActivation.Contains($applicationProcessId)) { $existingInstance = $true; $code = 26; throw 'WPS process ownership is unknown.' }
             $visible = $application.Visible
             $workbooks = Hold-Com ($application.Workbooks)
             $workbookCount = $workbooks.Count
@@ -289,6 +367,7 @@ try {
         } catch { $code = 26; throw }
         if ($visible -or $workbookCount -ne 0) { $code = 26; throw 'WPS did not provide a private empty instance.' } else {
             $owned = $true
+            Write-TaskState 'owned'
             $application.AutomationSecurity = 3
             $application.EnableEvents = $false
             $application.DisplayAlerts = $false
@@ -331,10 +410,16 @@ try {
             $document.ExportAsFixedFormat(0, $pdf, 0, $true, $false)
         }
     } else {
-        try { $application = Hold-Com (New-Object -ComObject KWPS.Application) } catch { $code = 25; throw }
+        Write-TaskState 'activating'
+        if ((Get-RecordedProcessState $receipt.ownerProcessId $receipt.ownerStartTicks) -cne 'same') { throw 'Task writer is no longer alive.' }
+        $activationAttempted = $true
+        try { $application = Hold-Com (New-Object -ComObject KWPS.Application) } catch {
+            $activationUnavailable = $_.Exception.GetBaseException().HResult -eq -2147221164
+            $code = 25; throw
+        }
         try {
-            $applicationProcessId = Get-ComApplicationProcessId $application
-            if ($processIdsBeforeActivation.Contains($applicationProcessId)) { $code = 26; throw 'WPS process ownership is unknown.' }
+            $applicationProcessId = Remember-ApplicationProcess $application
+            if ($processIdsBeforeActivation.Contains($applicationProcessId)) { $existingInstance = $true; $code = 26; throw 'WPS process ownership is unknown.' }
             $visible = $application.Visible
             $documents = Hold-Com ($application.Documents)
             $documentCount = $documents.Count
@@ -342,6 +427,7 @@ try {
         } catch { $code = 26; throw }
         if ($visible -or $documentCount -ne 0) { $code = 26; throw 'WPS did not provide a private empty instance.' } else {
             $owned = $true
+            Write-TaskState 'owned'
             $application.AutomationSecurity = 3
             $application.DisplayAlerts = 0
             $documents = Hold-Com ($application.Documents)
@@ -378,8 +464,13 @@ try {
     if ($code -ne 26) { Write-AutomationFailure $_.Exception }
 } finally {
     $cleanupException = $null
+    $canClose = $false
     try {
-        if ($document) {
+        # A formerly private instance can become a user session while a long operation runs.
+        # Recheck its exact identity, visibility and document paths before Close or Quit.
+        if ($owned) { $canClose = Test-PrivateApplicationForCleanup $application $excel $source $false }
+        if ($document -and $canClose) {
+            if (-not [string]::Equals([IO.Path]::GetFullPath($document.FullName), $source, [StringComparison]::OrdinalIgnoreCase)) { throw 'Document ownership changed.' }
             if ($excel) { $document.Close($false) } else { $document.Close([ref]0) }
         }
     } catch [Runtime.InteropServices.COMException] {
@@ -389,13 +480,25 @@ try {
     if ($document) {
         try { Release-Com $document } catch { if ($null -eq $cleanupException) { $cleanupException = $_.Exception } }
     }
-    if ($owned) {
-        try { $application.Quit() } catch { if ($_.Exception.GetBaseException().HResult -ne -2147023174 -and $null -eq $cleanupException) { $cleanupException = $_.Exception } }
+    if ($owned -and $canClose) {
+        try {
+            if (Test-PrivateApplicationForCleanup $application $excel $source $true) { $application.Quit() }
+        } catch { if ($_.Exception.GetBaseException().HResult -ne -2147023174 -and $null -eq $cleanupException) { $cleanupException = $_.Exception } }
     }
     if ($application) { try { Release-Com $application } catch { if ($null -eq $cleanupException) { $cleanupException = $_.Exception } } }
     # A transient COM release failure remains tracked so a later retry can succeed. Retry
     # after Close/Quit and after the owned roots have otherwise been released.
     try { Release-ComChildren @() } catch { if ($null -eq $cleanupException) { $cleanupException = $_.Exception } }
     if ($code -eq 0 -and $null -ne $cleanupException) { $code = 27; Write-AutomationFailure $cleanupException }
+    # A client process exiting is not evidence that an out-of-process WPS server exited.
+    # Unknown activation and every still-live recorded instance remain recoverable pending work.
+    $safe = -not $activationAttempted -or $activationUnavailable -or $existingInstance
+    if ($script:applicationProcessId -gt 0 -and
+        (Get-RecordedProcessState $script:applicationProcessId $script:applicationStartTicks 5000) -ceq 'exited') { $safe = $true }
+    try { Write-TaskState $(if ($safe) { 'safe' } else { 'pending' }) } catch {
+        $safe = $false
+        if ($code -eq 0) { $code = 27; Write-AutomationFailure $_.Exception }
+    }
+    if (-not $safe -and $code -eq 0) { $code = 28 }
 }
 exit $code

@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { copyFile, mkdtemp, mkdir, writeFile, rm, symlink } from 'node:fs/promises';
@@ -10,6 +10,17 @@ import { join } from 'node:path';
 import JSZip from 'jszip';
 import { localOffice } from '../../portable/local-office.mjs';
 import { createStaticHandler, startServers } from '../../portable/server.mjs';
+
+// Exercise the real recovery path without inspecting the current user's tasks.
+// Desktop app containers may also redirect the logical LOCALAPPDATA path.
+const originalLocalAppData = process.env.LOCALAPPDATA;
+const testLocalAppData = await mkdtemp(join(tmpdir(), 'office-helper-server-data-'));
+process.env.LOCALAPPDATA = testLocalAppData;
+after(async () => {
+  if (originalLocalAppData === undefined) delete process.env.LOCALAPPDATA;
+  else process.env.LOCALAPPDATA = originalLocalAppData;
+  await rm(testLocalAppData, { recursive: true, force: true });
+});
 
 const offlineCsp =
   "default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:;";
@@ -411,7 +422,14 @@ test(
       process.platform === 'win32' ? join(process.env.WINDIR, 'System32') : '/nonexistent';
     child = spawn(process.execPath, [join(root, 'app/server.mjs'), config], {
       cwd: root,
-      env: { ...process.env, PATH: systemPath, NODE_PATH: '', NODE_OPTIONS: '' },
+      env: {
+        ...process.env,
+        PATH: systemPath,
+        NODE_PATH: '',
+        NODE_OPTIONS: '',
+        LOCALAPPDATA: join(root, 'local'),
+        APPDATA: join(root, 'roaming'),
+      },
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
     });

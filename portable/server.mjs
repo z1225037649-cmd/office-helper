@@ -3,7 +3,7 @@ import { readFile, realpath, stat } from 'node:fs/promises';
 import { resolve, sep, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isPortableSitePath } from './site-policy.mjs';
-import { localOffice, waitForLocalOfficeIdle } from './local-office.mjs';
+import { localOffice, recoverLocalOfficeTasks, waitForLocalOfficeIdle } from './local-office.mjs';
 
 const mime = {
   '.html': 'text/html; charset=utf-8',
@@ -125,7 +125,7 @@ export async function startServers(config, handleLocalOffice = localOffice) {
       // A client can disconnect while WPS is still working. In that case Node considers its
       // socket closed before the route promise has reached its temp-folder cleanup. Keep this
       // wait in the cached promise too, so every concurrent caller observes complete shutdown.
-      await waitForLocalOfficeIdle();
+      return waitForLocalOfficeIdle();
     })();
     return stopPromise;
   };
@@ -133,43 +133,50 @@ export async function startServers(config, handleLocalOffice = localOffice) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const config =
-      process.argv[2] === '--files'
-        ? {
-            siteDirectory: fileURLToPath(new URL('../site/', import.meta.url)),
-            httpPort: 18765,
-          }
-        : JSON.parse(await readFile(process.argv[2], 'utf8'));
-    const stop = await startServers(config);
-    console.log(
-      JSON.stringify({
-        ready: true,
-        httpPort: config.httpPort,
-      }),
-    );
-    let stopping = false;
-    const shutdown = async () => {
-      if (stopping) return;
-      stopping = true;
-      await stop();
-      process.exit(0);
-    };
-    process.stdin.resume();
-    process.stdin.once('end', shutdown);
-    process.stdin.on('data', (data) => {
-      if (data.toString().trim() === 'stop') void shutdown();
-    });
-    process.once('SIGINT', shutdown);
-    process.once('SIGTERM', shutdown);
-    // No parent process means the launcher crashed or was terminated.
-    const parent = process.ppid;
-    setInterval(() => {
-      try {
-        process.kill(parent, 0);
-      } catch {
-        void shutdown();
-      }
-    }, 5000).unref();
+    if (process.argv[2] === '--recover-only') {
+      const cleanup = await recoverLocalOfficeTasks();
+      console.log(JSON.stringify({ recovered: true, ...cleanup }));
+      process.exitCode = cleanup.pendingCount > 0 ? 28 : 0;
+    } else {
+      const config =
+        process.argv[2] === '--files'
+          ? {
+              siteDirectory: fileURLToPath(new URL('../site/', import.meta.url)),
+              httpPort: 18765,
+            }
+          : JSON.parse(await readFile(process.argv[2], 'utf8'));
+      const stop = await startServers(config);
+      console.log(
+        JSON.stringify({
+          ready: true,
+          httpPort: config.httpPort,
+        }),
+      );
+      let stopping = false;
+      const shutdown = async () => {
+        if (stopping) return;
+        stopping = true;
+        const cleanup = await stop();
+        console.log(JSON.stringify({ stopped: true, ...cleanup }));
+        process.exit(cleanup.pendingCount > 0 ? 28 : 0);
+      };
+      process.stdin.resume();
+      process.stdin.once('end', shutdown);
+      process.stdin.on('data', (data) => {
+        if (data.toString().trim() === 'stop') void shutdown();
+      });
+      process.once('SIGINT', shutdown);
+      process.once('SIGTERM', shutdown);
+      // No parent process means the launcher crashed or was terminated.
+      const parent = process.ppid;
+      setInterval(() => {
+        try {
+          process.kill(parent, 0);
+        } catch {
+          void shutdown();
+        }
+      }, 5000).unref();
+    }
   } catch (error) {
     console.error(
       JSON.stringify({
