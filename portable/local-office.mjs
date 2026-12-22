@@ -13,8 +13,8 @@ const docx = 'application/vnd.openxmlformats-officedocument.wordprocessingml.doc
 let processing = false;
 const activeOperations = new Set();
 
-export function waitForLocalOfficeIdle() {
-  return Promise.all(activeOperations);
+export async function waitForLocalOfficeIdle() {
+  await Promise.all(activeOperations);
 }
 
 function validPageSettings(options) {
@@ -100,6 +100,7 @@ async function processOffice(action, body, settings) {
   const root = tmpdir();
   const folder = await mkdtemp(join(root, 'OfficeHelper-'));
   let failure;
+  let retainFolder = false;
   try {
     const input = action === 'excel-pdf' ? 'input.xlsx' : 'input.docx';
     if (action !== 'reveal') await writeFile(join(folder, input), body, { flag: 'wx' });
@@ -138,14 +139,23 @@ async function processOffice(action, body, settings) {
     return bytes;
   } catch (error) {
     failure = error;
+    // Killing the PowerShell automation host does not prove that its out-of-process WPS
+    // server exited. Preserve the input copy for inspection and avoid reporting cleanup as
+    // successful when a driver or COM server may still have the file open.
+    if (error.killed) {
+      retainFolder = true;
+      error.cleanupFailed = true;
+    }
     throw error;
   } finally {
-    try {
-      if (dirname(folder) !== root) throw new Error('Unexpected temporary folder');
-      await rm(folder, { recursive: true, force: true, maxRetries: 4 });
-    } catch (error) {
-      if (!failure) throw Object.assign(error, { cleanupFailed: true });
-      failure.cleanupFailed = true;
+    if (!retainFolder) {
+      try {
+        if (dirname(folder) !== root) throw new Error('Unexpected temporary folder');
+        await rm(folder, { recursive: true, force: true, maxRetries: 4 });
+      } catch (error) {
+        if (!failure) throw Object.assign(error, { cleanupFailed: true });
+        failure.cleanupFailed = true;
+      }
     }
   }
 }
@@ -211,7 +221,7 @@ export async function localOffice(request, response, runOffice = processOffice) 
       return fail(
         504,
         error.cleanupFailed
-          ? '本机操作超时，临时副本仍被占用。请检查办公软件和系统临时文件夹。'
+          ? '本机操作超时，无法确认 WPS 是否退出。临时副本已保留，请检查 WPS 后再清理系统临时文件夹。'
           : '本机操作超时，请检查办公软件后重试。',
       );
     if (error.cleanupFailed) return fail(500, '临时副本清理失败，请检查系统临时文件夹和办公软件。');
@@ -232,7 +242,10 @@ export async function localOffice(request, response, runOffice = processOffice) 
       return fail(503, '当前 WPS 无法提供自动处理功能，请改用助手内置的 DOCX/PDF 工具。');
     }
     if (error.code === 26)
-      return fail(409, 'WPS 返回了正在使用的实例。请保存文档后重试，或改用纯前端 DOCX/PDF 工具。');
+    return fail(
+      409,
+      '无法确认本次 WPS 是否为独立实例。请关闭其他 WPS 窗口后重试，或改用纯前端 DOCX/PDF 工具。',
+    );
     return fail(
       422,
       '当前 WPS 版本不支持这项本机操作，或文件无法正常打开。请改用纯前端 DOCX/PDF 工具，或在 WPS 中手动处理。',

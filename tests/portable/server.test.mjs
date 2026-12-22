@@ -201,7 +201,7 @@ test('portable server drains an active local Office request before shutdown reso
   }
 });
 
-test('portable shutdown waits for Office cleanup after the client disconnects', async () => {
+test('concurrent portable shutdown calls both wait for Office cleanup after client disconnect', async () => {
   const root = await mkdtemp(join(tmpdir(), 'office-helper-disconnect-'));
   await writeFile(join(root, 'index.html'), '<h1>Helper</h1>');
   const probe = http.createServer();
@@ -252,14 +252,20 @@ test('portable shutdown waits for Office cleanup after the client disconnects', 
     await officeStarted;
     client.destroy();
     await serverSocketClosed;
-    const shutdown = stop().then(() => {
+    const firstShutdown = stop().then(() => {
       shutdownFinished = true;
+    });
+    let secondShutdownFinished = false;
+    const secondShutdown = stop().then(() => {
+      secondShutdownFinished = true;
     });
     await new Promise((ok) => setImmediate(ok));
     assert.equal(shutdownFinished, false);
+    assert.equal(secondShutdownFinished, false);
     releaseOffice();
-    await shutdown;
+    await Promise.all([firstShutdown, secondShutdown]);
     assert.equal(shutdownFinished, true);
+    assert.equal(secondShutdownFinished, true);
   } finally {
     releaseOffice();
     client.destroy();

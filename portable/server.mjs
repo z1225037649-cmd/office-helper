@@ -112,19 +112,22 @@ export async function startServers(config, handleLocalOffice = localOffice) {
     // local Office route owns a temporary folder and a PowerShell/COM operation, so killing
     // its socket before its handler reaches `finally` can strand that work. Each Office child
     // already has a 120-second timeout; after its response the server can drain naturally.
-    stopPromise = Promise.all(
-      servers.map(
-        (server) =>
-          new Promise((done) => {
-            if (!server.listening) return done();
-            server.close(() => done());
-          }),
-      ),
-    );
-    await stopPromise;
-    // A client can disconnect while WPS is still working. In that case Node considers its
-    // socket closed before the route promise has reached its temp-folder cleanup.
-    await waitForLocalOfficeIdle();
+    stopPromise = (async () => {
+      await Promise.all(
+        servers.map(
+          (server) =>
+            new Promise((done) => {
+              if (!server.listening) return done();
+              server.close(() => done());
+            }),
+        ),
+      );
+      // A client can disconnect while WPS is still working. In that case Node considers its
+      // socket closed before the route promise has reached its temp-folder cleanup. Keep this
+      // wait in the cached promise too, so every concurrent caller observes complete shutdown.
+      await waitForLocalOfficeIdle();
+    })();
+    return stopPromise;
   };
 }
 
