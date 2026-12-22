@@ -104,28 +104,44 @@ internal sealed class HelperWindow : Form {
     private async Task StartHelper() {
         SetBusy(true);
         string problem = null;
+        bool rollbackRequired = false;
         try {
             await StopServer();
             var prepared = await Controller("Prepare"); mounted = true; cleanupPending = true;
+            rollbackRequired = true;
             await StartServer(TextValue(prepared, "configPath")); running = true;
             status.Text = "已启动。请在 WPS 小帮手功能区打开侧栏。";
         } catch (Exception ex) {
             problem = ex.Message;
+            // Prepare writes its ownership receipt before mutating WPS. If its
+            // own rollback fails, it reports CLEANUP_PENDING and a second
+            // cleanup attempt is both necessary and safe.
+            if (problem.Contains("CLEANUP_PENDING")) rollbackRequired = true;
         }
         if (problem != null) {
-            try { ApplyMountState(await Controller("Inspect")); } catch (ControllerFailure inspect) { ApplyMountState(inspect.Result); problem += "\n" + inspect.Message; } catch (Exception inspect) { problem += "\n" + inspect.Message; }
-            try { await StopAndClean(); } catch (Exception cleanup) { problem += "\n" + cleanup.Message; }
+            if (rollbackRequired) {
+                try { ApplyMountState(await Controller("Inspect")); } catch (ControllerFailure inspect) { ApplyMountState(inspect.Result); problem += "\n" + inspect.Message; } catch (Exception inspect) { problem += "\n" + inspect.Message; }
+                try { await StopAndClean(); } catch (Exception cleanup) { problem += "\n" + cleanup.Message; }
+            }
             status.Text = Explain(problem);
         }
         SetBusy(false);
     }
     private async Task OpenFiles() {
         SetBusy(true);
+        bool launchFailed = false;
         try {
-            if (!running) { await StopServer(); await StartServer("--files"); running = true; }
-            Process.Start(new ProcessStartInfo("http://127.0.0.1:18765/?host=files") { UseShellExecute = true });
-            status.Text = "本机文件工具已打开。";
-        } catch (Exception ex) { status.Text = Explain(ex.Message); } finally { SetBusy(false); }
+            string problem = null;
+            try {
+                if (!running) { await StopServer(); launchFailed = true; await StartServer("--files"); running = true; launchFailed = false; }
+                Process.Start(new ProcessStartInfo("http://127.0.0.1:18765/?host=files") { UseShellExecute = true });
+                status.Text = "本机文件工具已打开。";
+            } catch (Exception ex) { problem = ex.Message; }
+            if (problem != null) {
+                if (launchFailed) { try { await StopServer(); } catch (Exception cleanup) { problem += "\n" + cleanup.Message; } }
+                status.Text = Explain(problem);
+            }
+        } finally { SetBusy(false); }
     }
     private async Task<string> StopAndClean() {
         await StopServer();
@@ -185,7 +201,10 @@ internal sealed class HelperWindow : Form {
         try {
             if (owned.HasExited) return;
             try { owned.RequestStop(); } catch (IOException) { } catch (InvalidOperationException) { }
-            if (!owned.WaitForExit(5000)) {
+            // A local-office conversion may be finishing its own 120 second
+            // child-process deadline and temp-file cleanup. Give it a little
+            // room to return before asking Windows to kill the server.
+            if (!owned.WaitForExit(150000)) {
                 try { owned.Kill(); } catch { if (!owned.HasExited) throw; }
                 if (!owned.WaitForExit(5000)) throw new Exception("The owned service did not exit after termination was requested.");
             }
@@ -193,9 +212,11 @@ internal sealed class HelperWindow : Form {
         } catch (Exception ex) { throw new Exception("SERVER_STOP_FAILED: " + ex.Message, ex); }
     }
     private static string Explain(string value) {
+        // A stale/live child process changes the safety of every other retry
+        // path, so surface this outcome even when an earlier operation also failed.
+        if (value.Contains("SERVER_STOP_FAILED")) return "本机服务尚未确认停止，已保留进程记录。请再次点击“停止并清理挂载”重试。";
         if (value.Contains("PORT_IN_USE")) return "本机端口正在使用，请关闭另一份助手后重试。";
         if (value.Contains("WPS_NOT_FOUND")) return "未找到 WPS，仍可使用本机文件工具。";
-        if (value.Contains("SERVER_STOP_FAILED")) return "本机服务尚未确认停止，已保留进程记录。请再次点击“停止并清理挂载”重试。";
         if (value.Contains("OWNERSHIP")) return "挂载记录与 WPS 配置不一致，已保留现有配置，请检查后重试。";
         if (value.Contains("WPS_CONFIG_CHANGED")) return "WPS 配置刚被其他程序更新，已保留最新配置，请重试。";
         return "操作未完成，请重试。\n" + (value.Length > 240 ? value.Substring(0,240) : value);

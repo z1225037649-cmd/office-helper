@@ -63,14 +63,10 @@ try {
   await writeFile(join(destination, 'licenses/Node-LICENSE.txt'), await license.text());
 }
 for (const dependency of ['react', 'react-dom', 'scheduler', 'lucide-react']) {
-  try {
-    await copyFile(
-      join('node_modules', dependency, 'LICENSE'),
-      join(destination, 'licenses', dependency + '-LICENSE.txt'),
-    );
-  } catch (error) {
-    throw error;
-  }
+  await copyFile(
+    join('node_modules', dependency, 'LICENSE'),
+    join(destination, 'licenses', dependency + '-LICENSE.txt'),
+  );
 }
 
 const readerLicenses = [];
@@ -93,17 +89,47 @@ for (const source of [
 ]) {
   readerLicenses.push(`\n${source}\n${await readFile(join('node_modules', source), 'utf8')}\n`);
 }
+const mitLicense = [
+  'MIT License',
+  '',
+  'Copyright (c) Balearica and contributors.',
+  '',
+  'Permission is hereby granted, free of charge, to any person obtaining a copy',
+  'of this software and associated documentation files (the \"Software\"), to deal',
+  'in the Software without restriction, including without limitation the rights',
+  'to use, copy, modify, merge, publish, distribute, sublicense, and/or sell',
+  'copies of the Software, and to permit persons to whom the Software is',
+  'furnished to do so, subject to the following conditions:',
+  '',
+  'The above copyright notice and this permission notice shall be included in all',
+  'copies or substantial portions of the Software.',
+  '',
+  'THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR',
+  'IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,',
+  'FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE',
+  'AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER',
+  'LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,',
+  'OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE',
+  'SOFTWARE.',
+].join('\n');
+for (const dependency of ['@tesseract.js-data/chi_sim', '@tesseract.js-data/eng']) {
+  const metadata = JSON.parse(
+    await readFile(join('node_modules', dependency, 'package.json'), 'utf8'),
+  );
+  if (metadata.license !== 'MIT')
+    throw new Error(`Unsupported license for ${metadata.name}: ${metadata.license}`);
+  readerLicenses.push(`\n${metadata.name} ${metadata.version}\n${mitLicense}\n`);
+}
 for (const [component, hostName] of [
   ['writer', 'OfficeHelperPortableWriter'],
   ['sheet', 'OfficeHelperPortableSheet'],
 ]) {
+  const sourceName = hostName.replace('Portable', '');
   const folder = join(destination, 'site/wps', component);
   const ribbon = await readFile(join(folder, 'ribbon.xml'), 'utf8');
   await writeFile(
     join(folder, 'ribbon.xml'),
-    ribbon
-      .replaceAll('OfficeHelper', 'OfficeHelperPortable')
-      .replace('label="小帮手"', 'label="小帮手（便携版）"'),
+    ribbon.replaceAll(sourceName, hostName).replace('label="小帮手"', 'label="小帮手（便携版）"'),
   );
   await writeFile(
     join(folder, 'manifest.xml'),
@@ -139,12 +165,8 @@ await run(compiler, [
 ]);
 await copyFile('portable/Launcher.exe.config', join(destination, 'Launcher.exe.config'));
 await copyFile('portable/使用说明.txt', join(destination, '使用说明.txt'));
-const quickStartImage = join('docs', 'office-helper-v' + pkg.version + '-quick-start.png');
-await writeFile(
-  join(destination, '快速上手.png'),
-  await readFile(quickStartImage),
-  { flag: 'wx' },
-);
+const quickStartImage = join('docs', 'office-helper-quick-start.png');
+await writeFile(join(destination, '快速上手.png'), await readFile(quickStartImage), { flag: 'wx' });
 await writeFile(
   join(destination, 'build-info.json'),
   JSON.stringify(
@@ -162,7 +184,8 @@ await writeFile(
 const notices = [
   `Runtime: Node.js ${process.version}`,
   'UI bundles: React, React DOM, scheduler, lucide-react.',
-  'File tools: SheetJS, JSZip, pdf-lib, PDF.js, Tesseract.js, Tesseract.js Core, Chinese (Simplified) and English Tesseract language data (Apache-2.0).',
+  'File tools: SheetJS, JSZip, pdf-lib, PDF.js, Tesseract.js and Tesseract.js Core.',
+  'Tesseract Chinese (Simplified) and English language data packages declare MIT licenses; their notices and license terms are included below.',
   'See accompanying license files. The portable server and launcher do not require npm.',
 ];
 // Include the browser document libraries and the helpers bundled by JSZip.

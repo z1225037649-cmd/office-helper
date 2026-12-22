@@ -122,6 +122,11 @@ function Set-DocumentPages($Document, $Options) {
     $Document.Repaginate()
     return 0
 }
+function Write-AutomationFailure([Exception]$Exception) {
+    # Avoid sending document names, paths, formulas, or user data to stderr.
+    $rootException = $Exception.GetBaseException()
+    [Console]::Error.WriteLine(('LOCAL_OFFICE_AUTOMATION_FAILED type={0} hresult=0x{1:X8}' -f $rootException.GetType().FullName, $rootException.HResult))
+}
 
 $excel = $Action -eq 'excel-pdf'
 $source = if ($excel) { Join-Path $Folder 'input.xlsx' } else { Join-Path $Folder 'input.docx' }
@@ -134,78 +139,85 @@ $owned = $false
 $code = 0
 try {
     if ($excel) {
-        try { $application = New-Object -ComObject KET.Application } catch { exit 25 }
-        if ($application.Visible -or $application.Workbooks.Count -ne 0) { exit 26 }
-        $owned = $true
-        $application.AutomationSecurity = 3
-        $application.EnableEvents = $false
-        $application.DisplayAlerts = $false
-        $document = $application.Workbooks.Open($source, 0, $true, [Type]::Missing, '', '', $true)
-        for ($sheetIndex = 1; $sheetIndex -le $document.Worksheets.Count; $sheetIndex++) {
-            $sheet = $document.Worksheets.Item($sheetIndex)
-            # Materialize WPS print and range geometry before exporting the copy.
-            # All accesses are read-only; preserve the workbook's layout settings.
-            $usedRange = $sheet.UsedRange
-            $sheetName = $sheet.Name
-            $sheetVisible = $sheet.Visible
-            $pageSetup = $sheet.PageSetup
-            $horizontalDpi = $pageSetup.PrintQuality(1)
-            $verticalDpi = $pageSetup.PrintQuality(2)
-            $printArea = $pageSetup.PrintArea
-            $zoom = $pageSetup.Zoom
-            $fitWide = $pageSetup.FitToPagesWide
-            $fitTall = $pageSetup.FitToPagesTall
-            $paperSize = $pageSetup.PaperSize
-            $orientation = $pageSetup.Orientation
-            $leftMargin = $pageSetup.LeftMargin
-            $rightMargin = $pageSetup.RightMargin
-            $topMargin = $pageSetup.TopMargin
-            $bottomMargin = $pageSetup.BottomMargin
-            $usedAddress = $usedRange.Address()
-            $usedWidth = $usedRange.Width
-            $usedHeight = $usedRange.Height
-            $columnWidth = $usedRange.ColumnWidth
-            $rowHeight = $usedRange.RowHeight
+        try { $application = New-Object -ComObject KET.Application } catch { $code = 25; throw }
+        if ($application.Visible -or $application.Workbooks.Count -ne 0) { $code = 26 } else {
+            $owned = $true
+            $application.AutomationSecurity = 3
+            $application.EnableEvents = $false
+            $application.DisplayAlerts = $false
+            $document = $application.Workbooks.Open($source, 0, $true, [Type]::Missing, '', '', $true)
+            for ($sheetIndex = 1; $sheetIndex -le $document.Worksheets.Count; $sheetIndex++) {
+                $sheet = $document.Worksheets.Item($sheetIndex)
+                # Materialize WPS print and range geometry before exporting the copy.
+                # All accesses are read-only; preserve the workbook's layout settings.
+                $usedRange = $sheet.UsedRange
+                $sheetName = $sheet.Name
+                $sheetVisible = $sheet.Visible
+                $pageSetup = $sheet.PageSetup
+                # These driver-backed print probes are optional and may fail on a
+                # clean Windows install without a printer or print service.
+                try { $horizontalDpi = $pageSetup.PrintQuality(1) } catch { $horizontalDpi = $null }
+                try { $verticalDpi = $pageSetup.PrintQuality(2) } catch { $verticalDpi = $null }
+                $printArea = $pageSetup.PrintArea
+                $zoom = $pageSetup.Zoom
+                $fitWide = $pageSetup.FitToPagesWide
+                $fitTall = $pageSetup.FitToPagesTall
+                $paperSize = $pageSetup.PaperSize
+                $orientation = $pageSetup.Orientation
+                $leftMargin = $pageSetup.LeftMargin
+                $rightMargin = $pageSetup.RightMargin
+                $topMargin = $pageSetup.TopMargin
+                $bottomMargin = $pageSetup.BottomMargin
+                $usedAddress = $usedRange.Address()
+                $usedWidth = $usedRange.Width
+                $usedHeight = $usedRange.Height
+                $columnWidth = $usedRange.ColumnWidth
+                $rowHeight = $usedRange.RowHeight
+            }
+            $document.ExportAsFixedFormat(0, $pdf, 0, $true, $false)
         }
-        $document.ExportAsFixedFormat(0, $pdf, 0, $true, $false)
     } else {
-        try { $application = New-Object -ComObject KWPS.Application } catch { exit 25 }
-        if ($application.Visible -or $application.Documents.Count -ne 0) { exit 26 }
-        $owned = $true
-        $application.AutomationSecurity = 3
-        $application.DisplayAlerts = 0
-        $document = $application.Documents.Open($source, $false, ($Action -eq 'word-pdf'), $false, '', '', $false, '', '', 0)
-        if ($Action -eq 'word-pdf') {
-            # Use IDispatch explicitly. The PowerShell 5.1 binder can hang on Word's optional COM arguments.
-            $arguments = [object[]]@($pdf, 17, $false, 0, 0, 1, 1, 0, $true, $true, 0, $true, $true, $false)
-            [void]$document.GetType().InvokeMember('ExportAsFixedFormat', [Reflection.BindingFlags]::InvokeMethod, $null, $document, $arguments)
-        } else {
-            if ($Action -eq 'pages') { $code = Set-DocumentPages $document $settings }
-            if ($Action -eq 'contents' -and !$document.TablesOfContents.Count) { $code = 22 }
-            if ($code -eq 0) {
-                foreach ($toc in $document.TablesOfContents) { $toc.Update() }
-                $document.Repaginate()
-                foreach ($toc in $document.TablesOfContents) { $toc.UpdatePageNumbers() }
-                $document.Save()
+        try { $application = New-Object -ComObject KWPS.Application } catch { $code = 25; throw }
+        if ($application.Visible -or $application.Documents.Count -ne 0) { $code = 26 } else {
+            $owned = $true
+            $application.AutomationSecurity = 3
+            $application.DisplayAlerts = 0
+            $document = $application.Documents.Open($source, $false, ($Action -eq 'word-pdf'), $false, '', '', $false, '', '', 0)
+            if ($Action -eq 'word-pdf') {
+                # Use IDispatch explicitly. The PowerShell 5.1 binder can hang on Word's optional COM arguments.
+                $arguments = [object[]]@($pdf, 17, $false, 0, 0, 1, 1, 0, $true, $true, 0, $true, $true, $false)
+                [void]$document.GetType().InvokeMember('ExportAsFixedFormat', [Reflection.BindingFlags]::InvokeMethod, $null, $document, $arguments)
+            } else {
+                if ($Action -eq 'pages') { $code = Set-DocumentPages $document $settings }
+                if ($Action -eq 'contents' -and !$document.TablesOfContents.Count) { $code = 22 }
+                if ($code -eq 0) {
+                    foreach ($toc in $document.TablesOfContents) { $toc.Update() }
+                    $document.Repaginate()
+                    foreach ($toc in $document.TablesOfContents) { $toc.UpdatePageNumbers() }
+                    $document.Save()
+                }
             }
         }
     }
 } catch {
-    $code = 27
+    if ($code -eq 0) { $code = 27 }
+    if ($code -ne 26) { Write-AutomationFailure $_.Exception }
 } finally {
+    $cleanupException = $null
     try {
         if ($document) {
             if ($excel) { $document.Close($false) } else { $document.Close([ref]0) }
         }
     } catch [Runtime.InteropServices.COMException] {
-        if ($_.Exception.HResult -ne -2147023174) { throw }
-    } finally {
-        if ($owned) {
-            try { $application.Quit() } catch {
-                if ($_.Exception.GetBaseException().HResult -ne -2147023174) { throw }
-            }
-        }
-        if ($application) { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($application) }
+        if ($_.Exception.HResult -ne -2147023174) { $cleanupException = $_.Exception }
+    } catch { $cleanupException = $_.Exception }
+    if ($document) {
+        try { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($document) } catch { if ($null -eq $cleanupException) { $cleanupException = $_.Exception } }
     }
+    if ($owned) {
+        try { $application.Quit() } catch { if ($_.Exception.GetBaseException().HResult -ne -2147023174 -and $null -eq $cleanupException) { $cleanupException = $_.Exception } }
+    }
+    if ($application) { try { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($application) } catch { if ($null -eq $cleanupException) { $cleanupException = $_.Exception } } }
+    if ($code -eq 0 -and $null -ne $cleanupException) { $code = 27; Write-AutomationFailure $cleanupException }
 }
 exit $code

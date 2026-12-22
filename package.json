@@ -19,8 +19,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
+    "format": "prettier --write README.md index.html package.json tsconfig.json vitest.config.ts vite.config.ts docs portable public scripts src tests",
+    "format:check": "prettier --check README.md index.html package.json tsconfig.json vitest.config.ts vite.config.ts docs portable public scripts src tests",
     "check": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {

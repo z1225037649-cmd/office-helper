@@ -225,28 +225,41 @@ describe('explicit amount formats through financial XLSX stages', () => {
 
   it('keeps supported formats through explicit header mappings and ignores unrelated formats', () => {
     const sheet = XLSX.utils.aoa_to_sheet([
-      ['A', 'B', 'C', 'D'],
-      [12, 12, 12, 12],
+      ['A', 'B', 'C', 'D', 'E', 'F'],
+      [12, 12, 12, 12, -12, 12],
     ]);
     sheet.A2!.z = '0.00';
     sheet.B2!.z = '#,##0.00';
     sheet.C2!.z = '0.00%';
     sheet.D2!.z = '0.000';
+    sheet.E2!.z = '#,##0.00;(#,##0.00)';
+    sheet.F2!.z = '"¥"#,##0.00';
     const book = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(book, sheet, 'Data');
     const preview = readXlsxRange(
       XLSX.write(book, { type: 'array', bookType: 'xlsx' }),
       'source.xlsx',
       'Data',
-      'A1:D2',
+      'A1:F2',
     );
-    const mapped = mapXlsxRangeColumns(preview, ['任意甲', '任意乙', '比率', '指标']);
-    expect(mapped.numberFormats).toEqual([['0.00', '#,##0.00', undefined, undefined]]);
+    const mapped = mapXlsxRangeColumns(preview, [
+      '任意甲',
+      '任意乙',
+      '比率',
+      '指标',
+      '盈亏',
+      '人民币',
+    ]);
+    expect(mapped.numberFormats).toEqual([
+      ['0.00', '#,##0.00', undefined, undefined, '#,##0.00;(#,##0.00)', '"¥"#,##0.00'],
+    ]);
     const result = stored(exported(mapped).bytes);
     expect(XLSX.utils.format_cell(result.A2!)).toBe('12.00');
     expect(XLSX.utils.format_cell(result.B2!)).toBe('12.00');
     expect(XLSX.utils.format_cell(result.C2!)).toBe('12');
     expect(XLSX.utils.format_cell(result.D2!)).toBe('12');
+    expect(XLSX.utils.format_cell(result.E2!)).toBe('(12.00)');
+    expect(XLSX.utils.format_cell(result.F2!)).toBe('¥12.00');
     expect(() =>
       serializeSheetBatchXlsx(['Value'], [[12]], {
         numberFormats: [['0.000']] as unknown as SheetNumberFormats,

@@ -33,5 +33,21 @@ export default defineConfig({
     strictPort: true,
   },
   preview: { port: 4173, strictPort: true },
-  build: { target: 'es2022', copyPublicDir: false },
+  build: {
+    target: 'es2022',
+    copyPublicDir: false,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('/node_modules/react-dom/')) return 'react-dom';
+          if (
+            id.includes('/node_modules/pdf-lib/') ||
+            id.includes('/node_modules/@pdf-lib/') ||
+            id.includes('/node_modules/pako/')
+          )
+            return 'pdf-lib';
+        },
+      },
+    },
+  },
 });

@@ -188,6 +188,7 @@ export class LocalReader {
       throw new Error('本地文字识别失败，请运行环境自检，检查识别组件和语言包。', { cause });
     } finally {
       canvas.width = 0;
+      canvas.height = 0;
     }
   }
 
@@ -227,8 +228,15 @@ export class LocalReader {
             const canvas = document.createElement('canvas');
             canvas.width = Math.ceil(renderView.width);
             canvas.height = Math.ceil(renderView.height);
-            await page.render({ canvas, viewport: renderView }).promise;
-            read = await this.recognize(canvas, label);
+            try {
+              await page.render({ canvas, viewport: renderView }).promise;
+              read = await this.recognize(canvas, label);
+            } finally {
+              // recognize() only owns cleanup after it starts. A PDF.js render
+              // rejection leaves this full-resolution canvas with no owner.
+              canvas.width = 0;
+              canvas.height = 0;
+            }
           }
           chars += read.text.length;
           if (chars > 2_000_000) throw new Error('文字量过大，请缩小页码范围。');
@@ -239,7 +247,7 @@ export class LocalReader {
       }
     } catch (cause) {
       if (cause instanceof Error && /PasswordException|InvalidPDFException/u.test(cause.name))
-        throw new Error('PDF 已加密或文件损坏，请使用可直接打开的 PDF。');
+        throw new Error('PDF 已加密或文件损坏，请使用可直接打开的 PDF。', { cause });
       throw cause;
     } finally {
       await pdf.destroy();

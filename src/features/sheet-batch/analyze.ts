@@ -199,16 +199,20 @@ function crossSourcePairs<T extends string>(
   return { observed, locations: crossSourceLocations(columnName, groupsByType, count) };
 }
 
+function hasCrossSourceDateMix(columns: readonly SourceColumn[]): boolean {
+  // A local mixed-date finding already covers both categories for this output column.
+  return (
+    columns.length >= 2 &&
+    !columns.some((column) => column.dateRows.length && column.otherRows.length) &&
+    columns.some((column) => column.dateRows.length) &&
+    columns.some((column) => column.otherRows.length)
+  );
+}
+
 function crossSourceDateFinding(
   columnName: string,
   columns: readonly SourceColumn[],
-): NormalizationFinding | undefined {
-  // A local mixed-date finding already covers both categories for this output column.
-  if (
-    columns.length < 2 ||
-    columns.some((column) => column.dateRows.length && column.otherRows.length)
-  )
-    return;
+): NormalizationFinding {
   const dates: SourceGroup[] = [];
   const others: SourceGroup[] = [];
   let count = 0;
@@ -217,7 +221,6 @@ function crossSourceDateFinding(
     if (column.otherRows.length) others.push({ column, rows: column.otherRows });
     count += column.dateComparisonCount;
   }
-  if (!dates.length || !others.length) return;
   return {
     kind: 'mixed-date-like-values',
     suggestion: `不同来源的同一列同时包含日期和其他值。${DATE_SUGGESTION}`,
@@ -449,8 +452,8 @@ export function analyzeSheetNormalization(
         suggestion: `此输出列在不同来源之间存在类型混用。${MIXED_SUGGESTION}`,
         ...types.locations,
       }));
-    const dateFinding = crossSourceDateFinding(columnName, columns);
-    if (dateFinding) addFinding(() => dateFinding);
+    if (hasCrossSourceDateMix(columns))
+      addFinding(() => crossSourceDateFinding(columnName, columns));
     const blanks = crossSourcePairs(columnName, columns, (column) => column.blanks);
     if (blanks)
       addFinding(() => ({

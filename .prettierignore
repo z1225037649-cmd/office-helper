@@ -3,7 +3,9 @@ dist
 output
 .playwright-cli
 package-lock.json
-.local
+.local/
+**/.local/
+**/.local/**
 docs/acceptance-fixtures/s1-v1/native-r3-20261128-boundary/oracle.json
 
 # Historical acceptance builds have fixed manifest hashes and script SRI.

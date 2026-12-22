@@ -89,6 +89,22 @@ try {
   Assert-True (Run $dir 'Remove').ok 'repeat remove failed'
   Assert-True (@(Backups $dir|Where-Object {(FileBytes $_.FullName) -ceq $original}).Count -ge 1) 'later operations removed the original backup'
  }
+ Case 'publish backups have age and count limits while keeping the latest source copy' {
+  $dir=Scenario;SaveXml $dir ([xml]'<jsplugins><jspluginonline name="Other"/></jsplugins>')
+  $original=FileBytes (PublishPath $dir)
+  $backupDir=Join-Path $dir 'state/backups';[void][IO.Directory]::CreateDirectory($backupDir)
+  for($i=0;$i -lt 24;$i++) {
+   $path=Join-Path $backupDir ('publish-fixture-'+$i+'.xml')
+   [IO.File]::WriteAllText($path,'retention fixture')
+   $ageDays=if($i -eq 23){100}else{$i+1}
+   [IO.File]::SetLastWriteTimeUtc($path,[DateTime]::UtcNow.AddDays(-$ageDays))
+  }
+  Assert-True (Run $dir 'Prepare').ok 'prepare failed with older snapshots present'
+  $remaining=@(Backups $dir)
+  Assert-True ($remaining.Count -le 20) 'backup count exceeded the retention limit'
+  Assert-True (-not [IO.File]::Exists((Join-Path $backupDir 'publish-fixture-23.xml'))) 'backup older than 90 days was retained'
+  Assert-True (@($remaining|Where-Object {(FileBytes $_.FullName) -ceq $original}).Count -eq 1) 'latest configuration snapshot was not retained'
+ }
  Case 'unowned same-name entries are preserved' {
   $dir=Scenario;SaveXml $dir ([xml]'<jsplugins><jspluginonline name="OfficeHelperPortableWriter" url="other"/></jsplugins>')
   $before=[IO.File]::ReadAllText((PublishPath $dir));$result=Run $dir 'Prepare'

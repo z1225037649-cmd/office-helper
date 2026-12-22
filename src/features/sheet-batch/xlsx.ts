@@ -1,6 +1,11 @@
 import * as XLSX from '@e965/xlsx';
 import { validateSheetBatchXlsxOutputSize } from './limits';
-import type { SheetCellValue, SheetNumberFormat, SheetNumberFormats } from './types';
+import {
+  isSheetNumberFormat,
+  type SheetCellValue,
+  type SheetNumberFormat,
+  type SheetNumberFormats,
+} from './types';
 
 export interface XlsxWorksheetInfo {
   readonly name: string;
@@ -1238,8 +1243,8 @@ export function prepareSheetBatchXlsx(
       } else if (typeof value === 'number' && Number.isFinite(value)) {
         const format =
           rowIndex > 0 ? options?.numberFormats?.[rowIndex - 1]?.[columnIndex] : undefined;
-        if (format !== undefined && format !== '0.00' && format !== '#,##0.00')
-          throw new TypeError('XLSX 数值格式仅支持明确指定的两位小数。');
+        if (format !== undefined && !isSheetNumberFormat(format))
+          throw new TypeError('XLSX 数值格式仅支持明确列出的两位小数格式。');
         worksheet[address] = { t: 'n', v: value, ...(format ? { z: format } : {}) };
       } else {
         throw new TypeError(`第 ${rowIndex + 1} 行第 ${columnIndex + 1} 列含不支持的值。`);
@@ -1365,7 +1370,7 @@ export function readXlsxRange(
         c: range.start.column + columnIndex - 1,
       });
       const format = worksheet[address]?.z;
-      return format === '0.00' || format === '#,##0.00' ? format : undefined;
+      return isSheetNumberFormat(format) ? format : undefined;
     }),
   );
   return {

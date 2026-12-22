@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NativeOfficeUnavailableError } from '../services/native-office';
-import { previewWordAction, tools } from '../features/word-tools';
+import { checkWordFiles, previewWordAction, tools } from '../features/word-tools';
 import { WordTools } from './WordTools';
 
 vi.mock('../features/word-tools', () => ({
@@ -68,6 +68,7 @@ describe('本机 WPS 不可用时切换到内置文档工具', () => {
   afterEach(() => {
     act(() => root.unmount());
     vi.unstubAllGlobals();
+    vi.mocked(checkWordFiles).mockReset();
     vi.mocked(previewWordAction).mockReset();
   });
 
@@ -170,6 +171,26 @@ describe('本机 WPS 不可用时切换到内置文档工具', () => {
       'dynamic',
     );
     expect(document.body.textContent).toContain('动态目录已写入。');
+  });
+
+  it('内置目录回退的文件校验失败时保留原来的模式选项', async () => {
+    vi.mocked(previewWordAction).mockRejectedValueOnce(
+      new NativeOfficeUnavailableError('当前 WPS 无法提供自动处理功能。'),
+    );
+    await chooseOperation('contents');
+    selectValue('contentsMode', 'word');
+    await submit();
+
+    vi.mocked(checkWordFiles).mockImplementationOnce(() => {
+      throw new Error('文件校验失败。');
+    });
+    await act(async () => {
+      continueButton().click();
+      await vi.waitFor(() => expect(checkWordFiles).toHaveBeenCalledTimes(2));
+    });
+    expect(document.querySelector<HTMLSelectElement>('[name="contentsMode"]')?.value).toBe('word');
+    expect(document.body.textContent).toContain('文件校验失败。');
+    expect(previewWordAction).toHaveBeenCalledOnce();
   });
 
   it('实际分页失败后重新预览内置页码处理', async () => {

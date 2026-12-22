@@ -77,7 +77,7 @@ FIXED_FILES = {
     "app/helper.ico", "runtime/node.exe",
 } | {"app/" + name for name in SCRIPTS} | LICENSE_FILES
 QUICK_START_FILE = "快速上手.png"
-QUICK_START_SOURCE = ROOT / f"docs/office-helper-v{VERSION}-quick-start.png"
+QUICK_START_SOURCE = ROOT / "docs/office-helper-quick-start.png"
 if tuple(map(int, VERSION.split("."))) >= (0, 3, 2):
     FIXED_FILES.add(QUICK_START_FILE)
 

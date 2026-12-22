@@ -11,7 +11,7 @@ internal sealed class FakeServer : IServerProcess {
     public bool HasExited { get { return Exited; } }
     public void RequestStop() { Stops++; if (PipeFails) throw new IOException("closed stdin"); }
     public bool WaitForExit(int milliseconds) {
-        if (milliseconds != 5000) throw new Exception("unexpected shutdown deadline");
+        if (milliseconds != (Killed ? 5000 : 150000)) throw new Exception("unexpected shutdown deadline");
         Waits++;
         if ((!Killed && ExitOnWait) || (Killed && ExitAfterKill)) Exited = true;
         return Exited;
@@ -99,6 +99,11 @@ internal static class LauncherLifecycleTests {
                 Mode("success"); var process = new FakeServer { ExitOnWait = false, KillFails = true }; var window = Window(process); Set(window, "cleanupPending", true);
                 Fails(() => Clean(window), "SERVER_STOP_FAILED");
                 Check(Calls() == "" && (bool)Get(window, "cleanupPending") && Object.ReferenceEquals(Get(window, "server"), process), "live service failure still removed mount ownership");
+            });
+            Case("unconfirmed service stop takes priority over an earlier preparation error", () => {
+                var explain = typeof(HelperWindow).GetMethod("Explain", BindingFlags.Static | BindingFlags.NonPublic);
+                var message = (string)explain.Invoke(null, new object[] { "PORT_IN_USE\nSERVER_STOP_FAILED: pending" });
+                Check(message.Contains("本机服务尚未确认停止") && !message.Contains("端口正在使用"), "a preparation error hid the live service warning");
             });
             Console.WriteLine("PASS: " + passed + " launcher lifecycle cases; " + assertions + " assertions"); return 0;
         } catch (Exception error) { Console.Error.WriteLine(error); return 1; }

@@ -19,7 +19,10 @@ test(
       await rm(root, { recursive: true, force: true });
     });
     await mkdir(join(root, 'app'));
-    await copyFile('tests/portable/launcher-controller.fixture.ps1', join(root, 'app/controller.ps1'));
+    await copyFile(
+      'tests/portable/launcher-controller.fixture.ps1',
+      join(root, 'app/controller.ps1'),
+    );
     const executable = join(root, 'LifecycleTests.exe');
     const compiler = join(process.env.WINDIR, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe');
     await run(compiler, [
@@ -53,7 +56,7 @@ test(
       encoding: 'utf8',
     });
     assert.equal(stderr, '');
-    assert.match(stdout, /PASS: 9 launcher lifecycle cases/);
+    assert.match(stdout, /PASS: 10 launcher lifecycle cases/);
     t.diagnostic(stdout.trim().split(/\r?\n/).at(-1));
   },
 );

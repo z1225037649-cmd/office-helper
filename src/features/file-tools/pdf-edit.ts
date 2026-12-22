@@ -364,7 +364,13 @@ function textCanvas(widthPt: number, heightPt: number) {
   return { canvas, ctx };
 }
 
-async function pageNumberImage(pdf: PDFDocument, text: string, size: number) {
+interface OverlayImageBytes {
+  bytes: Uint8Array;
+  width: number;
+  height: number;
+}
+
+async function pageNumberPng(text: string, size: number): Promise<OverlayImageBytes> {
   const measured = textCanvas(1, 1);
   let width: number;
   try {
@@ -382,7 +388,7 @@ async function pageNumberImage(pdf: PDFDocument, text: string, size: number) {
     ctx.textAlign = 'center';
     ctx.fillText(text, width / 2, height / 2);
     return {
-      image: await pdf.embedPng(await (await canvasBlob(canvas)).arrayBuffer()),
+      bytes: new Uint8Array(await (await canvasBlob(canvas)).arrayBuffer()),
       width,
       height,
     };
@@ -391,8 +397,7 @@ async function pageNumberImage(pdf: PDFDocument, text: string, size: number) {
   }
 }
 
-async function watermarkImage(
-  pdf: PDFDocument,
+async function watermarkPng(
   width: number,
   height: number,
   options: NonNullable<PdfEditOptions['watermark']>,
@@ -413,7 +418,7 @@ async function watermarkImage(
         for (let col = -Math.ceil(extent / stepX); col <= Math.ceil(extent / stepX); col++)
           ctx.fillText(options.text, col * stepX, row * stepY);
     } else ctx.fillText(options.text, 0, 0);
-    return await pdf.embedPng(await (await canvasBlob(canvas)).arrayBuffer());
+    return new Uint8Array(await (await canvasBlob(canvas)).arrayBuffer());
   } finally {
     releaseCanvas(canvas);
   }
@@ -441,13 +446,12 @@ async function stampImage(pdf: PDFDocument, bytes: Uint8Array) {
 }
 
 interface CrossPageSlice {
-  image: PDFImage;
+  bytes: Uint8Array;
   widthRatio: number;
   aspectRatio: number;
 }
 
 async function crossPageStampSlices(
-  pdf: PDFDocument,
   bytes: Uint8Array,
   pages: readonly number[],
 ): Promise<Map<number, CrossPageSlice>> {
@@ -480,9 +484,8 @@ async function crossPageStampSlices(
         if (!ctx) throw new Error('当前窗口无法切分骑缝章图片。');
         ctx.drawImage(bitmap, startX, 0, sliceW, srcH, 0, 0, sliceW, srcH);
         const sliceBytes = new Uint8Array(await (await canvasBlob(canvas)).arrayBuffer());
-        const embedded = await stampImage(pdf, sliceBytes);
         result.set(pageNumber, {
-          image: embedded,
+          bytes: sliceBytes,
           widthRatio: sliceW / srcW,
           aspectRatio: srcH / srcW,
         });
@@ -494,6 +497,62 @@ async function crossPageStampSlices(
   } finally {
     bitmap.close();
   }
+}
+
+interface PreparedOverlays {
+  stampBytes?: Uint8Array;
+  crossSlices?: Map<number, CrossPageSlice>;
+  watermarks: Map<number, Uint8Array>;
+  pageNumbers: Map<number, OverlayImageBytes>;
+}
+
+async function prepareOverlays(
+  pdf: PDFDocument,
+  options: PdfEditOptions,
+  stampOrder: readonly number[],
+): Promise<PreparedOverlays> {
+  const watermarks = new Map<number, Uint8Array>();
+  const watermarkBytesBySize = new Map<string, Uint8Array>();
+  const pageNumbers = new Map<number, OverlayImageBytes>();
+  const pageNumberBytesByText = new Map<string, OverlayImageBytes>();
+  if (options.watermark || options.pageNumber) {
+    for (const [index, page] of pdf.getPages().entries()) {
+      const number = index + 1;
+      const { width, height } = page.getSize();
+      if (options.watermark) {
+        const key = width + ':' + height;
+        let bytes = watermarkBytesBySize.get(key);
+        if (!bytes) {
+          bytes = await watermarkPng(width, height, options.watermark);
+          watermarkBytesBySize.set(key, bytes);
+        }
+        watermarks.set(number, bytes);
+      }
+      if (options.pageNumber && !(number === 1 && options.pageNumber.skipFirstPage)) {
+        const text =
+          options.pageNumber.format === 'page-only'
+            ? '第 ' + number + ' 页'
+            : '第 ' + number + ' 页 / 共 ' + pdf.getPageCount() + ' 页';
+        const key = text + ':' + options.pageNumber.fontSizePt;
+        let rendered = pageNumberBytesByText.get(key);
+        if (!rendered) {
+          rendered = await pageNumberPng(text, options.pageNumber.fontSizePt);
+          pageNumberBytesByText.set(key, rendered);
+        }
+        pageNumbers.set(number, rendered);
+      }
+    }
+  }
+  const isCrossPage = options.stamp?.mode === 'crossPage';
+  return {
+    stampBytes: options.stamp && !isCrossPage ? options.stamp.pngBytes : undefined,
+    crossSlices:
+      options.stamp && isCrossPage
+        ? await crossPageStampSlices(options.stamp.pngBytes, stampOrder)
+        : undefined,
+    watermarks,
+    pageNumbers,
+  };
 }
 
 export async function editPdf(
@@ -514,7 +573,7 @@ export async function editPdf(
     ? redactionSharedPages(source.getPages(), redactedPages)
     : new Set<number>();
   const normalized = needsRaster ? await geometryDocument(source, options, progress) : undefined;
-  const target = await PDFDocument.create();
+  let target: PDFDocument | undefined = await PDFDocument.create();
   const renderedPdf = normalized ? await openPdfDocument(await normalized.save()) : undefined;
   let rasterBytes = 0;
   try {
@@ -543,8 +602,8 @@ export async function editPdf(
           const bytes = await (await canvasBlob(rendered.canvas)).arrayBuffer();
           rasterBytes += bytes.byteLength;
           if (rasterBytes > MAX_OUTPUT) throw new Error('页面图像超过 150 MB，请分批处理。');
-          const image = await target.embedPng(bytes);
-          const page = target.addPage([width, height]);
+          const image = await target!.embedPng(bytes);
+          const page = target!.addPage([width, height]);
           page.drawImage(image, { x: 0, y: 0, width, height });
         } finally {
           rendered.dispose();
@@ -553,12 +612,13 @@ export async function editPdf(
         // Shared resource dictionaries can retain unused forms from a redacted page.
         // Import only this page's drawing resources into mixed vector/raster output.
         const safe = needsRaster ? safeVectorResources(original) : undefined;
-        await addVectorPage(target, original, geometry, safe?.resources, safe?.contents);
+        await addVectorPage(target!, original, geometry, safe?.resources, safe?.contents);
       }
     }
     // Rasterize the safe edited base, then add the same clean PNG overlays to both
     // candidates. JPEG recompression must never blur stamp slices or their alpha.
-    const safeBase = options.compress ? await target.save() : undefined;
+    let safeBase = options.compress ? await target!.save() : undefined;
+    if (options.compress) target = undefined;
     const compressed = options.compress
       ? await compressPdf(safeBase!, options.compress, progress)
       : undefined;
@@ -567,8 +627,12 @@ export async function editPdf(
     // without painting its newly added stamps, page numbers or watermarks.
     const uncompressedPdf = safeBase
       ? await PDFDocument.load(safeBase, { updateMetadata: false })
-      : target;
-    await addDocumentOverlays(uncompressedPdf, options, stampPages, stampOrder);
+      : target!;
+    safeBase = undefined;
+    const overlays = await prepareOverlays(uncompressedPdf, options, stampOrder);
+    // Both candidates now have their own page graphs. Drop the temporary base
+    // byte array before producing either final serialized output.
+    await addDocumentOverlays(uncompressedPdf, options, stampPages, overlays);
     const uncompressed = await editedOutput(uncompressedPdf, file);
     if (!options.compress) return checkedOutput(uncompressed);
     if (!compressed)
@@ -576,7 +640,7 @@ export async function editPdf(
         ...uncompressed,
         compression: { applied: false, uncompressedSize: uncompressed.output.blob.size },
       });
-    await addDocumentOverlays(compressed, options, stampPages, stampOrder);
+    await addDocumentOverlays(compressed, options, stampPages, overlays);
     const candidate = await editedOutput(compressed, file);
     const applied = candidate.output.blob.size < uncompressed.output.blob.size;
     // Both choices contain every requested edit and permanent redaction. Never
@@ -598,55 +662,78 @@ async function addDocumentOverlays(
   pdf: PDFDocument,
   options: PdfEditOptions,
   stampPages: ReadonlySet<number>,
-  stampOrder: readonly number[],
+  overlays: PreparedOverlays,
 ) {
   const isCrossPage = options.stamp?.mode === 'crossPage';
   const stamp =
-    options.stamp && !isCrossPage ? await stampImage(pdf, options.stamp.pngBytes) : undefined;
-  const crossSlices =
-    options.stamp && isCrossPage
-      ? await crossPageStampSlices(pdf, options.stamp.pngBytes, stampOrder)
+    options.stamp && !isCrossPage && overlays.stampBytes
+      ? await stampImage(pdf, overlays.stampBytes)
       : undefined;
-  for (const [index, page] of pdf.getPages().entries())
+  const crossSlices = new Map<number, CrossPageImage>();
+  if (isCrossPage && overlays.crossSlices) {
+    for (const [pageNumber, slice] of overlays.crossSlices) {
+      crossSlices.set(pageNumber, { ...slice, image: await stampImage(pdf, slice.bytes) });
+    }
+  }
+  const watermarkImages = new Map<Uint8Array, PDFImage>();
+  const pageNumberImages = new Map<OverlayImageBytes, PDFImage>();
+  for (const [index, page] of pdf.getPages().entries()) {
+    const pageNumber = index + 1;
+    const watermarkBytes = overlays.watermarks.get(pageNumber);
+    let watermark: PDFImage | undefined;
+    if (watermarkBytes) {
+      watermark = watermarkImages.get(watermarkBytes);
+      if (!watermark) {
+        watermark = await pdf.embedPng(watermarkBytes);
+        watermarkImages.set(watermarkBytes, watermark);
+      }
+    }
+    const pageNumberBytes = overlays.pageNumbers.get(pageNumber);
+    let rendered: (OverlayImageBytes & { image: PDFImage }) | undefined;
+    if (pageNumberBytes) {
+      let image = pageNumberImages.get(pageNumberBytes);
+      if (!image) {
+        image = await pdf.embedPng(pageNumberBytes.bytes);
+        pageNumberImages.set(pageNumberBytes, image);
+      }
+      rendered = { ...pageNumberBytes, image };
+    }
     await addOverlays(
-      pdf,
       page,
-      index + 1,
-      pdf.getPageCount(),
       options,
       stampPages.has(index + 1) ? stamp : undefined,
       crossSlices?.get(index + 1),
+      watermark,
+      rendered,
     );
+  }
+}
+
+interface CrossPageImage extends CrossPageSlice {
+  image: PDFImage;
 }
 
 async function addOverlays(
-  pdf: PDFDocument,
   page: PDFPage,
-  n: number,
-  total: number,
   options: PdfEditOptions,
   stamp?: PDFImage,
-  crossSlice?: CrossPageSlice,
+  crossSlice?: CrossPageImage,
+  watermark?: PDFImage,
+  pageNumberImage?: OverlayImageBytes & { image: PDFImage },
 ) {
   const { width, height } = page.getSize();
-  if (options.watermark) {
-    const image = await watermarkImage(pdf, width, height, options.watermark);
-    page.drawImage(image, { x: 0, y: 0, width, height, opacity: options.watermark.opacity });
+  if (options.watermark && watermark) {
+    page.drawImage(watermark, { x: 0, y: 0, width, height, opacity: options.watermark.opacity });
   }
-  if (options.pageNumber && !(n === 1 && options.pageNumber.skipFirstPage)) {
-    const text =
-      options.pageNumber.format === 'page-only'
-        ? '第 ' + n + ' 页'
-        : '第 ' + n + ' 页 / 共 ' + total + ' 页';
-    const rendered = await pageNumberImage(pdf, text, options.pageNumber.fontSizePt);
-    page.drawImage(rendered.image, {
+  if (options.pageNumber && pageNumberImage) {
+    page.drawImage(pageNumberImage.image, {
       x:
         options.pageNumber.position === 'bottom-center'
-          ? (width - rendered.width) / 2
-          : width - rendered.width - 20,
+          ? (width - pageNumberImage.width) / 2
+          : width - pageNumberImage.width - 20,
       y: 16,
-      width: rendered.width,
-      height: rendered.height,
+      width: pageNumberImage.width,
+      height: pageNumberImage.height,
     });
   }
   if (crossSlice && options.stamp) {

@@ -167,14 +167,16 @@ export function WordTools({ busy, autoOpen = false }: { busy: boolean; autoOpen?
   }
   async function prepare(data: FormData, useBuiltinOfficeTools = false) {
     if (blocked) return;
-    if (useBuiltinOfficeTools && kind === 'contents') setContentsMode('dynamic');
-    if (useBuiltinOfficeTools && kind === 'pages') setUseWordPagination(false);
     invalidate();
     const current = ++generation.current;
     setWorking(true);
     try {
       const input: WordFile[] = [];
       checkWordFiles(kind, files);
+      // Keep the form as the user left it when file validation fails. The
+      // fallback mode becomes the visible choice only once it can run.
+      if (useBuiltinOfficeTools && kind === 'contents') setContentsMode('dynamic');
+      if (useBuiltinOfficeTools && kind === 'pages') setUseWordPagination(false);
       backupFiles(files);
       for (const file of files) {
         const bytes = new Uint8Array(await file.arrayBuffer());

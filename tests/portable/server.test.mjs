@@ -4,6 +4,7 @@ import http from 'node:http';
 import { copyFile, mkdtemp, mkdir, writeFile, rm, symlink } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { Readable } from 'node:stream';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import JSZip from 'jszip';
@@ -110,6 +111,162 @@ test(
     assert.match(await response.text(), /助手内置的 DOCX\/PDF 工具/u);
   },
 );
+
+test('local Office rejects excess request bytes without retaining them', async () => {
+  const origin = 'http://127.0.0.1:18765';
+  let sent = false;
+  const request = new Readable({
+    read() {
+      if (sent) return;
+      sent = true;
+      this.push(Buffer.alloc(4096));
+    },
+  });
+  Object.assign(request, {
+    url: '/local-office/contents',
+    method: 'POST',
+    headers: {
+      host: '127.0.0.1:18765',
+      origin,
+      'x-office-helper': 'local-file',
+      'content-type': 'application/octet-stream',
+      'content-length': '5',
+    },
+    socket: { encrypted: false },
+  });
+  const response = {
+    status: 0,
+    setHeader() {},
+    writeHead(status) {
+      this.status = status;
+      return this;
+    },
+    end() {
+      return this;
+    },
+  };
+
+  try {
+    await localOffice(request, response, async () => {
+      assert.fail('oversized input must be rejected before Office is started');
+    });
+    assert.equal(response.status, 413);
+  } finally {
+    request.destroy();
+  }
+});
+
+test('portable server drains an active local Office request before shutdown resolves', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'office-helper-drain-'));
+  await writeFile(join(root, 'index.html'), '<h1>Helper</h1>');
+  const probe = http.createServer();
+  await new Promise((ok) => probe.listen(0, '127.0.0.1', ok));
+  const port = probe.address().port;
+  await new Promise((ok) => probe.close(ok));
+
+  let releaseRequest;
+  const heldRequest = new Promise((ok) => {
+    releaseRequest = ok;
+  });
+  let startRequest;
+  const requestStarted = new Promise((ok) => {
+    startRequest = ok;
+  });
+  const stop = await startServers(
+    { siteDirectory: root, httpPort: port },
+    async (_request, response) => {
+      startRequest();
+      await heldRequest;
+      response.end('Office result');
+    },
+  );
+  let shutdownFinished = false;
+  const responsePromise = fetch(`http://127.0.0.1:${port}/local-office/word-pdf`);
+  try {
+    await requestStarted;
+    const shutdown = stop().then(() => {
+      shutdownFinished = true;
+    });
+    await new Promise((ok) => setImmediate(ok));
+    assert.equal(shutdownFinished, false);
+    releaseRequest();
+    const response = await responsePromise;
+    assert.equal(await response.text(), 'Office result');
+    await shutdown;
+    assert.equal(shutdownFinished, true);
+  } finally {
+    releaseRequest();
+    await stop();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('portable shutdown waits for Office cleanup after the client disconnects', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'office-helper-disconnect-'));
+  await writeFile(join(root, 'index.html'), '<h1>Helper</h1>');
+  const probe = http.createServer();
+  await new Promise((ok) => probe.listen(0, '127.0.0.1', ok));
+  const port = probe.address().port;
+  await new Promise((ok) => probe.close(ok));
+
+  let releaseOffice;
+  const heldOffice = new Promise((ok) => {
+    releaseOffice = ok;
+  });
+  let startOffice;
+  const officeStarted = new Promise((ok) => {
+    startOffice = ok;
+  });
+  let closeServerSocket;
+  const serverSocketClosed = new Promise((ok) => {
+    closeServerSocket = ok;
+  });
+  const runOffice = async () => {
+    startOffice();
+    await heldOffice;
+    return Buffer.from('%PDF-test');
+  };
+  const stop = await startServers({ siteDirectory: root, httpPort: port }, (request, response) => {
+    request.socket.once('close', closeServerSocket);
+    return localOffice(request, response, runOffice);
+  });
+  let shutdownFinished = false;
+  const archive = await new JSZip()
+    .file('notes.txt', 'report')
+    .generateAsync({ type: 'nodebuffer' });
+  const client = http.request({
+    hostname: '127.0.0.1',
+    port,
+    path: '/local-office/word-pdf',
+    method: 'POST',
+    headers: {
+      origin: `http://127.0.0.1:${port}`,
+      'x-office-helper': 'local-file',
+      'content-type': 'application/octet-stream',
+      'content-length': archive.length,
+    },
+  });
+  client.on('error', () => {});
+  client.end(archive);
+  try {
+    await officeStarted;
+    client.destroy();
+    await serverSocketClosed;
+    const shutdown = stop().then(() => {
+      shutdownFinished = true;
+    });
+    await new Promise((ok) => setImmediate(ok));
+    assert.equal(shutdownFinished, false);
+    releaseOffice();
+    await shutdown;
+    assert.equal(shutdownFinished, true);
+  } finally {
+    releaseOffice();
+    client.destroy();
+    await stop();
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 test('portable server serves built assets only and rejects hostile requests', async () => {
   const root = await mkdtemp(join(tmpdir(), 'office-helper-server-'));

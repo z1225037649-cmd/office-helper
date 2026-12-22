@@ -26,6 +26,7 @@ describe('App', () => {
     const values = new Map<string, string>();
     vi.stubGlobal('window', window);
     vi.stubGlobal('document', window.document);
+    const focus = vi.spyOn(window.HTMLElement.prototype, 'focus');
     vi.stubGlobal('localStorage', {
       getItem: (key: string) => values.get(key) ?? null,
       setItem: (key: string, value: string) => values.set(key, value),
@@ -65,6 +66,7 @@ describe('App', () => {
         const details = document.querySelector<HTMLDetailsElement>(tool.selector);
         expect(details, `${tool.button} mounts after its own click`).toBeTruthy();
         expect(details!.open, `${tool.button} opens after its own click`).toBe(true);
+        expect(focus.mock.contexts.at(-1) === details!.querySelector('summary')).toBe(true);
         for (const unopened of tools.slice(index + 1))
           expect(
             document.querySelector(unopened.selector),
@@ -73,6 +75,7 @@ describe('App', () => {
       }
     } finally {
       await act(async () => root.unmount());
+      focus.mockRestore();
       vi.unstubAllGlobals();
     }
   });

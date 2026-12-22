@@ -3,7 +3,7 @@ import { readFile, realpath, stat } from 'node:fs/promises';
 import { resolve, sep, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isPortableSitePath } from './site-policy.mjs';
-import { localOffice } from './local-office.mjs';
+import { localOffice, waitForLocalOfficeIdle } from './local-office.mjs';
 
 const mime = {
   '.html': 'text/html; charset=utf-8',
@@ -20,7 +20,7 @@ const mime = {
   '.gz': 'application/gzip',
 };
 
-export function createStaticHandler(root) {
+export function createStaticHandler(root, handleLocalOffice = localOffice) {
   const base = resolve(root);
   return async (request, response) => {
     response.setHeader('X-Content-Type-Options', 'nosniff');
@@ -33,7 +33,7 @@ export function createStaticHandler(root) {
       response.writeHead(403).end();
       return;
     }
-    if (request.url?.startsWith('/local-office/')) return localOffice(request, response);
+    if (request.url?.startsWith('/local-office/')) return handleLocalOffice(request, response);
     if (!['GET', 'HEAD'].includes(request.method)) {
       response.writeHead(405).end();
       return;
@@ -80,15 +80,18 @@ export function createStaticHandler(root) {
   };
 }
 
-export async function startServers(config) {
+export async function startServers(config, handleLocalOffice = localOffice) {
   const servers = [];
-  const handler = createStaticHandler(config.siteDirectory);
+  const handler = createStaticHandler(config.siteDirectory, handleLocalOffice);
   async function listen(server, port, host) {
-    servers.push(server);
+    // Office requests can carry a 100 MB body. Bound incomplete uploads so launcher shutdown
+    // cannot be held for several minutes by a client that stops sending before Office starts.
+    server.requestTimeout = 30_000;
     await new Promise((ok, fail) => {
       server.once('error', fail);
       server.listen(port, host, () => {
         server.removeListener('error', fail);
+        servers.push(server);
         ok();
       });
     });
@@ -98,21 +101,30 @@ export async function startServers(config) {
     await listen(http.createServer(handler), config.httpPort, '127.0.0.1');
   } catch (error) {
     for (const server of servers) {
-      server.closeAllConnections();
-      server.close();
+      await new Promise((done) => server.close(() => done()));
     }
     throw error;
   }
+  let stopPromise;
   return async () => {
-    await Promise.all(
+    if (stopPromise) return stopPromise;
+    // Closing the listener first rejects new connections. Let existing requests finish: the
+    // local Office route owns a temporary folder and a PowerShell/COM operation, so killing
+    // its socket before its handler reaches `finally` can strand that work. Each Office child
+    // already has a 120-second timeout; after its response the server can drain naturally.
+    stopPromise = Promise.all(
       servers.map(
         (server) =>
           new Promise((done) => {
-            server.closeAllConnections();
+            if (!server.listening) return done();
             server.close(() => done());
           }),
       ),
     );
+    await stopPromise;
+    // A client can disconnect while WPS is still working. In that case Node considers its
+    // socket closed before the route promise has reached its temp-folder cleanup.
+    await waitForLocalOfficeIdle();
   };
 }
 

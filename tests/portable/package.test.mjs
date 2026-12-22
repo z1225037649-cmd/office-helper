@@ -214,9 +214,23 @@ test('package, lockfile and portable instructions agree on the release version',
     await readFile(new URL('../../package-lock.json', import.meta.url), 'utf8'),
   );
   const guide = await readFile(new URL('../../portable/使用说明.txt', import.meta.url), 'utf8');
-  assert.equal(pkg.version, '0.3.2');
+  assert.match(pkg.version, /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/u);
   assert.match(guide, /快速上手\.png/u);
   assert.ok(guide.split(/\r?\n/u)[0].includes(`便携版 ${pkg.version} · WPS 专用版`));
   assert.equal(lock.version, pkg.version);
   assert.equal(lock.packages[''].version, pkg.version);
+});
+
+test('portable build and release verification use the shared quick-start asset', async () => {
+  const script = await readFile(
+    new URL('../../scripts/build-portable.mjs', import.meta.url),
+    'utf8',
+  );
+  const verifier = await readFile(new URL('./verify-release.py', import.meta.url), 'utf8');
+  assert.match(script, /office-helper-quick-start\.png/u);
+  assert.match(verifier, /office-helper-quick-start\.png/u);
+  assert.doesNotMatch(
+    script + verifier,
+    /office-helper-v\$?\{?VERSION|office-helper-v.*pkg\.version/su,
+  );
 });

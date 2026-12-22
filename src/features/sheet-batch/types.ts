@@ -1,8 +1,18 @@
 /** Primitive values accepted from a table reader. A missing cell is represented as undefined. */
 export type SheetCellValue = string | number | boolean | Date | null | undefined;
 
-/** The only imported numeric display formats retained by scalar table tools. */
-export type SheetNumberFormat = '0.00' | '#,##0.00';
+/** The numeric display formats retained by scalar table tools. */
+export const supportedSheetNumberFormats = [
+  '0.00',
+  '#,##0.00',
+  '#,##0.00;(#,##0.00)',
+  '"¥"#,##0.00',
+] as const;
+export type SheetNumberFormat = (typeof supportedSheetNumberFormats)[number];
+
+export function isSheetNumberFormat(value: unknown): value is SheetNumberFormat {
+  return (supportedSheetNumberFormats as readonly unknown[]).includes(value);
+}
 /** Data rows only, aligned by row/column index; never changes the underlying value. */
 export type SheetNumberFormats = readonly (readonly (SheetNumberFormat | undefined)[])[];
 

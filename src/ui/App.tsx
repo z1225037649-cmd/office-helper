@@ -1,4 +1,16 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Component,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from 'react';
 import {
   ArrowRight,
   Check,
@@ -52,15 +64,95 @@ import {
   recordBidBoundaryBusiness,
 } from '../dev/bid-boundary';
 
-const WordTools = lazy(async () => ({ default: (await import('./WordTools')).WordTools }));
-const BidTools = lazy(async () => ({ default: (await import('./BidTools')).BidTools }));
-const FileTools = lazy(async () => ({ default: (await import('./FileTools')).FileTools }));
-const SheetBatchTool = lazy(async () => ({
+type PanelLoader<P extends object> = () => Promise<{ default: ComponentType<P> }>;
+
+class PanelErrorBoundary extends Component<
+  { children: ReactNode; onRetry: () => void },
+  { error?: Error }
+> {
+  state: { error?: Error } = {};
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div role="alert" className="support-panel-error">
+          <p>工具暂时无法加载。此页中的其他内容和结果仍然可用。</p>
+          <button className="secondary-button" onClick={this.props.onRetry}>
+            重新打开此工具
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function FocusPanel({ selector }: { selector: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const wrapper = ref.current?.parentElement;
+    const target = wrapper?.querySelector<HTMLElement>(selector);
+    if (target) {
+      if (!target.matches('summary, button, input, select, textarea, a[href]'))
+        target.tabIndex = -1;
+      target.focus();
+    }
+  }, [selector]);
+  return <span ref={ref} aria-hidden="true" hidden />;
+}
+
+function RetryablePanel<P extends object>({
+  load,
+  panelProps,
+  loadingLabel,
+  focusSelector,
+}: {
+  load: PanelLoader<P>;
+  panelProps: P;
+  loadingLabel: string;
+  focusSelector: string;
+}) {
+  const [attempt, setAttempt] = useState(0);
+  const Panel = useMemo(() => lazy(load), [load, attempt]);
+  return (
+    <PanelErrorBoundary key={attempt} onRetry={() => setAttempt((value) => value + 1)}>
+      <Suspense fallback={<p>{loadingLabel}</p>}>
+        <Panel {...panelProps} />
+        <FocusPanel selector={focusSelector} />
+      </Suspense>
+    </PanelErrorBoundary>
+  );
+}
+
+const importWordTools: PanelLoader<{ busy: boolean; autoOpen: boolean }> = async () => ({
+  default: (await import('./WordTools')).WordTools,
+});
+const importBidTools: PanelLoader<{ busy: boolean; autoOpen: boolean }> = async () => ({
+  default: (await import('./BidTools')).BidTools,
+});
+const importFileTools: PanelLoader<{ busy: boolean }> = async () => ({
+  default: (await import('./FileTools')).FileTools,
+});
+const importSheetBatchTool: PanelLoader<{
+  busy: boolean;
+  onClose: () => void;
+  workflow?: string;
+}> = async () => ({
   default: (await import('./SheetBatchTool')).SheetBatchTool,
-}));
-const DocumentTemplateTool = lazy(async () => ({
+});
+const importDocumentTemplateTool: PanelLoader<{
+  busy: boolean;
+  onBusyChange: (busy: boolean) => void;
+  fontHost?: 'Word' | 'WPS 文字';
+  checkFonts?: HostAdapter['checkTemplateFonts'];
+  autoOpen: boolean;
+}> = async () => ({
   default: (await import('./DocumentTemplateTool')).DocumentTemplateTool,
-}));
+});
 
 function DocumentPanels({
   busy,
@@ -83,33 +175,42 @@ function DocumentPanels({
         导入文档，统一排版、核对标书、检查交标残留，另存处理后的副本。
       </p>
       {loadWordTools ? (
-        <Suspense fallback={<p>正在加载文档工具…</p>}>
-          <WordTools busy={busy} autoOpen />
-        </Suspense>
+        <RetryablePanel
+          load={importWordTools}
+          panelProps={{ busy, autoOpen: true }}
+          loadingLabel="正在加载文档工具…"
+          focusSelector=".word-tools > summary"
+        />
       ) : (
         <button className="secondary-button" disabled={busy} onClick={() => setLoadWordTools(true)}>
           Word 文档工具
         </button>
       )}
       {loadBidTools ? (
-        <Suspense fallback={<p>正在加载标书工具…</p>}>
-          <BidTools busy={busy} autoOpen />
-        </Suspense>
+        <RetryablePanel
+          load={importBidTools}
+          panelProps={{ busy, autoOpen: true }}
+          loadingLabel="正在加载标书工具…"
+          focusSelector=".bid-tools.feature-form > summary"
+        />
       ) : (
         <button className="secondary-button" disabled={busy} onClick={() => setLoadBidTools(true)}>
           标书核对与响应表
         </button>
       )}
       {loadDocumentTemplateTool ? (
-        <Suspense fallback={<p>正在加载模板工具…</p>}>
-          <DocumentTemplateTool
-            busy={busy}
-            onBusyChange={setBusy}
-            fontHost={fontHost}
-            checkFonts={checkFonts}
-            autoOpen
-          />
-        </Suspense>
+        <RetryablePanel
+          load={importDocumentTemplateTool}
+          panelProps={{
+            busy,
+            onBusyChange: setBusy,
+            fontHost,
+            checkFonts,
+            autoOpen: true,
+          }}
+          loadingLabel="正在加载模板工具…"
+          focusSelector=".document-template-tool > summary"
+        />
       ) : (
         <button
           className="secondary-button"
@@ -134,9 +235,12 @@ function LocalFilePanel({ busy }: { busy: boolean }) {
     >
       <summary>PDF、图片识别与文件处理</summary>
       {loadFiles && (
-        <Suspense fallback={<p>正在加载本机文件工具…</p>}>
-          <FileTools busy={busy} />
-        </Suspense>
+        <RetryablePanel
+          load={importFileTools}
+          panelProps={{ busy }}
+          loadingLabel="正在加载本机文件工具…"
+          focusSelector=":scope > summary"
+        />
       )}
     </details>
   );
@@ -175,9 +279,12 @@ export function LocalFilesApp({ reconnect }: { reconnect?: () => void }) {
                 导入流水、报销表和电子发票，预览清洗、分类与对账结果。
               </p>
               {batch ? (
-                <Suspense fallback={<p>正在加载表格工具…</p>}>
-                  <SheetBatchTool busy={busy} onClose={() => setBatch(false)} />
-                </Suspense>
+                <RetryablePanel
+                  load={importSheetBatchTool}
+                  panelProps={{ busy, onClose: () => setBatch(false) }}
+                  loadingLabel="正在加载表格工具…"
+                  focusSelector=".sheet-batch-heading h2"
+                />
               ) : (
                 <button
                   className="secondary-button sheet-tool-entry"
@@ -1166,13 +1273,16 @@ export function App({
               )}
               {batchToolOpen && (
                 <div ref={batchRef}>
-                  <Suspense fallback={<p>正在加载表格工具…</p>}>
-                    <SheetBatchTool
-                      busy={busy}
-                      workflow={batchRequest}
-                      onClose={() => setBatchToolOpen(false)}
-                    />
-                  </Suspense>
+                  <RetryablePanel
+                    load={importSheetBatchTool}
+                    panelProps={{
+                      busy,
+                      workflow: batchRequest,
+                      onClose: () => setBatchToolOpen(false),
+                    }}
+                    loadingLabel="正在加载表格工具…"
+                    focusSelector=".sheet-batch-heading h2"
+                  />
                 </div>
               )}
             </section>

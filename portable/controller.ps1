@@ -99,7 +99,8 @@ function Get-WpsNamedEntries($Document,[string]$Name) {
 function Assert-WpsOwnership($Owned,$Document) {
   foreach ($name in $wpsNames) {
     $entries = @(Get-WpsNamedEntries $Document $name)
-    $records = @($Owned.wps.entries | Where-Object { $_.name -ceq $name })
+    $ownedEntries = if ($null -ne $Owned -and $null -ne $Owned.wps) { @($Owned.wps.entries) } else { @() }
+    $records = @($ownedEntries | Where-Object { $_.name -ceq $name })
     if ($entries.Count -gt 0 -and ($records.Count -ne 1 -or $entries.Count -ne 1 -or $entries[0].OuterXml -cne $records[0].xml)) { throw ('OWNERSHIP_CONFLICT: WPS entry is not owned or has changed: ' + $name) }
   }
 }
@@ -124,6 +125,19 @@ function Save-WpsDocument($Document,$Source) {
       [IO.File]::Copy($previous,$archive,$true)
       [IO.File]::Delete($previous)
     } else { [IO.File]::Move($temp,$wpsPublishPath) }
+    # Keep local recovery copies useful while bounding persistent state. Retain
+    # at most 20 recent snapshots and discard copies older than 90 days.
+    try {
+      $cutoff = [DateTime]::UtcNow.AddDays(-90)
+      $archives = @(Get-ChildItem -LiteralPath $backup -Filter 'publish-*.xml' -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTimeUtc -Descending)
+      foreach ($item in $archives) {
+        if ($item.LastWriteTimeUtc -lt $cutoff) { Remove-Item -LiteralPath $item.FullName -Force }
+      }
+      $recent = @($archives | Where-Object { $_.LastWriteTimeUtc -ge $cutoff })
+      if ($recent.Count -gt 20) {
+        foreach ($item in $recent[20..($recent.Count - 1)]) { Remove-Item -LiteralPath $item.FullName -Force }
+      }
+    } catch { }
   } finally {
     if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) }
   }
@@ -155,7 +169,7 @@ function Remove-Wps($Owned) {
   if ($changed) { Save-WpsDocument $xml $source } else { Assert-WpsSourceUnchanged $source }
   if ($null -ne $Owned -and $null -ne $Owned.wps) {
     $updated = ($Owned | ConvertTo-Json -Depth 8) | ConvertFrom-Json
-    if ($remaining.Count) { $updated.wps.entries = $remaining } else { $updated.wps = $null }
+    if ($remaining.Count) { $updated.wps.entries = @($remaining) } else { $updated.wps = $null }
     Write-Json $ownershipPath $updated
     $Owned.wps = $updated.wps
   }

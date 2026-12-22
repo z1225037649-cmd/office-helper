@@ -11,6 +11,11 @@ const actions = new Set(['word-pdf', 'excel-pdf', 'contents', 'pages', 'reveal']
 const maxFile = 100 * 1024 * 1024;
 const docx = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 let processing = false;
+const activeOperations = new Set();
+
+export function waitForLocalOfficeIdle() {
+  return Promise.all(activeOperations);
+}
 
 function validPageSettings(options) {
   const validNumber = (n) => Number.isInteger(n) && n > 0 && n <= 32767;
@@ -35,6 +40,60 @@ function validDownload(item) {
     item.size >= 0 &&
     item.size <= 150 * 1024 * 1024
   );
+}
+
+// Stop retaining request bytes as soon as the declared length is exceeded. Detach our
+// collector and drain the rest of that request without keeping it in memory so the server
+// can return a clear 413 response without leaving an unread body on the connection.
+function readRequestBody(request, size) {
+  return new Promise((resolve, reject) => {
+    const parts = [];
+    let received = 0;
+    let tooLarge = false;
+    let settled = false;
+    const cleanup = () => {
+      request.off('data', onData);
+      request.off('end', onEnd);
+      request.off('error', onError);
+      request.off('aborted', onAborted);
+      request.off('close', onClose);
+    };
+    const onData = (part) => {
+      if (tooLarge) return;
+      received += part.length;
+      if (received > size) {
+        tooLarge = true;
+        parts.length = 0;
+        request.resume();
+        settled = true;
+        resolve({ tooLarge: true });
+        return;
+      }
+      parts.push(part);
+    };
+    const onEnd = () => {
+      cleanup();
+      if (!settled)
+        resolve(received === size ? { body: Buffer.concat(parts) } : { incomplete: true });
+    };
+    const onError = (error) => {
+      cleanup();
+      if (!settled) reject(error);
+    };
+    const onAborted = () => {
+      cleanup();
+      if (!settled) resolve({ incomplete: true });
+    };
+    const onClose = () => {
+      cleanup();
+      if (!settled) resolve({ incomplete: true });
+    };
+    request.on('data', onData);
+    request.once('end', onEnd);
+    request.once('error', onError);
+    request.once('aborted', onAborted);
+    request.once('close', onClose);
+  });
 }
 
 async function processOffice(action, body, settings) {
@@ -99,8 +158,10 @@ export async function localOffice(request, response, runOffice = processOffice) 
   response.setHeader('Cache-Control', 'no-store');
   response.setHeader('X-Content-Type-Options', 'nosniff');
   response.setHeader('X-Office-Helper', 'local-file');
-  const fail = (code, message) =>
-    response.writeHead(code, { 'Content-Type': 'text/plain; charset=utf-8' }).end(message);
+  const fail = (code, message) => {
+    if (!request.readableEnded) request.resume();
+    return response.writeHead(code, { 'Content-Type': 'text/plain; charset=utf-8' }).end(message);
+  };
   if (!actions.has(action)) return fail(404, '没有这个本机操作。');
   if (request.method !== 'POST') return fail(405, '需要提交文件。');
   if (
@@ -115,11 +176,16 @@ export async function localOffice(request, response, runOffice = processOffice) 
     return fail(413, '请检查文件大小，单份文档最大 100 MB。');
   if (processing) return fail(409, '本机正在处理另一份文件，请稍后重试。');
   processing = true;
+  let completeOperation;
+  const activeOperation = new Promise((resolve) => {
+    completeOperation = resolve;
+  });
+  activeOperations.add(activeOperation);
   try {
-    const parts = [];
-    for await (const part of request) parts.push(part);
-    const body = Buffer.concat(parts);
-    if (body.length !== size) return fail(400, '文件未完整收到，请重试。');
+    const received = await readRequestBody(request, size);
+    if (received.tooLarge) return fail(413, '请检查文件大小，单份文档最大 100 MB。');
+    if (received.incomplete) return fail(400, '文件未完整收到，请重试。');
+    const { body } = received;
     let settings;
     if (action === 'reveal') {
       settings = JSON.parse(body.toString('utf8'));
@@ -132,7 +198,8 @@ export async function localOffice(request, response, runOffice = processOffice) 
         if (!validPageSettings(settings)) return fail(400, '请核对页眉、页脚和页码设置。');
       }
     }
-    if (process.platform !== 'win32') return fail(503, '此功能需要 Windows 桌面环境。');
+    if (process.platform !== 'win32' && runOffice === processOffice)
+      return fail(503, '此功能需要 Windows 桌面环境。');
     const bytes = await runOffice(action, body, settings);
     if (!bytes) return response.writeHead(204).end();
     response.setHeader('Content-Type', action.endsWith('-pdf') ? 'application/pdf' : docx);
@@ -172,5 +239,7 @@ export async function localOffice(request, response, runOffice = processOffice) 
     );
   } finally {
     processing = false;
+    activeOperations.delete(activeOperation);
+    completeOperation();
   }
 }
