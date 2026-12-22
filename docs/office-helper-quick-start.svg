@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1600" viewBox="0 0 1080 1600" role="img" aria-labelledby="title desc">
-  <title id="title">办公小帮手 0.3.2 快速上手</title>
+  <title id="title">办公小帮手 WPS 便携版快速上手</title>
   <desc id="desc">Windows WPS 便携版，从解压、启动、打开侧栏到安全退出的六步图文说明。</desc>
   <defs>
     <linearGradient id="header" x1="0" y1="0" x2="1" y2="1">
@@ -24,7 +24,7 @@
   <circle cx="934" cy="187" r="92" fill="#58d0bd" opacity=".08" />
   <rect x="64" y="42" width="204" height="38" rx="19" fill="#ffffff" opacity=".12" />
   <text x="166" y="68" fill="#d9f7f1" font-size="17" font-weight="700" text-anchor="middle" letter-spacing="1">WPS 便携版</text>
-  <text x="64" y="137" fill="#ffffff" font-size="54" font-weight="750">办公小帮手 0.3.2</text>
+  <text x="64" y="137" fill="#ffffff" font-size="54" font-weight="750">办公小帮手</text>
   <text x="66" y="180" fill="#c7d7e8" font-size="24">Windows · 六步快速上手</text>
   <g transform="translate(906 70)">
     <rect x="0" y="0" width="104" height="88" rx="20" fill="#ffffff" opacity=".13" />
@@ -37,7 +37,7 @@
   <rect x="54" y="245" width="8" height="160" rx="4" fill="#16877c" />
   <circle cx="124" cy="325" r="39" fill="#16877c" /><text class="step" x="124" y="325">1</text>
   <text class="head" x="190" y="293">先完整解压</text>
-  <text class="body" x="190" y="332">OfficeHelper-0.3.2-win-x64.zip</text>
+  <text class="body" x="190" y="332">找到下载的便携版 ZIP 压缩包。</text>
   <text class="body" x="190" y="365">解压到普通文件夹；不要在 ZIP 内运行。</text>
   <g transform="translate(884 274)">
     <path d="M8 24h38l10 10h52v65H8z" fill="#e2f5ef" stroke="#16877c" stroke-width="4" stroke-linejoin="round" />
@@ -122,5 +122,5 @@
   <text x="96" y="1468" fill="#fff" font-size="25" font-weight="700" text-anchor="middle">!</text>
   <text x="128" y="1458" fill="#593d12" font-size="21" font-weight="700">WPS COM 不可用时</text>
   <text x="128" y="1490" fill="#694c1d" font-size="19">本机文件工具仍可用；内置转换可能重排，请核对生成结果。</text>
-  <text x="54" y="1570" fill="#728197" font-size="16" text-anchor="start">OfficeHelper 0.3.2 · WPS 便携版快速上手</text>
+  <text x="54" y="1570" fill="#728197" font-size="16" text-anchor="start">OfficeHelper · WPS 便携版快速上手</text>
 </svg>
