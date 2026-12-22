@@ -73,24 +73,52 @@ function DocumentPanels({
   busy: boolean;
   setBusy: (busy: boolean) => void;
 }) {
+  const [loadWordTools, setLoadWordTools] = useState(false);
+  const [loadBidTools, setLoadBidTools] = useState(false);
+  const [loadDocumentTemplateTool, setLoadDocumentTemplateTool] = useState(false);
   return (
     <section className="scenario-group" aria-label="标书与 Word 工具">
       <h2>标书与 Word 工具</h2>
       <p className="scenario-description">
         导入文档，统一排版、核对标书、检查交标残留，另存处理后的副本。
       </p>
-      <Suspense fallback={<p>正在加载文档工具…</p>}>
-        <WordTools busy={busy} />
-        <BidTools busy={busy} />
-      </Suspense>
-      <Suspense fallback={<p>正在加载模板工具…</p>}>
-        <DocumentTemplateTool
-          busy={busy}
-          onBusyChange={setBusy}
-          fontHost={fontHost}
-          checkFonts={checkFonts}
-        />
-      </Suspense>
+      {loadWordTools ? (
+        <Suspense fallback={<p>正在加载文档工具…</p>}>
+          <WordTools busy={busy} autoOpen />
+        </Suspense>
+      ) : (
+        <button className="secondary-button" disabled={busy} onClick={() => setLoadWordTools(true)}>
+          Word 文档工具
+        </button>
+      )}
+      {loadBidTools ? (
+        <Suspense fallback={<p>正在加载标书工具…</p>}>
+          <BidTools busy={busy} autoOpen />
+        </Suspense>
+      ) : (
+        <button className="secondary-button" disabled={busy} onClick={() => setLoadBidTools(true)}>
+          标书核对与响应表
+        </button>
+      )}
+      {loadDocumentTemplateTool ? (
+        <Suspense fallback={<p>正在加载模板工具…</p>}>
+          <DocumentTemplateTool
+            busy={busy}
+            onBusyChange={setBusy}
+            fontHost={fontHost}
+            checkFonts={checkFonts}
+            autoOpen
+          />
+        </Suspense>
+      ) : (
+        <button
+          className="secondary-button"
+          disabled={busy}
+          onClick={() => setLoadDocumentTemplateTool(true)}
+        >
+          DOCX 模板工具
+        </button>
+      )}
     </section>
   );
 }

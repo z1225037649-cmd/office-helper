@@ -347,6 +347,45 @@ describe('read-only normalization analysis', () => {
     expect(analysis.findings[0]?.relatedRowIndexes).toHaveLength(200);
     expect(analysis.findings[0]?.relatedRowIndexCount).toBe(600);
   });
+
+  it('keeps full counts and only creates source addresses for the first 500 findings', () => {
+    let provenanceReads = 0;
+    const provenance = {
+      sourceFile: 'people.xlsx',
+      sheetName: 'People',
+      selectedRange: 'A1:A601',
+      firstDataRow: 2,
+    };
+    const source: SheetBatchSource = {
+      sourceLabel: 'people.xlsx',
+      headers: ['Name'],
+      rows: Array.from({ length: 600 }, (_, index) => [` person ${index} `]),
+      get provenance() {
+        provenanceReads += 1;
+        return provenance;
+      },
+    };
+
+    const analysis = analyzeSheetNormalization([source]);
+
+    expect(analysis.findingCount).toBe(600);
+    expect(analysis.findings).toHaveLength(500);
+    expect(analysis.findings[0]).toMatchObject({
+      kind: 'surrounding-whitespace',
+      columnName: 'Name',
+      rowIndex: 0,
+      sourceAddress: 'People!A2',
+    });
+    expect(analysis.findings[499]).toMatchObject({
+      kind: 'surrounding-whitespace',
+      columnName: 'Name',
+      rowIndex: 499,
+      sourceAddress: 'People!A501',
+    });
+    // Validation reads provenance twice; the 500 stored findings each resolve an address.
+    // The 100 truncated findings do not resolve provenance or build their details.
+    expect(provenanceReads).toBe(502);
+  });
 });
 
 describe('cross-source output-column type review', () => {

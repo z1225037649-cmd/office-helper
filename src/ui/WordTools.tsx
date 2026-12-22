@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { backupFiles, downloadFile } from '../services/local-files';
 import { NativeOfficeUnavailableError } from '../services/native-office';
 import {
@@ -117,7 +117,7 @@ function options(
 
 const pageSize = 20;
 
-export function WordTools({ busy }: { busy: boolean }) {
+export function WordTools({ busy, autoOpen = false }: { busy: boolean; autoOpen?: boolean }) {
   const [kind, setKind] = useState<Tool>('structure');
   const [template, setTemplate] = useState<keyof typeof templates>('会议纪要');
   const [files, setFiles] = useState<File[]>([]);
@@ -133,6 +133,7 @@ export function WordTools({ busy }: { busy: boolean }) {
   const [libraryError, setLibraryError] = useState('');
   const generation = useRef(0);
   const form = useRef<HTMLFormElement>(null);
+  const details = useRef<HTMLDetailsElement>(null);
   const blocked = working || busy;
   const multiple = !['structure', 'audit', 'residuals', 'contents', 'split'].includes(kind);
   function reloadProfiles() {
@@ -147,6 +148,9 @@ export function WordTools({ busy }: { busy: boolean }) {
   useEffect(() => {
     reloadProfiles();
   }, []);
+  useLayoutEffect(() => {
+    if (autoOpen && details.current) details.current.open = true;
+  }, [autoOpen]);
   useEffect(
     () => () => {
       generation.current++;
@@ -211,7 +215,7 @@ export function WordTools({ busy }: { busy: boolean }) {
     }
   }
   return (
-    <details className="activity word-tools">
+    <details ref={details} className="activity word-tools">
       <summary>Word 文档工具</summary>
       <form
         ref={form}

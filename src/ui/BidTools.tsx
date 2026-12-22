@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { evidenceTextExcerpt } from '../features/bid-checklist/materials';
 import { readBidSource } from '../features/bid-tools/source';
 import { downloadFile } from '../services/local-files';
@@ -407,7 +407,7 @@ const sourceLabels = { tender: '招标文件', response: '投标文件', materia
 type SourceKind = keyof typeof sourceLabels;
 const blank = { fileName: '粘贴文本', text: '' };
 
-export function BidTools({ busy }: { busy: boolean }) {
+export function BidTools({ busy, autoOpen = false }: { busy: boolean; autoOpen?: boolean }) {
   const [sources, setSources] = useState({ tender: blank, response: blank });
   const [materials, setMaterials] = useState<BidSource[]>([]);
   const [reference, setReference] = useState(today);
@@ -416,6 +416,10 @@ export function BidTools({ busy }: { busy: boolean }) {
   const [error, setError] = useState('');
   const [activity, setActivity] = useState('');
   const revision = useRef(0);
+  const details = useRef<HTMLDetailsElement>(null);
+  useLayoutEffect(() => {
+    if (autoOpen && details.current) details.current.open = true;
+  }, [autoOpen]);
   useEffect(
     () => () => {
       revision.current++;
@@ -517,7 +521,7 @@ export function BidTools({ busy }: { busy: boolean }) {
   }
 
   return (
-    <details className="bid-tools feature-form">
+    <details ref={details} className="bid-tools feature-form">
       <summary>标书核对与响应表</summary>
       <p className="form-note">
         导入 DOCX、TXT、PDF、扫描图片或粘贴正文。请核对识别文字和每条匹配依据。DOCX

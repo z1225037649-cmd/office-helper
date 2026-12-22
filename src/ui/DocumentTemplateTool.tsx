@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { backupFiles, downloadFile } from '../services/local-files';
 import type { HostAdapter } from '../core/contracts';
 import {
@@ -674,17 +674,20 @@ function TemplateFonts({
 export function DocumentTemplateTool({
   busy,
   onBusyChange,
+  autoOpen = false,
   checkFonts,
   fontHost = 'Word',
   session: suppliedSession,
 }: {
   busy: boolean;
   onBusyChange: (busy: boolean) => void;
+  autoOpen?: boolean;
   checkFonts?: FontChecker;
   fontHost?: FontHost;
   session?: DocumentTemplateToolSession;
 }) {
   const [session] = useState(() => suppliedSession ?? new DocumentTemplateToolSession());
+  const details = useRef<HTMLDetailsElement>(null);
   const [view, setView] = useState(session.snapshot);
   const [page, setPage] = useState(0);
   const [changePage, setChangePage] = useState(0);
@@ -695,6 +698,9 @@ export function DocumentTemplateTool({
   const [templateName, setTemplateName] = useState('');
   const [pendingTemplate, setPendingTemplate] = useState<SavedDocxTemplate>();
   const [deleteConfirmation, setDeleteConfirmation] = useState('');
+  useLayoutEffect(() => {
+    if (autoOpen && details.current) details.current.open = true;
+  }, [autoOpen]);
   useEffect(() => {
     let previousBusy = session.snapshot.busy;
     return session.subscribe((next) => {
@@ -797,7 +803,7 @@ export function DocumentTemplateTool({
     }
   };
   return (
-    <details className="activity document-template-tool">
+    <details ref={details} className="activity document-template-tool">
       <summary>DOCX模板：{view.templateTitle}</summary>
       <p>
         本地文件工具可离线处理上传的DOCX，不调用当前文档接口。逐段、逐节选择角色，预览后生成独立下载，不覆盖上传原件。

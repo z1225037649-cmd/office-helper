@@ -283,9 +283,9 @@ export function analyzeSheetNormalization(
   validateSources(sources);
   const findings: NormalizationFinding[] = [];
   let findingCount = 0;
-  const addFinding = (finding: NormalizationFinding) => {
+  const addFinding = (createFinding: () => NormalizationFinding) => {
     findingCount += 1;
-    if (findings.length < maximumStoredFindings) findings.push(finding);
+    if (findings.length < maximumStoredFindings) findings.push(createFinding());
   };
   const outputColumns = new Map<string, SourceColumn[]>();
 
@@ -305,14 +305,14 @@ export function analyzeSheetNormalization(
           indexes.push(rowIndex);
           blanks.set(blankKind, indexes);
           if (typeof value === 'string' && value.trim() !== value) {
-            addFinding({
+            addFinding(() => ({
               kind: 'surrounding-whitespace',
               sourceLabel: source.sourceLabel,
               columnName,
               rowIndex,
               ...sourceAddressFields(source, columnIndex, rowIndex),
               suggestion: WHITESPACE_SUGGESTION,
-            });
+            }));
           }
           continue;
         }
@@ -325,35 +325,35 @@ export function analyzeSheetNormalization(
         if (value instanceof Date) {
           if (Number.isFinite(value.getTime())) dateRows.push(rowIndex);
           else
-            addFinding({
+            addFinding(() => ({
               kind: 'invalid-date-like-value',
               sourceLabel: source.sourceLabel,
               columnName,
               rowIndex,
               ...sourceAddressFields(source, columnIndex, rowIndex),
               suggestion: DATE_SUGGESTION,
-            });
+            }));
         }
         if (typeof value === 'number' && !Number.isFinite(value)) {
-          addFinding({
+          addFinding(() => ({
             kind: 'non-finite-number',
             sourceLabel: source.sourceLabel,
             columnName,
             rowIndex,
             ...sourceAddressFields(source, columnIndex, rowIndex),
             suggestion: '请核对此数值：它不是有限数值，原始值未更改。',
-          });
+          }));
         }
         if (typeof value === 'string') {
           if (value.trim() !== value) {
-            addFinding({
+            addFinding(() => ({
               kind: 'surrounding-whitespace',
               sourceLabel: source.sourceLabel,
               columnName,
               rowIndex,
               ...sourceAddressFields(source, columnIndex, rowIndex),
               suggestion: WHITESPACE_SUGGESTION,
-            });
+            }));
           }
           const trimmedValue = value.trim();
           if (hasIsoDateShape(trimmedValue)) {
@@ -361,14 +361,14 @@ export function analyzeSheetNormalization(
               ? isValidIsoDateTime(trimmedValue)
               : isValidIsoDate(trimmedValue);
             if (!validDate) {
-              addFinding({
+              addFinding(() => ({
                 kind: 'invalid-date-like-value',
                 sourceLabel: source.sourceLabel,
                 columnName,
                 rowIndex,
                 ...sourceAddressFields(source, columnIndex, rowIndex),
                 suggestion: DATE_SUGGESTION,
-              });
+              }));
             } else {
               dateRows.push(rowIndex);
             }
@@ -382,7 +382,7 @@ export function analyzeSheetNormalization(
 
       if (blanks.size > 1) {
         const related = sampledRows(blanks.values());
-        addFinding({
+        addFinding(() => ({
           kind: 'blank-representation',
           sourceLabel: source.sourceLabel,
           columnName,
@@ -391,12 +391,12 @@ export function analyzeSheetNormalization(
           ...sourceAddressFields(source, columnIndex, null, related.relatedRowIndexes),
           blankRepresentations: [...blanks.keys()],
           suggestion: BLANK_SUGGESTION,
-        });
+        }));
       }
 
       if (valueTypes.size > 1) {
         const related = sampledRows(valueTypes.values());
-        addFinding({
+        addFinding(() => ({
           kind: 'mixed-value-types',
           sourceLabel: source.sourceLabel,
           columnName,
@@ -405,12 +405,12 @@ export function analyzeSheetNormalization(
           ...sourceAddressFields(source, columnIndex, null, related.relatedRowIndexes),
           observedTypes: [...valueTypes.keys()],
           suggestion: MIXED_SUGGESTION,
-        });
+        }));
       }
 
       if (dateRows.length > 0 && otherNonblankRows.length > 0) {
         const related = sampledRows([dateRows, otherNonblankRows]);
-        addFinding({
+        addFinding(() => ({
           kind: 'mixed-date-like-values',
           sourceLabel: source.sourceLabel,
           columnName,
@@ -418,7 +418,7 @@ export function analyzeSheetNormalization(
           ...related,
           ...sourceAddressFields(source, columnIndex, null, related.relatedRowIndexes),
           suggestion: DATE_SUGGESTION,
-        });
+        }));
       }
 
       if (sources.length > 1 && (valueTypes.size || blanks.size)) {
@@ -443,22 +443,22 @@ export function analyzeSheetNormalization(
   for (const [columnName, columns] of outputColumns) {
     const types = crossSourcePairs(columnName, columns, (column) => column.types);
     if (types)
-      addFinding({
+      addFinding(() => ({
         kind: 'mixed-value-types',
         observedTypes: types.observed,
         suggestion: `此输出列在不同来源之间存在类型混用。${MIXED_SUGGESTION}`,
         ...types.locations,
-      });
+      }));
     const dateFinding = crossSourceDateFinding(columnName, columns);
-    if (dateFinding) addFinding(dateFinding);
+    if (dateFinding) addFinding(() => dateFinding);
     const blanks = crossSourcePairs(columnName, columns, (column) => column.blanks);
     if (blanks)
-      addFinding({
+      addFinding(() => ({
         kind: 'blank-representation',
         blankRepresentations: blanks.observed,
         suggestion: `不同来源的同一列使用了不同的空值表示方式。${BLANK_SUGGESTION}`,
         ...blanks.locations,
-      });
+      }));
   }
 
   return { findings, findingCount };
