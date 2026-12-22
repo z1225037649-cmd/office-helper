@@ -200,39 +200,42 @@ export class LocalReader {
         const label = `第 ${number} 页`;
         this.progress(`正在读取 ${file.name} · ${label}…`);
         const page = await pdf.getPage(number);
-        const viewport = page.getViewport({ scale: 1 });
-        const boxes: TextBox[] = [];
-        if (ocr !== 'always') {
-          for (const item of (await page.getTextContent()).items) {
-            if (!('str' in item)) continue;
-            const point = viewport.convertToViewportPoint(item.transform[4], item.transform[5]);
-            boxes.push({
-              x: point[0]!,
-              y: point[1]!,
-              width: item.width,
-              height: item.height,
-              text: item.str,
-            });
+        try {
+          const viewport = page.getViewport({ scale: 1 });
+          const boxes: TextBox[] = [];
+          if (ocr !== 'always') {
+            for (const item of (await page.getTextContent()).items) {
+              if (!('str' in item)) continue;
+              const point = viewport.convertToViewportPoint(item.transform[4], item.transform[5]);
+              boxes.push({
+                x: point[0]!,
+                y: point[1]!,
+                width: item.width,
+                height: item.height,
+                text: item.str,
+              });
+            }
           }
+          let read: ReadPage = { label, text: layoutText(boxes) };
+          if (!read.text && ocr !== 'off') {
+            const scale = Math.min(
+              2.5,
+              4000 / Math.max(viewport.width, viewport.height),
+              Math.sqrt(9_000_000 / (viewport.width * viewport.height)),
+            );
+            const renderView = page.getViewport({ scale });
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.ceil(renderView.width);
+            canvas.height = Math.ceil(renderView.height);
+            await page.render({ canvas, viewport: renderView }).promise;
+            read = await this.recognize(canvas, label);
+          }
+          chars += read.text.length;
+          if (chars > 2_000_000) throw new Error('文字量过大，请缩小页码范围。');
+          pages.push(read);
+        } finally {
+          page.cleanup();
         }
-        let read: ReadPage = { label, text: layoutText(boxes) };
-        if (!read.text && ocr !== 'off') {
-          const scale = Math.min(
-            2.5,
-            4000 / Math.max(viewport.width, viewport.height),
-            Math.sqrt(9_000_000 / (viewport.width * viewport.height)),
-          );
-          const renderView = page.getViewport({ scale });
-          const canvas = document.createElement('canvas');
-          canvas.width = Math.ceil(renderView.width);
-          canvas.height = Math.ceil(renderView.height);
-          await page.render({ canvas, viewport: renderView }).promise;
-          read = await this.recognize(canvas, label);
-        }
-        page.cleanup();
-        chars += read.text.length;
-        if (chars > 2_000_000) throw new Error('文字量过大，请缩小页码范围。');
-        pages.push(read);
       }
     } catch (cause) {
       if (cause instanceof Error && /PasswordException|InvalidPDFException/u.test(cause.name))
