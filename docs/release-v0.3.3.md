@@ -1,6 +1,6 @@
 # 0.3.3 开发与验收记录
 
-状态：**开发中／未发布／实机未签收**。正式开发分支为 `v0.3.3`。当前为重建后的 r4 待验候选，已通过工程回归、静态核验和完整运行时冒烟；真实 WPS 验收停在 Windows“打开文件 - 安全警告”，须由使用者本人决定是否运行。
+状态：**开发中／未发布／实机未签收**。正式开发分支为 `v0.3.3`。当前为重建后的 r4 待验候选，已通过工程回归、静态核验和完整运行时冒烟。本轮已打开 r4 启动器并完成浏览器本机文件工具的局部验证；真实 WPS 验收在挂载准备阶段受阻，整体仍未签收。
 
 范围为 WPS 文字／表格侧栏和 Windows 本机离线文件工具，不加入大模型、语音、Microsoft Office 宿主扩展、商店发布或自动更新。
 
@@ -36,18 +36,18 @@ COM 激活在取得可信 WPS 身份前中断、receipt 损坏、路径异常或
 
 环境：Windows x64，Node v24.18.0，npm 11.16.0，Vite 7.3.8，esbuild 0.28.2。使用仓库锁定依赖，没有安装或升级依赖。
 
-| 检查                                  | 本轮结果                                                                    |
-| ------------------------------------- | --------------------------------------------------------------------------- |
-| `npm run format:check`                | 通过；最终文档变更后再次执行                                                |
-| `npm run check`                       | 通过：TypeScript、103 个测试文件／3,189 项单测、生产构建                    |
-| `npm run test:portable`               | 通过：51 项 Node 测试，16 个控制器隔离场景／95 条断言                       |
-| C# 启动器行为测试                     | 包含在便携测试中：18 个生命周期场景／41 条断言                              |
-| 输入／懒加载 UI 定向回归              | 16 项通过；其中新增输入策略 9 项、懒加载恢复 5 项                           |
-| `git diff --check`                    | 通过                                                                        |
-| `build:portable`／`verify-release.py` | 通过；当前候选为 r4，237 个站点文件／255 个包文件                           |
-| `verify-release-tests.py`             | 3 项回归通过；不依赖已存在的候选包                                          |
-| 完整 `verify-release-runtime.mjs`     | r4 通过：WinPS 5.1 加载、四按钮 IL、控制器参数 TEMP stub 与包内 HTTP        |
-| 包内 Node／HTTP 检查                  | 25 项通过，正常退出并释放隔离端口 18835；固定 18765 的 `--files` 模式未执行 |
+| 检查                                  | 本轮结果                                                                                |
+| ------------------------------------- | --------------------------------------------------------------------------------------- |
+| `npm run format:check`                | 通过；最终文档变更后再次执行                                                            |
+| `npm run check`                       | 通过：TypeScript、103 个测试文件／3,189 项单测、生产构建                                |
+| `npm run test:portable`               | 通过：51 项 Node 测试，16 个控制器隔离场景／95 条断言                                   |
+| C# 启动器行为测试                     | 包含在便携测试中：18 个生命周期场景／41 条断言                                          |
+| 输入／懒加载 UI 定向回归              | 16 项通过；其中新增输入策略 9 项、懒加载恢复 5 项                                       |
+| `git diff --check`                    | 通过                                                                                    |
+| `build:portable`／`verify-release.py` | 通过；当前候选为 r4，237 个站点文件／255 个包文件                                       |
+| `verify-release-tests.py`             | 3 项回归通过；不依赖已存在的候选包                                                      |
+| 完整 `verify-release-runtime.mjs`     | r4 通过：WinPS 5.1 加载、四按钮 IL、控制器参数 TEMP stub 与包内 HTTP                    |
+| 包内 Node／HTTP 检查                  | 25 项通过，正常退出并释放隔离端口 18835；该自动探针轮未执行固定 18765 的 `--files` 模式 |
 
 本次接手后已在本轮产品实现上重跑完整工程检查，103 个测试文件／3,189 项单测通过。随后补类型声明和说明、测试环境隔离及启动器挂载确认回归；最终 TypeScript、51 项便携测试、控制器测试和封包均通过。前端 dist 未变。文档修改后另行重跑格式检查和 diff 检查。
 
@@ -81,9 +81,18 @@ r1 首次核验报 `Site mismatch: wps/sheet/ribbon.xml`：校验器把通用 `O
 
 旧 r2 的 WinPS 5.1／CLR 4.0 `Assembly.LoadFile` CAS 失败由仓库 Desktop 下 TEMP 的执行区域造成。将相同旧 ZIP 解压到真正用户 TEMP、核对 CRC 和全部文件哈希后，原探针无需修改即可通过。该迁移输入及来源记录保存在 `output/verification/release-0.3.3-runtime-localtemp-r3/`，明确标记为 derived-from-static，不冒充对新源码的静态核验。r4 已直接以真正用户 TEMP 完成新的静态核验与完整运行时检查。没有调整系统信任或替换反射加载方法。
 
-完整运行时检查不构造真实启动器窗口，四按钮使用 IL 检查，Inspect／Prepare／Remove／OpenWps 仅调用 TEMP stub；真实 WPS、COM 和用户挂载未执行。另一次 UI 观察确认旧 r2 启动器能够打开并正常退出；r4 双击停在“打开文件 - 安全警告／未知发布者”，没有点击运行，不能记为 r4 UI 通过。当前 18765 无助手服务，既有两个 R18 开发插件节点保留，ownership 的 wps 为 null。
+完整自动运行时检查不构造真实启动器窗口，四按钮使用 IL 检查，Inspect／Prepare／Remove／OpenWps 仅调用 TEMP stub；该探针轮没有执行真实 WPS、COM 或用户挂载。此前另一次 UI 观察确认旧 r2 启动器能够打开并正常退出；r4 当时停在“打开文件 - 安全警告／未知发布者”，原始截图保留在 r4 静态证据目录的 `windows-security-prompt.png`。
 
-安全提示的窗口截图保存在 r4 证据目录的 `windows-security-prompt.png`。后续实机所需的合成 DOCX／XLSX 已准备于 `output/verification/release-0.3.3-wps-r4/`，`baseline/` 保留原件、`working/` 为可丢弃副本，`inputs.json` 记录内容与哈希；状态是 prepared-only，尚未打开或执行测试。
+2026-12-23 使用者手动处理安全提示后，r4 Launcher 能够显示。“开始使用”在状态目录 `%LOCALAPPDATA%\OfficeHelperWpsPortable` 的 `Directory.CreateDirectory` 处返回 Access denied，失败发生于写入 ownership 或改变 WPS 挂载之前。只读令牌查询观察到本轮 Launcher PID 10696 为 Low integrity，Explorer 与诊断 PowerShell 为 Medium。随后一次有界 `icacls` 只读检查发现，workspace `office-helper` 有显式可继承 Low mandatory label，`output`、`output/portable`、包目录及 `Launcher.exe` 均继承 Low 标签；这条继承链解释了本轮低完整性启动器无法写入普通 LocalAppData 状态目录。最初由谁或哪个工具设置 workspace 标签尚未查明，不能推断其他普通 Windows／WPS 电脑均会失败。没有修改 ACL、完整性标签、token 或安全设置，也没有改用其他状态目录绕过。本机真实 WPS 验收因此受阻。最初诊断与后续文件标签证据分别保存在 `.local/v033-runtime-agent/launcher-low-integrity-diagnosis.md` 和 `launcher-low-integrity-file-label-check.md`，副本均归入下述实机证据目录。
+
+本轮实机证据位于 `output/verification/release-0.3.3-wps-r4/`。`baseline/` 保留合成 DOCX／XLSX 原件、`working/` 为可丢弃副本；`inputs.json` 的 prepared-only 保留为样本创建时快照，后续执行结果另存。浏览器环境为 ChatGPT in-app browser，使用启动器“本机文件工具”打开的 `http://127.0.0.1:18765/?host=files`，不是 WPS WebView。局部结果如下：
+
+- DOCX 清洗已完成预览、取消、再次预览和确认下载。下载文件独立解析后，仅第三段变为“验收文本，保留原句.这里有两个空格。”，其余三段符合预期。
+- XLSX 已完成 A1:D4 导入、映射、批次预览、下载及页面内建回读核对。独立解析确认数值类型和长编号 `00123456789012345678` 保留；两个公式表达式按工具说明导出为文本，没有可执行公式。检测到两处公式风险时，CSV 下载被禁用。上述 DOCX／XLSX 的 baseline 和 working 文件哈希均未改变，详见 `local-files-artifact-verification.json`。
+- 两页合成 PDF 已读取并导出 TXT，两页文字及顺序正确；页面按 `2,1` 排序后导出 PDF，独立解析确认两页顺序准确。产品快速上手 PNG 的本地中英文 OCR 已运行，界面显示置信度 87%，主要中文标题、Windows／10/11／x64 等字段存在；输出包含错字，不能记为逐字正确。PDF、TXT 与 OCR 输出已读回并留存于 `downloaded/`，详见 `pdf-ocr-artifact-verification.json`。
+- 通过启动器“停止并清理挂载”正常停止，界面显示“已停止服务并清理挂载。”，随后正常关闭窗口。2026-12-23 02:24:37 +08:00 只读复查确认 18765 无监听、该候选启动器和 server 进程均已退出；诊断进程可见的 ownership／publish.xml 与开始快照一致，ownership.wps 为 null，两个既有 R18 节点保留，任务目录为空，WPS 进程仍保留。见 `after-live-stop.json`；其中明确记录 MSIX 路径视图的限制。
+
+以上仅证明本机浏览器文件工具与无成功挂载时的正常停机路径可用，不代表真实 WPS 侧栏输入、中文 IME、原生修改／恢复、COM 导出／在途任务回收、干净电脑或物理断网冷启动通过。没有触碰用户正式文档。
 
 ## 继续推进的门槛
 
@@ -91,6 +100,6 @@ r1 首次核验报 `Site mismatch: wps/sheet/ribbon.xml`：校验器把通用 `O
 - R33-CLEAN-PC：另一台仅普通版 WPS 的干净 Windows 电脑全流程仍未执行。
 - R33-OFFLINE：清缓存、首次启动前物理断网的 OCR 和全部懒加载面板仍未执行。
 - R33-CLEAN：持久恢复、writer 存活／退出、PID 复用、状态竞态、异常路径、junction 与未知激活保留均有隔离自动化覆盖；HWND／PID 归属探测、真实子 COM 释放和退出时序仍待实机。未知归属记录可能持续保留。
-- R33-ENGINEERING：通用快速上手图、版本断言、格式和引用审计已收口，r4 封包、静态和完整运行时核验通过；Windows 未知发布者的交互仍须使用者本人决定，不能通过后台启动绕过。
+- R33-ENGINEERING：通用快速上手图、版本断言、格式和引用审计已收口，r4 封包、静态和完整运行时核验通过。本轮已由使用者处理安全提示，后续无需重复该确认；挂载准备的 Access denied 与 workspace 到 Launcher 的 Low mandatory label 继承链已留证，最初的标签设置者仍未确认。
 
-下一轮使用上述同一 r4 候选包，先由使用者本人处理当前安全提示，再按[实机验收表](v0.3.3-acceptance.md)留存真实环境证据。另一台干净电脑、物理断网冷启动及真实中文输入法组合输入均未签收。任何产品代码／封包资源修复都须重新冻结候选并核验。
+下一轮在普通用户获准的执行环境，使用上述同一 r4 候选包复测启动、挂载及真实侧栏，再按[实机验收表](v0.3.3-acceptance.md)留存证据。另一台干净电脑、物理断网冷启动、真实中文输入法组合输入及真实 COM 退出／清理仍未签收。任何产品代码／封包资源修复都须重新冻结候选并核验。
