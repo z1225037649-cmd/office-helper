@@ -261,6 +261,7 @@ internal sealed class HelperWindow : Form {
         // A stale/live child process changes the safety of every other retry
         // path, so surface this outcome even when an earlier operation also failed.
         if (value.Contains("SERVER_STOP_FAILED")) return "本机服务尚未确认停止，已保留进程记录。请再次点击“停止并清理挂载”重试。";
+        if (value.Contains("CLEANUP_PENDING")) return "本次挂载状态尚未确认，已保留恢复记录。请点击“停止并清理挂载”重试；仍未完成时，请保留启动器目录以便恢复。";
         if (value.Contains("PORT_IN_USE")) return "本机端口正在使用，请关闭另一份助手后重试。";
         if (value.Contains("WPS_NOT_FOUND")) return "未找到 WPS，仍可使用本机文件工具。";
         if (value.Contains("OWNERSHIP")) return "挂载记录与 WPS 配置不一致，已保留现有配置，请检查后重试。";

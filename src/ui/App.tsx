@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ArrowRight,
   Check,
   CircleHelp,
   FileText,
@@ -256,6 +257,7 @@ export function App({
   const selectionRequest = useRef(0);
   const summaryReadInFlight = useRef(false);
   const panelRef = useRef<HTMLElement>(null);
+  const requestInputRef = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<PreparedTask>();
   const [result, setResult] = useState<TaskResult>();
   const [formContext, setFormContext] = useState<FeatureFormContext>();
@@ -823,33 +825,6 @@ export function App({
               busy={busy}
               onTry={() => void prepare('selection.inspect')}
             />
-<<<<<<< HEAD
-            <form
-              className="request-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void submitIntent();
-              }}
-            >
-              <label htmlFor="request">想怎么处理？</label>
-              <div className="request-input">
-                <input
-                  id="request"
-                  value={input}
-                  disabled={busy}
-                  onChange={(event) => setInput(event.target.value)}
-                  placeholder={
-                    host.info.kind === 'text' ? '例如：把字放大一点' : '例如：算一下合计'
-                  }
-                  maxLength={300}
-                  autoComplete="off"
-                />
-                <button type="submit" disabled={busy || !input.trim()} aria-label="理解这句话">
-                  <ArrowRight size={18} />
-                </button>
-              </div>
-            </form>
-=======
             <CommandInput
               inputRef={requestInputRef}
               value={input}
@@ -859,7 +834,6 @@ export function App({
               onSubmit={() => void submitIntent()}
               placeholder={host.info.kind === 'text' ? '例如：把字放大一点' : '例如：算一下合计'}
             />
->>>>>>> 25f1880 (fix: protect WPS input and lazy panel focus)
             <WorkflowControls
               busy={busy}
               input={input}

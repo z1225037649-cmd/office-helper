@@ -134,6 +134,11 @@ internal static class LauncherLifecycleTests {
                 Check(Calls() == "InspectPrepareInspectRemove", "invalid Prepare output skipped post-failure ownership inspection");
                 Check(!(bool)Get(window, "mounted") && !(bool)Get(window, "cleanupPending"), "invalid Prepare output left mount state active");
             });
+            Case("unconfirmed mount cleanup has a clear retry instruction", () => {
+                var explain = typeof(HelperWindow).GetMethod("Explain", BindingFlags.Static | BindingFlags.NonPublic);
+                var message = (string)explain.Invoke(null, new object[] { "PORT_IN_USE\nCLEANUP_PENDING: inspect failed" });
+                Check(message.Contains("挂载状态尚未确认") && message.Contains("停止并清理挂载") && !message.Contains("端口正在使用"), "cleanup uncertainty did not show the recovery instruction");
+            });
             Case("Prepare crash is inspected and rolled back", () => {
                 Mode("prepare-crash"); var window = StartWindow(); Start(window);
                 Check(Calls() == "InspectPrepareInspectRemove", "Prepare crash skipped post-failure ownership inspection");
