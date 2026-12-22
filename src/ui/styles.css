@@ -561,6 +561,16 @@ p {
     border-color 0.16s ease,
     box-shadow 0.16s ease;
 }
+.request-focus-controls {
+  margin-bottom: 8px;
+}
+.request-focus-controls p {
+  margin: 6px 0;
+  color: var(--ink-secondary);
+}
+.request-input input[readonly] {
+  cursor: pointer;
+}
 .request-input:focus-within {
   border-color: var(--green);
   box-shadow: 0 0 0 3px rgba(22, 101, 73, 0.12);

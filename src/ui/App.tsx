@@ -1,18 +1,5 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Component,
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ComponentType,
-  type ReactNode,
-} from 'react';
-import {
-  ArrowRight,
   Check,
   CircleHelp,
   FileText,
@@ -54,6 +41,8 @@ import {
   UndoHistory,
 } from './AssistantSupport';
 import { WorkflowControls } from './WorkflowControls';
+import { CommandInput } from './CommandInput';
+import { RetryablePanel, type PanelLoader } from './RetryablePanel';
 import { resolveWorkflow, type WorkflowStep } from '../services/workflows';
 import { sheetWorkflowKind } from '../features/sheet-tools/workflow-intent';
 import { BidBoundaryAcceptance } from './BidBoundaryAcceptance';
@@ -63,70 +52,6 @@ import {
   readBidBoundarySelection,
   recordBidBoundaryBusiness,
 } from '../dev/bid-boundary';
-
-type PanelLoader<P extends object> = () => Promise<{ default: ComponentType<P> }>;
-
-class PanelErrorBoundary extends Component<
-  { children: ReactNode; onRetry: () => void },
-  { error?: Error }
-> {
-  state: { error?: Error } = {};
-
-  static getDerivedStateFromError(error: Error) {
-    return { error };
-  }
-
-  render() {
-    if (this.state.error) {
-      return (
-        <div role="alert" className="support-panel-error">
-          <p>工具暂时无法加载。此页中的其他内容和结果仍然可用。</p>
-          <button className="secondary-button" onClick={this.props.onRetry}>
-            重新打开此工具
-          </button>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
-}
-
-function FocusPanel({ selector }: { selector: string }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => {
-    const wrapper = ref.current?.parentElement;
-    const target = wrapper?.querySelector<HTMLElement>(selector);
-    if (target) {
-      if (!target.matches('summary, button, input, select, textarea, a[href]'))
-        target.tabIndex = -1;
-      target.focus();
-    }
-  }, [selector]);
-  return <span ref={ref} aria-hidden="true" hidden />;
-}
-
-function RetryablePanel<P extends object>({
-  load,
-  panelProps,
-  loadingLabel,
-  focusSelector,
-}: {
-  load: PanelLoader<P>;
-  panelProps: P;
-  loadingLabel: string;
-  focusSelector: string;
-}) {
-  const [attempt, setAttempt] = useState(0);
-  const Panel = useMemo(() => lazy(load), [load, attempt]);
-  return (
-    <PanelErrorBoundary key={attempt} onRetry={() => setAttempt((value) => value + 1)}>
-      <Suspense fallback={<p>{loadingLabel}</p>}>
-        <Panel {...panelProps} />
-        <FocusPanel selector={focusSelector} />
-      </Suspense>
-    </PanelErrorBoundary>
-  );
-}
 
 const importWordTools: PanelLoader<{ busy: boolean; autoOpen: boolean }> = async () => ({
   default: (await import('./WordTools')).WordTools,
@@ -898,6 +823,7 @@ export function App({
               busy={busy}
               onTry={() => void prepare('selection.inspect')}
             />
+<<<<<<< HEAD
             <form
               className="request-form"
               onSubmit={(event) => {
@@ -923,6 +849,17 @@ export function App({
                 </button>
               </div>
             </form>
+=======
+            <CommandInput
+              inputRef={requestInputRef}
+              value={input}
+              busy={busy}
+              protectFocus={host.info.id === 'wps'}
+              onChange={setInput}
+              onSubmit={() => void submitIntent()}
+              placeholder={host.info.kind === 'text' ? '例如：把字放大一点' : '例如：算一下合计'}
+            />
+>>>>>>> 25f1880 (fix: protect WPS input and lazy panel focus)
             <WorkflowControls
               busy={busy}
               input={input}

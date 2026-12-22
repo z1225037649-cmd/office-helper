@@ -26,6 +26,7 @@ describe('App', () => {
     const values = new Map<string, string>();
     vi.stubGlobal('window', window);
     vi.stubGlobal('document', window.document);
+    Object.defineProperty(document, 'hasFocus', { value: () => true });
     const focus = vi.spyOn(window.HTMLElement.prototype, 'focus');
     vi.stubGlobal('localStorage', {
       getItem: (key: string) => values.get(key) ?? null,
