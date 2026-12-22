@@ -5,7 +5,7 @@
 ## 1. 冻结源码与发布范围
 
 - [ ] 结束并行代码写入，记录上个发布的源码提交和本轮完整 source commit；源码／构建输入没有未提交变更。不要为取得干净状态覆盖他人的工作。
-- [ ] package.json、锁文件、启动器版本、说明和构建元数据一致；通用图片及包测试从版本元数据取值，避免新增写死的版本断言。
+- [ ] package.json、锁文件、启动器版本、说明和构建元数据一致；通用图片不写死版本，包测试从版本元数据取值，避免新增写死的版本断言。
 - [ ] 快速上手源图使用 docs/office-helper-quick-start.png，核对包内“快速上手.png”、README 和文档链接；SVG 源图与 PNG 内容同步。
 - [ ] 图片与 output/ 产物先做引用审计。参考 docs/verification-artifacts/commit-evidence-manifest.json，保留或迁移仍被引用的历史证据；不整目录删除历史记录。
 - [ ] 为本轮选定新的证据目录和候选身份；已有候选目录、ZIP、校验文件和报告不覆盖。需重做时先保留失败证据，再明确处置同名候选。
@@ -27,6 +27,8 @@ if ($LASTEXITCODE -ne 0) { throw 'git diff --check failed' }
 
 - [ ] 检查均通过，任何修复均重新纳入冻结源码，按受影响范围重跑检查。
 - [ ] 记录实际测试数量与构建警告，不沿用上次发布的数字。
+
+本机曾在 esbuild 删除系统临时文件时遇到 `Access is denied`，详见 [0.3.3 开发记录](release-v0.3.3.md)。可在当前 PowerShell 子进程将 `TEMP`／`TMP` 指向本轮独立的仓库内临时目录后重跑检查，并保留失败与成功日志；记录所用目录和环境，不能将重跑结果当作默认环境也通过。不要因此调整系统权限、关闭安全软件或修改共享依赖。
 
 ## 3. 封包前冻结独立基线
 
@@ -60,6 +62,8 @@ if ($LASTEXITCODE -ne 0) { throw 'build:portable failed' }
 - [ ] 使用 Python 3.12 或更高版本，不能传 -O。下例证据目录必须已存在且包含本轮两份输入文件；portable-版本-artifact.json 报告必须尚不存在。r1 已使用时改用新的轮次路径。
 
 ```powershell
+python tests/portable/verify-release-tests.py
+if ($LASTEXITCODE -ne 0) { throw 'release verifier regression failed' }
 $releaseVersion = node -p "require('./package.json').version"
 if ($LASTEXITCODE -ne 0) { throw 'read release version failed' }
 $releaseVersion = $releaseVersion.Trim()
