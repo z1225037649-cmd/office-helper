@@ -1,6 +1,6 @@
 # 0.3.3 开发与验收记录
 
-状态：**开发中／未发布／实机未签收**。正式开发分支为 `v0.3.3`。当前为重建后的 r4 待验候选，已通过工程回归、静态核验和完整运行时冒烟。本轮已打开 r4 启动器并完成浏览器本机文件工具的局部验证；真实 WPS 验收在挂载准备阶段受阻，整体仍未签收。
+状态：**开发中／未发布／本机 WPS 局部通过／实机未签收**。正式开发分支为 `v0.3.3`。当前仍是冻结的 r4 待验候选，已通过工程回归、静态核验和完整运行时冒烟。r5 验收使用 Documents 下的同包副本，已成功启动挂载，完成文字小选区标点修改／恢复、表格合计、两类侧栏的真实拼音组合输入及正常停机；完整 A 和 B／C／D 仍未签收。r5 是证据轮次，不是新候选包。
 
 范围为 WPS 文字／表格侧栏和 Windows 本机离线文件工具，不加入大模型、语音、Microsoft Office 宿主扩展、商店发布或自动更新。
 
@@ -22,7 +22,7 @@
 | `85eee69f20cf86ea03b56c1671d29ed8d398b058` | 修正发布校验器过宽的 ribbon 标识替换，保留通用 UI ID；新增 Writer／Sheet 三项回归                                     |
 | `2273ab3d86a78a8177b0f44ff9240978d86c51f0` | 持久化 COM 任务与进程身份，安全恢复副本；停机传播待清理状态，确认服务与挂载已停止后允许保留记录退出；隔离测试数据目录 |
 
-WPS 命令框默认只读，用户点击后同时取得窗口和输入框焦点才可输入；输入框失焦、窗口失焦、页面隐藏或进入任务忙碌状态后重新锁定。中文输入法组合期间的回车不提交命令。该策略仅验证了网页侧行为，**不能证明 WPS 原生按键路由已修复**；必须按 R33-FOCUS 在目标版本实测。
+WPS 命令框默认只读，用户点击后同时取得窗口和输入框焦点才可输入；输入框失焦、窗口失焦、页面隐藏或进入任务忙碌状态后重新锁定。中文输入法组合期间的回车不提交命令。r5 在 WPS 12.1.0.30321 的文字和表格侧栏观察到真实拼音候选、空格选字及组合态回车不提交，测试字符仅进入命令框。该结果只覆盖已执行路径，完整焦点切换、粘贴、普通回车提交和懒加载失败重试仍须按 R33-FOCUS 实测，不能据此认定原生按键路由全面修复。
 
 懒加载失败只影响对应工具，可重新导入并恢复焦点。若用户在加载期间切回 WPS、隐藏页面或转到其他输入位置，加载结束不再自动抢焦点。
 
@@ -83,7 +83,7 @@ r1 首次核验报 `Site mismatch: wps/sheet/ribbon.xml`：校验器把通用 `O
 
 完整自动运行时检查不构造真实启动器窗口，四按钮使用 IL 检查，Inspect／Prepare／Remove／OpenWps 仅调用 TEMP stub；该探针轮没有执行真实 WPS、COM 或用户挂载。此前另一次 UI 观察确认旧 r2 启动器能够打开并正常退出；r4 当时停在“打开文件 - 安全警告／未知发布者”，原始截图保留在 r4 静态证据目录的 `windows-security-prompt.png`。
 
-2026-12-23 使用者手动处理安全提示后，r4 Launcher 能够显示。“开始使用”在状态目录 `%LOCALAPPDATA%\OfficeHelperWpsPortable` 的 `Directory.CreateDirectory` 处返回 Access denied，失败发生于写入 ownership 或改变 WPS 挂载之前。只读令牌查询观察到本轮 Launcher PID 10696 为 Low integrity，Explorer 与诊断 PowerShell 为 Medium。随后一次有界 `icacls` 只读检查发现，workspace `office-helper` 有显式可继承 Low mandatory label，`output`、`output/portable`、包目录及 `Launcher.exe` 均继承 Low 标签；这条继承链解释了本轮低完整性启动器无法写入普通 LocalAppData 状态目录。最初由谁或哪个工具设置 workspace 标签尚未查明，不能推断其他普通 Windows／WPS 电脑均会失败。没有修改 ACL、完整性标签、token 或安全设置，也没有改用其他状态目录绕过。本机真实 WPS 验收因此受阻。最初诊断与后续文件标签证据分别保存在 `.local/v033-runtime-agent/launcher-low-integrity-diagnosis.md` 和 `launcher-low-integrity-file-label-check.md`，副本均归入下述实机证据目录。
+2026-12-23 使用者手动处理安全提示后，r4 Launcher 能够显示。“开始使用”在状态目录 `%LOCALAPPDATA%\OfficeHelperWpsPortable` 的 `Directory.CreateDirectory` 处返回 Access denied，失败发生于写入 ownership 或改变 WPS 挂载之前。只读令牌查询观察到当轮 Launcher PID 10696 为 Low integrity，Explorer 与诊断 PowerShell 为 Medium。随后一次有界 `icacls` 只读检查发现，workspace `office-helper` 有显式可继承 Low mandatory label，`output`、`output/portable`、包目录及 `Launcher.exe` 均继承 Low 标签；这条继承链解释了当轮低完整性启动器无法写入普通 LocalAppData 状态目录。最初由谁或哪个工具设置 workspace 标签尚未查明，不能推断其他普通 Windows／WPS 电脑均会失败。没有修改 ACL、完整性标签、token 或安全设置，也没有改用其他状态目录绕过。r4 当轮的本机真实 WPS 验收因此受阻；r5 在 Documents 下由使用者重新解压的同包副本已成功启动挂载。最初诊断与后续文件标签证据分别保存在 `.local/v033-runtime-agent/launcher-low-integrity-diagnosis.md` 和 `launcher-low-integrity-file-label-check.md`，副本均归入下述 r4 实机证据目录。
 
 本轮实机证据位于 `output/verification/release-0.3.3-wps-r4/`。`baseline/` 保留合成 DOCX／XLSX 原件、`working/` 为可丢弃副本；`inputs.json` 的 prepared-only 保留为样本创建时快照，后续执行结果另存。浏览器环境为 ChatGPT in-app browser，使用启动器“本机文件工具”打开的 `http://127.0.0.1:18765/?host=files`，不是 WPS WebView。局部结果如下：
 
@@ -92,14 +92,30 @@ r1 首次核验报 `Site mismatch: wps/sheet/ribbon.xml`：校验器把通用 `O
 - 两页合成 PDF 已读取并导出 TXT，两页文字及顺序正确；页面按 `2,1` 排序后导出 PDF，独立解析确认两页顺序准确。产品快速上手 PNG 的本地中英文 OCR 已运行，界面显示置信度 87%，主要中文标题、Windows／10/11／x64 等字段存在；输出包含错字，不能记为逐字正确。PDF、TXT 与 OCR 输出已读回并留存于 `downloaded/`，详见 `pdf-ocr-artifact-verification.json`。
 - 通过启动器“停止并清理挂载”正常停止，界面显示“已停止服务并清理挂载。”，随后正常关闭窗口。2026-12-23 02:24:37 +08:00 只读复查确认 18765 无监听、该候选启动器和 server 进程均已退出；诊断进程可见的 ownership／publish.xml 与开始快照一致，ownership.wps 为 null，两个既有 R18 节点保留，任务目录为空，WPS 进程仍保留。见 `after-live-stop.json`；其中明确记录 MSIX 路径视图的限制。
 
-以上仅证明本机浏览器文件工具与无成功挂载时的正常停机路径可用，不代表真实 WPS 侧栏输入、中文 IME、原生修改／恢复、COM 导出／在途任务回收、干净电脑或物理断网冷启动通过。没有触碰用户正式文档。
+以上 r4 结果仅证明本机浏览器文件工具与无成功挂载时的正常停机路径可用，不能替代原生 WPS、COM、干净电脑或物理断网冷启动；原生 WPS 的后续局部结果单列如下。没有触碰用户正式文档。
+
+### r5 本机真实 WPS 局部验收
+
+2026-12-23 使用 `C:\Users\user\Documents\OfficeHelper-r4\OfficeHelper-0.3.3-win-x64` 执行。255 个文件的相对路径、大小和 SHA-256 与冻结 r4 静态报告逐项一致，未改产品源码或重新封包。启动器与 Explorer 均为 Medium integrity；同一默认状态目录已能正常使用，没有改权限或信任设置。环境为 Windows 11 专业版 x64、10.0.26200、WPS 12.1.0.30321；WPS 进程实际加载的 CEF 为 Chromium 104.0.5112.102，没有把系统 Edge WebView2 版本作为侧栏内核。WPS 发行渠道及侧栏 user agent 未独立核实。
+
+本轮只使用 `Documents/OfficeHelper-r4/验收样本-r5/` 的合成副本；原件保留在 r4 的 `baseline/`。启动器成功启动并挂载，两类侧栏连接到正确文件。证据位于 `output/verification/release-0.3.3-wps-r5/`，入口为 `session-summary.json`；包对比、文档独立复核及原始样本快照一并保留。实际结果：
+
+- 文字选区 `验收文本,保留原句` 完成预览、取消、再次预览、确认、保存、助手恢复、保存和重开。独立解析确认确认件仅将目标英文逗号改为中文逗号，句点、双空格、其他段落及数字保留；恢复件四段正文与原文一致。已核对的字体、字号、粗细和段落属性保持，确认件与恢复件忽略文本后的 document XML 树一致。见 `after-native-punctuation.json`、`after-native-restore.json` 和 `r5-native-artifact-review.json`。
+- 初次较大选择可能包含段末回车，返回“这个格式参数暂不支持，请重新说明具体要求。”，正文未见变化；精确控制字符没有独立采集，不能断定回车是唯一原因。缩小选择后成功。整段、句点和双空格清理及其他格式操作未记为通过，通用错误提示的清晰度仍有限。
+- 表格 `合成验收!$D$2:$D$3` 的两个公式结果为 25 和 30。预览后点击“查看结果”，显示“合计 55，共 2 个数字。结果仅显示在这里。”。独立读回确认文件 SHA-256 仍为 `e8b02caf3a38a50ab18d8fb40af8c65461f819bfd7398ba5145e1769145c63ad`，与原始副本逐字节一致；`B2*C2`／`B3*C3` 和文本长编号 `00123456789012345678` 保留。见 `after-native-sum.json`。
+- 文字和表格侧栏均用真实按键 `n`、`i` 显示系统拼音候选窗，空格将“你”提交到命令框；再次组合 `ni` 时按回车，输入框显示“你ni”，没有提交命令。随后清空探针，两份样本正常关闭且没有保存询问，磁盘文件与恢复稿／表格基线一致。该探针未使用 Unicode 文本直输；输入法品牌、版本、其他输入法及完整切换／粘贴矩阵未验证。见 `after-native-ime-and-close.json`。
+- 通过“停止并清理挂载”正常停止，UI 显示“已停止服务并清理挂载。”。18765 已释放，本轮 Node PID 11604 退出，两个便携挂载节点移除，既有 R18 两节点和 WPS PID 10776 的同一会话保持；随后正常关闭 Launcher，确认其 PID 8440 退出。上述身份均结合路径和精确启动时间核对，见 `before-normal-stop.json`、`after-normal-stop.json` 和 `after-launcher-close.json`。服务运行时直接关闭启动器的独立路径仍未验证。
+
+WPS 保存正常化了样式 ID、run 切分及部分 OOXML 默认项／元数据；本轮没有原生重存的操作前基线，不能单独归因每项序列化差异，也不能声称完整 OOXML 或原文件逐字节恢复。未做页面渲染和分页等价验证。
+
+观察者读取逻辑 LocalAppData 时，句柄实际落在 Codex MSIX LocalCache；Roaming 的 publish.xml 则是真实路径。因而 `after-mount.json` 中 `ownership.wps=null` 与四个插件节点并存，不能据此判原生归属损坏，空任务目录也不能证明原生任务为空。上述停机结论限于 UI、真实 publish、端口和精确进程；原生物理 ownership／任务目录一致性仍证据不足，真实 COM 生命周期未执行，不能记为“所有自有资源无残留”。
 
 ## 继续推进的门槛
 
-- R33-FOCUS：WPS 12.1.0.30321 的输入保护、中文输入法、侧栏／正文切换与懒加载后输入，均需在合成副本上完成实机验证。
+- R33-FOCUS：已完成文字小选区逗号闭环、表格只读合计及两类侧栏的真实拼音局部探针；完整焦点／文件／工作表切换、粘贴、普通回车提交、整段空格清理、格式操作与懒加载失败重试仍待实机验证。
 - R33-CLEAN-PC：另一台仅普通版 WPS 的干净 Windows 电脑全流程仍未执行。
 - R33-OFFLINE：清缓存、首次启动前物理断网的 OCR 和全部懒加载面板仍未执行。
-- R33-CLEAN：持久恢复、writer 存活／退出、PID 复用、状态竞态、异常路径、junction 与未知激活保留均有隔离自动化覆盖；HWND／PID 归属探测、真实子 COM 释放和退出时序仍待实机。未知归属记录可能持续保留。
-- R33-ENGINEERING：通用快速上手图、版本断言、格式和引用审计已收口，r4 封包、静态和完整运行时核验通过。本轮已由使用者处理安全提示，后续无需重复该确认；挂载准备的 Access denied 与 workspace 到 Launcher 的 Low mandatory label 继承链已留证，最初的标签设置者仍未确认。
+- R33-CLEAN：持久恢复、writer 存活／退出、PID 复用、状态竞态、异常路径、junction 与未知激活保留均有隔离自动化覆盖；r5 仅验证正常停机的可观察事实，原生物理 ownership／任务目录、HWND／PID 归属探测、真实子 COM 释放和退出时序仍待实机。未知归属记录可能持续保留。
+- R33-ENGINEERING：通用快速上手图、版本断言、格式和引用审计已收口，r4 封包、静态和完整运行时核验通过。使用者已处理安全提示，后续无需重复该确认；r5 同包 Documents 副本正常挂载，旧 workspace 的 Low mandatory label 继承链已留证，最初的标签设置者仍未确认。
 
-下一轮在普通用户获准的执行环境，使用上述同一 r4 候选包复测启动、挂载及真实侧栏，再按[实机验收表](v0.3.3-acceptance.md)留存证据。另一台干净电脑、物理断网冷启动、真实中文输入法组合输入及真实 COM 退出／清理仍未签收。任何产品代码／封包资源修复都须重新冻结候选并核验。
+后续使用上述同一 r4 候选包补齐[实机验收表](v0.3.3-acceptance.md)中 A 的剩余路径，以及独立干净环境、物理断网冷启动和真实 COM 退出／恢复证据。当前本机有历史 R18，不能替代干净电脑条件；普通拼音探针也不能替代完整输入矩阵。任何产品代码／封包资源修复都须重新冻结候选并核验。
