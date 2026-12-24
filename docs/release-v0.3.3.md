@@ -1,6 +1,6 @@
 # 0.3.3 开发与验收记录
 
-状态：**开发中／未发布／本机 WPS 局部通过／实机未签收**。正式开发分支为 `v0.3.3`。当前仍是冻结的 r4 待验候选，已通过工程回归、静态核验和完整运行时冒烟。r5 验收使用 Documents 下的同包副本，已成功启动挂载，完成文字小选区标点修改／恢复、表格合计、两类侧栏的真实拼音组合输入及正常停机；完整 A 和 B／C／D 仍未签收。r5 是证据轮次，不是新候选包。
+状态：**开发中／未发布／本机 WPS 局部通过／实机未签收**。正式开发分支为 `v0.3.3`。当前仍是冻结的 r4 待验候选，已通过工程回归、静态核验和完整运行时冒烟。r5 验收使用 Documents 下的同包副本，已成功启动挂载，完成文字小选区标点修改／恢复、表格合计、两类侧栏的真实拼音组合输入及正常停机。r6 真实原生导出请求返回 `503 cleanup-pending`，服务与挂载已停止，未知归属任务保留；完整 A 和 B／C／D 仍未签收。r5／r6 是证据轮次，不是新候选包。
 
 范围为 WPS 文字／表格侧栏和 Windows 本机离线文件工具，不加入大模型、语音、Microsoft Office 宿主扩展、商店发布或自动更新。
 
@@ -108,16 +108,30 @@ r1 首次核验报 `Site mismatch: wps/sheet/ribbon.xml`：校验器把通用 `O
 
 WPS 保存正常化了样式 ID、run 切分及部分 OOXML 默认项／元数据；本轮没有原生重存的操作前基线，不能单独归因每项序列化差异，也不能声称完整 OOXML 或原文件逐字节恢复。未做页面渲染和分页等价验证。
 
-观察者读取逻辑 LocalAppData 时，句柄实际落在 Codex MSIX LocalCache；Roaming 的 publish.xml 则是真实路径。因而 `after-mount.json` 中 `ownership.wps=null` 与四个插件节点并存，不能据此判原生归属损坏，空任务目录也不能证明原生任务为空。上述停机结论限于 UI、真实 publish、端口和精确进程；原生物理 ownership／任务目录一致性仍证据不足，真实 COM 生命周期未执行，不能记为“所有自有资源无残留”。
+观察者读取逻辑 LocalAppData 时，句柄实际落在 Codex MSIX LocalCache；Roaming 的 publish.xml 则是真实路径。因而 `after-mount.json` 中 `ownership.wps=null` 与四个插件节点并存，不能据此判原生归属损坏，空任务目录也不能证明原生任务为空。上述停机结论限于 UI、真实 publish、端口和精确进程；原生物理 ownership／任务目录一致性仍证据不足，r5 当轮未执行真实 COM 生命周期，不能记为“所有自有资源无残留”。
 
-准备 r6 补测时，重新打开同一 Documents 包再次出现“打开文件 - 安全警告／未知发布者”，目前停在由使用者手动处理的运行提示。未操作该安全提示，未启动新服务或发出原生 API 请求，也未更改信任设置。此阻挡不撤销 r5 的既有结果；快照为 `output/verification/release-0.3.3-wps-r6/restart-security-gate.json`。
+### r6 原生导出受阻与保留记录退出
+
+2026-12-23 至 24 日（+08:00）继续使用同一 Documents 包。重新打开时再次出现“打开文件 - 安全警告／未知发布者”；`restart-security-gate.json` 保留当时尚未运行的历史状态。使用者回复“已运行”后，启动器 PID 22396 已显示，点击“开始使用”成功启动本轮 Node PID 20588 并挂载。没有操作安全提示或更改信任设置，也没有修改产品或重打包。证据目录为 `output/verification/release-0.3.3-wps-r6/`，入口为 `session-summary.json`。
+
+- 25 字节合成无效文件请求 `word-pdf` 返回 400，提示“请选择有效的 DOCX 或 XLSX 文件。”；这只覆盖进入 COM 前的输入校验。
+- 合成 DOCX 的真实 `word-pdf` 请求完整返回 503，响应头为 `X-Office-Helper-Error: cleanup-pending`，HTTP 耗时 2,007 ms；响应为错误文本，没有返回 PDF。该耗时不能记作 120 秒超时路径。请求前后原始 DOCX SHA-256 一致；未自动重试，也未继续表格导出、目录或页码请求。见 `native-api/` 两份 `evidence.json` 与原始响应。
+- 原生 Explorer 显示任务 `task-f6d06cef10d781e8c6199e1164417c73`，通过 Explorer 复制到 `native-receipts-ui-copy/`。副本 `task.json` 的 action 为 `word-pdf`，writer 为 PID 20588／启动 ticks `639336367814364096`；`automation.json` 为 `pending`、`processId=0`、`processStartTicks=null`，输入副本与原始 DOCX 哈希一致。这说明未成功记录有效 WPS 身份，不能证明激活成功、私有实例归属或执行过 Close／Quit。复制时未核实来源句柄，重启后的逐文件复查见下文。
+- 请求后出现 WPS PID 22760／18392，未取得可操作窗口，也未与任务回执建立身份对应，因此保留且未结束它们。正常停止后，Node PID 20588 退出、18765 释放、便携两节点移除，既有 R18 两节点与用户 WPS PID 10776 的原身份保留；UI 明确显示临时副本尚未确认回收。随后选择“保留记录并退出”，Launcher PID 22396 退出；两个未归属 WPS 身份仍存活。上述身份均按路径与精确启动 ticks 核对，见 `before-normal-stop.json`、`after-normal-stop.json` 和 `after-launcher-close.json`。
+- 退出后重新查看 Explorer，任务仍显示 automation、输入 DOCX 和 task 三项；保留原始任务和恢复记录，没有删除或改写。见 `after-stop-native-task-ui-observation.json`。服务与挂载停止不能算作 COM 任务清理完成。r6 的 Writer 格式／完整输入切换未继续执行，其他未覆盖项保持待验。
+
+12 月 24 日 09:16（+08:00）电脑随后重启。10:31 复查时，前述五个进程的原身份均已消失，另有 WPS PID 8984；不能把重启后的变化归功于助手。18765 无监听，真实 `publish.xml` 仅有原 R18 两项。通过 `GetFinalPathNameByHandle` 和同一句柄读流，逐一确认原生任务的三份文件仍在，哈希与 Explorer 导出副本完全相同，最后写入时间均在有效请求期间。`ownership.json` 的句柄仍指向 MSIX LocalCache，不能据其推断原生归属。见 `post-reboot-files.json`。
+
+重新核对 Documents 候选的全部 255 个文件后，使用冻结包恢复逻辑对独立副本回放，只运行 `recover-owner`，未激活 WPS。原 writer 已退出，结果仍为待清理 1、回收 0，三份文件原样保留。r4 每次原生操作前都会先核对遗留任务，该记录会继续阻挡下一次转换。详见 `post-reboot-recovery-verification.json`。`final-integrity-verification.json` 和 `evidence-manifest.json` 记录交叉核验及 23 份证据的大小和哈希。
+
+本机 32 位注册视图中，`KWPS.Application` 和 `KET.Application` 分别关联 `wpsapi.dll` 和 `etapi.dll`；只读加载的库 ID 与注册值相符。文字的 `_Application` 未声明 `Hwnd`，只有 `Window.Hwnd`（39）；表格声明了 `_Application.Hwnd`（1950）。r4 在打开文件前统一依赖 `Application.Hwnd` 识别进程，这一差异符合现场未能记录身份的现象。但库内 Application 类 ID 与两个注册类 ID 分别不同，静态声明也不能证明运行时动态接口的行为。见 `wps-registered-types.json`。仍需独立实机验证具体失败阶段、成功导出及安全回收；不得凭进程名或出现时间认领 WPS。
 
 ## 继续推进的门槛
 
 - R33-FOCUS：已完成文字小选区逗号闭环、表格只读合计及两类侧栏的真实拼音局部探针；完整焦点／文件／工作表切换、粘贴、普通回车提交、整段空格清理、格式操作与懒加载失败重试仍待实机验证。
 - R33-CLEAN-PC：另一台仅普通版 WPS 的干净 Windows 电脑全流程仍未执行。
 - R33-OFFLINE：清缓存、首次启动前物理断网的 OCR 和全部懒加载面板仍未执行。
-- R33-CLEAN：持久恢复、writer 存活／退出、PID 复用、状态竞态、异常路径、junction 与未知激活保留均有隔离自动化覆盖；r5 仅验证正常停机的可观察事实，原生物理 ownership／任务目录、HWND／PID 归属探测、真实子 COM 释放和退出时序仍待实机。未知归属记录可能持续保留。
+- R33-CLEAN：持久恢复、writer 存活／退出、PID 复用、状态竞态、异常路径、junction 与未知激活保留均有隔离自动化覆盖；r5 验证正常停机的可观察事实，r6 真实请求已返回待清理，并完成服务／挂载停止及保留记录退出。r6 任务未确认回收，原生物理 ownership／任务目录一致性、HWND／PID 归属探测、真实子 COM 释放和退出时序仍待实机。未知归属记录持续保留，不能标为通过。
 - R33-ENGINEERING：通用快速上手图、版本断言、格式和引用审计已收口，r4 封包、静态和完整运行时核验通过。使用者已处理此前的安全提示，r5 同包 Documents 副本正常挂载；再次启动若系统重复提示，仍由使用者手动处理。旧 workspace 的 Low mandatory label 继承链已留证，最初的标签设置者仍未确认。
 
 后续使用上述同一 r4 候选包补齐[实机验收表](v0.3.3-acceptance.md)中 A 的剩余路径，以及独立干净环境、物理断网冷启动和真实 COM 退出／恢复证据。当前本机有历史 R18，不能替代干净电脑条件；普通拼音探针也不能替代完整输入矩阵。任何产品代码／封包资源修复都须重新冻结候选并核验。
