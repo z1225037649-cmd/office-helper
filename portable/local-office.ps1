@@ -20,6 +20,10 @@ $script:applicationStartTicks = $null
 
 function Write-TaskState([string]$Phase) {
     $state = @{schema=1;id=$TaskId;phase=$Phase;processId=$script:applicationProcessId;processStartTicks=$script:applicationStartTicks}
+    if ($Phase -ceq 'pending' -and $script:failureStage) {
+        $state.failureStage = $script:failureStage
+        $state.failureHResult = $script:failureHResult
+    }
     $temporary = Join-Path $Folder 'automation.tmp'
     if ([IO.File]::Exists($temporary) -and ((Get-Item -LiteralPath $temporary -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Invalid task state path.' }
     [IO.File]::WriteAllText($temporary, ($state | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding($false)))
@@ -282,7 +286,47 @@ if (-not ('OfficeHelperWindowProcess' -as [type])) {
     Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
+using ComTypes = System.Runtime.InteropServices.ComTypes;
 public static class OfficeHelperWindowProcess {
+    [DllImport("oleaut32.dll", CharSet=CharSet.Unicode, PreserveSig=false)]
+    private static extern void LoadTypeLibEx(string path, int kind, out ComTypes.ITypeLib library);
+
+    // Metadata only: REGKIND_NONE neither registers the library nor creates an application.
+    // A declared getter is necessary for this adapter, never evidence of ownership.
+    public static bool DeclaresWindowHandle(string path, Guid libraryId, Guid applicationId) {
+        ComTypes.ITypeLib library;
+        LoadTypeLibEx(path, 2, out library);
+        try {
+            IntPtr libraryAttr;
+            library.GetLibAttr(out libraryAttr);
+            try {
+                var metadata = (ComTypes.TYPELIBATTR)Marshal.PtrToStructure(libraryAttr, typeof(ComTypes.TYPELIBATTR));
+                if (metadata.guid != libraryId) return false;
+            } finally { library.ReleaseTLibAttr(libraryAttr); }
+            ComTypes.ITypeInfo info;
+            library.GetTypeInfoOfGuid(ref applicationId, out info);
+            try {
+                int[] ids = new int[1];
+                info.GetIDsOfNames(new string[] { "Hwnd" }, 1, ids);
+                IntPtr attr;
+                info.GetTypeAttr(out attr);
+                try {
+                    var type = (ComTypes.TYPEATTR)Marshal.PtrToStructure(attr, typeof(ComTypes.TYPEATTR));
+                    for (int i = 0; i < type.cFuncs; i++) {
+                        IntPtr ptr;
+                        info.GetFuncDesc(i, out ptr);
+                        try {
+                            var member = (ComTypes.FUNCDESC)Marshal.PtrToStructure(ptr, typeof(ComTypes.FUNCDESC));
+                            if (member.memid == ids[0] && member.cParams == 0 &&
+                                member.invkind == ComTypes.INVOKEKIND.INVOKE_PROPERTYGET) return true;
+                        } finally { info.ReleaseFuncDesc(ptr); }
+                    }
+                } finally { info.ReleaseTypeAttr(attr); }
+            } finally { Marshal.ReleaseComObject(info); }
+        } finally { Marshal.ReleaseComObject(library); }
+        return false;
+    }
+
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
     public static uint ForWindow(IntPtr window) {
@@ -294,9 +338,65 @@ public static class OfficeHelperWindowProcess {
 '@
 }
 
+function Read-RegistrationValue($Root, [string]$Path) {
+    $key = $Root.OpenSubKey($Path)
+    if ($null -eq $key) { return $null }
+    try { return $key.GetValue('') } finally { $key.Dispose() }
+}
+
+function Get-ApplicationRegistration([bool]$Excel) {
+    $progId = if ($Excel) { 'KET.Application' } else { 'KWPS.Application' }
+    $dll = if ($Excel) { 'etapi.dll' } else { 'wpsapi.dll' }
+    $registeredId = $null
+    # Native x64 PowerShell can activate a registered 32-bit local server.
+    foreach ($view in 'Registry64','Registry32') {
+        $root = [Microsoft.Win32.RegistryKey]::OpenBaseKey('ClassesRoot', $view)
+        try {
+            $id = Read-RegistrationValue $root "$progId\CLSID"
+            if (!$id) { continue }
+            if ($registeredId -and $registeredId -ne [guid]$id) { return $null }
+            $registeredId = [guid]$id
+            $class = 'CLSID\' + $registeredId.ToString('B')
+            if ((Read-RegistrationValue $root "$class\InprocServer32") -or (Read-RegistrationValue $root "$class\TreatAs")) { return $null }
+            $server = Read-RegistrationValue $root "$class\LocalServer32"
+            if (!$server) { continue }
+            if ($server -notmatch '^\s*(?:"([a-z]:\\[^"]+\.exe)"|([a-z]:\\[^"\s]+\.exe))(?:\s|$)') { return $null }
+            $exe = if ($Matches[1]) { $Matches[1] } else { $Matches[2] }
+            $name = [IO.Path]::GetFileName($exe)
+            if ($name -ine 'wps.exe' -and !($Excel -and $name -ieq 'et.exe')) { return $null }
+            if ($exe -ine [IO.Path]::GetFullPath($exe) -or [IO.DriveInfo]::new([IO.Path]::GetPathRoot($exe)).DriveType -ne 'Fixed') { return $null }
+            $library = [guid](Read-RegistrationValue $root "$class\TypeLib")
+            $libKey = 'TypeLib\' + $library.ToString('B')
+            $versions = $root.OpenSubKey($libKey)
+            if (!$versions) { return $null }
+            try { $version = $versions.GetSubKeyNames() | Where-Object { $_ -match '^\d+\.\d+$' } | Sort-Object { [version]$_ } -Descending | Select-Object -First 1 }
+            finally { $versions.Dispose() }
+            if (!$version) { return $null }
+            $platform = if ($view -eq 'Registry64') { 'win64' } else { 'win32' }
+            $file = Read-RegistrationValue $root "$libKey\$version\0\$platform"
+            if (!$file -or $file -ine [IO.Path]::Combine([IO.Path]::GetDirectoryName($exe), $dll)) { return $null }
+            foreach ($path in $exe,$file) {
+                if (![IO.File]::Exists($path) -or ([IO.File]::GetAttributes($path) -band [IO.FileAttributes]::ReparsePoint)) { return $null }
+            }
+            return @{file=$file;library=$library;server=$exe}
+        } finally { $root.Dispose() }
+    }
+}
+
+function Get-VerifiedApplicationServer([bool]$Excel) {
+    try {
+        $registration = Get-ApplicationRegistration $Excel
+        if ($null -eq $registration) { return $null }
+        $iid = if ($Excel) { '000208d5-0000-0000-c000-000000000046' } else { '00020970-0000-0000-c000-000000000046' }
+        if ([OfficeHelperWindowProcess]::DeclaresWindowHandle($registration.file, $registration.library, $iid)) { return $registration.server }
+    } catch { return $null }
+}
+
 function Get-ComApplicationProcessId([object]$Application) {
+    $script:probeStage = 'application-window'
     $window = [IntPtr]([Int64]$Application.Hwnd)
     if ($window -eq [IntPtr]::Zero) { throw 'Office application has no window handle.' }
+    $script:probeStage = 'window-process'
     $processId = [OfficeHelperWindowProcess]::ForWindow($window)
     if ($processId -eq 0) { throw 'Office application process is unknown.' }
     return [int]$processId
@@ -304,12 +404,16 @@ function Get-ComApplicationProcessId([object]$Application) {
 
 function Remember-ApplicationProcess([object]$Application) {
     $processId = Get-ComApplicationProcessId $Application
+    $script:probeStage = 'process-identity'
     $process = [Diagnostics.Process]::GetProcessById($processId)
     try {
-        $script:applicationProcessId = $processId
+        if ($process.MainModule.FileName -ine $script:expectedServer) { throw 'Unexpected office process.' }
         $script:applicationStartTicks = $process.StartTime.ToUniversalTime().Ticks.ToString()
+        $script:applicationProcessId = $processId
     } finally { $process.Dispose() }
+    $script:probeStage = 'identity-record'
     Write-TaskState 'identified'
+    $script:probeStage = 'session-check'
     return $processId
 }
 
@@ -339,6 +443,10 @@ $excel = $Action -eq 'excel-pdf'
 $source = if ($excel) { Join-Path $Folder 'input.xlsx' } else { Join-Path $Folder 'input.docx' }
 $mainPart = if ($excel) { 'xl/workbook.xml' } else { 'word/document.xml' }
 if (!(Test-LocalPackage $source $mainPart)) { exit 23 }
+# Never open a document or start an unidentifiable server to look for ActiveWindow.
+# A declined request stays prepared; the caller can reclaim its unopened copy.
+$script:expectedServer = Get-VerifiedApplicationServer $excel
+if (!$script:expectedServer) { exit 29 }
 $pdf = [IO.Path]::Combine($Folder, 'result.pdf')
 $application = $null
 $document = $null
@@ -347,6 +455,8 @@ $activationAttempted = $false
 $activationUnavailable = $false
 $existingInstance = $false
 $code = 0
+$script:probeStage = 'activation'
+$script:failureStage = $null
 $processIdsBeforeActivation = Get-ProcessIdSnapshot
 try {
     if ($excel) {
@@ -461,6 +571,10 @@ try {
     }
 } catch {
     if ($code -eq 0) { $code = 27 }
+    if ($code -in 25,26) {
+        $script:failureStage = $script:probeStage
+        $script:failureHResult = '0x{0:X8}' -f $_.Exception.GetBaseException().HResult
+    }
     if ($code -ne 26) { Write-AutomationFailure $_.Exception }
 } finally {
     $cleanupException = $null

@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { NativeOfficeUnavailableError, renderOfficePdf } from './native-office';
+import {
+  NativeOfficeUnavailableError,
+  paginateWord,
+  refreshWordFields,
+  renderOfficePdf,
+  revealDownload,
+} from './native-office';
 
 describe('本机 WPS 不可用响应', () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -32,6 +38,38 @@ describe('本机 WPS 不可用响应', () => {
       'native-unavailable',
     );
     await expect(renderOfficePdf(new File(['document'], 'report.docx'))).rejects.toBeInstanceOf(
+      NativeOfficeUnavailableError,
+    );
+  });
+
+  it.each([503, 504])(
+    '待清理响应 %i 提供内置预览选项，保留清理提示且不自动重试',
+    async (status) => {
+      const message = '临时副本已保留，请检查助手创建的窗口。';
+      respond(status, message, 'cleanup-pending');
+      const bytes = new Uint8Array([1]);
+      const actions = [
+        () => renderOfficePdf(new File(['document'], 'report.docx')),
+        () => renderOfficePdf(new File(['workbook'], 'report.xlsx')),
+        () => refreshWordFields(bytes),
+        () => paginateWord(bytes, { firstNumberedPage: 1, firstNumber: 1, header: '', footer: '' }),
+      ];
+      for (const action of actions) {
+        const request = action();
+        await expect(request).rejects.toBeInstanceOf(NativeOfficeUnavailableError);
+        await expect(request).rejects.toThrow(message);
+      }
+      expect(fetch).toHaveBeenCalledTimes(actions.length);
+    },
+  );
+
+  it('打开下载位置和无关状态码不会触发内置转换', async () => {
+    respond(503, '临时副本已保留。', 'cleanup-pending');
+    const reveal = revealDownload('report.pdf', new Blob(['pdf']));
+    await expect(reveal).rejects.toThrow('临时副本已保留。');
+    await expect(reveal).rejects.not.toBeInstanceOf(NativeOfficeUnavailableError);
+    respond(409, 'WPS 正忙。', 'cleanup-pending');
+    await expect(renderOfficePdf(new File(['report'], 'report.docx'))).rejects.not.toBeInstanceOf(
       NativeOfficeUnavailableError,
     );
   });

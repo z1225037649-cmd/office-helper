@@ -432,10 +432,16 @@ export async function localOffice(request, response, runOffice = processOffice) 
           : '本机操作超时，请检查办公软件后重试。',
       );
     if (error.cleanupPending) {
-      response.setHeader('X-Office-Helper-Error', 'cleanup-pending');
+      const detail =
+        error.code === 25
+          ? 'WPS 自动处理启动失败。'
+          : error.code === 26
+            ? '无法确认 WPS 是否为独立实例。'
+            : '';
       return fail(
         503,
-        '本机任务尚未安全清理，临时副本已保留。请正常关闭助手创建的 WPS 窗口，再点击停止并清理挂载或重新尝试；不要结束其他文档的进程。',
+        detail +
+          '本机任务尚未安全清理，临时副本已保留。若有助手打开的副本窗口，请正常关闭后点击“停止并清理挂载”。无法确认归属的记录会保留，请勿结束其他文档的进程。',
       );
     }
     if (error.cleanupFailed) return fail(500, '任务副本清理失败，请检查办公软件并重试停止清理。');
@@ -451,6 +457,13 @@ export async function localOffice(request, response, runOffice = processOffice) 
     if (error.code === 22) return fail(422, '未找到可更新的 WPS 原生目录，请先生成动态目录。');
     if (error.code === 23)
       return fail(422, '文件含有外部数据连接、嵌入程序、宏或不支持的内容，请用原软件检查后导出。');
+    if (error.code === 29) {
+      response.setHeader('X-Office-Helper-Error', 'native-unavailable');
+      return fail(
+        503,
+        '无法确认当前 WPS 支持安全识别独立实例，未启动自动处理。请改用助手内置工具，或在 WPS 中手动处理。',
+      );
+    }
     if (error.code === 25) {
       response.setHeader('X-Office-Helper-Error', 'native-unavailable');
       return fail(503, '当前 WPS 无法提供自动处理功能，请改用助手内置的 DOCX/PDF 工具。');

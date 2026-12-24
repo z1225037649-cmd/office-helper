@@ -174,6 +174,28 @@ test('unknown activation, invalid receipts and inaccessible process probes remai
   assert.equal((await readdir(taskRoot)).length, 3);
 });
 
+test('a legacy pending record with no WPS identity survives writer exit and blocks activation', async (t) => {
+  const { taskRoot } = await fixture(t);
+  const { folder } = await task(taskRoot, { processId: 0, processStartTicks: null });
+  const initial = await readFile(join(folder, 'automation.json'));
+  const calls = [];
+  await assert.rejects(
+    processOffice('excel-pdf', Buffer.from('second'), undefined, {
+      taskRoot,
+      execute: async (file, args, options) => {
+        calls.push(args.at(-3));
+        assert.equal(args.at(-3), 'recover-owner');
+        return run(file, args, options);
+      },
+    }),
+    { cleanupPending: true },
+  );
+  assert.deepEqual(calls, ['recover-owner']);
+  assert.deepEqual(await readFile(join(folder, 'automation.json')), initial);
+  assert.equal(await readFile(join(folder, 'input.docx'), 'utf8'), 'test copy');
+  assert.equal((await readdir(taskRoot)).length, 1);
+});
+
 test('recovery rereads activation state after proving the writer exited', async (t) => {
   const { taskRoot } = await fixture(t);
   const { folder, id } = await task(taskRoot, { phase: 'prepared' });

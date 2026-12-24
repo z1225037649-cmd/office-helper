@@ -27,9 +27,11 @@ async function requestOffice(action: string, body: Blob, options?: PageOptions) 
     throw new Error('请在 Windows 便携版中启动小帮手，再使用本机 WPS 功能。');
   if (!response.ok) {
     const message = await response.text();
+    const marker = response.headers.get('X-Office-Helper-Error');
     if (
-      response.status === 503 &&
-      response.headers.get('X-Office-Helper-Error') === 'native-unavailable'
+      action !== 'reveal' &&
+      ((response.status === 503 && marker === 'native-unavailable') ||
+        ((response.status === 503 || response.status === 504) && marker === 'cleanup-pending'))
     )
       throw new NativeOfficeUnavailableError(message);
     throw new Error(message);

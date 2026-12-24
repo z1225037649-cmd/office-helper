@@ -3,7 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { convertPdf } from '../features/file-tools/outputs';
-import { NativeOfficeUnavailableError } from '../services/native-office';
+import { NativeOfficeUnavailableError, renderOfficePdf } from '../services/native-office';
 import { FileTools } from './FileTools';
 
 vi.mock('../features/file-tools/outputs', async (importOriginal) => {
@@ -77,6 +77,46 @@ describe('批量转 PDF 的内置工具切换', () => {
     });
     expect(vi.mocked(convertPdf).mock.calls.map((call) => call[3])).toEqual([false, false]);
     expect(document.body.textContent).toContain('使用助手内置工具转换，无需调用本机 WPS。');
+  });
+
+  it('WPS 待清理时保留警告，用户选择内置预览后不重复请求原生导出', async () => {
+    const message = '本机任务尚未安全清理，临时副本已保留。';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(message, {
+            status: 503,
+            headers: {
+              'X-Office-Helper': 'local-file',
+              'X-Office-Helper-Error': 'cleanup-pending',
+            },
+          }),
+      ),
+    );
+    vi.mocked(convertPdf).mockImplementation(async (file, _used, _repeat, native) => ({
+      name: 'report.pdf',
+      blob: native ? await renderOfficePdf(file) : new Blob(['builtin']),
+    }));
+    await chooseDocx();
+    const layout = document.querySelector<HTMLInputElement>('.tool-option input[type="checkbox"]')!;
+    Object.defineProperty(layout, 'checked', { configurable: true, writable: true, value: true });
+    act(() => layout.dispatchEvent(new dom.Event('click', { bubbles: true })));
+    await act(async () => {
+      runButton('生成预览').click();
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+    });
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain(message);
+    expect(convertPdf).toHaveBeenCalledOnce();
+    await act(async () => {
+      runButton('改用内置 DOCX/PDF 工具生成预览').click();
+      await vi.waitFor(() => expect(convertPdf).toHaveBeenCalledTimes(2));
+    });
+    const calls = vi.mocked(convertPdf).mock.calls;
+    expect(calls.map((call) => call[3])).toEqual([true, false]);
+    expect(calls[1]![0]).toBe(calls[0]![0]);
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(runButton('下载 report.pdf').disabled).toBe(false);
   });
 
   it('WPS 正忙时保留错误信息，且不显示自动切换按钮', async () => {
