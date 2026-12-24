@@ -20,7 +20,7 @@
 
 ![办公小帮手 WPS 便携版快速上手图](docs/office-helper-quick-start.svg)
 
-已交付的 `v0.3.2`：Windows 10／11 x64 用户完整解压 `OfficeHelper-0.3.2-win-x64.zip` 后双击 `Launcher.exe`。保留整个目录，使用时保持启动器运行。`v0.3.3` 的 r4 待验候选已通过静态核验和完整运行时冒烟，实机验收仍未完成；候选身份与限制见 [0.3.3 开发记录](docs/release-v0.3.3.md)。
+已交付的 `v0.3.2`：Windows 10／11 x64 用户完整解压 `OfficeHelper-0.3.2-win-x64.zip` 后双击 `Launcher.exe`。保留整个目录，使用时保持启动器运行。`v0.3.3` 的 r7 待验候选已通过静态核验和完整运行时冒烟，实机验收仍未完成；候选身份与限制见 [0.3.3 开发记录](docs/release-v0.3.3.md)。
 
 解压目录中附带“快速上手.png”，可按图完成六步操作。
 
@@ -30,7 +30,7 @@
 
 使用者无需安装 Node.js、npm、证书或安装程序。挂载记录保存在 `%LOCALAPPDATA%\OfficeHelperWpsPortable`，WPS 配置使用当前用户的 `publish.xml`；同名但无法确认归属的插件不会覆盖。旧版配置、证书和用户文件不自动迁移或删除。详见 [便携版使用与构建](docs/portable.md)。
 
-本机 WPS 保留原版式导出 PDF、刷新动态目录和按实际分页设置页码依赖 `KWPS.Application`／`KET.Application`。接口不可用时，批量转 PDF 可改用助手内置 DOCX/PDF 工具，动态目录和页码可继续用内置文档工具处理。
+本机 WPS 保留原版式导出 PDF、刷新动态目录和按实际分页设置页码依赖 `KWPS.Application`／`KET.Application`。无法核对应用级窗口句柄接口时，助手会在启动自动处理前停止。接口不可用或有待清理任务时，批量转 PDF 可改用助手内置 DOCX/PDF 工具，动态目录和页码可继续用内置文档工具处理。
 
 ## 源码开发
 
