@@ -6,11 +6,31 @@ import { randomBytes } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { processOffice, recoverLocalOfficeTasks } from '../../portable/local-office.mjs';
 
 const run = promisify(execFile);
 const powershell = join(process.env.WINDIR, 'System32/WindowsPowerShell/v1.0/powershell.exe');
+
+// Parse the bundled file without invoking the worker or passing its source through
+// a size-limited Windows environment variable. Only selected AST blocks run.
+async function runWorkerProbe(code, env = {}) {
+  const setup = String.raw`
+$ErrorActionPreference = 'Stop'
+$tokens = $null; $errors = $null
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($env:OFFICE_HELPER_PS1, [ref]$tokens, [ref]$errors)
+if ($errors.Count) { throw $errors[0] }
+`;
+  await run(powershell, ['-NoProfile', '-NonInteractive', '-Command', setup + code], {
+    windowsHide: true,
+    env: {
+      ...process.env,
+      OFFICE_HELPER_PS1: fileURLToPath(new URL('../../portable/local-office.ps1', import.meta.url)),
+      ...env,
+    },
+  });
+}
 
 test('another Node cannot reclaim a live writer prepared task, and can recover it after writer exit', async (t) => {
   const { taskRoot } = await fixture(t);
@@ -272,15 +292,7 @@ test('PowerShell atomically persists process identity without changing the task 
   const { taskRoot } = await fixture(t);
   const { folder, id } = await task(taskRoot, { phase: 'prepared' });
   const receipt = await readFile(join(folder, 'task.json'), 'utf8');
-  const source = await readFile(
-    new URL('../../portable/local-office.ps1', import.meta.url),
-    'utf8',
-  );
   const code = String.raw`
-$ErrorActionPreference = 'Stop'
-$tokens = $null; $errors = $null
-$ast = [System.Management.Automation.Language.Parser]::ParseInput($env:OFFICE_HELPER_STATE_SOURCE, [ref]$tokens, [ref]$errors)
-if ($errors.Count) { throw $errors[0] }
 $definition = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Write-TaskState' }, $true)
 . ([scriptblock]::Create($definition.Extent.Text))
 $Folder = $env:OFFICE_HELPER_STATE_FOLDER; $TaskId = $env:OFFICE_HELPER_STATE_ID
@@ -288,14 +300,9 @@ $statePath = Join-Path $Folder 'automation.json'
 $script:applicationProcessId = 42; $script:applicationStartTicks = '638000000000000000'
 Write-TaskState 'identified'
 `;
-  await run(powershell, ['-NoProfile', '-NonInteractive', '-Command', code], {
-    windowsHide: true,
-    env: {
-      ...process.env,
-      OFFICE_HELPER_STATE_SOURCE: source,
-      OFFICE_HELPER_STATE_FOLDER: folder,
-      OFFICE_HELPER_STATE_ID: id,
-    },
+  await runWorkerProbe(code, {
+    OFFICE_HELPER_STATE_FOLDER: folder,
+    OFFICE_HELPER_STATE_ID: id,
   });
   assert.deepEqual(JSON.parse(await readFile(join(folder, 'automation.json'), 'utf8')), {
     schema: 1,
@@ -362,15 +369,7 @@ for (const timeout of [false, true]) {
 }
 
 test('cleanup ownership guard refuses visible sessions, foreign files and nonempty Quit', async () => {
-  const source = await readFile(
-    new URL('../../portable/local-office.ps1', import.meta.url),
-    'utf8',
-  );
-  const code = String.raw`
-$ErrorActionPreference = 'Stop'
-$tokens = $null; $errors = $null
-$ast = [System.Management.Automation.Language.Parser]::ParseInput($env:OFFICE_HELPER_GUARD_SOURCE, [ref]$tokens, [ref]$errors)
-if ($errors.Count) { throw $errors[0] }
+  await runWorkerProbe(String.raw`
 foreach ($name in @('Hold-Com','Release-Com','Test-PrivateApplicationForCleanup')) {
   $definition = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true)
   . ([scriptblock]::Create($definition.Extent.Text))
@@ -400,9 +399,51 @@ foreach ($excel in @($false,$true)) {
   if (-not (Test-PrivateApplicationForCleanup $application $excel $source $true)) { throw 'Hidden empty instance refused' }
   $documents.Count = 1
 }
-`;
-  await run(powershell, ['-NoProfile', '-NonInteractive', '-Command', code], {
-    windowsHide: true,
-    env: { ...process.env, OFFICE_HELPER_GUARD_SOURCE: source },
-  });
+`);
+});
+
+test('Writer and Excel cleanup keep a shared document wrapper alive until Close', async () => {
+  await runWorkerProbe(String.raw`
+# Execute the worker's own finalizer to exercise both the guard and its call sites.
+$worker = @($ast.EndBlock.Statements | Where-Object { $_ -is [System.Management.Automation.Language.TryStatementAst] -and $_.Finally })
+if ($worker.Count -ne 1) { throw 'Expected one automation finalizer' }
+$block = $worker[0].Finally.Extent.Text
+$cleanup = [scriptblock]::Create($block.Substring(1, $block.Length - 2))
+foreach ($name in @('Hold-Com','Test-PrivateApplicationForCleanup')) {
+  $definition = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true)
+  . ([scriptblock]::Create($definition.Extent.Text))
+}
+function Get-RecordedProcessState { if ($script:quit) { return 'exited' }; return 'same' }
+function Get-ComApplicationProcessId { return 9 }
+function Release-ComChildren {}
+function Release-Com($value) { $script:events.Add('release-' + $value.Role) }
+function Write-TaskState($phase) { $script:events.Add($phase) }
+$script:applicationProcessId = 9
+$owned = $true; $activationAttempted = $true
+foreach ($excel in $false,$true) {
+  foreach ($shared in $false,$true) {
+    $code = 0; $script:quit = $false
+    $script:events = [Collections.Generic.List[string]]::new()
+    $source = if ($excel) { 'C:\Tasks\input.xlsx' } else { 'C:\Tasks\input.docx' }
+    $document = [pscustomobject]@{Role='document';FullName=$source}
+    $document | Add-Member ScriptMethod Close {
+      $script:events.Add('close')
+      $script:collection.Count = 0
+    }
+    $script:item = if ($shared) { $document } else { [pscustomobject]@{Role='item';FullName=$source} }
+    $script:collection = [pscustomobject]@{Role='collection';Count=1}
+    $script:collection | Add-Member ScriptMethod Item { param($index) return $script:item }
+    $application = [pscustomobject]@{Role='app';Visible=$false}
+    $property = if ($excel) { 'Workbooks' } else { 'Documents' }
+    $application | Add-Member NoteProperty $property $script:collection
+    $application | Add-Member ScriptMethod Quit { $script:events.Add('quit'); $script:quit = $true }
+    . $cleanup
+    $expected = 'release-collection close release-document release-collection quit release-app safe'
+    if (-not $shared) { $expected = 'release-item ' + $expected }
+    if ($code -ne 0 -or ($script:events -join ' ') -cne $expected) {
+      throw "Unexpected cleanup sequence for $property shared=$shared code=$code events=$script:events"
+    }
+  }
+}
+`);
 });

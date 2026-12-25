@@ -417,7 +417,7 @@ function Remember-ApplicationProcess([object]$Application) {
     return $processId
 }
 
-function Test-PrivateApplicationForCleanup([object]$Application, [bool]$Excel, [string]$Source, [bool]$RequireEmpty) {
+function Test-PrivateApplicationForCleanup([object]$Application, [bool]$Excel, [string]$Source, [bool]$RequireEmpty, [object]$KeepDocument = $null) {
     if ((Get-RecordedProcessState $script:applicationProcessId $script:applicationStartTicks) -cne 'same' -or
         (Get-ComApplicationProcessId $Application) -ne $script:applicationProcessId -or $Application.Visible) { return $false }
     $documents = $null
@@ -427,7 +427,13 @@ function Test-PrivateApplicationForCleanup([object]$Application, [bool]$Excel, [
         if ($count -eq 0) { return $true }
         if ($RequireEmpty -or $count -ne 1) { return $false }
         $item = Hold-Com ($documents.Item(1))
-        try { return [string]::Equals([IO.Path]::GetFullPath($item.FullName), $Source, [StringComparison]::OrdinalIgnoreCase) } finally { Release-Com $item }
+        try {
+            return [string]::Equals([IO.Path]::GetFullPath($item.FullName), $Source, [StringComparison]::OrdinalIgnoreCase)
+        } finally {
+            # Item(1) can return the same COM wrapper as Open. Hold-Com tracks it once;
+            # only the caller may release that wrapper after its own path check and Close.
+            if (-not [object]::ReferenceEquals($item, $KeepDocument)) { Release-Com $item }
+        }
     } finally { if ($null -ne $documents) { Release-Com $documents } }
 }
 
@@ -582,7 +588,7 @@ try {
     try {
         # A formerly private instance can become a user session while a long operation runs.
         # Recheck its exact identity, visibility and document paths before Close or Quit.
-        if ($owned) { $canClose = Test-PrivateApplicationForCleanup $application $excel $source $false }
+        if ($owned) { $canClose = Test-PrivateApplicationForCleanup $application $excel $source $false $document }
         if ($document -and $canClose) {
             if (-not [string]::Equals([IO.Path]::GetFullPath($document.FullName), $source, [StringComparison]::OrdinalIgnoreCase)) { throw 'Document ownership changed.' }
             if ($excel) { $document.Close($false) } else { $document.Close([ref]0) }
