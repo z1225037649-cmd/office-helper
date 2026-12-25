@@ -24,14 +24,16 @@ export function CommandInput({
   const [focusFailed, setFocusFailed] = useState(false);
   const composing = useRef(false);
 
-  const hasInputFocus = () => document.activeElement === inputRef.current && document.hasFocus();
+  const paneFocused = () => document.visibilityState !== 'hidden' && document.hasFocus();
+  const hasInputFocus = () => document.activeElement === inputRef.current && paneFocused();
+
+  function lock() {
+    setEditing(false);
+    composing.current = false;
+  }
 
   useEffect(() => {
     if (!protectFocus) return;
-    const lock = () => {
-      setEditing(false);
-      composing.current = false;
-    };
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') lock();
     };
@@ -44,10 +46,7 @@ export function CommandInput({
   }, [protectFocus]);
 
   useEffect(() => {
-    if (busy) {
-      setEditing(false);
-      composing.current = false;
-    }
+    if (busy) lock();
   }, [busy]);
 
   function focusInput() {
@@ -61,12 +60,24 @@ export function CommandInput({
     setFocusFailed(!focused);
   }
 
+  function inputSessionActive() {
+    return !protectFocus || (editing && hasInputFocus());
+  }
+
   return (
     <form
       className="request-form"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!busy && value.trim() && !composing.current) onSubmit();
+        if (busy || !value.trim() || composing.current) return;
+        // An implicit Enter may also name the default submit button. Require
+        // actual button focus when the input has already lost its editing lock.
+        if (!inputSessionActive()) {
+          const button = event.currentTarget.querySelector('button[type=submit]');
+          lock();
+          if (!button || document.activeElement !== button || !paneFocused()) return;
+        }
+        onSubmit();
       }}
     >
       <label htmlFor="request">想怎么处理？</label>
@@ -94,13 +105,16 @@ export function CommandInput({
           readOnly={protectFocus && !editing}
           aria-describedby={protectFocus ? 'request-focus-help' : undefined}
           onClick={protectFocus ? focusInput : undefined}
-          onBlur={() => {
-            setEditing(false);
-            composing.current = false;
-          }}
+          onBlur={lock}
           onChange={(event) => {
-            if (!protectFocus || (editing && hasInputFocus())) onChange(event.target.value);
-            else setEditing(false);
+            if (inputSessionActive()) onChange(event.target.value);
+            else lock();
+          }}
+          onPaste={(event) => {
+            if (!inputSessionActive()) {
+              event.preventDefault();
+              lock();
+            }
           }}
           onCompositionStart={() => {
             composing.current = true;
@@ -109,8 +123,14 @@ export function CommandInput({
             composing.current = false;
           }}
           onKeyDown={(event) => {
+            if (event.key !== 'Enter') return;
+            if (!inputSessionActive()) {
+              event.preventDefault();
+              lock();
+              return;
+            }
             // An IME uses Enter to commit a word, not to submit a command.
-            if (event.key === 'Enter' && (composing.current || event.nativeEvent.isComposing))
+            if (composing.current || event.nativeEvent.isComposing || event.keyCode === 229)
               event.preventDefault();
           }}
           placeholder={placeholder}

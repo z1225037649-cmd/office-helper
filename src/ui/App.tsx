@@ -43,7 +43,7 @@ import {
 } from './AssistantSupport';
 import { WorkflowControls } from './WorkflowControls';
 import { CommandInput } from './CommandInput';
-import { RetryablePanel, type PanelLoader } from './RetryablePanel';
+import { RetryablePanel, usePendingFocus, type PanelLoader } from './RetryablePanel';
 import { resolveWorkflow, type WorkflowStep } from '../services/workflows';
 import { sheetWorkflowKind } from '../features/sheet-tools/workflow-intent';
 import { BidBoundaryAcceptance } from './BidBoundaryAcceptance';
@@ -292,6 +292,7 @@ export function App({
   const resultRef = useRef<HTMLDivElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLDivElement>(null);
+  const { request: requestFocus, consume: consumeFocus } = usePendingFocus();
   const isDemo = host.info.id === 'mock';
   const wpsSheet = host.info.id === 'wps' && host.info.kind === 'sheet';
   const displayedSelection = wpsSheet ? selectionSummary : selection;
@@ -398,11 +399,25 @@ export function App({
               : result
                 ? resultRef.current
                 : null;
-    if (preview && !error) previewRef.current?.focus({ preventScroll: true });
-    if (formContext && !preview && !error)
-      formRef.current?.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true });
+    const hasFocusTarget = (preview && !error) || (formContext && !preview && !error);
+    if (hasFocusTarget && (host.info.id !== 'wps' || consumeFocus())) {
+      if (preview && !error) previewRef.current?.focus({ preventScroll: true });
+      if (formContext && !preview && !error)
+        formRef.current?.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true });
+    }
     feedback?.scrollIntoView({ block: 'nearest' });
-  }, [busy, error, findingFeedback, formContext, hint, preview, result, currentStep]);
+  }, [
+    busy,
+    error,
+    findingFeedback,
+    formContext,
+    hint,
+    preview,
+    result,
+    currentStep,
+    host,
+    consumeFocus,
+  ]);
 
   useEffect(() => {
     if (batchToolOpen) batchRef.current?.scrollIntoView({ block: 'start' });
@@ -455,6 +470,7 @@ export function App({
   }
 
   function beginAction() {
+    if (host.info.id === 'wps') requestFocus();
     setError('');
     setHint('');
     setFindingFeedback(undefined);
@@ -1037,6 +1053,7 @@ export function App({
                               canUndo: runner.canUndo,
                             },
                           );
+                        if (host.info.id === 'wps') requestFocus();
                         setPreview(undefined);
                         setFormContext(formReview.context);
                       }}

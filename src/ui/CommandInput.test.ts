@@ -91,8 +91,8 @@ describe('WPS command input focus policy', () => {
     );
     event(input(), 'input');
   }
-  function submit() {
-    event(document.querySelector('form')!, 'submit');
+  function submit(submitter: HTMLButtonElement | null = null) {
+    event(document.querySelector('form')!, 'submit', { submitter });
   }
 
   it('starts locked and only enables typing after a click obtains DOM and window focus', () => {
@@ -174,6 +174,48 @@ describe('WPS command input focus policy', () => {
     ).toBe(true);
   });
 
+  it.each(['blur', 'lost window', 'lost input', 'hidden page'])(
+    'blocks late paste and Enter after %s until an explicit click',
+    (reason) => {
+      unlock();
+      if (reason === 'blur') event(window, 'blur');
+      if (reason === 'lost window') focused = false;
+      if (reason === 'lost input') active = document.body;
+      if (reason === 'hidden page') visibility = 'hidden';
+      const button = document.querySelector<HTMLButtonElement>('button[type=submit]')!;
+      expect(event(input(), 'keydown', { key: 'Enter', keyCode: 13 }).defaultPrevented).toBe(true);
+      // Implicit submit can identify the default button even when it does not have focus.
+      submit(button);
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(event(input(), 'paste').defaultPrevented).toBe(true);
+      type('过期的粘贴');
+      expect(onChange).not.toHaveBeenCalled();
+      visibility = 'visible';
+      focused = true;
+      active = input();
+      expect(event(input(), 'paste').defaultPrevented).toBe(true);
+      unlock();
+      expect(event(input(), 'paste').defaultPrevented).toBe(false);
+      type('粘贴后的命令');
+      expect(onChange).toHaveBeenCalledExactlyOnceWith('粘贴后的命令');
+    },
+  );
+
+  it('allows one ordinary Enter and an explicit submit button click after input blur', () => {
+    unlock();
+    const button = document.querySelector<HTMLButtonElement>('button[type=submit]')!;
+    expect(event(input(), 'keydown', { key: 'Enter', keyCode: 13 }).defaultPrevented).toBe(false);
+    submit(button);
+    expect(onSubmit).toHaveBeenCalledOnce();
+    active = button;
+    event(input(), 'focusout');
+    submit(button);
+    expect(onSubmit).toHaveBeenCalledTimes(2);
+    focused = false;
+    submit(button);
+    expect(onSubmit).toHaveBeenCalledTimes(2);
+  });
+
   it('does not submit Enter while a Chinese IME is composing', () => {
     unlock();
     event(input(), 'compositionstart', { data: '' });
@@ -184,6 +226,9 @@ describe('WPS command input focus policy', () => {
     expect(
       event(input(), 'keydown', { key: 'Enter', keyCode: 13, isComposing: true }).defaultPrevented,
     ).toBe(true);
+    // Some WebViews end composition before dispatching its last Enter.
+    expect(event(input(), 'keydown', { key: 'Enter', keyCode: 229 }).defaultPrevented).toBe(true);
+    expect(event(input(), 'keydown', { key: 'Enter', keyCode: 13 }).defaultPrevented).toBe(false);
     submit();
     expect(onSubmit).toHaveBeenCalledOnce();
   });

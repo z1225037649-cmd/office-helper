@@ -71,6 +71,44 @@ describe('lazy panel recovery and focus', () => {
     expect(document.querySelector<HTMLElement>('#loaded-tool')!.tabIndex).toBe(-1);
   });
 
+  it('does not treat an already focused input as the trigger of a delayed panel mount', async () => {
+    // A details toggle may reach React after the user already moved to another control.
+    const pending = deferredPanel();
+    const outside = document.querySelector<HTMLInputElement>('#outside')!;
+    outside.focus();
+    await mount(() => pending.promise);
+    await act(async () => pending.resolve({ default: panel }));
+    expect(active).toBe(outside);
+  });
+
+  it('does not restore focus when the pane was already inactive at mount', async () => {
+    const pending = deferredPanel();
+    focused = false;
+    await mount(() => pending.promise);
+    focused = true;
+    await act(async () => pending.resolve({ default: panel }));
+    expect(active).toBe(document.body);
+  });
+
+  it('does not steal focus when the user returned to WPS during a retry', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const failed = deferredPanel();
+    const retry = deferredPanel();
+    const load = vi.fn().mockReturnValueOnce(failed.promise).mockReturnValueOnce(retry.promise);
+    await mount(load);
+    await act(async () => failed.reject(new Error('test import failure')));
+    const button = document.querySelector<HTMLButtonElement>('[role=alert] button')!;
+    button.focus();
+    act(() => button.click());
+    active = document.body;
+    focused = false;
+    event(window, 'blur');
+    focused = true;
+    await act(async () => retry.resolve({ default: panel }));
+    expect(document.querySelector('#loaded-tool')).not.toBeNull();
+    expect(active).toBe(document.body);
+  });
+
   it.each(['other input', 'window blur', 'hidden page'])(
     'does not steal focus after %s while loading',
     async (reason) => {

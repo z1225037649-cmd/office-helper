@@ -2,6 +2,7 @@ import {
   Component,
   lazy,
   Suspense,
+  useCallback,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -45,26 +46,74 @@ interface FocusRequest {
   allowed: boolean;
 }
 
-function FocusPanel({ selector, request }: { selector: string; request: FocusRequest }) {
+function paneFocused() {
+  return (
+    typeof document !== 'undefined' && document.hasFocus() && document.visibilityState !== 'hidden'
+  );
+}
+
+// One user action can claim focus once. Returning to WPS or editing elsewhere
+// cancels that request, even if the pane regains focus before work finishes.
+export function usePendingFocus(onMount = false) {
+  const pending = useRef<FocusRequest>({
+    // The opening button disappears on mount. A delayed details toggle may
+    // instead find a different, still-connected control that must keep focus.
+    source: null,
+    allowed: onMount && paneFocused(),
+  });
+  const request = useCallback((source: Element | null = document.activeElement) => {
+    pending.current = { source, allowed: paneFocused() };
+  }, []);
+  const consume = useCallback(() => {
+    const { source, allowed } = pending.current;
+    pending.current = { source: null, allowed: false };
+    if (!allowed || !paneFocused()) return false;
+    const active = document.activeElement;
+    return (
+      !active ||
+      active === source ||
+      active === document.body ||
+      active === document.documentElement
+    );
+  }, []);
+  useLayoutEffect(() => {
+    const cancelFocus = () => {
+      pending.current.allowed = false;
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') cancelFocus();
+    };
+    const onFocus = (event: FocusEvent) => {
+      if (
+        event.target !== pending.current.source &&
+        event.target !== document.body &&
+        event.target !== document.documentElement
+      )
+        cancelFocus();
+    };
+    window.addEventListener('blur', cancelFocus);
+    document.addEventListener('visibilitychange', onVisibility);
+    document.addEventListener('focusin', onFocus);
+    return () => {
+      window.removeEventListener('blur', cancelFocus);
+      document.removeEventListener('visibilitychange', onVisibility);
+      document.removeEventListener('focusin', onFocus);
+    };
+  }, []);
+  return { request, consume };
+}
+
+function FocusPanel({ selector, consume }: { selector: string; consume: () => boolean }) {
   const ref = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
-    // A panel may finish loading after the user returned to WPS or started
-    // typing elsewhere. Restore focus only while the original request owns it.
-    if (!request.allowed || !document.hasFocus() || document.visibilityState === 'hidden') return;
-    const active = document.activeElement;
-    if (
-      active !== request.source &&
-      active !== document.body &&
-      active !== document.documentElement
-    )
-      return;
+    if (!consume()) return;
     const target = ref.current?.parentElement?.querySelector<HTMLElement>(selector);
     if (target) {
       if (!target.matches('summary, button, input, select, textarea, a[href]'))
         target.tabIndex = -1;
       target.focus({ preventScroll: true });
     }
-  }, [selector, request]);
+  }, [selector, consume]);
   return <span ref={ref} aria-hidden="true" hidden />;
 }
 
@@ -80,46 +129,19 @@ export function RetryablePanel<P extends object>({
   focusSelector: string;
 }) {
   const [attempt, setAttempt] = useState(0);
-  const [focusRequest, setFocusRequest] = useState<FocusRequest>(() => ({
-    source: typeof document === 'undefined' ? null : document.activeElement,
-    allowed: true,
-  }));
+  const { request, consume } = usePendingFocus(true);
   const Panel = useMemo(() => lazy(load), [load, attempt]);
-  useLayoutEffect(() => {
-    const cancelFocus = () => {
-      focusRequest.allowed = false;
-    };
-    const onVisibility = () => {
-      if (document.visibilityState === 'hidden') cancelFocus();
-    };
-    const onFocus = (event: FocusEvent) => {
-      if (
-        event.target !== focusRequest.source &&
-        event.target !== document.body &&
-        event.target !== document.documentElement
-      )
-        cancelFocus();
-    };
-    window.addEventListener('blur', cancelFocus);
-    document.addEventListener('visibilitychange', onVisibility);
-    document.addEventListener('focusin', onFocus);
-    return () => {
-      window.removeEventListener('blur', cancelFocus);
-      document.removeEventListener('visibilitychange', onVisibility);
-      document.removeEventListener('focusin', onFocus);
-    };
-  }, [focusRequest]);
   return (
     <PanelErrorBoundary
       key={attempt}
       onRetry={(source) => {
-        setFocusRequest({ source, allowed: true });
+        request(source);
         setAttempt((value) => value + 1);
       }}
     >
       <Suspense fallback={<p>{loadingLabel}</p>}>
         <Panel {...panelProps} />
-        <FocusPanel selector={focusSelector} request={focusRequest} />
+        <FocusPanel selector={focusSelector} consume={consume} />
       </Suspense>
     </PanelErrorBoundary>
   );
