@@ -122,13 +122,14 @@ describe('App', () => {
         { button: 'DOCX 模板工具', selector: '.document-template-tool' },
       ];
       for (const [index, tool] of tools.entries()) {
-        await act(async () => {
+        act(() => {
           Array.from(document.querySelectorAll('button'))
             .find((item) => item.textContent?.includes(tool.button))!
             .click();
-          for (let attempt = 0; !document.querySelector(tool.selector) && attempt < 50; attempt++)
-            await new Promise((resolve) => setTimeout(resolve, 0));
         });
+        // Flushing the click starts the lazy import. Wait for its module graph
+        // and React's Suspense update, including on a cold parallel test run.
+        await act(async () => vi.dynamicImportSettled());
 
         const details = document.querySelector<HTMLDetailsElement>(tool.selector);
         expect(details, `${tool.button} mounts after its own click`).toBeTruthy();

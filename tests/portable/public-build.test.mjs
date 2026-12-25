@@ -76,6 +76,15 @@ test('a production Vite build excludes DEV evidence while the dev server still s
 
   const inspected = await inspectPortableSite(outDir);
   assert.ok(inspected.some((file) => file.path === 'assets/icon-80.png'));
+  const styles = inspected.filter((file) => file.path.endsWith('.css'));
+  assert.equal(styles.length, 1, 'a panel retry must not depend on a failed CSS preload');
+  const html = await readFile(join(outDir, 'index.html'), 'utf8');
+  assert.ok(html.includes(styles[0].path));
+  const css = await readFile(join(outDir, styles[0].path), 'utf8');
+  assert.ok(css.includes('.pdf-edit-panel'));
+  assert.ok(css.includes('.word-tools'));
+  const fileTools = inspected.find((file) => /^assets\/FileTools-.*\.js$/u.test(file.path));
+  assert.ok(fileTools && !html.includes(fileTools.path), 'tool code still loads on demand');
   for (const path of [
     'acceptance-current.json',
     'acceptance-current.before-5204d0c7.json',

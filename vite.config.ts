@@ -35,6 +35,9 @@ export default defineConfig({
   preview: { port: 4173, strictPort: true },
   build: {
     target: 'es2022',
+    // Vite caches a failed stylesheet preload. Retrying a panel can then load
+    // its JS without styles. Keep the small panel styles in the entry sheet.
+    cssCodeSplit: false,
     copyPublicDir: false,
     rollupOptions: {
       output: {
