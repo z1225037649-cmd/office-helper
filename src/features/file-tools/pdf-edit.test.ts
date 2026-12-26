@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import {
   PDFDict,
   PDFArray,
@@ -11,6 +12,8 @@ import {
 import { getDocument, type PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { editPdf, preparePdfPreview, prepareStampPng, type PdfEditOptions } from './pdf-edit';
+
+const standardFontDataUrl = resolve('node_modules/pdfjs-dist/standard_fonts') + '/';
 
 // PDF parsing/writing is real. The Node suite replaces only browser canvas pixels.
 type CanvasRecord = {
@@ -123,6 +126,7 @@ vi.mock('./reader', async (importOriginal) => ({
   openPdfDocument: async (input: File | Uint8Array) =>
     getDocument({
       data: input instanceof Uint8Array ? input.slice() : await input.arrayBuffer(),
+      standardFontDataUrl,
       isEvalSupported: false,
     }).promise,
 }));
@@ -373,6 +377,7 @@ async function sharedDrawingSource(kind: 'contents' | 'form' | 'nested-form' | '
 async function inspect(input: Uint8Array | Blob) {
   const job = getDocument({
     data: input instanceof Uint8Array ? input.slice() : await input.arrayBuffer(),
+    standardFontDataUrl,
     isEvalSupported: false,
   });
   try {

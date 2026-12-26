@@ -1936,6 +1936,7 @@ describe('XLSX workbook inspection and range import', () => {
               '<worksheet xmlns:s="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ',
             )
             .replaceAll('<f ', '<s:f ')
+            .replaceAll('<f>', '<s:f>')
             .replaceAll('</f>', '</s:f>'),
       },
     },
