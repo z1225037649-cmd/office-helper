@@ -370,7 +370,7 @@ for (const timeout of [false, true]) {
 
 test('cleanup ownership guard refuses visible sessions, foreign files and nonempty Quit', async () => {
   await runWorkerProbe(String.raw`
-foreach ($name in @('Hold-Com','Release-Com','Test-PrivateApplicationForCleanup')) {
+foreach ($name in @('Hold-Com','Release-Com','Test-PrivateApplicationSession')) {
   $definition = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true)
   . ([scriptblock]::Create($definition.Extent.Text))
 }
@@ -383,43 +383,72 @@ $documents | Add-Member ScriptMethod Item { param($index) return $script:documen
 $application = [pscustomobject]@{Visible=$false;Documents=$documents;Workbooks=$documents}
 $source = [IO.Path]::GetFullPath('C:\Tasks\input.docx')
 foreach ($excel in @($false,$true)) {
-  if (-not (Test-PrivateApplicationForCleanup $application $excel $source $false)) { throw 'Own hidden copy was refused' }
-  if (Test-PrivateApplicationForCleanup $application $excel $source $true) { throw 'Quit accepted a nonempty session' }
+  if (-not (Test-PrivateApplicationSession $application $excel $source $false)) { throw 'Own hidden copy was refused' }
+  if (Test-PrivateApplicationSession $application $excel $source $true) { throw 'Quit accepted a nonempty session' }
   $application.Visible = $true
-  if (Test-PrivateApplicationForCleanup $application $excel $source $false) { throw 'Visible session accepted' }
+  if (Test-PrivateApplicationSession $application $excel $source $false) { throw 'Visible session accepted' }
   $application.Visible = $false; $documents.Count = 2
-  if (Test-PrivateApplicationForCleanup $application $excel $source $false) { throw 'Other user document accepted' }
+  if (Test-PrivateApplicationSession $application $excel $source $false) { throw 'Other user document accepted' }
   $documents.Count = 1; $script:document.FullName = 'C:\Tasks\user.docx'
-  if (Test-PrivateApplicationForCleanup $application $excel $source $false) { throw 'Foreign document accepted' }
+  if (Test-PrivateApplicationSession $application $excel $source $false) { throw 'Foreign document accepted' }
   $script:document.FullName = $source; $script:probePid = 10
-  if (Test-PrivateApplicationForCleanup $application $excel $source $false) { throw 'Changed process accepted' }
+  if (Test-PrivateApplicationSession $application $excel $source $false) { throw 'Changed process accepted' }
   $script:probePid = 9; $script:processState = 'unknown'
-  if (Test-PrivateApplicationForCleanup $application $excel $source $false) { throw 'Unknown identity accepted' }
+  if (Test-PrivateApplicationSession $application $excel $source $false) { throw 'Unknown identity accepted' }
   $script:processState = 'same'; $documents.Count = 0
-  if (-not (Test-PrivateApplicationForCleanup $application $excel $source $true)) { throw 'Hidden empty instance refused' }
+  if (-not (Test-PrivateApplicationSession $application $excel $source $true)) { throw 'Hidden empty instance refused' }
+  if (Test-PrivateApplicationSession $application $excel $source $false $script:document) { throw 'Close accepted a missing copy' }
+  foreach ($badCount in @($null, $false, '0', '1')) {
+    $documents.Count = $badCount
+    if (Test-PrivateApplicationSession $application $excel $source $true) { throw 'Unverified Count accepted for Quit' }
+    if (Test-PrivateApplicationSession $application $excel $source $false $script:document) { throw 'Unverified Count accepted for Close' }
+  }
+  foreach ($bad in @([pscustomobject]@{}, [pscustomobject]@{Visible=$false;Documents=$null;Workbooks=$null},
+      [pscustomobject]@{Documents=$documents;Workbooks=$documents},
+      [pscustomobject]@{Visible=$false;Documents=$documents;Workbooks=$documents})) {
+    if ($bad.PSObject.Properties['Visible'] -and $bad.Documents) {
+      $bad | Add-Member ScriptProperty Visible { throw 'failed read' } -Force
+    }
+    $documents.Count = 0
+    if (Test-PrivateApplicationSession $bad $excel $source $true) { throw 'Unreadable session accepted for Quit' }
+    $documents.Count = 1
+    if (Test-PrivateApplicationSession $bad $excel $source $false $script:document) { throw 'Unreadable session accepted for Close' }
+  }
   $documents.Count = 1
 }
+$raceDocuments = [pscustomobject]@{}
+$raceApp = [pscustomobject]@{Visible=$false;Documents=$raceDocuments;Workbooks=$raceDocuments}
+$raceDocuments | Add-Member ScriptProperty Count {
+  $raceApp.Visible = $true
+  return 0
+}
+if (Test-PrivateApplicationSession $raceApp $false $source $true) { throw 'Visibility race accepted for Quit' }
 `);
 });
 
-test('Writer and Excel cleanup keep a shared document wrapper alive until Close', async () => {
-  await runWorkerProbe(String.raw`
+const cleanupProbeSetup = String.raw`
 # Execute the worker's own finalizer to exercise both the guard and its call sites.
 $worker = @($ast.EndBlock.Statements | Where-Object { $_ -is [System.Management.Automation.Language.TryStatementAst] -and $_.Finally })
 if ($worker.Count -ne 1) { throw 'Expected one automation finalizer' }
 $block = $worker[0].Finally.Extent.Text
 $cleanup = [scriptblock]::Create($block.Substring(1, $block.Length - 2))
-foreach ($name in @('Hold-Com','Test-PrivateApplicationForCleanup')) {
+foreach ($name in @('Hold-Com','Test-PrivateApplicationSession')) {
   $definition = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true)
   . ([scriptblock]::Create($definition.Extent.Text))
 }
-function Get-RecordedProcessState { if ($script:quit) { return 'exited' }; return 'same' }
 function Get-ComApplicationProcessId { return 9 }
 function Release-ComChildren {}
+$script:applicationProcessId = 9
+$script:applicationStartTicks = '638000000000000000'
+$owned = $true; $activationAttempted = $true
+`;
+
+test('Writer and Excel cleanup keep a shared document wrapper alive until Close', async () => {
+  await runWorkerProbe(String.raw`
+${cleanupProbeSetup}
+function Get-RecordedProcessState { if ($script:quit) { return 'exited' }; return 'same' }
 function Release-Com($value) { $script:events.Add('release-' + $value.Role) }
 function Write-TaskState($phase) { $script:events.Add($phase) }
-$script:applicationProcessId = 9
-$owned = $true; $activationAttempted = $true
 foreach ($excel in $false,$true) {
   foreach ($shared in $false,$true) {
     $code = 0; $script:quit = $false
@@ -442,6 +471,97 @@ foreach ($excel in $false,$true) {
     if (-not $shared) { $expected = 'release-item ' + $expected }
     if ($code -ne 0 -or ($script:events -join ' ') -cne $expected) {
       throw "Unexpected cleanup sequence for $property shared=$shared code=$code events=$script:events"
+    }
+  }
+}
+`);
+});
+
+test('cleanup skips Quit after Close throws and checks the recorded process before marking safe', async () => {
+  await runWorkerProbe(String.raw`
+${cleanupProbeSetup}
+function Get-RecordedProcessState($processId, $startTicks, $waitMilliseconds) {
+  if ($processId -ne 9 -or $startTicks -cne '638000000000000000') { throw 'Incorrect process identity' }
+  if ($waitMilliseconds -gt 0) {
+    $script:events.Add('probe')
+    return $finalState
+  }
+  return 'same'
+}
+function Release-Com($value) { $script:events.Add('release-' + $value.Role) }
+function Write-TaskState($phase) { $script:events.Add($phase) }
+function Write-AutomationFailure($exception) { $script:events.Add('failure') }
+foreach ($excel in $false,$true) {
+  $source = if ($excel) { 'C:\Tasks\input.xlsx' } else { 'C:\Tasks\input.docx' }
+  $property = if ($excel) { 'Workbooks' } else { 'Documents' }
+  foreach ($shared in $false,$true) {
+    foreach ($finalState in 'same','unknown','exited') {
+      $code = 0
+      $script:events = [Collections.Generic.List[string]]::new()
+      $document = [pscustomobject]@{Role='document';FullName=$source}
+      $document | Add-Member ScriptMethod Close {
+        $script:events.Add('close')
+        # A partial Close can empty the collection before reporting failure.
+        $script:collection.Count = 0
+        throw 'Close failed'
+      }
+      $script:item = if ($shared) { $document } else { [pscustomobject]@{Role='item';FullName=$source} }
+      $script:collection = [pscustomobject]@{Role='collection';Count=1}
+      $script:collection | Add-Member ScriptMethod Item { param($index) return $script:item }
+      $application = [pscustomobject]@{Role='app';Visible=$false}
+      $application | Add-Member NoteProperty $property $script:collection
+      $application | Add-Member ScriptMethod Quit { $script:events.Add('quit') }
+      . $cleanup
+      $phase = if ($finalState -ceq 'exited') { 'safe' } else { 'pending' }
+      $expected = "release-collection close release-document release-app failure probe $phase"
+      if (-not $shared) { $expected = 'release-item ' + $expected }
+      if ($code -ne 27 -or ($script:events -join ' ') -cne $expected) {
+        throw "Unsafe cleanup for $property shared=$shared state=$finalState code=$code events=$script:events"
+      }
+    }
+  }
+}
+`);
+});
+
+test('cleanup checks both paths before the last visibility check for Writer and Excel', async () => {
+  await runWorkerProbe(String.raw`
+${cleanupProbeSetup}
+function Get-RecordedProcessState { return 'same' }
+function Release-Com($value) {}
+function Write-TaskState($phase) { $script:phase = $phase }
+function Write-AutomationFailure($exception) { $script:failure = $exception }
+foreach ($excel in $false,$true) {
+  $source = if ($excel) { 'C:\Tasks\input.xlsx' } else { 'C:\Tasks\input.docx' }
+  $property = if ($excel) { 'Workbooks' } else { 'Documents' }
+  foreach ($shared in $false,$true) {
+    foreach ($fault in 'visible','foreign') {
+      foreach ($onRead in 1,2) {
+        $code = 0; $script:phase = $null; $script:reads = 0
+        $script:closed = $false; $script:quit = $false
+        $application = [pscustomobject]@{Visible=$false}
+        $collection = [pscustomobject]@{Count=1}
+        $document = [pscustomobject]@{}
+        $script:item = if ($shared) { $document } else { [pscustomobject]@{} }
+        $readPath = {
+          $script:reads++
+          if ($script:reads -eq $onRead) {
+            if ($fault -eq 'foreign') { return 'C:\Tasks\other.docx' }
+            $application.Visible = $true
+          }
+          return $source
+        }
+        $document | Add-Member ScriptProperty FullName $readPath
+        if (-not $shared) { $script:item | Add-Member ScriptProperty FullName $readPath }
+        $document | Add-Member ScriptMethod Close { $script:closed = $true }
+        $collection | Add-Member ScriptMethod Item { param($index) return $script:item }
+        $application | Add-Member NoteProperty $property $collection
+        $application | Add-Member ScriptMethod Quit { $script:quit = $true }
+        . $cleanup
+        if ($script:closed -or $script:quit -or $script:reads -ne 2 -or $code -ne 28 -or $script:phase -cne 'pending') {
+          throw "Unsafe cleanup for $property shared=$shared fault=$fault read=$onRead code=$code phase=$script:phase"
+        }
+      }
     }
   }
 }

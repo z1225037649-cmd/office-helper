@@ -417,24 +417,58 @@ function Remember-ApplicationProcess([object]$Application) {
     return $processId
 }
 
-function Test-PrivateApplicationForCleanup([object]$Application, [bool]$Excel, [string]$Source, [bool]$RequireEmpty, [object]$KeepDocument = $null) {
+function Test-PrivateApplicationSession([object]$Application, [bool]$Excel, [string]$Source, [bool]$RequireEmpty, [object]$KeepDocument = $null) {
     if ((Get-RecordedProcessState $script:applicationProcessId $script:applicationStartTicks) -cne 'same' -or
-        (Get-ComApplicationProcessId $Application) -ne $script:applicationProcessId -or $Application.Visible) { return $false }
+        (Get-ComApplicationProcessId $Application) -ne $script:applicationProcessId) { return $false }
+    $script:probeStage = 'session-check'
+    # Windows PowerShell can turn a failing getter into $null even with
+    # ErrorActionPreference=Stop. Only explicit, typed values prove ownership.
+    $visible = $Application.Visible
+    if ($visible -isnot [bool] -or $visible) { return $false }
     $documents = $null
+    $accepted = $false
     try {
         $documents = if ($Excel) { Hold-Com ($Application.Workbooks) } else { Hold-Com ($Application.Documents) }
+        if ($null -eq $documents) { return $false }
         $count = $documents.Count
-        if ($count -eq 0) { return $true }
-        if ($RequireEmpty -or $count -ne 1) { return $false }
-        $item = Hold-Com ($documents.Item(1))
-        try {
-            return [string]::Equals([IO.Path]::GetFullPath($item.FullName), $Source, [StringComparison]::OrdinalIgnoreCase)
-        } finally {
-            # Item(1) can return the same COM wrapper as Open. Hold-Com tracks it once;
-            # only the caller may release that wrapper after its own path check and Close.
-            if (-not [object]::ReferenceEquals($item, $KeepDocument)) { Release-Com $item }
+        if ($count -isnot [int]) { return $false }
+        if ($count -eq 0) {
+            $accepted = $null -eq $KeepDocument
+        } elseif (-not $RequireEmpty -and $count -eq 1) {
+            $item = Hold-Com ($documents.Item(1))
+            try {
+                # Verify both the collection entry and the exact wrapper that
+                # will receive Close. WPS may return different wrappers for
+                # Documents.Item(1) and the Open result.
+                $itemPathMatches = [string]::Equals(
+                    [IO.Path]::GetFullPath($item.FullName),
+                    $Source,
+                    [StringComparison]::OrdinalIgnoreCase
+                )
+                $keepPathMatches = $true
+                if ($null -ne $KeepDocument) {
+                    $keepPathMatches = [string]::Equals(
+                        [IO.Path]::GetFullPath($KeepDocument.FullName),
+                        $Source,
+                        [StringComparison]::OrdinalIgnoreCase
+                    )
+                }
+                $accepted = $itemPathMatches -and $keepPathMatches
+            } finally {
+                # Item(1) can return the same COM wrapper as Open. Hold-Com tracks it once;
+                # only the caller may release that wrapper after its own path check and Close.
+                if (-not [object]::ReferenceEquals($item, $KeepDocument)) { Release-Com $item }
+            }
         }
     } finally { if ($null -ne $documents) { Release-Com $documents } }
+    if (-not $accepted) { return $false }
+    # The document path has been checked while the collection is still held.
+    # Re-read visibility only after that path check so a window that becomes
+    # visible during cleanup cannot be followed by a late ownership read and
+    # then accidentally closed.
+    $finalVisible = $Application.Visible
+    if ($finalVisible -isnot [bool] -or $finalVisible) { return $false }
+    return $true
 }
 
 function Get-ProcessIdSnapshot {
@@ -476,12 +510,9 @@ try {
         try {
             $applicationProcessId = Remember-ApplicationProcess $application
             if ($processIdsBeforeActivation.Contains($applicationProcessId)) { $existingInstance = $true; $code = 26; throw 'WPS process ownership is unknown.' }
-            $visible = $application.Visible
-            $workbooks = Hold-Com ($application.Workbooks)
-            $workbookCount = $workbooks.Count
-            Release-Com $workbooks
+            $privateEmpty = Test-PrivateApplicationSession $application $excel $source $true
         } catch { $code = 26; throw }
-        if ($visible -or $workbookCount -ne 0) { $code = 26; throw 'WPS did not provide a private empty instance.' } else {
+        if (-not $privateEmpty) { $code = 26; throw 'WPS did not provide a private empty instance.' } else {
             $owned = $true
             Write-TaskState 'owned'
             $application.AutomationSecurity = 3
@@ -536,12 +567,9 @@ try {
         try {
             $applicationProcessId = Remember-ApplicationProcess $application
             if ($processIdsBeforeActivation.Contains($applicationProcessId)) { $existingInstance = $true; $code = 26; throw 'WPS process ownership is unknown.' }
-            $visible = $application.Visible
-            $documents = Hold-Com ($application.Documents)
-            $documentCount = $documents.Count
-            Release-Com $documents
+            $privateEmpty = Test-PrivateApplicationSession $application $excel $source $true
         } catch { $code = 26; throw }
-        if ($visible -or $documentCount -ne 0) { $code = 26; throw 'WPS did not provide a private empty instance.' } else {
+        if (-not $privateEmpty) { $code = 26; throw 'WPS did not provide a private empty instance.' } else {
             $owned = $true
             Write-TaskState 'owned'
             $application.AutomationSecurity = 3
@@ -584,14 +612,16 @@ try {
     if ($code -ne 26) { Write-AutomationFailure $_.Exception }
 } finally {
     $cleanupException = $null
-    $canClose = $false
+    $canQuit = $false
     try {
         # A formerly private instance can become a user session while a long operation runs.
         # Recheck its exact identity, visibility and document paths before Close or Quit.
-        if ($owned) { $canClose = Test-PrivateApplicationForCleanup $application $excel $source $false $document }
-        if ($document -and $canClose) {
-            if (-not [string]::Equals([IO.Path]::GetFullPath($document.FullName), $source, [StringComparison]::OrdinalIgnoreCase)) { throw 'Document ownership changed.' }
-            if ($excel) { $document.Close($false) } else { $document.Close([ref]0) }
+        if ($owned -and (Test-PrivateApplicationSession $application $excel $source $false $document)) {
+            if ($document) {
+                if ($excel) { $document.Close($false) } else { $document.Close([ref]0) }
+            }
+            # A failed Close can leave an empty collection. Never follow it with Quit.
+            $canQuit = $true
         }
     } catch [Runtime.InteropServices.COMException] {
         if ($_.Exception.HResult -ne -2147023174) { $cleanupException = $_.Exception }
@@ -600,9 +630,9 @@ try {
     if ($document) {
         try { Release-Com $document } catch { if ($null -eq $cleanupException) { $cleanupException = $_.Exception } }
     }
-    if ($owned -and $canClose) {
+    if ($canQuit) {
         try {
-            if (Test-PrivateApplicationForCleanup $application $excel $source $true) { $application.Quit() }
+            if (Test-PrivateApplicationSession $application $excel $source $true) { $application.Quit() }
         } catch { if ($_.Exception.GetBaseException().HResult -ne -2147023174 -and $null -eq $cleanupException) { $cleanupException = $_.Exception } }
     }
     if ($application) { try { Release-Com $application } catch { if ($null -eq $cleanupException) { $cleanupException = $_.Exception } } }

@@ -95,6 +95,43 @@ test('missing application contract declines every native route before activation
   assert.ok(!(await readdir(root)).includes('activation.txt'));
 });
 
+for (const action of ['word-pdf', 'excel-pdf']) {
+  test(action + ' refuses ownership when visibility is unavailable', async (t) => {
+    // The test runner stands in for a live server. Only the worker's COM entry
+    // points and process discovery are replaced. Never activate a real app.
+    const contract = String.raw`
+function Get-VerifiedApplicationServer { return [Diagnostics.Process]::GetProcessById($receipt.ownerProcessId).MainModule.FileName }
+function Get-ProcessIdSnapshot { return ,([Collections.Generic.HashSet[int]]::new()) }
+function Get-ComApplicationProcessId { return $receipt.ownerProcessId }
+`;
+    const activation = String.raw`
+$collection = [pscustomobject]@{Count=0}
+$app = [pscustomobject]@{Documents=$collection;Workbooks=$collection}
+$app | Add-Member ScriptProperty Visible { return $null }
+$app | Add-Member ScriptProperty AutomationSecurity { 0 } {
+    [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'modified.txt'), 'modified')
+}
+$app | Add-Member ScriptMethod Quit {
+    [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'quit.txt'), 'quit')
+}
+return $app
+`;
+    const { root, taskRoot, send } = await fixture(t, contract, activation);
+    const response = await send(action);
+    assert.equal(response.status, 503);
+    assert.equal(response.marker, 'cleanup-pending');
+    const files = await readdir(root);
+    assert.ok(!files.includes('modified.txt'), 'unverified session was modified');
+    assert.ok(!files.includes('quit.txt'), 'unverified session was asked to quit');
+    assert.match(response.text, /无法确认 WPS 是否为独立实例/u);
+    const [name] = await readdir(taskRoot);
+    const state = JSON.parse(await readFile(join(taskRoot, name, 'automation.json'), 'utf8'));
+    assert.equal(state.phase, 'pending');
+    assert.equal(state.failureStage, 'session-check');
+    assert.equal(state.processId, process.pid);
+  });
+}
+
 for (const [action, activation, stage, detail] of [
   ['word-pdf', "throw 'private-document-name'", 'activation', /启动失败/u],
   [
