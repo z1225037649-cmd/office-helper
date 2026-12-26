@@ -400,7 +400,8 @@ export function App({
                 ? resultRef.current
                 : null;
     const hasFocusTarget = (preview && !error) || (formContext && !preview && !error);
-    if (hasFocusTarget && (host.info.id !== 'wps' || consumeFocus())) {
+    if (hasFocusTarget) {
+      if (host.info.id === 'wps' && !consumeFocus()) return;
       if (preview && !error) previewRef.current?.focus({ preventScroll: true });
       if (formContext && !preview && !error)
         formRef.current?.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true });
@@ -575,10 +576,33 @@ export function App({
         'form-entry',
         draft.context.feature.readOptions,
       );
-      const changed = selectionKey(current) !== selectionKey(draft.context.selection);
+      const original = draft.context.selection;
       const isBid = draft.context.feature.form === 'bid-associations';
+      const isTextPdfSelection =
+        draft.context.feature.id === 'document.exportPdf' &&
+        draft.parameters.exportScope === 'selection' &&
+        original.kind === 'text';
+      if (
+        !isBid &&
+        (original.documentId !== current.documentId ||
+          original.documentName !== current.documentName ||
+          original.kind !== current.kind ||
+          (isTextPdfSelection && textTarget(original) !== textTarget(current)) ||
+          (original.kind === 'sheet' &&
+            (original.targetId !== current.targetId ||
+              original.sheetInstanceId !== current.sheetInstanceId)))
+      )
+        throw new HelperError(
+          'STALE_SELECTION',
+          isTextPdfSelection
+            ? '请切回原文件并选中原文字区域，再返回修改。要处理当前文字区域，请重新打开工具。'
+            : original.kind === 'sheet'
+              ? '请切回原工作簿、工作表并选中原范围，再返回修改。要处理当前范围，请重新打开工具。'
+              : '请切回原文件再返回修改。要处理当前文件，请重新打开工具。',
+        );
+      const changed = selectionKey(current) !== selectionKey(original);
       const parameters = isBid
-        ? reopenBidDraft(draft.context.selection, current, draft.parameters)
+        ? reopenBidDraft(original, current, draft.parameters)
         : structuredClone(draft.parameters);
       if (changed && parameters.duplicates) {
         parameters.duplicates.keyColumns = [];
@@ -597,7 +621,7 @@ export function App({
           isBid
             ? '正文已变化，已保留原材料和仍匹配的核对记录。请复核有变化的要求后重新预览。'
             : parameters.duplicates
-              ? '当前文件或范围已改变，请重新选择判重列和必填列，再核对预览。'
+              ? '原范围的内容已改变，请重新选择判重列和必填列，再核对预览。'
               : '已保留填写内容，请核对当前文件和范围后重新预览。',
         );
     });

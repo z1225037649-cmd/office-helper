@@ -1,6 +1,45 @@
 import { HelperError } from '../../core/errors';
 import { MAX_SELECTION_CELLS } from '../../core/selection';
-import type { WpsApplication, WpsSelection } from './bridge';
+import type { WpsApplication, WpsSelection, WpsWorksheet } from './bridge';
+
+// A bridge can recreate the application, ActiveSheet or individual range
+// owners independently. Only compare handles repeatable across bridge reads.
+const instances = new WeakMap<WpsWorksheet, string>();
+
+function sheetReferences(sheet: WpsWorksheet | undefined, range?: WpsSelection) {
+  return [sheet, range?.Worksheet, range?.Parent];
+}
+
+function stableInstance(first: ReturnType<typeof sheetReferences>, app: WpsApplication) {
+  const next = sheetReferences(app.ActiveSheet, app.Selection);
+  const stable = first.filter((ref, i) => ref && ref === next[i]);
+  const sheet = stable[0];
+  if (!sheet) return;
+  if (stable.some((ref) => ref !== sheet)) throw changed();
+  let id = instances.get(sheet);
+  if (!id) {
+    id = crypto.randomUUID();
+    instances.set(sheet, id);
+  }
+  return id;
+}
+
+export function checkSheetInstance(
+  expected: string | undefined,
+  app: WpsApplication,
+  getApplication: () => WpsApplication,
+  range?: WpsSelection,
+) {
+  if (!expected) return;
+  if (range) {
+    for (const link of ['Worksheet', 'Parent'] as const) {
+      const owner = range[link];
+      if (owner && owner === range[link] && instances.get(owner) !== expected) throw changed();
+    }
+  }
+  const refs = sheetReferences(app.ActiveSheet, app.Selection);
+  if (stableInstance(refs, getApplication()) !== expected) throw changed();
+}
 
 function changed() {
   return new HelperError('STALE_SELECTION', '工作簿或选区已改变，请重新选择范围后再试。');
@@ -27,7 +66,11 @@ function activeSheetIdentity(app: WpsApplication) {
   return { documentName, workbookId, windowId, sheetName, sheet };
 }
 
-export function captureSheetContext(app: WpsApplication, withDimensions = false) {
+export function captureSheetContext(
+  app: WpsApplication,
+  getApplication: () => WpsApplication,
+  withDimensions = false,
+) {
   const { documentName, workbookId, windowId, sheetName, sheet } = activeSheetIdentity(app);
   const selection = app.Selection;
   if (!documentName || !workbookId || !selection)
@@ -40,29 +83,43 @@ export function captureSheetContext(app: WpsApplication, withDimensions = false)
     throw new HelperError('UNAVAILABLE', '未能确认选中的位置，请重新选择范围。');
   // Older bridges omit one or both owner links. Never ignore a conflict on a
   // link that is exposed, including same-named sheets in different workbooks.
-  for (const owner of [sheet, selection.Worksheet, selection.Parent]) {
+  const refs = sheetReferences(sheet, selection);
+  for (const owner of refs) {
     if (!owner) continue;
     const parent = owner.Parent;
     if (owner.Name !== sheetName || (parent && (parent.FullName || parent.Name) !== workbookId))
       throw changed();
   }
-  return { documentName, workbookId, windowId, sheetName, address, selection, size };
+  const sheetInstanceId = stableInstance(refs, getApplication());
+  return {
+    documentName,
+    workbookId,
+    windowId,
+    sheetName,
+    sheetInstanceId,
+    address,
+    selection,
+    size,
+  };
 }
 
 export function checkSheetContext(
   before: ReturnType<typeof captureSheetContext>,
   getApplication: () => WpsApplication,
 ) {
-  const after = captureSheetContext(getApplication(), !!before.size);
+  const after = captureSheetContext(getApplication(), getApplication, !!before.size);
   if (
     before.address !== after.address ||
+    before.sheetInstanceId !== after.sheetInstanceId ||
     before.size?.rows !== after.size?.rows ||
     before.size?.columns !== after.size?.columns
   )
     throw changed();
   // Address and owner reads can themselves switch the active workbook. Fetch
   // the application again after those calls, without re-reading cell data.
-  for (const current of [after, activeSheetIdentity(getApplication())]) {
+  const app = getApplication();
+  checkSheetInstance(before.sheetInstanceId, app, getApplication);
+  for (const current of [after, activeSheetIdentity(app)]) {
     if (
       before.workbookId !== current.workbookId ||
       before.documentName !== current.documentName ||

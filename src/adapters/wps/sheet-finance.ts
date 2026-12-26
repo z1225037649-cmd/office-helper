@@ -15,7 +15,7 @@ import {
 import { parseArea } from '../../features/sheet-tools/formulas';
 import { UndoStack } from '../shared/undo-stack';
 import type { WpsApplication, WpsSelection, WpsSheetCell } from './bridge';
-import { captureSheetContext, checkSheetContext } from './sheet-context';
+import { captureSheetContext, checkSheetContext, checkSheetInstance } from './sheet-context';
 import { readWpsValues } from './tasks';
 
 const unavailable = () =>
@@ -196,12 +196,13 @@ export class WpsSheetFinance {
     selected = false,
   ) {
     const app = this.options.application();
-    const current = captureSheetContext(app);
+    const current = captureSheetContext(app, this.options.application);
     if (
       this.options.documentId(app) !== documentId ||
       current.workbookId !== context.workbookId ||
       current.windowId !== context.windowId ||
-      current.sheetName !== context.sheetName
+      current.sheetName !== context.sheetName ||
+      current.sheetInstanceId !== context.sheetInstanceId
     )
       throw stale();
     if (bool(app.ActiveWorkbook?.ReadOnly) || bool(app.ActiveSheet?.ProtectContents))
@@ -221,9 +222,15 @@ export class WpsSheetFinance {
     validateSheetFinancePlan(plan, expected);
     assertSameSelection(expected, await this.options.readSelection());
     const app = this.options.application();
-    const context = captureSheetContext(app, true);
+    const context = captureSheetContext(app, this.options.application, true);
+    if (
+      context.sheetInstanceId !== expected.sheetInstanceId ||
+      `${context.sheetName}!${context.address}` !== expected.targetId
+    )
+      throw stale();
     const range = app.ActiveSheet?.Range?.(context.address);
     if (!range) throw unavailable();
+    checkSheetInstance(context.sheetInstanceId, app, this.options.application, range);
     const before = this.capture(range);
     if (!same(before.values, expected.values) || !same(before.write, expected.sheetWrite))
       throw stale();
@@ -235,6 +242,7 @@ export class WpsSheetFinance {
     this.guard(context, expected.documentId, true);
     // Re-read all cells after acquiring the retained native range and before the first setter.
     if (!same(before, this.capture(range))) throw stale();
+    checkSheetInstance(context.sheetInstanceId, app, this.options.application, range);
     this.guard(context, expected.documentId, true);
     const cells = plan.type === 'sheet.writeFormula' ? [{ row: 0, column: 0 }] : plan.cells;
     try {
@@ -318,6 +326,12 @@ export class WpsSheetFinance {
       throw new HelperError('EXPIRED_TASK', '这次金额或公式修改已无法恢复。');
     this.guard(change.context, change.documentId);
     if (!sameExceptFormulaCache(this.capture(change.range), change.after)) throw stale();
+    checkSheetInstance(
+      change.context.sheetInstanceId,
+      this.options.application(),
+      this.options.application,
+      change.range,
+    );
     this.guard(change.context, change.documentId);
     try {
       for (const { row, column } of change.cells) {

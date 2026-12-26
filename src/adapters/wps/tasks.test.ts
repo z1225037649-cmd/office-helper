@@ -354,6 +354,89 @@ function textFixture() {
 }
 
 describe('WPS 扩展格式和逐属性安全恢复', () => {
+  it.each(['sheet.autofit', 'sheet.header', 'sheet.print'] as const)(
+    '%s 同名工作表替换后不写入副本或在后台恢复原表',
+    async (type) => {
+      const f = sheetFixture();
+      const copy = sheetFixture();
+      const preview = type === 'sheet.print' ? f.printPreview : f.preview;
+      const before = await preview();
+      const activate = (source: typeof f) => {
+        f.app.ActiveSheet = source.sheet;
+        f.app.Selection = source.range;
+      };
+      const originalPage = { ...copy.page };
+      activate(copy);
+      await expect(f.host.apply({ type }, before)).rejects.toMatchObject({
+        code: 'STALE_SELECTION',
+      });
+      expect(copy.state.writes).toEqual([]);
+      expect(copy.page).toEqual(originalPage);
+      activate(f);
+      const receipt = await f.host.apply({ type }, before);
+      const applied = { ...f.page };
+      f.state.writes = [];
+      activate(copy);
+      await expect(f.host.undo(receipt)).rejects.toMatchObject({ code: 'STALE_SELECTION' });
+      expect(f.state.writes).toEqual([]);
+      expect(f.page).toEqual(applied);
+      activate(f);
+      await f.host.undo(receipt);
+      expect(await preview()).toEqual(before);
+    },
+  );
+
+  it('读取固定范围时返回同名副本，首写之前拒绝', async () => {
+    const f = sheetFixture();
+    const copy = sheetFixture();
+    const before = await f.preview();
+    f.sheet.Range = () => copy.range;
+    await expect(f.host.apply({ type: 'sheet.header' }, before)).rejects.toMatchObject({
+      code: 'STALE_SELECTION',
+    });
+    expect(copy.state.writes).toEqual([]);
+    expect(f.state.writes).toEqual([]);
+  });
+
+  it.each(['ActiveSheet', 'Worksheet', 'both'] as const)(
+    '旧桥每次重新生成 %s 代理时，能核对并恢复原范围',
+    async (proxy) => {
+      const f = sheetFixture();
+      if (proxy !== 'Worksheet')
+        Object.defineProperty(f.app, 'ActiveSheet', { get: () => new Proxy(f.sheet, {}) });
+      if (proxy !== 'ActiveSheet')
+        Object.defineProperty(f.range, 'Worksheet', { get: () => new Proxy(f.sheet, {}) });
+      const before = await f.preview();
+      expect(!!before.sheetInstanceId).toBe(proxy !== 'both');
+      const receipt = await f.host.apply({ type: 'sheet.header' }, before);
+      await f.host.undo(receipt);
+      expect(await f.preview()).toEqual(before);
+    },
+  );
+
+  it('仅选区归属引用稳定时，同名副本不能接管写入或在后台撤回', async () => {
+    const f = sheetFixture();
+    const copy = sheetFixture();
+    let active = f;
+    Object.defineProperty(f.app, 'ActiveSheet', { get: () => new Proxy(active.sheet, {}) });
+    Object.defineProperty(f.app, 'Selection', { get: () => active.range });
+    const before = await f.preview();
+    active = copy;
+    await expect(f.host.apply({ type: 'sheet.header' }, before)).rejects.toMatchObject({
+      code: 'STALE_SELECTION',
+    });
+    expect(copy.state.writes).toEqual([]);
+    active = f;
+    const receipt = await f.host.apply({ type: 'sheet.header' }, before);
+    f.state.writes = [];
+    active = copy;
+    await expect(f.host.undo(receipt)).rejects.toMatchObject({ code: 'STALE_SELECTION' });
+    expect(f.state.writes).toEqual([]);
+    active = f;
+    await f.host.undo(receipt);
+    expect(await f.preview()).toEqual(before);
+  });
+
   afterEach(() => {
     vi.unstubAllEnvs();
   });
@@ -1967,7 +2050,7 @@ describe('WPS 保存副本、PDF与opaque结果动作', () => {
     },
   );
 
-  it.each(['address', 'values', 'areas', 'during'] as const)(
+  it.each(['address', 'values', 'areas', 'same-name-owner', 'during'] as const)(
     '选区PDF实际导出范围变化（%s），当前选区未变也不能报告成功',
     async (mode) => {
       const f = pdfFixture();
@@ -1990,6 +2073,7 @@ describe('WPS 保存副本、PDF与opaque结果动作', () => {
             [3, 4],
           ];
         if (mode === 'areas') captured.Areas = { Count: 2 };
+        if (mode === 'same-name-owner') captured.Worksheet = { ...f.sheet };
         return -1;
       });
       const { runner } = createRuntime(f.host);
@@ -3370,6 +3454,43 @@ describe('WPS新通知与原检查结果定位', () => {
     ).rejects.toMatchObject({ code: 'INVALID_PLAN' });
     expect(f.add).not.toHaveBeenCalled();
   });
+
+  it.each(['before', 'range', 'select', 'readback'] as const)(
+    '报告定位在 %s 阶段遇到同名同值副本时拒绝',
+    async (step) => {
+      const f = sheetFixture();
+      const original = await f.host.readSelection({ includeCellTypes: true });
+      const copy = { ...f.sheet };
+      if (step === 'before') {
+        f.app.ActiveSheet = copy;
+        f.range.Worksheet = copy;
+      }
+      if (step === 'range') f.sheet.Range = () => ({ ...f.range, Worksheet: copy });
+      if (step === 'select')
+        f.app.WorksheetFunction!.IsError = () => {
+          f.app.ActiveSheet = copy;
+          return false;
+        };
+      if (step === 'readback') {
+        const item = f.range.Cells!.Item;
+        f.range.Cells!.Item = (r, c) => {
+          const cell = item(r, c);
+          const select = cell.Select!;
+          cell.Select = () => {
+            select();
+            f.app.Selection!.Worksheet = copy;
+          };
+          return cell;
+        };
+      }
+      await expect(f.host.locate(original, 1, 0)).rejects.toMatchObject({
+        code: 'STALE_SELECTION',
+      });
+      if (step === 'before') expect(f.sheet.Range).not.toHaveBeenCalled();
+      expect(f.state.selected).toEqual(step === 'readback' ? [2, 1] : []);
+      expect(f.state.writes).toEqual([]);
+    },
+  );
 
   it('报告定位使用原区域内0-based坐标，移动选区后仍可定位且不写值', async () => {
     const f = sheetFixture();

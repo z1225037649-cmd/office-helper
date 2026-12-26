@@ -158,6 +158,44 @@ async function cleanPlan(selection: SelectionSnapshot) {
 }
 
 describe('WPS 原生财务写入', () => {
+  it.each(['$D$2', '$B$2:$B$5'])(
+    '同名表替换后阻止写入和撤回 %s，切回原表可重试',
+    async (address) => {
+      const f = fixture(address);
+      const copy = fixture(address);
+      const before = await f.preview();
+      const plan = address === '$D$2' ? await formulaPlan(before) : await cleanPlan(before);
+      const activate = (source: typeof f) => {
+        f.app.ActiveSheet = source.sheet;
+        f.app.Selection = source.range(address);
+      };
+      activate(copy);
+      await expect(f.host.apply(plan, before)).rejects.toMatchObject({ code: 'STALE_SELECTION' });
+      expect(copy.state.writes).toEqual([]);
+      activate(f);
+      const receipt = await f.host.apply(plan, before);
+      f.state.writes = [];
+      activate(copy);
+      await expect(f.host.undo(receipt)).rejects.toMatchObject({ code: 'STALE_SELECTION' });
+      expect(f.state.writes).toEqual([]);
+      activate(f);
+      await f.host.undo(receipt);
+      expect(await f.preview()).toEqual(before);
+    },
+  );
+
+  it('预览后原表返回同名副本的固定范围时不写入', async () => {
+    const f = fixture();
+    const copy = fixture();
+    const before = await f.preview();
+    f.sheet.Range = copy.range;
+    await expect(f.host.apply(await cleanPlan(before), before)).rejects.toMatchObject({
+      code: 'STALE_SELECTION',
+    });
+    expect(copy.state.writes).toEqual([]);
+    expect(f.state.writes).toEqual([]);
+  });
+
   it('读取完整矩阵且预览没有任何 setter', async () => {
     const f = fixture();
     const selection = await f.preview();

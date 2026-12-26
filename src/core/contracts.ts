@@ -284,6 +284,8 @@ export interface SelectionSnapshot {
   kind: DocumentKind;
   targetId: string;
   targetLabel: string;
+  /** Session-local identity when the native bridge provides a stable worksheet reference. */
+  sheetInstanceId?: string;
   revision: string;
   text?: string;
   fontSize?: number;

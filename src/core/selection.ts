@@ -7,11 +7,19 @@ export const MAX_SELECTION_PARAGRAPHS = 20;
 export const MAX_DOCUMENT_PARAGRAPHS = 1500;
 export const MAX_DOCUMENT_TEXT = 120000;
 
+/** WPS uses the bare address for range operations. Show the sheet alongside it in reviews. */
+export function selectionTarget(selection: SelectionSnapshot): string {
+  const { documentName, kind, targetId, targetLabel } = selection;
+  const label = kind === 'sheet' && targetId.endsWith(`!${targetLabel}`) ? targetId : targetLabel;
+  return `${documentName} · ${label}`;
+}
+
 export function selectionKey(selection: SelectionSnapshot): string {
   return JSON.stringify([
     selection.documentId,
     selection.kind,
     selection.targetId,
+    selection.sheetInstanceId,
     selection.revision,
     selection.text,
     selection.fontSize,

@@ -173,7 +173,7 @@ export class WpsAdapter extends ReadOnlyAdapter {
   async readSelectionSummary(): Promise<SelectionSummary> {
     this.ensureActive();
     if (this.info.kind !== 'sheet') throw new HelperError('UNAVAILABLE', '请打开 WPS 表格。');
-    const context = captureSheetContext(this.getApplication());
+    const context = captureSheetContext(this.getApplication(), this.getApplication);
     checkSheetContext(context, this.getApplication);
     return {
       documentName: context.documentName,
@@ -276,7 +276,7 @@ export class WpsAdapter extends ReadOnlyAdapter {
       checkWriterContext(context, this.getApplication, range ? 'document' : 'selection-summary');
       return snapshot;
     }
-    const context = captureSheetContext(app, true);
+    const context = captureSheetContext(app, this.getApplication, true);
     const { selection, address, documentName, sheetName, windowId, workbookId } = context;
     const { rows, columns } = context.size!;
     const values: CellValue[][] = readWpsValues(selection, rows, columns);
@@ -311,6 +311,7 @@ export class WpsAdapter extends ReadOnlyAdapter {
       kind: 'sheet',
       targetId: `${sheetName}!${address}`,
       targetLabel: address,
+      ...(context.sheetInstanceId ? { sheetInstanceId: context.sheetInstanceId } : {}),
       revision: JSON.stringify(values),
       values,
       ...details,

@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { MockAdapter } from '../adapters/mock/adapter';
 import { createRuntime } from '../app/runtime';
 import type { HostAdapter, SelectionSnapshot } from '../core/contracts';
+import { saveWorkflow } from '../services/workflows';
 import { App } from './App';
 
 describe('App', () => {
@@ -32,9 +33,10 @@ describe('App', () => {
       let active: Element = document.body;
       Object.defineProperty(document, 'activeElement', { get: () => active });
       Object.defineProperty(document, 'hasFocus', { value: () => true });
+      const scroll = vi.fn();
       Object.defineProperty(window.HTMLElement.prototype, 'scrollIntoView', {
         configurable: true,
-        value: vi.fn(),
+        value: scroll,
       });
       const focus = vi.spyOn(window.HTMLElement.prototype, 'focus').mockImplementation(function (
         this: HTMLElement,
@@ -78,9 +80,166 @@ describe('App', () => {
         const preview = document.querySelector('.preview-card h2');
         expect(preview).not.toBeNull();
         expect(active === (reason === 'uninterrupted' ? preview : previous)).toBe(true);
+        expect(scroll).toHaveBeenCalledTimes(reason === 'uninterrupted' ? 1 : 0);
       } finally {
         await act(async () => root.unmount());
         focus.mockRestore();
+        Reflect.deleteProperty(window.HTMLElement.prototype, 'scrollIntoView');
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
+  it('keeps a failed workflow draft on its original workbook, sheet and range', async () => {
+    const window = parseHTML('<html><head></head><body><main></main></body></html>');
+    const store = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => void store.set(key, value),
+    };
+    saveWorkflow(storage, '处理费用', '清洗金额，然后自动调整列宽');
+    vi.stubGlobal('window', window);
+    vi.stubGlobal('document', window.document);
+    vi.stubGlobal('localStorage', storage);
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    Object.defineProperty(document, 'hasFocus', { value: () => true });
+    Object.defineProperty(window.HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: vi.fn(),
+    });
+    const host: HostAdapter = new MockAdapter('sheet');
+    host.info.id = 'wps';
+    const original = {
+      ...(await host.readSelection({ includeSheetWriteState: true })),
+      targetId: '费用表!$B$2:$B$5',
+      targetLabel: '$B$2:$B$5',
+    };
+    let current = original;
+    host.readSelectionSummary = async () => ({
+      documentName: current.documentName,
+      targetId: current.targetId,
+    });
+    host.readSelection = async () => structuredClone(current);
+    const apply = vi.spyOn(host, 'apply');
+    const root = createRoot(document.querySelector('main')!);
+    const click = async (selector: string) => {
+      const button = document.querySelector<HTMLButtonElement>(selector);
+      expect(button, document.querySelector('.error-card')?.textContent ?? selector).toBeTruthy();
+      await act(async () => button!.click());
+    };
+    try {
+      await act(async () =>
+        root.render(
+          createElement(App, { runtime: createRuntime(host), onDemoSwitch: () => undefined }),
+        ),
+      );
+      await click('[aria-label="直接复用：处理费用"]');
+      expect(document.querySelector('[aria-label="分步处理"]')?.textContent).toContain('共 2 步');
+      const submit = async () => {
+        await act(async () => {
+          document
+            .querySelector('form.feature-form')!
+            .dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+        });
+      };
+      const target = '活动费用.xlsx · 费用表!$B$2:$B$5';
+      expect.soft(document.querySelector('.form-target')?.textContent).toBe(target);
+      await submit();
+      expect.soft(document.querySelector('.preview-target')?.textContent).toBe(target);
+      current = { ...original, documentId: 'other-book' };
+      await click('.preview-card .primary-button');
+      for (const other of [
+        current,
+        { ...original, sheetInstanceId: 'same-name-copy' },
+        {
+          ...original,
+          targetId: '其他表!$B$2:$B$5',
+          sheetWrite: { ...original.sheetWrite!, sheetName: '其他表' },
+        },
+        { ...original, targetId: '费用表!$C$2:$C$5', targetLabel: '$C$2:$C$5' },
+      ]) {
+        current = other;
+        await click('.error-card button');
+        expect(!!document.querySelector('form.feature-form')).toBe(false);
+        expect(document.querySelector('.error-card')?.textContent).toContain('请切回');
+      }
+      current = { ...original, revision: 'edited' };
+      await click('.error-card button');
+      expect(document.querySelector('.form-target')?.textContent).toBe(target);
+      await submit();
+      expect(document.querySelector('.preview-target')?.textContent).toBe(target);
+      expect(apply).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => root.unmount());
+      Reflect.deleteProperty(window.HTMLElement.prototype, 'scrollIntoView');
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each(['selection', 'document'])(
+    'only requires the original text range when reopening a selection PDF draft (%s)',
+    async (scope) => {
+      const window = parseHTML('<html><head></head><body><main></main></body></html>');
+      vi.stubGlobal('window', window);
+      vi.stubGlobal('document', window.document);
+      vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+      Object.defineProperty(document, 'hasFocus', { value: () => true });
+      Object.defineProperty(window.HTMLElement.prototype, 'scrollIntoView', {
+        configurable: true,
+        value: vi.fn(),
+      });
+      const host = new MockAdapter('text');
+      host.info.id = 'wps';
+      const original = { ...(await host.readSelection()), targetId: '0:6' };
+      let current = original;
+      host.readSelection = async () => structuredClone(current);
+      const apply = vi.spyOn(host, 'apply');
+      const root = createRoot(document.querySelector('main')!);
+      const click = async (selector: string) => {
+        const button = document.querySelector<HTMLButtonElement>(selector);
+        expect(button, selector).toBeTruthy();
+        await act(async () => button!.click());
+      };
+      const submit = async () => {
+        await act(async () => {
+          document
+            .querySelector('form.feature-form')!
+            .dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+        });
+      };
+      try {
+        await act(async () =>
+          root.render(
+            createElement(App, { runtime: createRuntime(host), onDemoSwitch: () => undefined }),
+          ),
+        );
+        await click('button[aria-label="保存成 PDF"]');
+        if (scope === 'selection') {
+          const select = document.querySelector<HTMLSelectElement>('form.feature-form select')!;
+          select.querySelector<HTMLOptionElement>('option[value="selection"]')!.selected = true;
+          act(() => select.dispatchEvent(new window.Event('change', { bubbles: true })));
+        }
+        await submit();
+        const expectedScope = scope === 'selection' ? '仅当前选区「通知标题」' : '整份文档';
+        expect(document.querySelector('.preview-card')?.textContent).toContain(expectedScope);
+        current = { ...original, targetId: '20:26' };
+        await click('.preview-card .primary-button');
+        if (scope === 'selection') {
+          for (const other of [current, { ...original, text: '另一活动通知' }]) {
+            current = other;
+            await click('.error-card button');
+            expect(document.querySelector('form.feature-form')).toBeNull();
+            expect(document.querySelector('.error-card')?.textContent).toContain('选中原文字区域');
+          }
+          current = original;
+        }
+        await click('.error-card button');
+        expect(document.querySelector('form.feature-form')).not.toBeNull();
+        await submit();
+        expect(document.querySelector('.preview-card')?.textContent).toContain(expectedScope);
+        expect(apply).not.toHaveBeenCalled();
+      } finally {
+        await act(async () => root.unmount());
         Reflect.deleteProperty(window.HTMLElement.prototype, 'scrollIntoView');
         vi.unstubAllGlobals();
       }

@@ -15,6 +15,7 @@ import { noticeText, validateExtendedPlan } from '../../core/extended-actions';
 import { assertSameSelection, MAX_SELECTION_CELLS } from '../../core/selection';
 import { UndoStack } from '../shared/undo-stack';
 import { readWpsSheetDetails } from './sheet-details';
+import { checkSheetInstance } from './sheet-context';
 import { exportPdfPrintCopy } from './pdf-print-copy';
 import { wpsSheetPdfClipWarning } from './sheet-pdf-clipping';
 import type {
@@ -828,6 +829,7 @@ function readWrapRows(range: WpsSelection): RowState[] {
 type SheetChange = {
   token: string;
   documentId: string;
+  sheetInstanceId?: string;
   range: WpsSelection;
   address: string;
   values: CellValue[][];
@@ -1015,6 +1017,7 @@ export class WpsTasks {
     if (`${sheet.Name}!${address}` !== expected.targetId || typeof sheet.Range !== 'function')
       throw stale();
     const range = sheet.Range(address);
+    checkSheetInstance(expected.sheetInstanceId, app, this.host.application, range);
     const [rows, columns] = dimensions(range);
     if (
       addressOf(range) !== address ||
@@ -1042,6 +1045,7 @@ export class WpsTasks {
     layout: SheetLayoutSnapshot,
     targetId: string,
     checkSelection: boolean,
+    sheetInstanceId?: string,
   ): void {
     const app = this.host.application();
     const book = app.ActiveWorkbook;
@@ -1065,6 +1069,7 @@ export class WpsTasks {
     )
       throw stale();
     const current = this.host.application();
+    checkSheetInstance(sheetInstanceId, current, this.host.application, range);
     const active = current.ActiveSheet;
     if (
       active?.Name !== sheetName ||
@@ -1125,7 +1130,14 @@ export class WpsTasks {
           FitToPagesTall: 0,
         }
       : undefined;
-    this.checkWriteTarget(range, expected.documentId, before, expected.targetId, true);
+    this.checkWriteTarget(
+      range,
+      expected.documentId,
+      before,
+      expected.targetId,
+      true,
+      expected.sheetInstanceId,
+    );
     this.host.invalidateText();
     let after: SheetLayoutSnapshot;
     let afterPrint: PrintState | undefined;
@@ -1210,6 +1222,7 @@ export class WpsTasks {
     const base = {
       token,
       documentId: expected.documentId,
+      sheetInstanceId: expected.sheetInstanceId,
       range,
       address: addressOf(range),
       values: expected.values!.map((row) => [...row]),
@@ -1375,6 +1388,7 @@ export class WpsTasks {
     // Reading another sheet's fixed range must not activate or redirect the user's selection.
     if (app.ActiveSheet?.Name !== sheet.Name)
       throw new HelperError('STALE_SELECTION', '请回到原工作表后再恢复。');
+    checkSheetInstance(change.sheetInstanceId, app, this.host.application, change.range);
     const current = readWpsSheetLayout(app, change.range);
     assertEditable(current);
     const [rows, columns] = dimensions(change.range);
@@ -1422,6 +1436,7 @@ export class WpsTasks {
       change.after,
       `${change.after.sheetName}!${change.address}`,
       false,
+      change.sheetInstanceId,
     );
     try {
       if (change.type === 'sheet.print') {
@@ -1567,6 +1582,7 @@ export class WpsTasks {
           !same(readWpsValues(range, rows, columns), expected.values)
         )
           throw stale();
+        checkSheetInstance(expected.sheetInstanceId, currentApp, this.host.application, range);
       }
       assertSinglePdfSheet(currentApp, pdfWorkbook!, actual);
     };
@@ -1963,7 +1979,9 @@ export class WpsTasks {
       expected.targetId !== `${sheetName}!${address}`
     )
       throw stale();
+    checkSheetInstance(expected.sheetInstanceId, app, this.host.application);
     const range = sheet.Range(address);
+    checkSheetInstance(expected.sheetInstanceId, app, this.host.application, range);
     const [rows, columns] = dimensions(range);
     const firstRow = range.Row;
     const firstColumn = range.Column;
@@ -2012,6 +2030,7 @@ export class WpsTasks {
     )
       throw stale();
     const beforeSelect = this.host.application();
+    checkSheetInstance(expected.sheetInstanceId, beforeSelect, this.host.application, range);
     if (
       this.host.documentId(beforeSelect) !== expected.documentId ||
       beforeSelect.ActiveSheet?.Name !== sheetName
@@ -2031,5 +2050,6 @@ export class WpsTasks {
       !belongsToReportSheet(selected, sheetName, workbookId)
     )
       throw unavailable('WPS 未返回预期的定位结果，请在原检查范围中手动查看该单元格。');
+    checkSheetInstance(expected.sheetInstanceId, currentApp, this.host.application, selected);
   }
 }

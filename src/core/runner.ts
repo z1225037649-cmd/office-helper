@@ -17,7 +17,7 @@ import { validateSheetFinancePlan } from '../features/sheet-finance/model';
 import { HelperError, UndoReadbackMismatch, userMessage } from './errors';
 import { validateExtendedPlan } from './extended-actions';
 import { FeatureRegistry } from './registry';
-import { assertSameSelection, assertSelectionLimit } from './selection';
+import { assertSameSelection, assertSelectionLimit, selectionTarget } from './selection';
 import { validateTextPlan } from './text-format';
 import {
   BID_BOUNDARY_FEATURE,
@@ -240,7 +240,7 @@ export class TaskRunner {
       const view: PreparedTask = Object.freeze({
         id: crypto.randomUUID(),
         title: feature.title,
-        target: `${selection.documentName} · ${selection.targetLabel}`,
+        target: selectionTarget(selection),
         summary,
         ...(previewDetails?.length ? { previewDetails: structuredClone(previewDetails) } : {}),
         changesDocument: plan.type !== 'report',

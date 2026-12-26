@@ -15,6 +15,7 @@ import type {
   SheetCleanOptions,
   SheetFormulaInput,
 } from '../core/contracts';
+import { selectionTarget } from '../core/selection';
 import { bidRequirementId, initializeBidAssociations } from '../features/bid-checklist/association';
 import { analyzeBidParagraphs, bidChecklistDisplayLimit } from '../features/bid-checklist/scope';
 import { evidenceTextExcerpt, readBidEvidenceFile } from '../features/bid-checklist/materials';
@@ -251,9 +252,7 @@ export function FeatureForms({
       }}
     >
       <h2>{feature.title}</h2>
-      <p className="form-target">
-        {selection.documentName} · {selection.targetLabel}
-      </p>
+      <p className="form-target">{selectionTarget(selection)}</p>
       {feature.form === 'formula' && (
         <>
           <p>先在 WPS 表格中单选一个结果格。预览公式后确认写入，可撤回原值、原公式及数字格式。</p>
