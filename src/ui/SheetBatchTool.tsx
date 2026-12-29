@@ -1,4 +1,5 @@
-import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { RetryablePanel } from './RetryablePanel';
 import { Download, FileSpreadsheet, Trash2, X } from 'lucide-react';
 import { analyzeSheetNormalization } from '../features/sheet-batch/analyze';
 import {
@@ -320,7 +321,7 @@ function recordNumber(source: SheetBatchSource, rowIndex: number): number {
   return source.provenance?.firstDataRow ? source.provenance.firstDataRow + rowIndex : rowIndex + 1;
 }
 
-const SheetTools = lazy(async () => ({ default: (await import('./SheetTools')).SheetTools }));
+const importSheetTools = async () => ({ default: (await import('./SheetTools')).SheetTools });
 
 export function SheetBatchTool({
   busy,
@@ -1245,12 +1246,16 @@ export function SheetBatchTool({
         </p>
       )}
 
-      <Suspense fallback={<p>正在加载表格工具…</p>}>
-        <SheetTools
-          busy={busy || loading}
-          plan={plan}
-          sources={inputs.map((item) => item.source)}
-          layouts={inputs.map((input) => {
+      <RetryablePanel
+        load={importSheetTools}
+        loadingLabel="正在加载表格工具…"
+        focusOnMount={false}
+        focusSelector=".sheet-tools > summary"
+        panelProps={{
+          busy: busy || loading,
+          plan,
+          sources: inputs.map((item) => item.source),
+          layouts: inputs.map((input) => {
             if (input.kind === 'csv')
               return { fileId: input.id, sourceHeaders: input.source.headers };
             const workbook = workbooks.find(({ id }) => id === input.workbookId);
@@ -1261,10 +1266,10 @@ export function SheetBatchTool({
               usedRange: workbook?.worksheets.find(({ name }) => name === selection?.sheetName)
                 ?.usedRange,
             };
-          })}
-          workflow={workflow}
-        />
-      </Suspense>
+          }),
+          workflow,
+        }}
+      />
       <section className="sheet-batch-presets" aria-label="表格处理方案">
         <h3>处理方案</h3>
         <p>方案保存在此浏览器中，只包含列映射、检查选项和清洗规则。</p>

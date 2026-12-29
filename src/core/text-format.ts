@@ -4,6 +4,14 @@ import { normalizePunctuationAndWhitespace } from '../features/word-tools/text-c
 
 const unsupportedCleanChars = /[\r\n\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffc]/u;
 
+export function requireCleanableText(text: string) {
+  if (unsupportedCleanChars.test(text))
+    throw new HelperError(
+      'UNAVAILABLE',
+      '请只选中同一段内的纯文字，避开段末回车、表格和对象，再清理标点与空格。',
+    );
+}
+
 export function validateTextPlan(plan: ActionPlan): asserts plan is TextActionPlan {
   switch (plan.type) {
     case 'text.resize':
@@ -110,11 +118,7 @@ export function validateTextSelection(plan: TextActionPlan, selection: Selection
   if (plan.type === 'text.bold' && typeof selection.bold !== 'boolean')
     throw new HelperError('UNAVAILABLE', '选中文字的粗细不一致，请先选择粗细相同的一段。');
   if (plan.type === 'text.cleanPunctuation') {
-    if (unsupportedCleanChars.test(selection.text))
-      throw new HelperError(
-        'UNAVAILABLE',
-        '当前只支持清理同一段内的纯文字，暂不支持跨段落、表格或含对象区域。',
-      );
+    requireCleanableText(selection.text);
     if (!selection.fontSize || typeof selection.bold !== 'boolean')
       throw new HelperError(
         'UNAVAILABLE',

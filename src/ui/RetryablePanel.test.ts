@@ -46,7 +46,10 @@ describe('lazy panel recovery and focus', () => {
     return { resolve, reject, promise };
   }
   const panel = () => createElement('section', { id: 'loaded-tool' }, '工具已加载');
-  async function mount(load: () => Promise<{ default: ComponentType<object> }>) {
+  async function mount(
+    load: () => Promise<{ default: ComponentType<object> }>,
+    focusOnMount = true,
+  ) {
     await act(async () =>
       root.render(
         createElement(RetryablePanel, {
@@ -54,6 +57,7 @@ describe('lazy panel recovery and focus', () => {
           panelProps: {},
           loadingLabel: '加载中',
           focusSelector: '#loaded-tool',
+          focusOnMount,
         }),
       ),
     );
@@ -69,6 +73,12 @@ describe('lazy panel recovery and focus', () => {
     await act(async () => pending.resolve({ default: panel }));
     expect(active).toBe(document.querySelector('#loaded-tool'));
     expect(document.querySelector<HTMLElement>('#loaded-tool')!.tabIndex).toBe(-1);
+  });
+
+  it('leaves initial focus to the parent when a nested tool loads', async () => {
+    await mount(async () => ({ default: panel }), false);
+    expect(document.querySelector('#loaded-tool')).not.toBeNull();
+    expect(active).toBe(document.body);
   });
 
   it('does not treat an already focused input as the trigger of a delayed panel mount', async () => {

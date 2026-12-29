@@ -122,14 +122,16 @@ export function RetryablePanel<P extends object>({
   panelProps,
   loadingLabel,
   focusSelector,
+  focusOnMount = true,
 }: {
   load: PanelLoader<P>;
   panelProps: P;
   loadingLabel: string;
   focusSelector: string;
+  focusOnMount?: boolean;
 }) {
   const [attempt, setAttempt] = useState(0);
-  const { request, consume } = usePendingFocus(true);
+  const { request, consume } = usePendingFocus(focusOnMount);
   const Panel = useMemo(() => lazy(load), [load, attempt]);
   return (
     <PanelErrorBoundary

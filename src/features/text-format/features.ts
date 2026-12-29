@@ -1,6 +1,11 @@
 import type { FeatureDefinition, SelectionSnapshot, TextActionPlan } from '../../core/contracts';
 import { HelperError, UnchangedFormatError } from '../../core/errors';
-import { projectTextPlan, requireParagraphs, validateTextSelection } from '../../core/text-format';
+import {
+  projectTextPlan,
+  requireCleanableText,
+  requireParagraphs,
+  validateTextSelection,
+} from '../../core/text-format';
 import { normalizePunctuationAndWhitespace } from '../word-tools/text-cleaning';
 
 const alignmentNames: Record<string, string> = {
@@ -125,14 +130,9 @@ export const cleanPunctuation: FeatureDefinition = {
   prepare(selection) {
     if (selection.kind !== 'text' || !selection.text?.trim())
       throw new HelperError('EMPTY_SELECTION', '请先选中要清理标点和空格的文字。');
+    requireCleanableText(selection.text);
     const cleaned = normalizePunctuationAndWhitespace(selection.text).text;
     if (cleaned === selection.text) {
-      // Run selection/format checks even when unchanged so unsupported selections report clearly.
-      if (/[\r\n\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffc]/u.test(selection.text))
-        throw new HelperError(
-          'UNAVAILABLE',
-          '当前只支持清理同一段内的纯文字，暂不支持跨段落、表格或含对象区域。',
-        );
       return {
         summary: '选中文字的标点与空格已经很规范，无需修改。',
         plan: { type: 'report', message: '选中文字的标点与空格已经很规范，无需修改。' },

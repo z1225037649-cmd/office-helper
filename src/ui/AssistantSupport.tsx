@@ -1,4 +1,5 @@
-import { useRef, lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
+import { useRef, useEffect, useState, useSyncExternalStore } from 'react';
+import { RetryablePanel } from './RetryablePanel';
 import { ClipboardCheck, FileClock, MousePointerClick, ScanLine } from 'lucide-react';
 import {
   clearLocalConfig,
@@ -24,7 +25,7 @@ import {
 } from '../services/local-files';
 import './assistant-support.css';
 
-const RecentFilePreview = lazy(() => import('./RecentFilePreview'));
+const importRecentFilePreview = () => import('./RecentFilePreview');
 
 async function checkReaders(signal: AbortSignal) {
   const components = [
@@ -177,9 +178,13 @@ function OpenFile({ file }: { file: RecentFile }) {
       </div>
       {message && <p role="status">{message}</p>}
       {preview && (
-        <Suspense fallback={<p>正在加载预览…</p>}>
-          <RecentFilePreview file={file} />
-        </Suspense>
+        <RetryablePanel
+          load={importRecentFilePreview}
+          loadingLabel="正在加载预览…"
+          focusOnMount={false}
+          focusSelector=":scope > .preview-buttons button[aria-expanded]"
+          panelProps={{ file }}
+        />
       )}
     </>
   );

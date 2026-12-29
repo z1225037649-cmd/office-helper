@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build, createServer } from 'vite';
 import { inspectPortableSite } from '../../portable/package-policy.mjs';
 import { isPortableSitePath, requiredPortableSiteFiles } from '../../portable/site-policy.mjs';
@@ -19,6 +19,39 @@ test('production public assets follow the portable site allowlist', () => {
 
   assert.deepEqual(productionPublicAssetPaths, expected);
   for (const path of productionPublicAssetPaths) assert.equal(isPortableSitePath(path), true, path);
+});
+
+test('built panels retry failed module URLs and reuse successful imports', async (t) => {
+  await mkdir(join(projectRoot, '.local'), { recursive: true });
+  const root = await mkdtemp(join(projectRoot, '.local', 'vite-panel-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeFile(
+    join(root, 'entry.js'),
+    "export const open = () => import('./Panel.tsx'); export const other = () => import('./Other.tsx');",
+  );
+  // Rejected module evaluations stay cached by URL, as do failed loads in WPS.
+  await writeFile(
+    join(root, 'Panel.tsx'),
+    `export const query = new URL(import.meta.url).search;
+     if (query !== '?retry=2') throw new Error('failed' + query);`,
+  );
+  await writeFile(join(root, 'Other.tsx'), 'export const query = new URL(import.meta.url).search;');
+  await build({
+    root,
+    configFile,
+    publicDir: join(projectRoot, 'public'),
+    logLevel: 'silent',
+    build: {
+      lib: { entry: join(root, 'entry.js'), formats: ['es'], fileName: () => 'entry.mjs' },
+    },
+  });
+  const entry = await import(pathToFileURL(join(root, 'dist', 'entry.mjs')).href);
+  await assert.rejects(entry.open(), { message: 'failed' });
+  assert.equal((await entry.other()).query, '');
+  await assert.rejects(entry.open(), { message: 'failed?retry=1' });
+  const loaded = await entry.open();
+  assert.equal(loaded.query, '?retry=2');
+  assert.equal(await entry.open(), loaded);
 });
 
 test('a production Vite build excludes DEV evidence while the dev server still serves it', async (t) => {

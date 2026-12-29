@@ -21,6 +21,34 @@ export default defineConfig({
       configureServer: officeFileRoutes,
       configurePreviewServer: officeFileRoutes,
     },
+    {
+      name: 'retry-panel-imports',
+      apply: 'build',
+      // WPS keeps a failed module URL in its module map even after the file
+      // becomes available. Only use paths resolved by Rollup, never error text.
+      renderDynamicImport({ format, targetModuleId }) {
+        if (format === 'es' && targetModuleId?.endsWith('.tsx'))
+          return { left: '__importPanel(', right: ')' };
+      },
+      intro(chunk) {
+        const importsPanel = chunk.moduleIds.some((id) =>
+          this.getModuleInfo(id)?.dynamicallyImportedIds.some((target) => target.endsWith('.tsx')),
+        );
+        if (!importsPanel) return '';
+        return `
+          const panelFailures = new Map();
+          async function __importPanel(path) {
+            const attempt = panelFailures.get(path) ?? 0;
+            try {
+              return await import(attempt ? path + '?retry=' + attempt : path);
+            } catch (error) {
+              panelFailures.set(path, attempt + 1);
+              throw error;
+            }
+          }
+        `;
+      },
+    },
     wpsDevEntryPlugin(),
     productionPublicAssetsPlugin(),
     localReadersPlugin(),

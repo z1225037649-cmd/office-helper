@@ -1073,6 +1073,14 @@ describe('WPS 表格换行能力关闭', () => {
     },
   );
 
+  it.each(['文本,保留\r', '文本，保留\r'])('清理选区 %j 提示避开段末回车', async (text) => {
+    const { host, original } = setup();
+    original.text = text;
+    const runner = new TaskRunner(host, new FeatureRegistry(features));
+    await expect(runner.prepare('text.cleanPunctuation')).rejects.toThrow('避开段末回车');
+    expect(original.text).toBe(text);
+  });
+
   it('WPS 文字标点空格清理读回校验并可撤回原文', async () => {
     const { host, original } = setup();
     original.text = '投标人 应确认 3.14 万元 ,谢谢!';
