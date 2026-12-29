@@ -498,12 +498,29 @@ function Close-WriterProbe([object]$Application) {
     Release-Com $probe
 }
 
+function Test-ApplicationServer([string]$Actual, [string]$Registered, [bool]$Excel) {
+    if (!$Actual -or !$Registered) { return $false }
+    if ($Actual -ieq $Registered) { return $true }
+    # KET can register the unified WPS launcher but own its HWND in the
+    # spreadsheet executable shipped alongside the registered etapi.dll.
+    if (!$Excel -or [IO.Path]::GetFileName($Registered) -ine 'wps.exe') { return $false }
+    $sheetServer = [IO.Path]::Combine([IO.Path]::GetDirectoryName($Registered), 'et.exe')
+    if ($Actual -ine $sheetServer -or ([IO.File]::GetAttributes($Actual) -band [IO.FileAttributes]::ReparsePoint)) {
+        return $false
+    }
+    $launcher = [Diagnostics.FileVersionInfo]::GetVersionInfo($Registered)
+    $sheet = [Diagnostics.FileVersionInfo]::GetVersionInfo($Actual)
+    return ($sheet.OriginalFilename -ieq 'et.exe' -and $sheet.CompanyName -and
+        $sheet.CompanyName -eq $launcher.CompanyName -and $sheet.ProductVersion -and
+        $sheet.ProductVersion -eq $launcher.ProductVersion)
+}
+
 function Remember-ApplicationProcess([object]$Application) {
     $processId = Get-ComApplicationProcessId $Application
     $script:probeStage = 'process-identity'
     $process = [Diagnostics.Process]::GetProcessById($processId)
     try {
-        if ($process.MainModule.FileName -ine $script:expectedServer) { throw 'Unexpected office process.' }
+        if (!(Test-ApplicationServer $process.MainModule.FileName $script:expectedServer $excel)) { throw 'Unexpected office process.' }
         $script:applicationStartTicks = $process.StartTime.ToUniversalTime().Ticks.ToString()
         $script:applicationProcessId = $processId
     } finally { $process.Dispose() }

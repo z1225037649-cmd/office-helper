@@ -481,6 +481,43 @@ if (Test-PrivateApplicationSession $raceApp $false $source $true) { throw 'Visib
 `);
 });
 
+test('only KET may use a matching et.exe from the registered WPS installation', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'office-helper-ket-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await writeFile(join(dir, 'et.exe'), 'fixture');
+  await runWorkerProbe(
+    String.raw`
+$definition = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Test-ApplicationServer' }, $true)
+class FixtureVersion {
+  static [object] GetVersionInfo([string] $file) {
+    if ([IO.Path]::GetFileName($file) -eq 'wps.exe') { return $global:launcherVersion }
+    return $global:sheetVersion
+  }
+}
+. ([scriptblock]::Create($definition.Extent.Text.Replace('[Diagnostics.FileVersionInfo]', '[FixtureVersion]')))
+$global:launcherVersion = @{CompanyName='WPS'; ProductVersion='12.1'}
+$global:sheetVersion = @{CompanyName='WPS'; ProductVersion='12.1'; OriginalFilename='et.exe'}
+$launcher = Join-Path $env:OFFICE_HELPER_KET 'wps.exe'
+$sheet = Join-Path $env:OFFICE_HELPER_KET 'et.exe'
+if (!(Test-ApplicationServer $launcher $launcher $false)) { throw 'Direct Writer server rejected' }
+if (!(Test-ApplicationServer $sheet $sheet $true)) { throw 'Direct KET server rejected' }
+if (!(Test-ApplicationServer $sheet $launcher $true)) { throw 'KET sibling rejected' }
+if (Test-ApplicationServer $sheet $launcher $false) { throw 'Writer accepted KET' }
+if (Test-ApplicationServer $sheet 'C:\Other\wps.exe' $true) { throw 'Foreign directory accepted' }
+if (Test-ApplicationServer $launcher $sheet $true) { throw 'Unregistered launcher accepted' }
+foreach ($field in 'CompanyName','ProductVersion','OriginalFilename') {
+    $old = $sheetVersion[$field]
+    foreach ($bad in 'different','',$null) {
+        $sheetVersion[$field] = $bad
+        if (Test-ApplicationServer $sheet $launcher $true) { throw "Invalid $field accepted" }
+    }
+    $sheetVersion[$field] = $old
+}
+`,
+    { OFFICE_HELPER_KET: dir },
+  );
+});
+
 test('Writer window fallback binds the blank and input to one hidden application and process', async () => {
   await runWorkerProbe(String.raw`
 foreach ($name in 'Hold-Com','Release-Com','Test-HiddenWriter','Initialize-WriterWindow','Close-WriterProbe','Get-ComApplicationProcessId','Test-PrivateApplicationSession') {
