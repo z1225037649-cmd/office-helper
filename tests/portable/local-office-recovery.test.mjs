@@ -481,6 +481,64 @@ if (Test-PrivateApplicationSession $raceApp $false $source $true) { throw 'Visib
 `);
 });
 
+test('Writer window fallback binds the blank and input to one hidden application and process', async () => {
+  await runWorkerProbe(String.raw`
+foreach ($name in 'Hold-Com','Release-Com','Test-HiddenWriter','Initialize-WriterWindow','Close-WriterProbe','Get-ComApplicationProcessId','Test-PrivateApplicationSession') {
+  $definition = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true)
+  . ([scriptblock]::Create($definition.Extent.Text))
+}
+function Get-RecordedProcessState { return 'same' }
+function Get-WriterWindowProcessId($doc) { return $doc.Owner }
+$script:useWriterWindow = $true
+$script:applicationProcessId = 12
+$script:docs = [pscustomobject]@{Count=0}
+$script:wins = [pscustomobject]@{Count=0}
+$script:blank = [pscustomobject]@{Saved=$true; Path=''; Owner=12}
+$script:blank | Add-Member ScriptMethod Close {
+  $script:closed = $true
+  $script:docs.Count = $script:wins.Count = 0
+}
+$script:docs | Add-Member ScriptMethod Add {
+  param($template,$newTemplate,$type,$visible)
+  if ($visible -isnot [bool] -or $visible) { throw 'Probe must be hidden' }
+  $script:docs.Count = $script:wins.Count = 1
+  $script:item = $script:blank
+  return $script:blank
+}
+$script:docs | Add-Member ScriptMethod Item { return $script:item }
+$app = [pscustomobject]@{Visible=$false; UserControl=$false; Documents=$docs; Windows=$wins}
+foreach ($property in 'Visible','UserControl') {
+  foreach ($value in $true,$null,0) {
+    $app.$property = $value
+    try { Initialize-WriterWindow $app } catch { continue }
+    throw 'Unsafe window probe accepted'
+  }
+  $app.$property = $false
+}
+$wins.Count = 1
+if (Test-HiddenWriter $app 0) { throw 'Foreign window accepted' }
+$wins.Count = 0
+Initialize-WriterWindow $app
+if ((Get-ComApplicationProcessId $app) -ne 12) { throw 'Wrong probe owner' }
+foreach ($property in 'Saved','Path','Owner') {
+  $old = $blank.$property
+  $blank.$property = $null
+  try { Close-WriterProbe $app } catch { $blank.$property = $old; continue }
+  throw 'Changed probe accepted'
+}
+if ($script:closed) { throw 'Unverified probe closed' }
+Close-WriterProbe $app
+$path = 'C:\Tasks\input.docx'
+if (!$script:closed -or !(Test-PrivateApplicationSession $app $false $path $true)) { throw 'Probe cleanup failed' }
+if (Test-PrivateApplicationSession $app.PSObject.Copy() $false $path $true) { throw 'Application switched' }
+$script:item = [pscustomobject]@{FullName=$path;Owner=12}
+$docs.Count = $wins.Count = 1
+if (!(Test-PrivateApplicationSession $app $false $path $false $item)) { throw 'Owned document refused' }
+$item.Owner = 13
+if (Test-PrivateApplicationSession $app $false $path $false $item) { throw 'Foreign HWND accepted' }
+`);
+});
+
 const cleanupProbeSetup = String.raw`
 # Execute the worker's own finalizer to exercise both the guard and its call sites.
 $worker = @($ast.EndBlock.Statements | Where-Object { $_ -is [System.Management.Automation.Language.TryStatementAst] -and $_.Finally })

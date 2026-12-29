@@ -294,6 +294,10 @@ public static class OfficeHelperWindowProcess {
     // Metadata only: REGKIND_NONE neither registers the library nor creates an application.
     // A declared getter is necessary for this adapter, never evidence of ownership.
     public static bool DeclaresWindowHandle(string path, Guid libraryId, Guid applicationId) {
+        return DeclaresGetter(path, libraryId, applicationId, "Hwnd");
+    }
+
+    public static bool DeclaresGetter(string path, Guid libraryId, Guid interfaceId, string name) {
         ComTypes.ITypeLib library;
         LoadTypeLibEx(path, 2, out library);
         try {
@@ -304,10 +308,14 @@ public static class OfficeHelperWindowProcess {
                 if (metadata.guid != libraryId) return false;
             } finally { library.ReleaseTLibAttr(libraryAttr); }
             ComTypes.ITypeInfo info;
-            library.GetTypeInfoOfGuid(ref applicationId, out info);
+            library.GetTypeInfoOfGuid(ref interfaceId, out info);
             try {
                 int[] ids = new int[1];
-                info.GetIDsOfNames(new string[] { "Hwnd" }, 1, ids);
+                try { info.GetIDsOfNames(new string[] { name }, 1, ids); }
+                catch (COMException error) {
+                    if (error.ErrorCode == unchecked((int)0x80020006)) return false;
+                    throw;
+                }
                 IntPtr attr;
                 info.GetTypeAttr(out attr);
                 try {
@@ -384,22 +392,110 @@ function Get-ApplicationRegistration([bool]$Excel) {
 }
 
 function Get-VerifiedApplicationServer([bool]$Excel) {
+    $script:useWriterWindow = $false
     try {
         $registration = Get-ApplicationRegistration $Excel
         if ($null -eq $registration) { return $null }
         $iid = if ($Excel) { '000208d5-0000-0000-c000-000000000046' } else { '00020970-0000-0000-c000-000000000046' }
         if ([OfficeHelperWindowProcess]::DeclaresWindowHandle($registration.file, $registration.library, $iid)) { return $registration.server }
+        if ($Excel -or $registration.library -ne [guid]'00020905-0000-4b30-a977-d214852036ff') { return $null }
+        foreach ($name in 'Documents','Windows','Visible','UserControl') {
+            if (![OfficeHelperWindowProcess]::DeclaresGetter($registration.file, $registration.library, $iid, $name)) { return $null }
+        }
+        if ([OfficeHelperWindowProcess]::DeclaresWindowHandle($registration.file, $registration.library, '00020962-0000-0000-c000-000000000046')) {
+            $script:useWriterWindow = $true
+            return $registration.server
+        }
     } catch { return $null }
+}
+
+function Test-HiddenWriter([object]$Application, [int]$Count) {
+    $documents = Hold-Com ($Application.Documents)
+    $windows = Hold-Com ($Application.Windows)
+    try {
+        $documentCount = $documents.Count
+        $windowCount = $windows.Count
+        $controlled = $Application.UserControl
+        $visible = $Application.Visible
+        return ($null -ne $documents -and $null -ne $windows -and
+            $documentCount -is [int] -and $documentCount -eq $Count -and
+            $windowCount -is [int] -and $windowCount -eq $Count -and
+            $controlled -is [bool] -and !$controlled -and $visible -is [bool] -and !$visible)
+    } finally {
+        Release-Com $windows
+        Release-Com $documents
+    }
+}
+
+function Get-WriterWindowProcessId([object]$Document) {
+    $window = $null
+    $windows = Hold-Com ($Document.Windows)
+    try {
+        $count = $windows.Count
+        if ($count -isnot [int] -or $count -ne 1) { throw 'Expected one Writer window.' }
+        $window = Hold-Com ($windows.Item(1))
+        if ([object]::ReferenceEquals($Document, $script:writerProbe)) {
+            $visible = $window.Visible
+            if ($visible -isnot [bool] -or $visible) { throw 'Writer probe is not hidden.' }
+        }
+        $handle = $window.Hwnd
+        if ($handle -isnot [int] -or !$handle) { throw 'Invalid Writer window handle.' }
+        $script:probeStage = 'window-process'
+        $owner = [OfficeHelperWindowProcess]::ForWindow([IntPtr]$handle)
+        if (!$owner) { throw 'Unknown Writer window owner.' }
+        return [int]$owner
+    } finally {
+        Release-Com $window
+        Release-Com $windows
+    }
 }
 
 function Get-ComApplicationProcessId([object]$Application) {
     $script:probeStage = 'application-window'
+    if ($script:useWriterWindow) {
+        if (![object]::ReferenceEquals($Application, $script:writerApplication)) { throw 'Writer instance changed.' }
+        return Get-WriterWindowProcessId $script:writerProbe
+    }
     $window = [IntPtr]([Int64]$Application.Hwnd)
     if ($window -eq [IntPtr]::Zero) { throw 'Office application has no window handle.' }
     $script:probeStage = 'window-process'
     $processId = [OfficeHelperWindowProcess]::ForWindow($window)
     if ($processId -eq 0) { throw 'Office application process is unknown.' }
     return [int]$processId
+}
+
+function Initialize-WriterWindow([object]$Application) {
+    $script:probeStage = 'session-check'
+    if (!(Test-HiddenWriter $Application 0)) { throw 'Writer is not hidden and empty.' }
+    $script:writerApplication = $Application
+    $documents = Hold-Com ($Application.Documents)
+    try {
+        # A new unsaved, hidden blank supplies the HWND before any input is opened.
+        $script:writerProbe = Hold-Com ($documents.Add([Type]::Missing, $false, 0, $false))
+        if ($null -eq $script:writerProbe) { throw 'Missing Writer probe.' }
+    } finally { Release-Com $documents }
+}
+
+function Close-WriterProbe([object]$Application) {
+    $probe = $script:writerProbe
+    $item = $null
+    $documents = Hold-Com ($Application.Documents)
+    try {
+        $item = Hold-Com ($documents.Item(1))
+        $saved = $probe.Saved
+        $path = $probe.Path
+        if (![object]::ReferenceEquals($probe, $item) -or $saved -isnot [bool] -or !$saved -or
+            $path -isnot [string] -or $path.Length -ne 0) { throw 'Writer probe changed.' }
+    } finally {
+        if (![object]::ReferenceEquals($probe, $item)) { Release-Com $item }
+        Release-Com $documents
+    }
+    if ((Get-RecordedProcessState $script:applicationProcessId $script:applicationStartTicks) -cne 'same' -or
+        (Get-ComApplicationProcessId $Application) -ne $script:applicationProcessId -or
+        !(Test-HiddenWriter $Application 1)) { throw 'Writer probe ownership changed.' }
+    $probe.Close([ref]0)
+    $script:writerProbe = $null
+    Release-Com $probe
 }
 
 function Remember-ApplicationProcess([object]$Application) {
@@ -418,8 +514,15 @@ function Remember-ApplicationProcess([object]$Application) {
 }
 
 function Test-PrivateApplicationSession([object]$Application, [bool]$Excel, [string]$Source, [bool]$RequireEmpty, [object]$KeepDocument = $null) {
-    if ((Get-RecordedProcessState $script:applicationProcessId $script:applicationStartTicks) -cne 'same' -or
-        (Get-ComApplicationProcessId $Application) -ne $script:applicationProcessId) { return $false }
+    if ((Get-RecordedProcessState $script:applicationProcessId $script:applicationStartTicks) -cne 'same') { return $false }
+    if ($script:useWriterWindow) {
+        # Empty Writer has no HWND. Keep the very same COM application across
+        # Close and verify every open document window against the recorded PID.
+        if (![object]::ReferenceEquals($Application, $script:writerApplication)) { return $false }
+        if ($null -ne $KeepDocument -and (Get-WriterWindowProcessId $KeepDocument) -ne $script:applicationProcessId) { return $false }
+        $expectedCount = if ($null -eq $KeepDocument) { 0 } else { 1 }
+        if (!(Test-HiddenWriter $Application $expectedCount)) { return $false }
+    } elseif ((Get-ComApplicationProcessId $Application) -ne $script:applicationProcessId) { return $false }
     $script:probeStage = 'session-check'
     # Windows PowerShell can turn a failing getter into $null even with
     # ErrorActionPreference=Stop. Only explicit, typed values prove ownership.
@@ -434,7 +537,7 @@ function Test-PrivateApplicationSession([object]$Application, [bool]$Excel, [str
         if ($count -isnot [int]) { return $false }
         if ($count -eq 0) {
             $accepted = $null -eq $KeepDocument
-        } elseif (-not $RequireEmpty -and $count -eq 1) {
+        } elseif (-not $RequireEmpty -and $count -eq 1 -and (!$script:useWriterWindow -or $null -ne $KeepDocument)) {
             $item = Hold-Com ($documents.Item(1))
             try {
                 # Verify both the collection entry and the exact wrapper that
@@ -466,6 +569,10 @@ function Test-PrivateApplicationSession([object]$Application, [bool]$Excel, [str
     # Re-read visibility only after that path check so a window that becomes
     # visible during cleanup cannot be followed by a late ownership read and
     # then accidentally closed.
+    if ($script:useWriterWindow) {
+        $controlled = $Application.UserControl
+        if ($controlled -isnot [bool] -or $controlled) { return $false }
+    }
     $finalVisible = $Application.Visible
     if ($finalVisible -isnot [bool] -or $finalVisible) { return $false }
     return $true
@@ -483,7 +590,7 @@ $excel = $Action -eq 'excel-pdf'
 $source = if ($excel) { Join-Path $Folder 'input.xlsx' } else { Join-Path $Folder 'input.docx' }
 $mainPart = if ($excel) { 'xl/workbook.xml' } else { 'word/document.xml' }
 if (!(Test-LocalPackage $source $mainPart)) { exit 23 }
-# Never open a document or start an unidentifiable server to look for ActiveWindow.
+# Require a registered identity provider before activation.
 # A declined request stays prepared; the caller can reclaim its unopened copy.
 $script:expectedServer = Get-VerifiedApplicationServer $excel
 if (!$script:expectedServer) { exit 29 }
@@ -565,8 +672,10 @@ try {
             $code = 25; throw
         }
         try {
+            if ($script:useWriterWindow) { Initialize-WriterWindow $application }
             $applicationProcessId = Remember-ApplicationProcess $application
             if ($processIdsBeforeActivation.Contains($applicationProcessId)) { $existingInstance = $true; $code = 26; throw 'WPS process ownership is unknown.' }
+            if ($script:useWriterWindow) { Close-WriterProbe $application }
             $privateEmpty = Test-PrivateApplicationSession $application $excel $source $true
         } catch { $code = 26; throw }
         if (-not $privateEmpty) { $code = 26; throw 'WPS did not provide a private empty instance.' } else {
@@ -575,8 +684,13 @@ try {
             $application.AutomationSecurity = 3
             $application.DisplayAlerts = 0
             $documents = Hold-Com ($application.Documents)
-            $document = Hold-Com ($documents.Open($source, $false, ($Action -eq 'word-pdf'), $false, '', '', $false, '', '', 0))
+            $document = Hold-Com ($documents.Open($source, $false, ($Action -eq 'word-pdf'), $false, '', '', $false, '', '', 0, [Type]::Missing, $false))
             Release-Com $documents
+            if ($script:useWriterWindow -and ($null -eq $document -or
+                !(Test-PrivateApplicationSession $application $false $source $false $document))) {
+                $code = 26
+                throw 'Writer document ownership changed.'
+            }
             if ($Action -eq 'word-pdf') {
                 # Use IDispatch explicitly. The PowerShell 5.1 binder can hang on Word's optional COM arguments.
                 $arguments = [object[]]@($pdf, 17, $false, 0, 0, 1, 1, 0, $true, $true, 0, $true, $true, $false)
