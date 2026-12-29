@@ -216,6 +216,61 @@ test('a legacy pending record with no WPS identity survives writer exit and bloc
   assert.equal((await readdir(taskRoot)).length, 1);
 });
 
+test('revealing a download leaves pending automation alone and cleans up its own settings', async (t) => {
+  const { taskRoot } = await fixture(t);
+  const { folder, id } = await task(taskRoot, { processId: 0, processStartTicks: null });
+  const before = await readFile(join(folder, 'automation.json'));
+  const settings = { name: 'result.pdf', size: 123, digest: 'f'.repeat(64) };
+  const calls = [];
+  await processOffice('reveal', Buffer.alloc(0), settings, {
+    taskRoot,
+    execute: async (_file, args) => {
+      const [action, current] = args.slice(-3);
+      calls.push(action);
+      assert.notEqual(current, folder);
+      assert.deepEqual(
+        JSON.parse(await readFile(join(current, 'settings.json'), 'utf8')),
+        settings,
+      );
+      assert.deepEqual((await readdir(current)).sort(), [
+        'automation.json',
+        'settings.json',
+        'task.json',
+      ]);
+    },
+  });
+  assert.deepEqual(calls, ['reveal']);
+  assert.deepEqual(await readdir(taskRoot), ['task-' + id]);
+  assert.deepEqual(await readFile(join(folder, 'automation.json')), before);
+});
+
+for (const changed of ['task.json', 'automation.json']) {
+  test('recovery retains a task if ' + changed + ' changes during a process probe', async (t) => {
+    const { taskRoot } = await fixture(t);
+    const { folder } = await task(taskRoot, {
+      processId: 123,
+      processStartTicks: '638000000000000000',
+    });
+    const path = join(folder, changed);
+    const next = JSON.parse(await readFile(path, 'utf8'));
+    if (changed === 'task.json') next.ownerProcessId = 456;
+    else next.processId = 456;
+    const calls = [];
+    const summary = await recoverLocalOfficeTasks({
+      taskRoot,
+      execute: async (_file, args) => {
+        const [action, , id] = args.slice(-3);
+        calls.push(action);
+        if (action === 'recover') await writeFile(path, JSON.stringify(next));
+        return { stdout: JSON.stringify({ id, processState: 'exited' }) };
+      },
+    });
+    assert.deepEqual(calls, ['recover-owner', 'recover']);
+    assert.deepEqual(summary, { pendingCount: 1, recoveredCount: 0 });
+    assert.equal(await readFile(join(folder, 'input.docx'), 'utf8'), 'test copy');
+  });
+}
+
 test('recovery rereads activation state after proving the writer exited', async (t) => {
   const { taskRoot } = await fixture(t);
   const { folder, id } = await task(taskRoot, { phase: 'prepared' });

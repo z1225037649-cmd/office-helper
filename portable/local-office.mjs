@@ -4,7 +4,7 @@ import { lstat, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from '
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
+import { isDeepStrictEqual, promisify } from 'node:util';
 
 const run = promisify(execFile);
 const script = fileURLToPath(new URL('./local-office.ps1', import.meta.url));
@@ -156,7 +156,8 @@ async function recoverTask(root, name, options, allowOwnActive = false) {
   if (!mayRecoverOwn && !(await probe('recover-owner'))) return false;
   // The automation child may have advanced to activating while the writer exited.
   // Read its atomic state again only after the writer check, never trust an older prepared copy.
-  const { state } = await readTask(root, name);
+  const { receipt: checkedReceipt, state } = await readTask(root, name);
+  if (!isDeepStrictEqual(checkedReceipt, receipt)) return false;
   // Reveal passes only parsed settings to Shell.Application; its task files never enter WPS.
   let safe = receipt.action === 'reveal' || state.phase === 'prepared' || state.phase === 'safe';
   if (!safe && Number.isInteger(state.processId) && state.processId > 0) {
@@ -166,7 +167,8 @@ async function recoverTask(root, name, options, allowOwnActive = false) {
   if (!safe) return false;
   // Recheck the receipt and path immediately before removing only this exact owned task.
   const current = await readTask(root, name);
-  if (current.receipt.id !== receipt.id) return false;
+  if (!isDeepStrictEqual(current.receipt, receipt) || !isDeepStrictEqual(current.state, state))
+    return false;
   await rm(folder, { recursive: true, force: true, maxRetries: 4 });
   return true;
 }
@@ -286,12 +288,16 @@ function readRequestBody(request, size) {
 
 export async function processOffice(action, body, settings, overrides = {}) {
   const options = localOfficeOptions(overrides);
-  const recovery = await recoverLocalOfficeTasks(options);
-  if (recovery.pendingCount)
-    throw Object.assign(new Error('Local Office cleanup is pending'), {
-      cleanupFailed: true,
-      cleanupPending: true,
-    });
+  // Locating a verified download uses Explorer alone. It neither activates WPS
+  // nor needs to inspect or reclaim any previous automation task.
+  if (action !== 'reveal') {
+    const recovery = await recoverLocalOfficeTasks(options);
+    if (recovery.pendingCount)
+      throw Object.assign(new Error('Local Office cleanup is pending'), {
+        cleanupFailed: true,
+        cleanupPending: true,
+      });
+  }
   const root = options.taskRoot;
   const owner = await currentOwnerIdentity(options.powershell);
   await checkedTaskRoot(root, true);
