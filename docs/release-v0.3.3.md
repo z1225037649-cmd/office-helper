@@ -1,15 +1,26 @@
 # 0.3.3 开发与验收记录
 
-状态为 **开发中／未发布／r9 工程核验通过／实机未签收**。正式开发分支为 `v0.3.3`。r9 已完成本机启动和停机、真实 WPS 文字清理恢复、表格合计与选区变更拦截、原生预检降级及内置工具输出读回。其余侧栏输入和格式操作、原生导出、干净机验收和物理断网冷启动仍待完成。
+状态为 **开发中／未发布／r10 工程核验通过／实机未签收**。正式开发分支为 `v0.3.3`。r10 修复了旧任务阻塞下载定位、回收前身份变化仍可能删除副本的问题。r9 已完成本机启动和停机、真实 WPS 文字清理恢复、表格合计与选区变更拦截、原生预检降级及内置工具输出读回。其余侧栏输入和格式操作、原生导出、干净机验收和物理断网冷启动仍待完成。
 
 范围为 WPS 文字／表格侧栏和 Windows 本机离线文件工具，不加入大模型、语音、Microsoft Office 宿主扩展、商店发布或自动更新。
 
-## r9 当前候选与核验
+## r10 当前候选与核验（2026-12-29 UTC）
+
+本轮冻结源码为 `0c1697d5b46925b47054afcc9cb38d3855dcf4f7`，从 `8bd84fb4fca0e832468dcc6e6a9a7dbe4fecdc04` 到本次冻结共 25 个提交。当前包为 `output/portable/OfficeHelper-0.3.3-win-x64.zip`，43,933,128 字节，SHA-256 `6c132a29c9668cbda45f1a5cc7374a4978d97673dc054d848d6ae69afb49d3e4`。r9 的目录、ZIP 和校验文件已按原始报告核验并归档至 `output/verification/release-0.3.3-r9/preserved-candidate/`。
+
+- 下载定位仅调用 Windows 资源管理器，独立创建并清理自己的设置文件。其他四项 WPS 操作继续检查待清理任务。确认写入进程退出后重新比对完整任务回执，删除前再次比对回执和自动化状态。探测期间发现身份变化时保留任务。
+- 工程检查通过 103 个文件／3,223 项测试、类型检查和生产构建。便携测试 63 项通过，新增下载定位、回执变更、自动化身份变更三项。另通过控制器 16 个场景／95 条断言、格式检查和校验器 3 项回归。日志在 `.local/v033-handoff-r10/`。
+- 封包前冻结 724 个输入、231 个 dist 文件及 13 项历史产物。首次编译 Launcher 遇到 CS0016 拒绝访问，保留 `.local/v033-handoff-r10/partial-CS0016/`，改用本轮独立 TEMP／TMP 后封包成功。静态检查核对 249 个文件。固定端口 18765 上 config 和 files 两种启动模式共 50 项 HTTP 检查通过，均正常退出。见 `output/verification/release-0.3.3-r10/portable-0.3.3-artifact.json` 和 `output/verification/release-0.3.3-runtime-r10-fixed/portable-0.3.3-runtime.json`。
+- 隔离浏览器中两类侧栏共 22 组焦点探针、11 项文件工具检查及 13 份下载独立读回通过。中、英、数字 OCR 样本置信度分别为 90、91、90，六行识别文本匹配。见 `output/verification/release-0.3.3-focus-r10/focus-result.json` 与 `output/verification/release-0.3.3-files-r10/readback.json`。
+- 包内服务实测空任务目录下文字三项预检返回 `503 native-unavailable`。隔离放入 r6 回执副本后，四项原生请求返回 `503 cleanup-pending`。下载定位查找特意缺失的文件得到预期 404，未覆盖资源管理器成功选中文件。服务保留旧任务，以 28 退出，释放端口。见 `output/verification/release-0.3.3-wps-r10/session-summary.json` 和同目录 `reveal.json`。
+- r10 包内站点文件与 r9 逐项比对一致。下方真实 WPS 挂载、文字和表格操作来自 r9，r10 仍需按[实机验收表](v0.3.3-acceptance.md)验证同包完整流程。
+
+## r9 历史候选与核验
 
 从 v0.3.2 源码到本轮冻结源码，已按 `git log 8bd84fb4fca0e832468dcc6e6a9a7dbe4fecdc04..7a8631bc1e586103a8dba3dd7c0605371096764c` 核对 23 个提交，涵盖输入保护、懒加载恢复、启动器与 COM 生命周期、便携核验及选区绑定。后续验收文档单独记录。
 
 - 源码冻结为 `7a8631bc1e586103a8dba3dd7c0605371096764c`，分支 `v0.3.3`。r9 将 WPS 预览、报告定位及失败重试绑定到原选区，并在 COM 清理期间重新核验私有实例归属。文档 Close 抛错时保留临时副本和回执。
-- 当前 ZIP 为 `output/portable/OfficeHelper-0.3.3-win-x64.zip`，43,932,992 字节，SHA-256 `3f5cb2016b4f9cd78508ac5ec75082a0473648b0d5d2b2630188e03519480dd4`。同名 `.sha256` 与实测哈希一致。包内构建时间为 `2026-12-26T05:03:32.663Z`，运行时为 Node `v24.18.0`，共 249 个文件。静态报告 `output/verification/release-0.3.3-r9/portable-0.3.3-artifact.json` 核对了冻结输入、目录与 ZIP、历史产物、许可证及含中文和空格的解压路径。
+- r9 ZIP 归档为 `output/verification/release-0.3.3-r9/preserved-candidate/OfficeHelper-0.3.3-win-x64.zip`，43,932,992 字节，SHA-256 `3f5cb2016b4f9cd78508ac5ec75082a0473648b0d5d2b2630188e03519480dd4`。同名 `.sha256` 与实测哈希一致。包内构建时间为 `2026-12-26T05:03:32.663Z`，运行时为 Node `v24.18.0`，共 249 个文件。静态报告 `output/verification/release-0.3.3-r9/portable-0.3.3-artifact.json` 核对了冻结输入、目录与 ZIP、历史产物、许可证及含中文和空格的解压路径。
 - 完整工程检查通过，覆盖 103 个测试文件／3,223 项单测、TypeScript 和生产构建。便携测试 60 项通过，含 18 个启动器场景／41 条断言，另有 16 个控制器隔离场景／95 条断言。格式检查及校验器 3 项回归通过。日志位于 `.local/v033-handoff-r9/`。
 - 首轮运行时报告 `output/verification/release-0.3.3-runtime-r9/portable-0.3.3-runtime.json` 在隔离端口 18838 验证配置启动及 25 项 HTTP 检查，固定端口的 `--files` 模式未执行。随后用同一 ZIP 在 18765 复跑，两种模式共 50 项 HTTP 检查通过，均正常退出并释放端口。完整报告为 `output/verification/release-0.3.3-runtime-r9-fixed/portable-0.3.3-runtime.json`。启动器按钮标签通过 IL 核对，四个控制器调用使用 TEMP 替身。
 - 隔离焦点报告 `output/verification/release-0.3.3-focus-r9/focus-result.json` 覆盖文字和表格各 11 组。浏览器焦点切换、合成粘贴和输入法组合事件、普通回车预览及加载失败重试均通过。真实 WPS 的普通回车结果见下文，系统剪贴板与输入法组合仍待复测。
@@ -178,4 +189,4 @@ WPS 保存正常化了样式 ID、run 切分及部分 OOXML 默认项／元数�
 - R33-CLEAN 的隔离自动化覆盖持久恢复、writer 存活／退出、PID 复用、状态竞态、异常路径、junction 与未知激活保留。r5、r6 均使用 r4 包。r5 验证正常停机。r6 真实请求返回待清理，随后停止服务、移除挂载并保留记录退出。r9 隔离回放仍保留这项旧任务的副本。原生 ownership 与任务目录的一致性、HWND／PID 归属探测、真实子 COM 释放和退出时序仍待实机验证。
 - R33-ENGINEERING 已完成通用快速上手图、版本断言、格式和引用审计。r9 封包、静态和完整运行时核验通过，使用 Documents 下解压的副本完成真实 Launcher 启动和挂载。旧 workspace 的 Low mandatory label 继承链已留证，最初的标签设置者仍未确认。
 
-后续使用同一 r9 候选包完成[实机验收表](v0.3.3-acceptance.md)中 A 的剩余路径，并补齐独立干净环境、物理断网冷启动和真实 COM 退出／恢复证据。任何产品代码或封包资源修复都须重新冻结候选并核验。
+后续使用同一 r10 候选包完成[实机验收表](v0.3.3-acceptance.md)中 A 的剩余路径，并补齐独立干净环境、物理断网冷启动和真实 COM 退出／恢复证据。任何产品代码或封包资源修复都须重新冻结候选并核验。
