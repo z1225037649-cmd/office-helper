@@ -98,7 +98,7 @@ test('a production Vite build excludes DEV evidence while the dev server still s
     await writeFile(destination, content);
   }
 
-  await build({
+  const built = await build({
     configFile,
     root: projectRoot,
     publicDir,
@@ -107,6 +107,16 @@ test('a production Vite build excludes DEV evidence while the dev server still s
     build: { outDir, emptyOutDir: true },
   });
 
+  // A static back-reference would fetch the original, failed URL again,
+  // even if the parent has already recovered via a fresh dynamic import.
+  const chunks = built.output.filter((item) => item.type === 'chunk');
+  for (const name of ['SheetBatchTool', 'SheetTools']) {
+    const panel = chunks.find((chunk) => chunk.name === name);
+    assert.ok(panel?.isDynamicEntry, name);
+    for (const chunk of chunks) {
+      assert.ok(!chunk.imports.includes(panel.fileName), `${chunk.name} depends on ${name}`);
+    }
+  }
   const inspected = await inspectPortableSite(outDir);
   assert.ok(inspected.some((file) => file.path === 'assets/icon-80.png'));
   const styles = inspected.filter((file) => file.path.endsWith('.css'));

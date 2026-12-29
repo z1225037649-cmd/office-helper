@@ -70,6 +70,14 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          // Nested tools and workbook exports must not statically import a
+          // failed panel's original URL after it has loaded under ?retry=.
+          if (
+            id.endsWith('/sheet-batch/xlsx-mapping.ts') ||
+            id.endsWith('/sheet-tools/statistics.ts') ||
+            id.endsWith('/lucide-react/dist/esm/icons/download.js')
+          )
+            return 'sheet-shared';
           if (id.includes('/node_modules/react-dom/')) return 'react-dom';
           if (
             id.includes('/node_modules/pdf-lib/') ||
