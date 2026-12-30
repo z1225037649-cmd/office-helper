@@ -1,12 +1,37 @@
-# 0.3.3 开发与验收记录
+# 0.3.3 发布说明与验收记录
 
-**v0.3.3 分支，待实机签收。** r14 已在本机 WPS 12.1.0.30321 完成文字和表格原生 PDF、目录、页码及下载定位复测，文字工具加载失败后可重新打开。独立干净普通版 WPS 环境和物理断网冷启动仍待验收，版本未发布。
+**v0.3.3 r15 已完成本地验收和打包，尚未对外发布。** 2026-12-30（UTC）复核通过。Windows x64 交付物为 `output/portable/OfficeHelper-0.3.3-win-x64.zip` 和同名 `.zip.sha256`。使用步骤见[便携版说明](portable.md)，验收范围见[实机验收表](v0.3.3-acceptance.md)与[本轮执行清单](release-checklist-v0.3.3.md)。
+
+## 本版变化
+
+- **切换文件后保护原选区。** 切换文档、工作表或工作簿后，旧预览会被拦截。请确认目标，重新点击命令框再输入。工具加载失败时可局部重试。
+- **改进 WPS 原生处理。** 文字和表格分别核对窗口与进程归属。原生转换不可用或存在待清理任务时，可以切换到内置工具重新预览。请核对转换后的版式、目录和分页。
+- **修复停止清理。** WPS 调整挂载 XML 属性顺序后，启动器仍能识别并移除自己的节点。任务中断时保留恢复记录，原实例安全退出后可重查并回收。遇到隐藏副本或无法识别的记录，按[待清理说明](portable.md#遇到待清理提示时)处理。
 
 范围为 WPS 文字／表格侧栏和 Windows 本机离线文件工具，不加入大模型、语音、Microsoft Office 宿主扩展、商店发布或自动更新。
 
-## r14 当前候选与核验（2026-12-29 UTC）
+## r15 冻结与核验（2026-12-30 UTC）
 
-候选包为 `OfficeHelper-0.3.3-win-x64.zip`，冻结源码 `878011925eb515a833b3f0338da93e4c1d0d64f7`，43,935,602 字节，SHA-256 `5416a211b9c35fc74975ac8276ee8bd5fda8abe595ef5f21b72dc1a143978359`。 从上个版本源码 `8bd84fb4fca0e832468dcc6e6a9a7dbe4fecdc04` 到冻结提交共 30 个提交。交付候选位于 `output/portable/`，独立环境验收资料位于 `output/v0.3.3-r14-实机验收/`。
+冻结源码为 `818d6f3821f8eeb4ef343e9fb3885047baa7c473`（`fix(portable): recognize WPS mount XML normalization`）。当前 `output/portable/OfficeHelper-0.3.3-win-x64.zip` 为 43,935,980 字节，SHA-256 `53d0754b771cc03ba2429c5ef9ccf3e4ebdc72bd7ddf58c8af5a4b51883b8fd3`；build-info 时间为 `2026-12-30T04:01:48.582Z`，包内 Node 为 `v24.18.0`。726 个构建输入、232 个站点文件、250 个包文件及 13 项历史产物已按 `output/verification/release-0.3.3-r15/` 核验，后续文档提交与冻结 source commit 分开记录。
+
+从 v0.3.2 源码到本轮冻结源码的范围为 `8bd84fb4fca0e832468dcc6e6a9a7dbe4fecdc04..818d6f3821f8eeb4ef343e9fb3885047baa7c473`。已用 Git 核对[全部 33 个提交](../output/verification/release-0.3.3-completion-r15-20261230/final-review/source-range.txt)。其中 30 个截至 r14，随后是两次说明更新 `39cf4c9`、`c87521f` 和本轮修复 `818d6f3`。本次验收文档另行提交，不改变实际封包来源。
+
+- **工程与运行时通过。** 冻结前完成类型检查、测试和生产构建，日志在 `.local/v033-handoff-r15/`。最终复跑格式、类型、103 文件／3,226 项单测、66 项便携测试和 WinPS 51 个隔离场景／345 条断言，均通过。[固定端口报告](../output/verification/release-0.3.3-runtime-r15-fixed/portable-0.3.3-runtime.json)记录中文空格路径下，排除系统 Node／npm 后用包内 Node 在 18765 两种模式完成 50 项 HTTP 检查。服务退出码 0，端口释放，包文件未变。该探针使用控制器替身，原生接口只验证 405／403／400。实际窗口、正式控制器与 WPS 结果单独记录。
+- **完整等价审计通过 40 项。** `package-equivalence.json` 实际核对两轮 ZIP、全部文件 CRC／哈希、目录、冻结输入及站点。250 个包文件中 247 个字节相同，变化只有 `Launcher.exe`、`app/controller.ps1`、`build-info.json`；build-info 的语义差异只有 builtAt。全部 232 个站点文件相同，当前 726 个输入与 r15 冻结相符。Launcher 源码及编译输入相同仍不等于新二进制等价，因此另行执行真实新 Launcher 生命周期复测；沿用的焦点、取消恢复、未保存内容保护和局部重试结果限于未变组件，未在 r15 重跑整套矩阵。
+- **正式恢复真实重排字段成功。** r15 未修改控制器的 Remove 对真实 r14 遗留挂载返回 `removed=true`／`ok=true`、退出 0。旧字段属性顺序为 WPS 重排后的顺序，与 receipt 的规范顺序不同，完整解码值相同；未手工修改 XML、未终止进程。禁用合成 `AcceptanceBenignRetain` 解码值保留，恢复当刻 9 个既有 WPS／ET 身份及旧 Launcher 均在，随后旧 Launcher 正常退出。早期 11 份状态中的新挂载 XML 顺序保持稳定。随后故障实验开始前，两条 r15 自有挂载也出现属性重排，解码值相同，第一次正常停止即正确移除。
+- **实际 Launcher 与双宿主重开通过。** 来宾 preflight 的 250 个实际文件与 r15 artifact 全符；资源管理器双击新 Launcher 后，包内 Node 的父进程、运行时／服务路径、站点参数与 18765 监听均绑定本候选。Writer 拒绝混合粗体选区后，对第三段统一选区完成加粗预览、确认、保存及正常关闭重开，侧栏正确连接且粗体可见保留。Sheet 在两类文档宿主正常关闭后由新进程链重开，连接正确工作簿，单个 D3 的公式 `=B3*C3`／值 30 保留；这次未重做 D2:D3 两格合计。
+- **Writer 保存文件独立回读通过 15 项。** `representative-writer-readback.json` 确认四段原文逐字保持，仅第三段 20 个 Unicode 文本字符的有效粗体 false→true（含两个空格，WPS 选区计数 18），标题及其余段粗体状态保留，其他 9 份样本与基线逐字节相同。目标段落标记也带直接粗体。WPS 保存会扩展 OOXML 样式／主题／默认项等结构；原有非粗体运行属性、有效段落属性、纸张与四边距保持，但没有 r15 仅保存对照，不承诺全部格式或字节等价。保存快照早于关闭重开，重开后的持续由截图支持，未另证重开后磁盘哈希相同；取消、恢复和全焦点矩阵仍引用 r14 原证。
+- **受影响生命周期独立复核通过 23 项。** `lifecycle-review.json` 逐项绑定 11 份状态、保存样本、观察记录及全部 26 张实际查看的原始截图。正常 Stop 最终 UI22、再 Start UI24、正常 X 最终 UI26 与快照一致；过渡 UI21／25 不作最终结论。恢复、Stop 与 X 后自有两条挂载均不存在，`ownership.wps=null`、`runtime=null`，自有 Node 退出、18765 无监听。ownership 文件和任务根目录保留，直接及递归枚举包含文件和目录、全部为空且无读错误。禁用合成节点在 11 份状态中保持；CEF 6776 在恢复后文档操作期间自然退出，其余 8 个旧身份和最终 Sheet 身份保留，不声称全部 WPS 进程退出或 9 个旧身份全程保留。真实第三方插件运行兼容不在合成节点已证范围。
+- **物理断网首次启动通过 7 项。** 用户在本机先断网后启动 r15。全新 Edge 159 配置禁用缓存并绕过 Service Worker，中文、英文、数字 OCR 与导出相符。完成 6 个懒加载模块、13 项功能、14 份下载读回和 6 页 PDF 目视。页面与附加工作线程的 38 个本机 HTTP 响应均匹配候选资源，未见外网请求。13:02:37 记录功能完成，13:02:56 确认服务退出、18765 释放，13:03:20 恢复联网。详见[断网验收及限制](../output/verification/release-0.3.3-completion-r15-20261230/offline-preparation/physical-success-review/acceptance.md)。此前四轮失败另见[实机验收 C 节](v0.3.3-acceptance.md#c-r33-offline清缓存后首次启动即物理断网)，包括[共用截止时间审查](../output/verification/release-0.3.3-completion-r15-20261230/offline-preparation/shared-deadline-failure-review/review.md)和[联网等待到期复核](../output/verification/release-0.3.3-completion-r15-20261230/offline-preparation/online-wait-expiry-review/review.md)。
+- **故障后的阻断、回收与重试通过。** 在普通版 WPS 12.1.0.30321 的干净 Windows Sandbox 中，中断负责千页任务的自有 PowerShell 后，私有 WPS 及 4 个文件仍在，新请求返回 503 `cleanup-pending`。第一次停止已移除挂载并提示待清理。实例隐藏，测试人员核实仅有已保存的只读合成副本后通过 COM 协助正常关闭。第二次停止由启动器回收任务。未强制结束 WPS 或手动删除任务。见[故障时序与 24 项复核](../output/verification/release-0.3.3-completion-r15-20261230/fault-resume/recovery.md)。
+- **原生结果复核通过。** 重启后 7 次实际 POST 均返回 200，四类原生输出、页码回导、故障重试及在途停止均已覆盖。两份千页 PDF 分别逐页匹配，表格金额与长编号正确，目录已更新。页码 DOCX 的 PAGE 缓存仍为 1，WPS 回导 PDF 的实际页脚为“测试 3”。两份单页 PDF 提取时正文双空格折为一个，DOCX 仍保留两个。见[文件与图像回读](../output/verification/release-0.3.3-completion-r15-20261230/fault-resume/native-readback.md)。最后 9 个既有 Office 身份及合成禁用节点保留，未发现自有进程、端口监听、目标挂载或任务子项。
+- **故障处理的适用范围。** 包内 Node 使用独立任务根和替身实测默认 120 秒超时，先返回 504，重试返回 503，占用进程正常退出后回收成功。[41 个隔离用例](../output/verification/release-0.3.3-completion-r15-20261230/fault-resume/isolated-com/review.md)和[9 项 Windows COM 对象检查](../output/verification/release-0.3.3-completion-r15-20261230/fault-resume/rcw-review.json)覆盖失败后的引用释放与归属保护。真实 WPS 卡死、RCW、Close、Quit 和属性读取抛错未强制复现。无法确认归属时可能持续保留任务，不能保证后台实例自动退出。
+
+本节新增审计与读回报告相对 `output/verification/release-0.3.3-completion-r15-20261230/`。`package-equivalence.json` SHA-256 为 `4997ecd549e5dc2c4dd9520774924e8ef91422c3c767cabd91e7ce5d15cb4244`，`lifecycle-review.json` 为 `819829eef4e76f8ac5dfac3ef916cea9a9ce9705ec7c0a5240e88c1ab780b0bb`，`representative-writer-readback.json` 为 `98c71c170ba0079d05bffb4cce6ff81781d1544f8a2d88c4ac2ece9bb64e81d9`。r15 baseline／prepackage／artifact 的哈希见[执行清单](release-checklist-v0.3.3.md)。再用原始前置文件独立核验了本轮 ZIP，3 项校验器回归和[最终静态核验](../output/verification/release-0.3.3-completion-r15-20261230/final-review/portable-0.3.3-artifact.json)通过。下文各历史阶段的待办和失败仅反映当时情况。
+
+## r14 历史候选与核验（2026-12-29 UTC）
+
+历史候选包为 `OfficeHelper-0.3.3-win-x64.zip`，冻结源码 `878011925eb515a833b3f0338da93e4c1d0d64f7`，43,935,602 字节，SHA-256 `5416a211b9c35fc74975ac8276ee8bd5fda8abe595ef5f21b72dc1a143978359`。从上个版本源码 `8bd84fb4fca0e832468dcc6e6a9a7dbe4fecdc04` 到冻结提交共 30 个提交。完整候选已归档在 `output/verification/release-0.3.3-r14/preserved-candidate/`，独立环境验收资料位于 `output/v0.3.3-r14-实机验收/`。
 
 - r11（`4c6f51e`）通过隐藏空白窗口核对文字实例。r11 表格导出仍返回 503，注册入口是 wps.exe，窗口属于 et.exe。r12（`a5c3a82`）增加同安装位置、文件身份、公司和产品版本核验。r12 已成功生成四类原生输出，文字工具首次加载失败后重试仍失败。
 - r13（`4f6d5f6`）为失败的面板导入递增重试参数，补充段尾回车提示。隔离探针发现表格子工具又请求了失败的父模块。r14（`8780119`）提取共用代码并增加构建依赖检查。r13 原包留在 `output/verification/release-0.3.3-r13/preserved-candidate/`。
@@ -26,7 +51,27 @@
 - 客体专用 Edge 配置中的 OCR、PDF、DOCX、XLSX 代表任务及内置 PDF 转换完成，三个 OCR TXT 六行精确匹配，中文／英文／数字置信度为 90%／91%／90%。独立 Python 读回通过 6 项检查并保存 6 页 PDF 渲染，核对 PDF 提取／反序、DOCX 正文与关键格式、合并 XLSX 数值类型／长编号／安全公式文本及两份转换 PDF 实际文字。表格 PDF 长编号换行但完整；内置转换重新排版，不代表原版式等价。本轮无客体 WPS 原生导出输出，不能关闭包含该能力的文件工具验收整行。记录为同目录 `files-cdp/` 各阶段 `result.json` 和 `files-independent-readback/readback.json`。
 - 两条无在途任务的启动器生命周期路径完成局部观察：直接关闭后 Launcher PID 4184／Node PID 7236 退出，18765 无监听，`ownership.wps=null`，`publish.xml` 为 `<jsplugins></jsplugins>`，任务目录为空；再次双击 Launcher（PID 9848）并开始使用可重新挂载，点击“停止并清理”后 Node 退出、端口释放、挂载清空。两轮均保留 WPS PID 3552／6044 的原启动时间身份。证据为同目录四份 `lifecycle-*.json` 及对应 netstat 和截图；在途停止、未保存文档及其他插件共存等条件未因此签收。
 - WPS 首次加载 `OfficeHelperPortableWriter`（`http://127.0.0.1:18765/wps/writer/`）的信任提示和拼音输入法的必应建议提示均已由使用者亲自处理。2026-12-30 02:10—02:43（+08:00）继续真实 Writer 侧栏局部测试：连接到 `文字验收.docx`，真实按键标记、拼音空格选字、组合态回车不提交、系统复制粘贴及普通回车提交均已观察；命令未见进入可见正文。第三段选区读到 20 个字符、12 磅，清理标点空格预览后点击“先不做”，原逗号和双空格可见保留。取消后已保存并复制 10 份合成样本，尚未独立读回，不据此认定内容与格式完全一致。
-- 最新 UI 截图、逐步观察及取消后快照位于 `output/r14-Sandbox/Results/ui-20261230/`，尚未并入上述归档，归档 `session-summary.json` 的等待信任状态仅代表此前暂停点。Writer 确认／恢复／格式闭环、Sheet 真实交互、完整焦点切换及保存重开复核仍待完成；A／B、C 物理断网冷启动及 D 剩余故障路径仍未签收，冻结候选与未发布状态不变。
+- 此阶段 UI 截图、逐步观察及取消后快照位于 `output/r14-Sandbox/Results/ui-20261230/`，归档 `session-summary.json` 的等待信任状态也仅代表此前暂停点。当时 Writer 确认／恢复／格式闭环、Sheet 真实交互与保存重开复核待完成；这些子项已由下节后续证据补齐，历史失败和暂停记录保留。
+
+### 2026-12-30 r14 同包历史补充验收
+
+**r14 历史失败记录**：用户处理合成节点提示后，UI64–65 观察到新 Writer 打开 `文字验收.docx` 且侧栏已连接，state10 记录 Writer PID 9968。随后 UI66 正常停止提示“挂载记录与WPS状态不一致，已保留现有配置，请检查后重试”。`output/r14-Sandbox/Results/completion-20261230/lifecycle/11-stop-mount-inconsistency/state.json` 确认 Node 退出、端口释放，但自有两条挂载及 ownership 保留。原因为 WPS 重排 `jspluginonline` 属性后，控制器的 `OuterXml` 比较误判；当时 B 失败／未签收。下列早期成功和暂停点按各自时段保留，修复及 r15 受影响复测结果见上节。
+
+**历史工程修复阶段**：控制器改为比较完整空元素及完整解码属性集合，仅容许属性重排／等价 XML 拼写，保留值、命名空间、子节点、重复节点、固定归属及原始共享文件竞态保护。独审 `output/verification/release-0.3.3-completion-20261230/issue-mount-normalization-review.json`（SHA-256 `6c52895e983ba0c0aa952bc11110c0aaba9dab0a47b668a1f02362d74579077d`）及同名 `.md` 无阻断发现；独审未运行 guest 或回归。之后工程执行者完整 WinPS 回归 51 个隔离 WPS 生命周期场景／345 条断言、`npm run check` 均退出 0。r14 产物已完整归档到 `output/verification/release-0.3.3-r14/preserved-candidate/`，`preservation.json` SHA-256 为 `63d53825f4e7911ebddd97c849f284c1ecce8f79aa19e6c4147305083d3ccbf2`。当时 r15 尚未冻结；后续冻结、新包正式恢复与实际生命周期复测见上节，不以工程回归替代实机结果。
+
+以下证据相对 `output/verification/release-0.3.3-completion-20261230/`，不更换冻结源码、ZIP、构建时间或包内文件。
+
+- **Writer 代表闭环通过。** `live-readback/writer-cycle-summary.json` 的 11 项检查均通过：标点／空格清理只改变第三段目标文本，恢复后内容及原生保存格式／结构一致；加粗取消时 10 份样本字节不变，确认只改变第三段有效粗体，恢复后内容／有效格式／结构一致。保存关闭重开阶段磁盘未再变化，其他 9 份样本始终字节一致。真实标记、拼音、系统粘贴、普通回车及正文／侧栏切换有操作与截图记录；不声称全部视觉分页或字体回退等价。
+- **Sheet 代表闭环及目标切换保护通过。** `live-readback/sheet-cycle-summary.json` 的 14 项检查均通过：D2:D3 合计 55，公式及缓存 25／30、长编号保留；金额转换取消时 10 份样本字节不变，确认仅修改 B2:B3 值／类型、两项格式和 B 列自动列宽，恢复及重开后的内容、有效格式、结构和维度与原生保存基线一致。原生保存对照复现首次存盘格式变化，不能归因为助手改写。工作表及工作簿切换后旧预览均被拦截。真实输入及操作见 `live-ui/observations.jsonl` 与截图 01–42。
+- **客体四类原生输出通过。** `guest-native/readback.json` 的 33 项检查覆盖真实 HTTP 200 的 `word-pdf`（78,715 字节）、`excel-pdf`（31,751 字节）、`contents`（10,311 字节）和 `pages`（11,756 字节）。PDF 已渲染核对，表格完整长编号在同一行；目录由 STALE 更新为 ChapterAlpha／第 1 页，并保留 TOC／PAGEREF。页码 DOCX 记录起始页 3、页眉“验收”、页脚“测试”和 PAGE 域，缓存文本仍为 1。随后仅用独立上传副本真实导出一次 PDF，`pages-render-readback.json` 的 9 项检查与 `pages-render-visual-review.json` 确认实际页脚为“测试 3”。最初补充脚本因 WinPS 5.1 对无 BOM UTF-8 的解码失败，发生在 HTTP 前；失败原件保留，修复脚本编码后才执行该一次请求。补充期间消失的无标题 PID 6944 已核对为 kdevops 加载辅助进程，退出原因未归因，文档承载进程保留；不据此声称产品关闭用户文档。
+- **正常／在途生命周期子流程通过。** `lifecycle-readback/report-01-06.json` 的 8 项顶层检查均通过。120 页任务先于点击停止完成，仅计正常停止；1000 页任务的停止截图早于 safe 回执和 HTTP 200，1120 页逐页标记均读回。停止后自有自动化／Node、监听、任务文件、ownership 和便携节点清理，两次重启与正常关窗一致，预存 11 个 WPS／et 身份保留。合成工作簿未保存的 A1=8 经这些路径仍在，之后另存 XLSX 独立读回数值 8。其他插件证据仅为禁用合成 XML 节点保留，不证明真实插件运行兼容；任务文件清空也不独立证明无空目录。忙碌时有进度条及按钮禁用，旧“已启动”文字暂留，无专用等待文案，最终显示清理成功。
+- **离线准备完成，物理验收未完成。** `offline-preparation/preparation-summary.md` 记录 13／13 功能流程、14／14 独立读回、6 个实际懒加载模块、38／38 包内资源正文哈希匹配、页面／worker 外网请求 0 和 6 页 PDF 视觉核对。250 个包文件不变，自有 Edge／服务退出、18866 释放。该 smoke 未操作物理网络、真实 WPS 或 Launcher，不能替代 C 的清缓存物理断网首次启动。
+- **A 列明的目标／焦点矩阵补齐。** `focus-final-review/review.zh-CN.md` 确认 r14 本机懒加载失败→重试→主命令安全输入及未聚焦提示；后续 `writer-document-switch-review.json` 6 项检查通过，跨到另一空白 Writer 后旧加粗预览被拒绝，显式重新点击命令框后真实 9 仅在侧栏，正文可见空白，前后 10 份保存样本哈希／长度相同。操作与截图 51–55 支持这些结果，不证明自动保持焦点或全部输入法／迟到竞态。
+- **C8 列明场景补齐。** `focus-final-review/local-error-continuity-review.json` 的 7 项检查及 UI58–62 支持：正常停止服务后首次展开 FileTools 出现局部加载失败，不重启／重载／重试而完成原生合计 55／2 个数字，回看错误仍在；正常 Start 后仅局部 Retry 恢复控件，显式重新点击命令框后真实 9 仅在框内。连续操作记录与前后截图绑定，并非同屏错误与结果；未在该重试步另选文件处理或完整读回工作簿，不外推所有模块和自动焦点。配套 `local-error-continuity-source-binding.json` 的 6 项检查将观察日志原字节冻结为只读快照，原报告／截图未变，后续实时日志追加不影响复现。
+- **用户处理提示前的故障与 B 边界。** `fault-review/report.md` 支持 C4–C7 按明确工程边界通过。最终只读 `fault-review/final-boundary-assessment.md`／`.json` 进一步区分：C1 正常／在途停止已证，新已认领实例故障后保留→503 阻断→精确实例退出→安全回收仍无真实全链；主验收不以降低恢复承诺关闭 C1。C2／C3 仅记录工程与正常路径，真实 RCW／Close／Quit／getter 异常未测，不保证所有异常均可清空副本或自动恢复。`lifecycle-readback/host-restart-07-08-review.json` 已证旧文档宿主退出、Sheet 新进程链及正确侧栏连接；PID 4800 复用按启动时间／路径区分，未要求所有辅助进程退出。Writer 重开随后出现合成 `AcceptanceBenignRetain` 信任提示，UI63 当时为暂停请用户亲自处理；后续结果由本节顶部 UI64–66 接续，不能把该节点称为从未尝试加载或真实第三方插件执行通过。
+- **当时空闲 task-root 补查。** `output/r14-Sandbox/Results/completion-20261230/lifecycle/09-post-c8-idle-task-root/task-root.json` 在 03:43:56 UTC 直接／递归枚举文件及目录均为空、无读错误、无修改，已证当时无空任务子目录。此时服务在 C8 Stop／Start 后运行、Writer 信任仍待处理；该空闲读点不能替代最终 Stop 后同步清理快照。
+
+这些 r14 结果补齐当轮 A 列明矩阵和旧暂停点的已完成子项，当时 B／C／D 及整体仍未签收，工程采用 `.local/v033-handoff-r14/` 既有 3,226 项单测及封包／静态／运行时记录。r15 的完整结论见上文。
 
 ## r10 历史候选与核验（2026-12-29 UTC）
 
@@ -205,12 +250,14 @@ WPS 保存正常化了样式 ID、run 切分及部分 OOXML 默认项／元数�
 
 本机 32 位注册视图中，`KWPS.Application` 和 `KET.Application` 分别关联 `wpsapi.dll` 和 `etapi.dll`；只读加载的库 ID 与注册值相符。文字的 `_Application` 未声明 `Hwnd`，只有 `Window.Hwnd`（39）；表格声明了 `_Application.Hwnd`（1950）。r4 在打开文件前统一依赖 `Application.Hwnd` 识别进程，这一差异符合现场未能记录身份的现象。但库内 Application 类 ID 与两个注册类 ID 分别不同，静态声明也不能证明运行时动态接口的行为。见 `wps-registered-types.json`。仍需独立实机验证具体失败阶段、成功导出及安全回收；不得凭进程名或出现时间认领 WPS。
 
-## 继续推进的门槛
+## 本地交付结论
 
-- R33-FOCUS：r9 已完成普通回车预览、选区逗号与双空格清理恢复、表格只读合计和旧选区拦截。真实拼音、系统粘贴、完整文件／工作表切换、含段落标记的清理、格式操作与懒加载失败重试仍待同包实测。
-- R33-CLEAN-PC：另一台仅普通版 WPS 的干净 Windows 电脑全流程仍未执行。
-- R33-OFFLINE：清缓存、首次启动前物理断网的 OCR 和全部懒加载面板仍未执行。
-- R33-CLEAN 的隔离自动化覆盖持久恢复、writer 存活／退出、PID 复用、状态竞态、异常路径、junction 与未知激活保留。r5、r6 均使用 r4 包。r5 验证正常停机。r6 真实请求返回待清理，随后停止服务、移除挂载并保留记录退出。r9 隔离回放仍保留这项旧任务的副本。原生 ownership 与任务目录的一致性、HWND／PID 归属探测、真实子 COM 释放和退出时序仍待实机验证。
-- R33-ENGINEERING 已完成通用快速上手图、版本断言、格式和引用审计。r9 封包、静态和完整运行时核验通过，使用 Documents 下解压的副本完成真实 Launcher 启动和挂载。旧 workspace 的 Low mandatory label 继承链已留证，最初的标签设置者仍未确认。
+| 项目            | 2026-12-30（UTC）技术复核                                                                                                 |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| R33-FOCUS       | 按显式重新聚焦策略通过。r14 完整矩阵与 r15 代表操作分别留证。                                                             |
+| R33-CLEAN-PC    | 干净 Windows Sandbox、普通版 WPS 12.1.0.30321、挂载恢复、文档重开、原生输出和停机清理通过。第三方节点仅测禁用的合成节点。 |
+| R33-OFFLINE     | 本机全新 Edge 配置冷启动通过。备用 PDF 资源仅核对打包和寻址，范围不含全系统流量或个人缓存。                               |
+| R33-CLEAN       | 实测正常和在途停止、故障阻断、实例退出后的安全回收与恢复。隐藏实例有外部协助，特定异常采用隔离验证。                      |
+| R33-ENGINEERING | 工程回归、冻结、ZIP 和校验文件、站点、许可、运行时与发布材料核对通过。                                                    |
 
-后续使用同一 r14 候选包完成[实机验收表](v0.3.3-acceptance.md)中 A 的剩余路径，并补齐独立干净环境、物理断网冷启动和真实 COM 异常退出／恢复证据。任何产品代码或封包资源修复都须重新冻结候选并核验。
+具体证据见[实机验收表](v0.3.3-acceptance.md)和[本地交付清单](release-checklist-v0.3.3.md)。本轮未上传、推送、创建 Git 标签或对外发布。
