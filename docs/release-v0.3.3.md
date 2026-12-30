@@ -14,6 +14,19 @@
 - 同一 ZIP 的浏览器焦点检查通过 22 组，重试使用 `?retry=1`，未重复请求原始地址。11 项文件工具检查通过，独立读回 13 份下载。报告为 `release-0.3.3-focus-r14/focus-result.json` 和 `release-0.3.3-files-r14/readback.json`。
 - 隔离任务目录内无效输入返回 400，四项原生处理成功，停机退出码 0。放入历史回执副本后，四项均为 503 cleanup-pending，保留 1、回收 0，退出码 28。两轮均释放端口。见 `release-0.3.3-wps-r14/session-summary.json`。
 - Windows 11 专业版 x64 26200，资源管理器从含中文和空格的目录启动。当前账号下两项 PDF、目录和页码均返回 200，核对表格金额、长编号、目录域、页码起始值和页眉页脚。下载定位返回 204，在资源管理器中找到对应文件。操作前后 WPS 身份一致，挂载时两条 R18 和两条便携节点共存。实机证据见 `output/verification/release-0.3.3-wps-r14-live/`。
+- 补充在途停机观察使用同一候选包和隔离任务目录。请求 `toc-input.docx` 后，在任务回执进入 `activating` 时发送 `stop`，请求仍返回 200 和 1 页 PDF。服务以退出码 0 结束，最终回执为 `pendingCount=0`、`recoveredCount=0`，任务目录清空且 stderr 为空。两次独立证据和返回 PDF 保存在 `.local/v033-inflight-stop-20261229/`。该结果覆盖一次在途停止闭环，超时、故障和身份不明路径仍需单独验收。
+- 干净环境准备在 Windows 26200.10251 上受阻。沙盒功能已启用，完整 ScanHealth 为 Healthy，SFC 仅校验未发现完整性违规；沙盒商店更新报 `0x803fb017`，经典版报初始化错误 `0x80070002`，最小配置复测一致。客体未启动，未执行客体内 WPS 安装或项目验收，不记为 R33-CLEAN-PC 或 R33-OFFLINE 通过。缺少的具体文件尚未定位，候选包未变；证据见 `output/verification/release-0.3.3-sandbox-r14-20261229/`。
+
+- 后续通过商店日志产品 ID `9NSMXC3NB0HN` 和 `winget show` 核实 Windows Sandbox 官方条目。当次 `0x803fb017` 前的事件明确记录经本机代理连接微软许可证服务失败；当前 curl 根路径连通不等于商店授权成功。未修改代理或安装软件，经典版缺失文件仍未知，B／C 继续受阻；补充证据为同目录 `store-product-followup.json`。
+
+- 2026-12-30 01:23（+08:00）修复补充：用户授权后，使用已核对微软官方元数据哈希和有效微软签名的 Edge 159.0.4402.78 完整 MSI，以 `/passive /norestart` 更新，退出码为 0，未自动重启。更新后 `C:\Program Files (x86)\Microsoft\EdgeUpdate\1.3.329.19\EdgeUpdate.dat` 存在，大小为 12,288 字节。同一 `Offline.wsb` 随后启动成功、退出码为 0，客体 ID 为 `6f21a9ea-f1bf-4396-9227-7a3a22d56ae4`。修复前失败快照保留；新证据为上述沙盒证据目录中的 `edge-installation.json`、`edge-post-install-state.json`、`sandbox-retest.json`。
+- 同次客体安装前基线为独立 `WDAGUtilityAccount`、Windows build 26100，未发现 Microsoft Office、WPS 或开发用 Node，未发现网络适配器，`C:\Kit`、`C:\Setup`、`C:\Results` 三个映射目录均存在，见同目录 `guest-baseline.json`。普通版 WPS 安装正在进行，B 的真实操作与清理闭环仍未完成。虚拟网卡禁用不能代替 C 的物理断网，A／C／D 仍未签收，候选包与未发布状态不变。
+
+- 2026-12-30 01:53（+08:00）局部验收补充：客体已通过核验过签名与哈希的普通版 WPS 完整安装包完成安装，实际注册版本为 12.1.0.30321；见上述沙盒证据目录 `guest-wps-installed-prelaunch.json`。相同哈希 r14 ZIP 在桌面“办公小帮手 r14 验收”中文空格路径解压，经资源管理器双击 Launcher、点击“开始使用”后启动并挂载，界面与实际服务一致。独立干净环境和双击启动两项已记录通过，B 其余整行条件仍待验收。
+- 客体专用 Edge 配置中的 OCR、PDF、DOCX、XLSX 代表任务及内置 PDF 转换完成，三个 OCR TXT 六行精确匹配，中文／英文／数字置信度为 90%／91%／90%。独立 Python 读回通过 6 项检查并保存 6 页 PDF 渲染，核对 PDF 提取／反序、DOCX 正文与关键格式、合并 XLSX 数值类型／长编号／安全公式文本及两份转换 PDF 实际文字。表格 PDF 长编号换行但完整；内置转换重新排版，不代表原版式等价。本轮无客体 WPS 原生导出输出，不能关闭包含该能力的文件工具验收整行。记录为同目录 `files-cdp/` 各阶段 `result.json` 和 `files-independent-readback/readback.json`。
+- 两条无在途任务的启动器生命周期路径完成局部观察：直接关闭后 Launcher PID 4184／Node PID 7236 退出，18765 无监听，`ownership.wps=null`，`publish.xml` 为 `<jsplugins></jsplugins>`，任务目录为空；再次双击 Launcher（PID 9848）并开始使用可重新挂载，点击“停止并清理”后 Node 退出、端口释放、挂载清空。两轮均保留 WPS PID 3552／6044 的原启动时间身份。证据为同目录四份 `lifecycle-*.json` 及对应 netstat 和截图；在途停止、未保存文档及其他插件共存等条件未因此签收。
+- WPS 首次加载 `OfficeHelperPortableWriter`（`http://127.0.0.1:18765/wps/writer/`）的信任提示和拼音输入法的必应建议提示均已由使用者亲自处理。2026-12-30 02:10—02:43（+08:00）继续真实 Writer 侧栏局部测试：连接到 `文字验收.docx`，真实按键标记、拼音空格选字、组合态回车不提交、系统复制粘贴及普通回车提交均已观察；命令未见进入可见正文。第三段选区读到 20 个字符、12 磅，清理标点空格预览后点击“先不做”，原逗号和双空格可见保留。取消后已保存并复制 10 份合成样本，尚未独立读回，不据此认定内容与格式完全一致。
+- 最新 UI 截图、逐步观察及取消后快照位于 `output/r14-Sandbox/Results/ui-20261230/`，尚未并入上述归档，归档 `session-summary.json` 的等待信任状态仅代表此前暂停点。Writer 确认／恢复／格式闭环、Sheet 真实交互、完整焦点切换及保存重开复核仍待完成；A／B、C 物理断网冷启动及 D 剩余故障路径仍未签收，冻结候选与未发布状态不变。
 
 ## r10 历史候选与核验（2026-12-29 UTC）
 
