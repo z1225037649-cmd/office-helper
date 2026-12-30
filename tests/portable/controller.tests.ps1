@@ -62,6 +62,19 @@ function Run([string]$dir,[string]$action){
 function PublishPath([string]$dir){return (Join-Path $dir 'roaming/kingsoft/wps/jsaddons/publish.xml')}
 function SaveXml([string]$dir,[xml]$xml){$path=PublishPath $dir;[void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path));$xml.Save($path)}
 function FileBytes([string]$path){return [Convert]::ToBase64String([IO.File]::ReadAllBytes($path))}
+# Exact self-owned nodes emitted by real WPS 12.1.0.30321 in
+# lifecycle/11-stop-mount-inconsistency/state.json (2026-12-30).
+# The rejected foreign sentinel's enable=false is retained as foreign data;
+# it must never become an allowed normalization of our own enable_dev value.
+$wpsWriterXml='<jspluginonline enable="enable_dev" debug="" url="http://127.0.0.1:18765/wps/writer/" install="null" type="wps" name="OfficeHelperPortableWriter"/>'
+$wpsSheetXml='<jspluginonline enable="enable_dev" debug="" url="http://127.0.0.1:18765/wps/sheet/" install="null" type="et" name="OfficeHelperPortableSheet"/>'
+$wpsForeignXml='<jsplugin enable="false" url="file:///C:/Results/acceptance-benign-do-not-load/" type="wps" name="AcceptanceBenignRetain"/>'
+function SaveWpsFixture([string]$dir,[string]$writer=$wpsWriterXml,[string]$sheet=$wpsSheetXml){
+ $xml=New-Object Xml.XmlDocument;$xml.PreserveWhitespace=$true
+ $xml.LoadXml('<jsplugins>'+$wpsForeignXml+$writer+$sheet+'</jsplugins>')
+ SaveXml $dir $xml
+}
+function SaveReceipt([string]$dir,$receipt){[IO.File]::WriteAllText((Join-Path $dir 'state/ownership.json'),($receipt|ConvertTo-Json -Depth 8),(New-Object Text.UTF8Encoding($false)))}
 function SimulateChange([string]$dir,[string]$kind,[int]$at=2){
  [IO.File]::WriteAllText((Join-Path $dir 'concurrent-change.json'),(@{kind=$kind;at=$at}|ConvertTo-Json),(New-Object Text.UTF8Encoding($true)))
 }
@@ -88,6 +101,119 @@ try {
   Assert-True ($xml.jsplugins.ChildNodes.Count -eq 1 -and $xml.jsplugins.FirstChild.GetAttribute('name') -eq 'Other') 'foreign entry changed'
   Assert-True (Run $dir 'Remove').ok 'repeat remove failed'
   Assert-True (@(Backups $dir|Where-Object {(FileBytes $_.FullName) -ceq $original}).Count -ge 1) 'later operations removed the original backup'
+ }
+ Case 'real WPS attribute reordering remains inspectable, preparable and removable' {
+  $dir=Scenario;Assert-True (Run $dir 'Prepare').ok 'prepare failed'
+  SaveWpsFixture $dir
+  $before=FileBytes (PublishPath $dir);$receipt=FileBytes (Join-Path $dir 'state/ownership.json')
+  $inspection=Run $dir 'Inspect'
+  Assert-True ($inspection.ok -and $inspection.mounted -and $inspection.cleanupPending) 'real WPS serialized nodes were rejected'
+  Assert-True ((FileBytes (PublishPath $dir)) -ceq $before -and (FileBytes (Join-Path $dir 'state/ownership.json')) -ceq $receipt) 'inspection rewrote equivalent WPS data'
+  Assert-True (Run $dir 'Prepare').ok 'prepare rejected equivalent WPS nodes'
+  # Also accept explicit empty start/end tags, single quotes and equivalent
+  # character references; decoded values and the complete structure stay exact.
+  $writer=$wpsWriterXml.Replace('/>','></jspluginonline>').Replace('enable="enable_dev"',"enable='enable&#x5f;dev'")
+  SaveWpsFixture $dir $writer
+  Assert-True (Run $dir 'Inspect').ok 'equivalent empty-element serialization was rejected'
+  Assert-True (Run $dir 'Remove').ok 'remove rejected equivalent WPS nodes'
+  $xml=[xml][IO.File]::ReadAllText((PublishPath $dir))
+  Assert-True ($xml.DocumentElement.ChildNodes.Count -eq 1 -and $xml.DocumentElement.FirstChild.OuterXml -ceq ([xml]$wpsForeignXml).DocumentElement.OuterXml) 'remove changed the rejected foreign sentinel'
+  $inspection=Run $dir 'Inspect'
+  Assert-True ($inspection.ok -and -not $inspection.mounted -and -not $inspection.cleanupPending) 'equivalent nodes left stale ownership'
+ }
+ Case 'ownership receipts allow only the same complete element after serialization changes' {
+  foreach($action in @('Inspect','Prepare','Remove')) {
+   $dir=Scenario;Assert-True (Run $dir 'Prepare').ok 'prepare failed'
+   $receipt=[IO.File]::ReadAllText((Join-Path $dir 'state/ownership.json'))|ConvertFrom-Json
+   $receipt.wps.entries[0].xml=$wpsWriterXml.Replace('/>','></jspluginonline>')
+   $receipt.wps.entries[1].xml=$wpsSheetXml
+   SaveReceipt $dir $receipt
+   Assert-True (Run $dir $action).ok ($action+' rejected semantically exact reordered receipt XML')
+  }
+ }
+ $changedEntries=@(
+  @{label='URL value';xml=$wpsWriterXml.Replace('/wps/writer/','/wps/writer')},
+  @{label='type value case';xml=$wpsWriterXml.Replace('type="wps"','type="WPS"')},
+  @{label='enable value';xml=$wpsWriterXml.Replace('enable="enable_dev"','enable="false"')},
+  @{label='missing empty attribute';xml=$wpsWriterXml.Replace(' debug=""','')},
+  @{label='extra empty attribute';xml=$wpsWriterXml.Replace(' debug=""',' debug="" extra=""')},
+  @{label='attribute name case';xml=$wpsWriterXml.Replace('debug=""','Debug=""')},
+  @{label='element name';xml=$wpsWriterXml.Replace('<jspluginonline ','<jsplugin ')},
+  @{label='element namespace';xml=$wpsWriterXml.Replace('<jspluginonline ','<jspluginonline xmlns="urn:foreign" ')},
+  @{label='attribute namespace';xml=$wpsWriterXml.Replace(' enable=',' xmlns:x="urn:foreign" x:enable=')},
+  @{label='child element';xml=$wpsWriterXml.Replace('/>','><foreign/></jspluginonline>')},
+  @{label='child text';xml=$wpsWriterXml.Replace('/>','>changed</jspluginonline>')},
+  @{label='child comment';xml=$wpsWriterXml.Replace('/>','><!--changed--></jspluginonline>')},
+  @{label='child whitespace';xml=$wpsWriterXml.Replace('/>','> </jspluginonline>')}
+ )
+ foreach($change in $changedEntries) {
+  Case ('owned mount rejects changed '+$change.label) {
+   $dir=Scenario;Assert-True (Run $dir 'Prepare').ok 'prepare failed'
+   SaveWpsFixture $dir $change.xml ''
+   $before=FileBytes (PublishPath $dir);$receipt=FileBytes (Join-Path $dir 'state/ownership.json')
+   foreach($action in @('Inspect','Prepare')) {
+    $result=Run $dir $action
+    Assert-True (-not $result.ok -and $result.error -like '*OWNERSHIP_CONFLICT*') ($action+' accepted changed '+$change.label)
+    Assert-True ((FileBytes (PublishPath $dir)) -ceq $before -and (FileBytes (Join-Path $dir 'state/ownership.json')) -ceq $receipt) ($action+' rewrote conflicting data')
+   }
+   $result=Run $dir 'Remove'
+   Assert-True (-not $result.ok -and $result.cleanupPending -and $result.error -like '*OWNERSHIP_CONFLICT*') ('remove accepted changed '+$change.label)
+   Assert-True ((FileBytes (PublishPath $dir)) -ceq $before) 'remove changed a conflicting mount or foreign node'
+  }
+ }
+ # Tampering both the receipt and actual node must not redefine what we own.
+ $invalidReceipts=@($changedEntries)+@(
+  @{label='name value';xml=$wpsWriterXml.Replace('OfficeHelperPortableWriter','Other')},
+  @{label='additional root';xml=($wpsWriterXml+$wpsSheetXml)},
+  @{label='outer comment';xml=('<!--changed-->'+$wpsWriterXml)},
+  @{label='DTD';xml=('<!DOCTYPE jspluginonline [<!ENTITY same "enable_dev">]>'+$wpsWriterXml.Replace('enable_dev','&same;'))}
+ )
+ foreach($change in $invalidReceipts) {
+  Case ('ownership receipt rejects changed '+$change.label) {
+   $dir=Scenario;Assert-True (Run $dir 'Prepare').ok 'prepare failed'
+   if($change.label -notin @('additional root','outer comment','DTD')) { SaveWpsFixture $dir $change.xml }
+   $receipt=[IO.File]::ReadAllText((Join-Path $dir 'state/ownership.json'))|ConvertFrom-Json
+   $receipt.wps.entries[0].xml=$change.xml;SaveReceipt $dir $receipt
+   $before=FileBytes (PublishPath $dir);$receiptBefore=FileBytes (Join-Path $dir 'state/ownership.json')
+   foreach($action in @('Inspect','Prepare','Remove')) {
+    $result=Run $dir $action
+    Assert-True (-not $result.ok -and $result.error -like '*OWNERSHIP_INVALID*') ($action+' accepted a redefined receipt: '+$change.label)
+    Assert-True ((FileBytes (PublishPath $dir)) -ceq $before -and (FileBytes (Join-Path $dir 'state/ownership.json')) -ceq $receiptBefore) ($action+' changed data with an invalid receipt')
+   }
+  }
+ }
+ Case 'equivalent duplicate nodes are ambiguous and never adopted without ownership' {
+  foreach($owned in @($false,$true)) {
+   $dir=Scenario
+   if($owned) { Assert-True (Run $dir 'Prepare').ok 'prepare failed' }
+   SaveWpsFixture $dir ($wpsWriterXml+$wpsWriterXml) ''
+   $before=FileBytes (PublishPath $dir)
+   foreach($action in @('Inspect','Prepare','Remove')) {
+    $result=Run $dir $action
+    Assert-True (-not $result.ok -and $result.error -like '*OWNERSHIP_CONFLICT*') ($action+' accepted equivalent duplicate nodes')
+    Assert-True ((FileBytes (PublishPath $dir)) -ceq $before) ($action+' changed equivalent duplicate nodes')
+   }
+  }
+ }
+ Case 'an exact serialized self-name node without a receipt is never owned' {
+  $dir=Scenario;SaveWpsFixture $dir
+  $before=FileBytes (PublishPath $dir)
+  foreach($action in @('Inspect','Prepare','Remove')) {
+   $result=Run $dir $action
+   Assert-True (-not $result.ok -and $result.error -like '*OWNERSHIP_CONFLICT*') ($action+' adopted nodes merely matching our desired XML')
+   Assert-True ((FileBytes (PublishPath $dir)) -ceq $before) ($action+' changed unowned exact nodes')
+  }
+ }
+ Case 'duplicate ownership records remain invalid after semantic XML comparison' {
+  $dir=Scenario;Assert-True (Run $dir 'Prepare').ok 'prepare failed'
+  $receipt=[IO.File]::ReadAllText((Join-Path $dir 'state/ownership.json'))|ConvertFrom-Json
+  $receipt.wps.entries=@($receipt.wps.entries[0],$receipt.wps.entries[0]);SaveReceipt $dir $receipt
+  $before=FileBytes (PublishPath $dir);$receiptBefore=FileBytes (Join-Path $dir 'state/ownership.json')
+  foreach($action in @('Inspect','Prepare','Remove')) {
+   $result=Run $dir $action
+   Assert-True (-not $result.ok -and $result.error -like '*OWNERSHIP_INVALID*') ($action+' accepted duplicate receipt records')
+   Assert-True ((FileBytes (PublishPath $dir)) -ceq $before -and (FileBytes (Join-Path $dir 'state/ownership.json')) -ceq $receiptBefore) ($action+' changed data with duplicate receipts')
+  }
  }
  Case 'publish backups have age and count limits while keeping the latest source copy' {
   $dir=Scenario;SaveXml $dir ([xml]'<jsplugins><jspluginonline name="Other"/></jsplugins>')

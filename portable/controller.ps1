@@ -39,6 +39,32 @@ function New-WpsEntry($Document,[string]$Name) {
   $entry.SetAttribute('enable','enable_dev'); $entry.SetAttribute('install','null'); $entry.SetAttribute('debug','')
   return ,$entry
 }
+function Test-WpsEntryXml([Xml.XmlElement]$Entry,[string]$ExpectedXml) {
+  # WPS rewrites attribute order and empty-element syntax. Compare the complete
+  # empty element and attribute set, never a selected subset of mount fields.
+  $document = New-Object Xml.XmlDocument
+  $document.PreserveWhitespace = $true
+  $document.XmlResolver = $null
+  $settings = New-Object Xml.XmlReaderSettings
+  $settings.DtdProcessing = [Xml.DtdProcessing]::Prohibit
+  $settings.XmlResolver = $null
+  $text = New-Object IO.StringReader($ExpectedXml)
+  $reader = $null
+  try {
+    $reader = [Xml.XmlReader]::Create($text,$settings)
+    $document.Load($reader)
+  } catch { return $false }
+  finally { if ($reader) { $reader.Dispose() }; $text.Dispose() }
+  $expected = $document.DocumentElement
+  if ($document.ChildNodes.Count -ne 1 -or $null -eq $Entry -or $null -eq $expected -or
+      $Entry.get_Name() -cne $expected.get_Name() -or $Entry.get_NamespaceURI() -cne $expected.get_NamespaceURI() -or
+      $Entry.get_HasChildNodes() -or $expected.get_HasChildNodes() -or $Entry.get_Attributes().Count -ne $expected.get_Attributes().Count) { return $false }
+  foreach ($attribute in $expected.get_Attributes()) {
+    $actual = $Entry.GetAttributeNode($attribute.get_Name())
+    if ($null -eq $actual -or $actual.get_NamespaceURI() -cne $attribute.get_NamespaceURI() -or $actual.get_Value() -cne $attribute.get_Value()) { return $false }
+  }
+  return $true
+}
 function Read-Ownership {
   Assert-NotReparsePoint $StateDirectory
   Assert-NotReparsePoint $ownershipPath
@@ -51,7 +77,7 @@ function Read-Ownership {
       $names = @{}
       $document = New-Object Xml.XmlDocument
       foreach ($entry in @($owned.wps.entries)) {
-        if ($entry.name -isnot [string] -or $entry.xml -isnot [string] -or $entry.name -cnotin $wpsNames -or $names.ContainsKey($entry.name) -or $entry.xml -cne (New-WpsEntry $document $entry.name).OuterXml) { throw 'Invalid WPS ownership entry.' }
+        if ($entry.name -isnot [string] -or $entry.xml -isnot [string] -or $entry.name -cnotin $wpsNames -or $names.ContainsKey($entry.name) -or -not (Test-WpsEntryXml (New-WpsEntry $document $entry.name) $entry.xml)) { throw 'Invalid WPS ownership entry.' }
         $names[$entry.name] = $true
       }
     }
@@ -101,7 +127,7 @@ function Assert-WpsOwnership($Owned,$Document) {
     $entries = @(Get-WpsNamedEntries $Document $name)
     $ownedEntries = if ($null -ne $Owned -and $null -ne $Owned.wps) { @($Owned.wps.entries) } else { @() }
     $records = @($ownedEntries | Where-Object { $_.name -ceq $name })
-    if ($entries.Count -gt 0 -and ($records.Count -ne 1 -or $entries.Count -ne 1 -or $entries[0].OuterXml -cne $records[0].xml)) { throw ('OWNERSHIP_CONFLICT: WPS entry is not owned or has changed: ' + $name) }
+    if ($entries.Count -gt 0 -and ($records.Count -ne 1 -or $entries.Count -ne 1 -or -not (Test-WpsEntryXml $entries[0] $records[0].xml))) { throw ('OWNERSHIP_CONFLICT: WPS entry is not owned or has changed: ' + $name) }
   }
 }
 function Save-WpsDocument($Document,$Source) {
@@ -174,7 +200,7 @@ function Remove-Wps($Owned) {
     $record = @($records | Where-Object { $_.name -ceq $name })
     if ($record.Count -eq 0) {
       if ($entries.Count -gt 0) { $conflicts += $name }
-    } elseif ($entries.Count -eq 1 -and $entries[0].OuterXml -ceq $record[0].xml) {
+    } elseif ($entries.Count -eq 1 -and (Test-WpsEntryXml $entries[0] $record[0].xml)) {
       [void]$xml.DocumentElement.RemoveChild($entries[0]); $changed = $true
     } elseif ($entries.Count -gt 0) { $remaining += $record[0]; $conflicts += $name }
   }
