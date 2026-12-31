@@ -1,3 +1,5 @@
+import { SheetReconcileTool } from './SheetReconcileTool';
+import * as XLSX from '@e965/xlsx';
 import { DOMParser } from '@xmldom/xmldom';
 import { parseHTML } from 'linkedom';
 import { act, createElement } from 'react';
@@ -84,6 +86,73 @@ describe('financial tools confirmed workflows', () => {
     });
   }
 
+  it('按所选范围分页预览并下载所有未匹配行，变更来源后撤销下载', async () => {
+    const left: SheetBatchSource = {
+      sourceLabel: '报销',
+      headers: ['编号', '金额'],
+      rows: Array.from({ length: 11 }, (_, index) => ['单据' + index, index]),
+      provenance: {
+        sourceFile: '报销.xlsx',
+        sheetName: '一月',
+        firstDataRow: 6,
+        selectedRange: 'B5:C16',
+      },
+    };
+    const right: SheetBatchSource = {
+      sourceLabel: '银行',
+      headers: ['编号', '金额'],
+      rows: [
+        ['单据0', 0],
+        ['单据1', 100],
+      ],
+      provenance: { sourceFile: '银行.xlsx', sheetName: '流水', firstDataRow: 2 },
+    };
+    const render = (other: SheetBatchSource) =>
+      act(() =>
+        root.render(createElement(SheetReconcileTool, { sources: [left, other], busy: false })),
+      );
+    render(right);
+    for (const [label, value] of [
+      ['选择关键字段', '编号'],
+      ['选择需要比对的字段', '金额'],
+    ] as const) {
+      const picker = document.querySelector<HTMLSelectElement>(
+        'section[aria-label="' + label + '"] select',
+      )!;
+      picker.querySelector<HTMLOptionElement>('option[value="' + value + '"]')!.selected = true;
+      act(() => picker.dispatchEvent(new window.Event('change', { bubbles: true })));
+    }
+    act(() => button('生成对账结果').click());
+    select('预览和导出范围', 'unmatched');
+    expect(document.querySelectorAll('tbody tr')).toHaveLength(8);
+    expect(document.querySelector('tbody')?.textContent).not.toContain('单据0');
+    act(() => button('下一页').click());
+    expect(document.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(document.querySelector('tbody')?.textContent).toContain('单据10');
+    await act(async () => {
+      button('下载未匹配待核对清单.xlsx').click();
+      await vi.waitFor(() => expect(downloads.downloadFile).toHaveBeenCalledOnce());
+    });
+    const [name, blob] = downloads.downloadFile.mock.calls[0]!;
+    expect(name).toBe('未匹配待核对清单.xlsx');
+    const sheet = XLSX.read(await blob.arrayBuffer(), { type: 'array' }).Sheets[
+      '未匹配待核对清单'
+    ]!;
+    const records = XLSX.utils.sheet_to_json(sheet);
+    expect(records).toHaveLength(9);
+    expect(records[0]).toMatchObject({
+      左侧工作表: '一月',
+      左侧来源文件: '报销.xlsx',
+      左侧原始行: 8,
+      差异说明: expect.stringContaining('右侧未找到'),
+    });
+    expect(records.at(-1)).toMatchObject({ 左侧原始行: 16 });
+    select('预览和导出范围', 'different');
+    expect(document.querySelector('tbody')?.textContent).toContain('单据1');
+    expect(document.querySelector('tbody')?.textContent).toContain('金额 ↔ 金额');
+    render({ ...right, rows: left.rows });
+    expect(document.querySelector('.sheet-reconcile-result')).toBeNull();
+  });
   it('requires original-invoice review before adding a source with text ID and numeric amount', async () => {
     const added = vi.fn();
     act(() =>

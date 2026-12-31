@@ -6,7 +6,7 @@ import { createSheetBatchPlan } from './consolidate';
 import { createSheetBatchExportTable } from './provenance';
 import { mapXlsxRangeColumns } from './xlsx-mapping';
 import { readXlsxRange, serializeSheetBatchXlsx } from './xlsx';
-import { createSheetReconcilePlan } from './reconcile';
+import { createSheetReconcilePlan, selectReconcileRows } from './reconcile';
 import type { SheetBatchSource, SheetNumberFormats } from './types';
 import { classifyBankTransactions } from '../sheet-tools/bank-rules';
 import { invoiceRecordsToSource } from '../sheet-tools/invoice-extraction';
@@ -266,4 +266,53 @@ describe('explicit amount formats through financial XLSX stages', () => {
       }),
     ).toThrow('两位小数');
   });
+});
+it('筛出未匹配项导出后人民币及负数括号格式不串行、不转为文本', () => {
+  const left: SheetBatchSource = {
+    sourceLabel: '银行',
+    headers: ['编号', '金额'],
+    rows: [
+      ['A', 10],
+      ['L', 1234],
+      ['B', 0],
+    ],
+    numberFormats: [
+      [undefined, '0.00'],
+      [undefined, '"¥"#,##0.00'],
+      [undefined, '0.00'],
+    ],
+  };
+  const right: SheetBatchSource = {
+    sourceLabel: '台账',
+    headers: ['金额', '编号'],
+    rows: [
+      [10, 'A'],
+      [-1234.5, 'R'],
+      [0, 'B'],
+    ],
+    numberFormats: [['0.00'], ['#,##0.00;(#,##0.00)'], ['0.00']],
+  };
+  const plan = createSheetReconcilePlan(left, right, {
+    keyColumns: [{ left: '编号', right: '编号' }],
+    compareColumns: [{ left: '金额', right: '金额' }],
+    trimKeyWhitespace: true,
+    ignoreKeyCase: false,
+    supplementColumns: [],
+  });
+  const selected = selectReconcileRows(plan, 'unmatched');
+  const sheet = stored(
+    serializeSheetBatchXlsx(plan.outputColumns, selected.rows, {
+      numberFormats: selected.numberFormats,
+    }),
+  );
+  const address = (row: number, side: string) =>
+    XLSX.utils.encode_cell({ r: row, c: plan.outputColumns.indexOf(side + ' · 金额') });
+  const currency = sheet[address(1, '左侧')]!;
+  const negative = sheet[address(2, '右侧')]!;
+  expect(currency).toMatchObject({ v: 1234, t: 'n', z: '"¥"#,##0.00' });
+  expect(negative).toMatchObject({ v: -1234.5, t: 'n', z: '#,##0.00;(#,##0.00)' });
+  expect(XLSX.utils.format_cell(currency)).toBe('¥1,234.00');
+  expect(XLSX.utils.format_cell(negative)).toBe('(1,234.50)');
+  expect(sheet[address(2, '左侧')]).toBeUndefined();
+  expect(sheet[address(1, '右侧')]).toBeUndefined();
 });

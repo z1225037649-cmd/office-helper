@@ -52,6 +52,7 @@ export interface SheetReconcilePlan {
   /** Complete set of output rows. Use the bounded view for UI rendering. */
   readonly rows: readonly (readonly SheetCellValue[])[];
   readonly numberFormats?: SheetNumberFormats;
+  readonly statuses: readonly SheetReconcileRowStatus[];
   readonly counts: SheetReconcileCounts;
 }
 
@@ -220,6 +221,7 @@ function columnsForOutput(
     add(`${sideName}范围`);
     add(`${sideName}原始行`);
   }
+  add('差异说明');
   return { columns, rightIndexes };
 }
 
@@ -355,6 +357,7 @@ export function createSheetReconcilePlan(
     leftAmbiguous: 0,
     rightAmbiguous: 0,
   };
+  const statuses: SheetReconcileRowStatus[] = [];
   const resultRows: (readonly SheetCellValue[])[] = [];
   const numberFormats: (SheetNumberFormat | undefined)[][] = [];
   const addRecord = (
@@ -415,6 +418,36 @@ export function createSheetReconcilePlan(
     };
     appendProvenance(left.source, leftRecord);
     appendProvenance(right.source, rightRecord);
+    const explain = () => {
+      switch (status) {
+        case 'same':
+          return '';
+        case 'different':
+          return '关键字段已配对，以下字段的值或类型不同：' + values[1];
+        case 'left-only':
+          return '右侧未找到相同的关键字段组合，请检查是否漏记或键值类型不同。';
+        case 'right-only':
+          return '左侧未找到相同的关键字段组合，请检查是否漏记或键值类型不同。';
+        case 'left-key-missing':
+        case 'right-key-missing': {
+          const side = leftRecord ? 'left' : 'right';
+          const record = leftRecord ?? rightRecord!;
+          const missing = keys
+            .filter((pair) => isMissingKey(record.values[pair[side]]))
+            .map((pair) => pair.names[side]);
+          return '缺少关键字段：' + missing.join('、') + '，未参与匹配。';
+        }
+        case 'left-ambiguous':
+        case 'right-ambiguous': {
+          const key = leftRecord
+            ? leftKeys[leftRecord.rowIndex]!
+            : rightKeys[rightRecord!.rowIndex]!;
+          return `相同关键字段在左侧有 ${leftByKey.get(key)?.length ?? 0} 条、右侧有 ${rightByKey.get(key)?.length ?? 0} 条，存在重复，未自动配对。`;
+        }
+      }
+    };
+    values[values.length - 1] = explain();
+    statuses.push(status);
     resultRows.push(values);
     numberFormats.push(formats);
   };
@@ -475,15 +508,36 @@ export function createSheetReconcilePlan(
     compareColumns: comparisons.map(({ names }) => names),
     outputColumns: output.columns,
     rows: resultRows,
+    statuses,
     ...(numberFormats.some((row) => row.some(Boolean)) ? { numberFormats } : {}),
     counts,
   };
 }
 
+export type ReconcileScope = 'all' | 'review' | 'unmatched' | 'different';
+
+export function selectReconcileRows(plan: SheetReconcilePlan, scope: ReconcileScope) {
+  if (scope === 'all') return { rows: plan.rows, numberFormats: plan.numberFormats };
+  const rows: (readonly SheetCellValue[])[] = [];
+  const formats: (readonly (SheetNumberFormat | undefined)[])[] = [];
+  plan.statuses.forEach((status, index) => {
+    if (
+      status === 'same' ||
+      (scope === 'different' && status !== 'different') ||
+      (scope === 'unmatched' && status === 'different')
+    )
+      return;
+    rows.push(plan.rows[index]!);
+    if (plan.numberFormats) formats.push(plan.numberFormats[index] ?? []);
+  });
+  return { rows, numberFormats: plan.numberFormats ? formats : undefined };
+}
+
 export function sheetReconcilePreviewRows(
-  plan: SheetReconcilePlan,
+  plan: Pick<SheetReconcilePlan, 'rows'>,
+  page = 0,
 ): readonly (readonly SheetCellValue[])[] {
-  return plan.rows.slice(0, displayLimit);
+  return plan.rows.slice(page * displayLimit, (page + 1) * displayLimit);
 }
 
 export const sheetReconcileDisplayLimit = displayLimit;

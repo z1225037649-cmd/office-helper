@@ -3,6 +3,8 @@ import { downloadFile } from '../services/local-files';
 import { Download, Plus, Trash2 } from 'lucide-react';
 import {
   createSheetReconcilePlan,
+  selectReconcileRows,
+  type ReconcileScope,
   sheetReconcilePreviewRows,
   sheetReconcileDisplayLimit,
   type ReconcileColumnPair,
@@ -23,6 +25,12 @@ interface ReconcileConfiguration {
   readonly ignoreKeyCase: boolean;
 }
 
+const scopes = {
+  all: { label: '完整对账结果', name: '跨表对账结果' },
+  review: { label: '全部待核对', name: '对账待核对清单' },
+  unmatched: { label: '仅未匹配', name: '未匹配待核对清单' },
+  different: { label: '仅内容不同', name: '对账内容差异' },
+} as const;
 interface CompletedPlan {
   readonly sourceToken: string;
   readonly configurationToken: string;
@@ -114,6 +122,8 @@ export function SheetReconcileTool({
       ? storedConfiguration
       : initialConfiguration(sources, sourceToken);
   const [completedPlan, setCompletedPlan] = useState<CompletedPlan>();
+  const [scope, setScope] = useState<ReconcileScope>('all');
+  const [page, setPage] = useState(0);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
@@ -153,14 +163,36 @@ export function SheetReconcileTool({
     configuration.rightSourceLabel,
     options,
   ]);
-  activeStateTokenRef.current = JSON.stringify([sourceToken, configurationToken]);
+  activeStateTokenRef.current = JSON.stringify([sourceToken, configurationToken, scope]);
   const plan =
     completedPlan?.sourceToken === sourceToken &&
     completedPlan.configurationToken === configurationToken
       ? completedPlan.plan
       : undefined;
-  const previewRows = plan ? sheetReconcilePreviewRows(plan) : [];
-  const previewIsTruncated = (plan?.rows.length ?? 0) > previewRows.length;
+  const selected = useMemo(
+    () => (plan ? selectReconcileRows(plan, scope) : undefined),
+    [plan, scope],
+  );
+  const previewRows = selected ? sheetReconcilePreviewRows(selected, page) : [];
+  const pages = Math.ceil((selected?.rows.length ?? 0) / sheetReconcileDisplayLimit);
+  const currentScope = scopes[scope];
+  const previewColumns = useMemo(() => {
+    if (!plan) return [];
+    const priority = [
+      '匹配结果',
+      '差异说明',
+      '左侧工作表',
+      '左侧原始行',
+      '右侧工作表',
+      '右侧原始行',
+    ];
+    return [
+      ...new Set([
+        ...priority.map((column) => plan.outputColumns.indexOf(column)),
+        ...plan.outputColumns.keys(),
+      ]),
+    ];
+  }, [plan]);
   const sourceChoicesUnique =
     new Set(sources.map(({ sourceLabel }) => sourceLabel)).size === sources.length;
 
@@ -236,6 +268,8 @@ export function SheetReconcileTool({
     }
     try {
       const next = createSheetReconcilePlan(leftSource, rightSource, options);
+      setPage(0);
+      setScope('all');
       setCompletedPlan({ sourceToken, configurationToken, plan: next });
       setError('');
       setStatus(`对账完成，共 ${next.rows.length.toLocaleString()} 条记录。${statusSummary(next)}`);
@@ -247,21 +281,24 @@ export function SheetReconcileTool({
   }
 
   async function downloadResult() {
-    if (!plan || busy || exporting) return;
-    const expectedStateToken = JSON.stringify([sourceToken, configurationToken]);
+    if (!plan || !selected?.rows.length || busy || exporting) return;
+    const expectedStateToken = JSON.stringify([sourceToken, configurationToken, scope]);
     setExporting(true);
     setError('');
     try {
       const { serializeSheetBatchXlsx } = await import('../features/sheet-batch/xlsx');
-      const bytes = serializeSheetBatchXlsx(plan.outputColumns, plan.rows, {
-        numberFormats: plan.numberFormats,
+      const bytes = serializeSheetBatchXlsx(plan.outputColumns, selected.rows, {
+        sheetName: currentScope.name,
+        numberFormats: selected.numberFormats,
       });
       if (!mountedRef.current || activeStateTokenRef.current !== expectedStateToken) {
         if (mountedRef.current) setStatus('所选来源或规则已变化，请重新生成对账结果后下载。');
         return;
       }
-      appendDownload('跨表对账结果.xlsx', bytes);
-      setStatus('结果已交给浏览器下载。请检查文件名和内容，并保留原始文件。');
+      appendDownload(currentScope.name + '.xlsx', bytes);
+      setStatus(
+        `已提交下载：${currentScope.name}.xlsx，共 ${selected.rows.length} 条。请保留原始文件。`,
+      );
     } catch (cause) {
       if (mountedRef.current && activeStateTokenRef.current === expectedStateToken) {
         setError(
@@ -518,58 +555,115 @@ export function SheetReconcileTool({
         </>
       )}
 
-      {plan && (
+      {plan && selected && (
         <section className="sheet-reconcile-result" aria-label="完整对账结果">
           <h4>对账统计</h4>
           <p>{statusSummary(plan)}</p>
-          <p>
-            共 {plan.rows.length.toLocaleString()} 条。表格预览显示前 {sheetReconcileDisplayLimit}{' '}
-            条。
-          </p>
+          <label>
+            预览和导出范围
+            <select
+              aria-label="预览和导出范围"
+              disabled={busy || exporting}
+              value={scope}
+              onChange={(event) => {
+                setScope(event.currentTarget.value as ReconcileScope);
+                setPage(0);
+                setStatus('');
+                setError('');
+              }}
+            >
+              <option value="all">
+                {scopes.all.label}（{plan.rows.length}）
+              </option>
+              <option value="review">
+                {scopes.review.label}（{plan.rows.length - plan.counts.same}）
+              </option>
+              <option value="unmatched">
+                {scopes.unmatched.label}（
+                {plan.rows.length - plan.counts.same - plan.counts.different}）
+              </option>
+              <option value="different">
+                {scopes.different.label}（{plan.counts.different}）
+              </option>
+            </select>
+          </label>
+          <p>未匹配包括单侧记录、缺键和重复键相关记录。全部待核对还包括已配对但内容不同的记录。</p>
           {plan.counts.leftKeyMissing + plan.counts.rightKeyMissing > 0 && (
             <p>缺少关键字段的记录没有参与匹配，请先回到来源表核对。</p>
           )}
           {plan.counts.leftAmbiguous + plan.counts.rightAmbiguous > 0 && (
             <p>重复关键字段相关记录没有配对，也没有自动补充资料，请先消除歧义后重新对账。</p>
           )}
-          {previewIsTruncated && (
-            <p>预览已限制为前 {sheetReconcileDisplayLimit} 条；下载文件包含全部对账结果。</p>
+          {pages > 1 && (
+            <div className="preview-buttons">
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={!page || exporting || busy}
+                onClick={() => setPage(page - 1)}
+              >
+                上一页
+              </button>
+              <span>
+                第 {page + 1} / {pages} 页
+              </span>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={page + 1 >= pages || exporting || busy}
+                onClick={() => setPage(page + 1)}
+              >
+                下一页
+              </button>
+            </div>
           )}
-          <div
-            className="sheet-reconcile-table-wrap"
-            role="region"
-            aria-label="对账结果前八条预览"
-            tabIndex={0}
-          >
-            <table>
-              <thead>
-                <tr>
-                  {plan.outputColumns.map((column) => (
-                    <th key={column}>{column}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {previewRows.map((row, rowIndex) => (
-                  <tr key={rowIndex}>
-                    {row.map((value, columnIndex) => (
-                      <td key={columnIndex}>{displayValue(value)}</td>
+          {!previewRows.length ? (
+            <p>当前范围没有记录，无需导出。</p>
+          ) : (
+            <div
+              key={scope + page}
+              className="sheet-reconcile-table-wrap"
+              role="region"
+              aria-label="对账结果分页预览"
+              tabIndex={0}
+            >
+              <table>
+                <thead>
+                  <tr>
+                    {previewColumns.map((column) => (
+                      <th key={column}>{plan.outputColumns[column]}</th>
                     ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {previewRows.map((row, rowIndex) => (
+                    <tr key={rowIndex}>
+                      {previewColumns.map((columnIndex) => (
+                        <td key={columnIndex}>{displayValue(row[columnIndex])}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
           <p className="sheet-reconcile-help">
-            左右来源文件、工作表、所选范围和原始行号均保存在每条结果中。仅生成新文件，不改动原表。
+            导出当前范围的全部 {selected.rows.length}{' '}
+            条，非仅本页。按来源文件、工作表和原始行定位；无工作表时按不含表头的数据记录从 1
+            编号。原始行留空表示该侧没有配对记录。仅生成副本，不改原表。
           </p>
           <button
             type="button"
             className="secondary-button"
-            disabled={busy || exporting}
+            disabled={busy || exporting || !selected.rows.length}
             onClick={() => void downloadResult()}
           >
-            <Download size={16} /> {exporting ? '正在准备文件…' : '下载完整 XLSX 结果'}
+            <Download size={16} />{' '}
+            {exporting
+              ? '正在准备文件…'
+              : scope === 'all'
+                ? '下载完整 XLSX 结果'
+                : '下载' + currentScope.name + '.xlsx'}
           </button>
         </section>
       )}

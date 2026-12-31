@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createSheetReconcilePlan,
   sheetReconcilePreviewRows,
+  selectReconcileRows,
   type SheetReconcileOptions,
 } from './reconcile';
 import { readXlsxRange, serializeSheetBatchXlsx } from './xlsx';
@@ -300,4 +301,54 @@ describe('createSheetReconcilePlan', () => {
       }),
     ).toThrow('超过本工具的行数或单元格安全上限');
   });
+});
+it('分开列出未匹配与内容不同，标明缺失字段、重复数量和来源行', () => {
+  const left = source(
+    '一.xlsx',
+    ['编号', '金额'],
+    [
+      ['A', 1],
+      ['B', 2],
+      ['C', 3],
+      ['', 4],
+      ['D', 5],
+      ['D', 6],
+    ],
+    12,
+  );
+  const right = source(
+    '二.xlsx',
+    ['id', '合计', '部门'],
+    [
+      ['A', 1],
+      ['B', '2'],
+      ['D', 5],
+      ['E', 8],
+      [null, 9],
+    ],
+    22,
+  );
+  const plan = createSheetReconcilePlan(left, right, baseOptions);
+  const unmatched = selectReconcileRows(plan, 'unmatched');
+  expect(unmatched.rows.map((row) => row[0])).toEqual([
+    '仅左侧有',
+    '左侧关键字段缺失',
+    '左侧关键字段重复，无法配对',
+    '左侧关键字段重复，无法配对',
+    '左侧关键字段重复，无法配对',
+    '仅右侧有',
+    '右侧关键字段缺失',
+  ]);
+  const reason = plan.outputColumns.indexOf('差异说明');
+  expect(unmatched.rows.every((row) => row[reason])).toBe(true);
+  expect(unmatched.rows[1]![reason]).toContain('编号');
+  expect(unmatched.rows[2]![reason]).toContain('左侧有 2 条、右侧有 1 条');
+  expect(unmatched.rows.at(-1)![reason]).toContain('id');
+  expect(unmatched.rows.at(-1)![plan.outputColumns.indexOf('右侧原始行')]).toBe(26);
+  expect(unmatched.rows.at(-1)![plan.outputColumns.indexOf('左侧原始行')]).toBe('');
+  expect(selectReconcileRows(plan, 'different').rows.map((row) => row[reason])).toEqual([
+    '关键字段已配对，以下字段的值或类型不同：金额 ↔ 合计',
+  ]);
+  expect(selectReconcileRows(plan, 'review').rows).toHaveLength(8);
+  expect(selectReconcileRows(plan, 'all').rows).toHaveLength(9);
 });
