@@ -72,7 +72,7 @@
 .pdf-edit-panel .pdf-stamp-overlay {
   position: absolute;
   display: block;
-  transform: translate(-50%, -50%);
+  overflow: hidden;
   min-width: 0;
   min-height: 0;
   border: 0;
@@ -189,4 +189,38 @@
   .pdf-preview-well {
     padding: 6px;
   }
+}
+.pdf-thumbnails {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.pdf-thumbnails button {
+  min-width: 0;
+  padding: 4px;
+  border: 1px solid #c6d2ca;
+  border-radius: 6px;
+  background: white;
+  color: inherit;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.pdf-thumbnails button[aria-current] {
+  border: 2px solid #246b46;
+  background: #eff4ef;
+}
+.pdf-thumbnail-page {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  margin-bottom: 4px;
+}
+.pdf-thumb-stamp {
+  position: absolute;
+  display: block;
+  overflow: hidden;
+}
+.pdf-thumb-stamp img {
+  display: block;
 }

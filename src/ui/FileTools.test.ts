@@ -1,3 +1,8 @@
+import { StampFavorite } from './StampFavorite';
+import { serializeLocalConfigBackup } from '../services/config-backup';
+import * as reader from '../features/file-tools/reader';
+import * as renderer from '../features/file-tools/pdf-render';
+import * as editor from '../features/file-tools/pdf-edit';
 import { downloadFile } from '../services/local-files';
 import JSZip from 'jszip';
 import { parseHTML } from 'linkedom';
@@ -18,7 +23,7 @@ vi.mock('../services/local-files', () => ({
   downloadFile: vi.fn(),
 }));
 
-describe('批量转 PDF 的内置工具切换', () => {
+describe('文件工具', () => {
   let root: Root;
   let dom: ReturnType<typeof parseHTML>;
 
@@ -35,6 +40,7 @@ describe('批量转 PDF 的内置工具切换', () => {
 
   afterEach(() => {
     act(() => root.unmount());
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
@@ -61,6 +67,103 @@ describe('批量转 PDF 的内置工具切换', () => {
     expect(button, label).toBeDefined();
     return button!;
   }
+
+  function check(input: HTMLInputElement) {
+    Object.defineProperty(input, 'checked', { configurable: true, writable: true, value: true });
+    act(() => input.dispatchEvent(new dom.Event('click', { bubbles: true })));
+  }
+
+  it('收藏需明确同意，不进入普通备份，重新打开后可主动使用和单独删除', async () => {
+    const values = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+      removeItem: (key: string) => values.delete(key),
+    };
+    vi.stubGlobal('localStorage', storage);
+    const bytes = new Uint8Array([137, 80, 78, 71, 255, 0]);
+    const onUse = vi.fn<(file: File) => void>();
+    act(() => root.render(createElement(StampFavorite, { busy: false, bytes, onUse })));
+    expect(values.size).toBe(0);
+    expect(runButton('收藏当前印章').disabled).toBe(true);
+    check(document.querySelector('input')!);
+    act(() => runButton('收藏当前印章').click());
+    expect(values.size).toBe(1);
+    expect(serializeLocalConfigBackup(storage)).not.toContain('data:image/png');
+    act(() => root.render(null));
+    act(() => root.render(createElement(StampFavorite, { busy: false, onUse })));
+    expect(onUse).not.toHaveBeenCalled();
+    act(() => runButton('使用本机收藏').click());
+    expect(new Uint8Array(await onUse.mock.calls[0]![0].arrayBuffer())).toEqual(bytes);
+    act(() => root.render(createElement(StampFavorite, { busy: false })));
+    act(() => runButton('删除本机收藏').click());
+    expect(values.size).toBe(0);
+  });
+
+  it('收藏超过限制或存储不足时不显示成功', () => {
+    const setItem = vi.fn(() => {
+      throw new Error('quota');
+    });
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem });
+    for (const size of [1024 * 1024 + 1, 1]) {
+      act(() =>
+        root.render(
+          createElement(StampFavorite, {
+            busy: false,
+            bytes: new Uint8Array(size),
+            onUse: vi.fn(),
+          }),
+        ),
+      );
+      check(document.querySelector('input')!);
+      act(() => runButton('收藏当前印章').click());
+      expect(document.body.textContent).toContain(size > 1 ? '超过 1 MB' : '收藏操作失败');
+    }
+    expect(setItem).toHaveBeenCalledOnce();
+  });
+
+  it('按需展示三页，复用大图并在翻页和关闭时释放预览资源', async () => {
+    const destroy = vi.fn();
+    const dispose = vi.fn();
+    vi.spyOn(editor, 'preparePdfPreview').mockResolvedValue(new Uint8Array([1]));
+    vi.spyOn(reader, 'openPdfDocument').mockResolvedValue({
+      numPages: 500,
+      destroy,
+    } as unknown as Awaited<ReturnType<typeof reader.openPdfDocument>>);
+    const render = vi.spyOn(renderer, 'renderPdfPage').mockResolvedValue({
+      canvas: document.createElement('canvas'),
+      widthPt: 600,
+      heightPt: 800,
+      dispose,
+    } as Awaited<ReturnType<typeof renderer.renderPdfPage>>);
+    vi.spyOn(renderer, 'canvasBlob').mockResolvedValue(new Blob(['png']));
+    const revoke = vi.spyOn(URL, 'revokeObjectURL');
+    await act(async () => {
+      await chooseDocx([new File(['pdf'], 'test.pdf')], 'pdfEdit');
+    });
+    expect(render).toHaveBeenCalledTimes(1);
+    const toggle = Array.from(document.querySelectorAll('label'))
+      .find((label) => label.textContent?.includes('多页核对'))!
+      .querySelector('input')!;
+    await act(async () => check(toggle));
+    expect(
+      render.mock.calls.slice(1).map(([, page, options]) => [page, options?.maxDimension]),
+    ).toEqual([
+      [1, 1600],
+      [2, 240],
+      [3, 240],
+    ]);
+    expect(document.querySelectorAll('.pdf-thumbnails button')).toHaveLength(3);
+    await act(async () => runButton('第 3 页').click());
+    expect(document.querySelector('.pdf-thumbnails')?.textContent).toContain('第 4 页');
+    expect(document.querySelector('.pdf-thumbnails [aria-current]')?.textContent).toContain(
+      '第 3 页',
+    );
+    act(() => root.render(null));
+    expect(dispose).toHaveBeenCalledTimes(7);
+    expect(destroy).toHaveBeenCalledTimes(3);
+    expect(revoke).toHaveBeenCalledTimes(7);
+  });
 
   it('20 份转换仅重试失败文件，ZIP 按原顺序收录每个成功项一次', async () => {
     const files = Array.from(

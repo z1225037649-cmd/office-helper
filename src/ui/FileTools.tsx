@@ -1,3 +1,5 @@
+import { StampFavorite } from './StampFavorite';
+import { edgeStampPosition, stampSlice, thumbnailPages } from '../features/file-tools/pdf-preview';
 import {
   batchOutputs,
   processQueue,
@@ -12,7 +14,7 @@ import {
   type PdfOverlaySettings,
 } from '../features/file-tools/pdf-presets';
 import { stampPageNumbers } from '../features/file-tools/layout';
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import {
   maskKinds,
   maskSensitive,
@@ -41,6 +43,7 @@ import {
   editPdf,
   preparePdfPreview,
   prepareStampPng,
+  validatePngBytes,
   type PdfEditOptions,
 } from '../features/file-tools/pdf-edit';
 import { canvasBlob, renderPdfPage } from '../features/file-tools/pdf-render';
@@ -741,6 +744,64 @@ function scheduleStampPreparation(prepare: () => Promise<void>) {
   };
 }
 
+interface PageView {
+  url: string;
+  widthPt: number;
+  heightPt: number;
+  page: number;
+}
+interface StampView {
+  bytes: Uint8Array;
+  url: string;
+  width: number;
+  height: number;
+}
+
+function previewStamp(
+  page: PageView,
+  image: StampView,
+  settings: PdfUiSettings,
+  order: readonly number[],
+) {
+  const index = order.indexOf(page.page);
+  if (index < 0) return;
+  const full = (settings.stampWidth * 72) / 25.4;
+  const aspect = image.height / image.width;
+  const cross = settings.stampMode === 'crossPage';
+  const part = cross ? stampSlice(image.width, index, order.length) : stampSlice(image.width, 0, 1);
+  const box = cross
+    ? edgeStampPosition(
+        page.widthPt,
+        page.heightPt,
+        full,
+        part.ratio,
+        aspect,
+        settings.stampEdge,
+        settings.stampY,
+      )
+    : {
+        x: page.widthPt * settings.stampX - full / 2,
+        y: page.heightPt * (1 - settings.stampY) - (full * aspect) / 2,
+        width: full,
+        height: full * aspect,
+      };
+  return {
+    frame: {
+      left: (100 * box.x) / page.widthPt + '%',
+      top: 100 * (1 - (box.y + box.height) / page.heightPt) + '%',
+      width: (100 * box.width) / page.widthPt + '%',
+      height: (100 * box.height) / page.heightPt + '%',
+      opacity: settings.stampOpacity,
+    },
+    image: {
+      width: 100 / part.ratio + '%',
+      maxWidth: 'none',
+      height: '100%',
+      transform: 'translateX(' + (-100 * part.start) / image.width + '%)',
+    },
+  };
+}
+
 function PdfEditPanel({
   busy,
   working,
@@ -759,11 +820,15 @@ function PdfEditPanel({
   const [current, setCurrent] = useState(1);
   const [total, setTotal] = useState(0);
   const [previewBytes, setPreviewBytes] = useState<Uint8Array>();
-  const [preview, setPreview] = useState<{ url: string; widthPt: number; heightPt: number }>();
+  const [preview, setPreview] = useState<PageView>();
+  const [thumbnails, setThumbnails] = useState<PageView[]>([]);
+  const [thumbnailError, setThumbnailError] = useState('');
+  const [overview, setOverview] = useState(false);
+  const renderChain = useRef(Promise.resolve());
   const [preparing, setPreparing] = useState(false);
   const [rendering, setRendering] = useState(false);
   const [stampFile, setStampFile] = useState<File>();
-  const [stampImage, setStampImage] = useState<{ bytes: Uint8Array; url: string }>();
+  const [stampImage, setStampImage] = useState<StampView>();
   const [stampLoading, setStampLoading] = useState(false);
   const [redactions, setRedactions] = useState<Redaction[]>([]);
   const [draft, setDraft] = useState<Redaction>();
@@ -845,47 +910,73 @@ function PdfEditPanel({
     };
   }, [file, rotations, normalize]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     let active = true;
-    let url: string | undefined;
+    const urls: string[] = [];
     setPreview(undefined);
+    setThumbnails([]);
+    setThumbnailError('');
     setRendering(!!previewBytes);
     if (previewBytes)
-      void (async () => {
-        const bytes =
-          showResult && output
-            ? new Uint8Array(await output.blob.arrayBuffer())
-            : previewBytes.slice();
-        if (!active) return;
-        const pdf = await openPdfDocument(bytes);
-        let rendered: Awaited<ReturnType<typeof renderPdfPage>> | undefined;
-        try {
+      renderChain.current = renderChain.current
+        .then(async () => {
           if (!active) return;
-          setTotal(pdf.numPages);
-          rendered = await renderPdfPage(pdf, Math.min(current, pdf.numPages), {
-            dpi: 110,
-            maxDimension: 1600,
-          });
-          const blob = await canvasBlob(rendered.canvas);
+          const bytes =
+            showResult && output ? new Uint8Array(await output.blob.arrayBuffer()) : previewBytes;
           if (!active) return;
-          url = URL.createObjectURL(blob);
-          setPreview({ url, widthPt: rendered.widthPt, heightPt: rendered.heightPt });
-        } finally {
-          rendered?.dispose();
-          await pdf.destroy();
-        }
-      })()
+          const pdf = await openPdfDocument(bytes);
+          try {
+            if (!active) return;
+            setTotal(pdf.numPages);
+            const focus = Math.min(current, pdf.numPages);
+            async function render(page: number, small: boolean) {
+              const rendered = await renderPdfPage(
+                pdf,
+                page,
+                small ? { dpi: 48, maxDimension: 240 } : { dpi: 110, maxDimension: 1600 },
+              );
+              try {
+                if (!active) return;
+                const blob = await canvasBlob(rendered.canvas);
+                if (!active) return;
+                const url = URL.createObjectURL(blob);
+                urls.push(url);
+                return { page, url, widthPt: rendered.widthPt, heightPt: rendered.heightPt };
+              } finally {
+                rendered.dispose();
+              }
+            }
+            const main = await render(focus, false);
+            if (!active || !main) return;
+            setPreview(main);
+            if (overview && pdf.numPages > 1) {
+              const views: PageView[] = [];
+              for (const page of thumbnailPages(focus, pdf.numPages)) {
+                if (!active) return;
+                const view = page === focus ? main : await render(page, true);
+                if (view) views.push(view);
+              }
+              if (active) setThumbnails(views);
+            }
+          } finally {
+            await pdf.destroy();
+          }
+        })
         .catch((reason: unknown) => {
-          if (active) setError(reason instanceof Error ? reason.message : '这一页无法预览。');
+          if (active) {
+            const message = reason instanceof Error ? reason.message : '页面无法预览。';
+            if (urls.length) setThumbnailError(message);
+            else setError(message);
+          }
         })
         .finally(() => {
           if (active) setRendering(false);
         });
     return () => {
       active = false;
-      if (url) URL.revokeObjectURL(url);
+      for (const url of urls) URL.revokeObjectURL(url);
     };
-  }, [previewBytes, current, showResult, output]);
+  }, [previewBytes, current, showResult, output, overview]);
 
   useEffect(() => {
     let active = true;
@@ -905,7 +996,7 @@ function PdfEditPanel({
           url = URL.createObjectURL(
             new Blob([new Uint8Array(bytes).buffer], { type: 'image/png' }),
           );
-          setStampImage({ bytes, url });
+          setStampImage({ bytes, url, ...validatePngBytes(bytes) });
         } catch (reason: unknown) {
           if (active) setError(reason instanceof Error ? reason.message : '印章图片无法读取。');
         } finally {
@@ -920,7 +1011,7 @@ function PdfEditPanel({
     };
   }, [stampFile, settings.stamp, settings.removeWhite, settings.whiteStrength]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const canvas = overlay.current;
     if (!canvas || !preview || showResult) return;
     const scale = Math.min(2, 1600 / Math.max(preview.widthPt, preview.heightPt));
@@ -983,16 +1074,22 @@ function PdfEditPanel({
     };
   }, [preview, current, total, settings, redactions, draft, showResult]);
 
-  let stampHere = false;
+  let stampOrder: number[] = [];
   let stampPageError = '';
   const stampSpec = settings.stampPages.trim() === '全部' ? '' : settings.stampPages;
   if (settings.stamp && total) {
     try {
-      stampHere = stampPageNumbers(stampSpec, total, settings.stampMode).includes(current);
+      stampOrder = stampPageNumbers(stampSpec, total, settings.stampMode);
+      if (settings.stampMode === 'crossPage' && stampImage)
+        stampSlice(stampImage.width, 0, stampOrder.length);
     } catch (reason) {
+      stampOrder = [];
       stampPageError = reason instanceof Error ? reason.message : '请检查盖章页码。';
     }
   }
+  const stampHere = stampOrder.includes(current);
+  const placement =
+    preview && stampImage ? previewStamp(preview, stampImage, settings, stampOrder) : undefined;
   function rotate(spec: string, angle: 90 | 180 | 270) {
     try {
       const selected = new Set(pageNumbers(spec, total));
@@ -1177,6 +1274,7 @@ function PdfEditPanel({
           </p>
         )}
       </fieldset>
+      {!file && <StampFavorite busy={disabled} />}
       <PresetControls
         context={file}
         title="PDF 叠加方案"
@@ -1197,7 +1295,7 @@ function PdfEditPanel({
         <p role="alert">{stampPageError} 请在「电子印章 / 手写签名」中调整盖章页码。</p>
       )}
       {settings.stamp && !stampFile && (
-        <p role="status">请在「电子印章 / 手写签名」中上传本次使用的图片。</p>
+        <p role="status">请在「电子印章 / 手写签名」中上传图片或载入本机收藏。</p>
       )}
       {file && (
         <>
@@ -1246,6 +1344,79 @@ function PdfEditPanel({
               </button>
             </div>
           )}
+          {total > 1 && (
+            <>
+              <label className="tool-option">
+                <input
+                  type="checkbox"
+                  checked={overview}
+                  disabled={disabled || loading}
+                  onChange={(event) => setOverview(event.target.checked)}
+                />
+                多页核对（涂黑与骑缝章）
+              </label>
+              {overview && (
+                <>
+                  <p className="pdf-preview-caption">
+                    {showResult
+                      ? '显示已生成副本。'
+                      : '仅预览涂黑和印章位置，页码、水印请查看大图。'}
+                    点击缩略图切换页面。
+                  </p>
+                  <div className="pdf-thumbnails" aria-label="多页核对">
+                    {thumbnails.map((view) => {
+                      const mark =
+                        !showResult && stampImage
+                          ? previewStamp(view, stampImage, settings, stampOrder)
+                          : undefined;
+                      const regions = redactions.filter((region) => region.page === view.page);
+                      return (
+                        <button
+                          key={view.page}
+                          type="button"
+                          aria-current={current === view.page ? 'page' : undefined}
+                          disabled={disabled || loading}
+                          onClick={() => {
+                            setDraft(undefined);
+                            setCurrent(view.page);
+                          }}
+                        >
+                          <span
+                            className="pdf-thumbnail-page"
+                            style={{ aspectRatio: view.widthPt + ' / ' + view.heightPt }}
+                          >
+                            <img className="pdf-page-image" src={view.url} alt="" />
+                            {!showResult &&
+                              regions.map((region, index) => (
+                                <span
+                                  key={index}
+                                  style={{
+                                    position: 'absolute',
+                                    background: 'black',
+                                    left: region.xRatio * 100 + '%',
+                                    top: region.yRatio * 100 + '%',
+                                    width: region.wRatio * 100 + '%',
+                                    height: region.hRatio * 100 + '%',
+                                  }}
+                                />
+                              ))}
+                            {mark && stampImage && (
+                              <span className="pdf-thumb-stamp" style={mark.frame}>
+                                <img src={stampImage.url} style={mark.image} alt="" />
+                              </span>
+                            )}
+                          </span>
+                          第 {view.page} 页{regions.length ? ' · 涂黑 ' + regions.length : ''}
+                          {stampImage && stampOrder.includes(view.page) ? ' · 印章' : ''}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {thumbnailError && <p role="alert">{thumbnailError}</p>}
+                </>
+              )}
+            </>
+          )}
           <div className="pdf-preview-well" aria-busy={loading}>
             {loading && <p role="status">正在生成第 {current} 页预览…</p>}
             {!loading && !preview && <p>PDF 预览尚未就绪。</p>}
@@ -1273,23 +1444,13 @@ function PdfEditPanel({
                   draggable={false}
                 />
                 {!showResult && <canvas ref={overlay} className="pdf-overlay" aria-hidden="true" />}
-                {!showResult && settings.stamp && stampImage && stampHere && (
+                {!showResult && settings.stamp && stampImage && placement && (
                   <button
                     type="button"
                     className="pdf-stamp-overlay"
                     aria-label="印章位置，可拖动或使用方向键移动"
                     disabled={disabled || loading || interaction === 'redact'}
-                    style={{
-                      left:
-                        settings.stampMode === 'crossPage'
-                          ? settings.stampEdge === 'left'
-                            ? '6%'
-                            : '94%'
-                          : settings.stampX * 100 + '%',
-                      top: settings.stampY * 100 + '%',
-                      width: ((settings.stampWidth * (72 / 25.4)) / preview.widthPt) * 100 + '%',
-                      opacity: settings.stampOpacity,
-                    }}
+                    style={placement.frame}
                     onPointerDown={(event) => beginPointer(event, true)}
                     onKeyDown={(event) => {
                       const step = event.shiftKey ? 0.05 : 0.01;
@@ -1316,7 +1477,12 @@ function PdfEditPanel({
                       }
                     }}
                   >
-                    <img src={stampImage.url} alt="印章或签名" draggable={false} />
+                    <img
+                      style={placement.image}
+                      src={stampImage.url}
+                      alt="印章或签名"
+                      draggable={false}
+                    />
                   </button>
                 )}
               </div>
@@ -1555,7 +1721,20 @@ function PdfEditPanel({
                       }}
                     />
                   </label>
-                  {stampFile && <p className="pdf-file-name">{stampFile.name}（仅存本次内存）</p>}
+                  {stampFile && (
+                    <p className="pdf-file-name">
+                      {stampFile.name}（仅用于本次编辑，除非主动收藏）
+                    </p>
+                  )}
+                  <StampFavorite
+                    busy={disabled || stampLoading}
+                    bytes={stampImage?.bytes}
+                    onUse={(file) => {
+                      update({ removeWhite: false });
+                      setStampFile(file);
+                      setInteraction('stamp');
+                    }}
+                  />
                   <label>
                     盖章方式
                     <select

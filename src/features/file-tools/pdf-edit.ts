@@ -1,3 +1,4 @@
+import { edgeStampPosition, stampSlice } from './pdf-preview';
 import { PDFDict, PDFDocument, PDFName, PDFNumber, PDFPage, type PDFImage } from 'pdf-lib';
 import { stampPageNumbers, safeName } from './layout';
 import { canvasBlob, releaseCanvas, renderPdfPage } from './pdf-render';
@@ -419,7 +420,7 @@ async function watermarkPng(
   }
 }
 
-function validatePngBytes(bytes: Uint8Array) {
+export function validatePngBytes(bytes: Uint8Array) {
   const signature = [137, 80, 78, 71, 13, 10, 26, 10];
   if (bytes.length < 24 || signature.some((value, index) => bytes[index] !== value))
     throw new Error('印章必须是有效的 PNG 图片，请重新选择印章图片。');
@@ -465,12 +466,8 @@ async function crossPageStampSlices(
   try {
     const srcW = bitmap.width || width;
     const srcH = bitmap.height || height;
-    if (srcW < pages.length)
-      throw new Error('印章图片宽度像素不足以切分给 ' + pages.length + ' 页骑缝章。');
     for (const [index, pageNumber] of pages.entries()) {
-      const startX = Math.round((index * srcW) / pages.length);
-      const endX = Math.round(((index + 1) * srcW) / pages.length);
-      const sliceW = Math.max(1, endX - startX);
+      const { start: startX, pixels: sliceW } = stampSlice(srcW, index, pages.length);
       const canvas = document.createElement('canvas');
       canvas.width = sliceW;
       canvas.height = srcH;
@@ -610,47 +607,44 @@ export async function editPdf(
         await addVectorPage(target!, original, geometry, safe?.resources, safe?.contents);
       }
     }
-    // Rasterize the safe edited base, then add the same clean PNG overlays to both
-    // candidates. JPEG recompression must never blur stamp slices or their alpha.
-    let safeBase = options.compress ? await target!.save() : undefined;
-    if (options.compress) target = undefined;
-    const compressed = options.compress
-      ? await compressPdf(safeBase!, options.compress, progress)
-      : undefined;
-    // pdf-lib caches serialized content streams. Reload the immutable safe base
-    // before adding operators, otherwise a fallback can save the cached streams
-    // without painting its newly added stamps, page numbers or watermarks.
-    const uncompressedPdf = safeBase
-      ? await PDFDocument.load(safeBase, { updateMetadata: false })
-      : target!;
-    safeBase = undefined;
-    const overlays = await prepareOverlays(uncompressedPdf, options, stampOrder);
-    // Both candidates now have their own page graphs. Drop the temporary base
-    // byte array before producing either final serialized output.
-    await addDocumentOverlays(uncompressedPdf, options, stampPages, overlays);
-    const uncompressed = await editedOutput(uncompressedPdf, file);
-    if (!options.compress) return checkedOutput(uncompressed);
-    if (!compressed)
-      return checkedOutput({
-        ...uncompressed,
-        compression: { applied: false, uncompressedSize: uncompressed.output.blob.size },
-      });
-    await addDocumentOverlays(compressed, options, stampPages, overlays);
-    const candidate = await editedOutput(compressed, file);
-    const applied = candidate.output.blob.size < uncompressed.output.blob.size;
-    // Both choices contain every requested edit and permanent redaction. Never
-    // fall back to the uploaded original, which can still contain erased data.
-    return checkedOutput({
-      ...(applied ? candidate : uncompressed),
-      compression: {
-        applied,
-        uncompressedSize: uncompressed.output.blob.size,
-        candidateSize: candidate.output.blob.size,
-      },
-    });
   } finally {
     await renderedPdf?.destroy();
   }
+  // Rasterize the safe edited base, then add the same clean PNG overlays to both
+  // candidates. JPEG recompression must never blur stamp slices or their alpha.
+  let safeBase = options.compress ? await target!.save() : undefined;
+  if (options.compress) target = undefined;
+  // pdf-lib caches serialized content streams. Reload the immutable safe base
+  // before adding operators, otherwise a fallback can save the cached streams
+  // without painting its newly added stamps, page numbers or watermarks.
+  let uncompressedPdf: PDFDocument | undefined = safeBase
+    ? await PDFDocument.load(safeBase, { updateMetadata: false })
+    : target!;
+  const overlays = await prepareOverlays(uncompressedPdf, options, stampOrder);
+  await addDocumentOverlays(uncompressedPdf, options, stampPages, overlays);
+  const uncompressed = await editedOutput(uncompressedPdf, file);
+  if (!options.compress) return checkedOutput(uncompressed);
+  uncompressedPdf = undefined;
+  const compressed = await compressPdf(safeBase!, options.compress, progress);
+  safeBase = undefined;
+  if (!compressed)
+    return checkedOutput({
+      ...uncompressed,
+      compression: { applied: false, uncompressedSize: uncompressed.output.blob.size },
+    });
+  await addDocumentOverlays(compressed, options, stampPages, overlays);
+  const candidate = await editedOutput(compressed, file);
+  const applied = candidate.output.blob.size < uncompressed.output.blob.size;
+  // Both choices contain every requested edit and permanent redaction. Never
+  // fall back to the uploaded original, which can still contain erased data.
+  return checkedOutput({
+    ...(applied ? candidate : uncompressed),
+    compression: {
+      applied,
+      uncompressedSize: uncompressed.output.blob.size,
+      candidateSize: candidate.output.blob.size,
+    },
+  });
 }
 
 async function addDocumentOverlays(
@@ -733,18 +727,16 @@ async function addOverlays(
   }
   if (crossSlice && options.stamp) {
     const fullWidth = options.stamp.widthMm * PT_PER_MM;
-    const drawWidth = fullWidth * crossSlice.widthRatio;
-    const drawHeight = fullWidth * crossSlice.aspectRatio;
-    const x = options.stamp.edge === 'left' ? 0 : width - drawWidth;
-    const y = Math.max(
-      0,
-      Math.min(height - drawHeight, height * (1 - options.stamp.yRatio) - drawHeight / 2),
-    );
     page.drawImage(crossSlice.image, {
-      x,
-      y,
-      width: drawWidth,
-      height: drawHeight,
+      ...edgeStampPosition(
+        width,
+        height,
+        fullWidth,
+        crossSlice.widthRatio,
+        crossSlice.aspectRatio,
+        options.stamp.edge ?? 'right',
+        options.stamp.yRatio,
+      ),
       opacity: options.stamp.opacity,
     });
   } else if (stamp && options.stamp) {
@@ -761,10 +753,10 @@ async function addOverlays(
 }
 
 async function editedOutput(pdf: PDFDocument, file: File): Promise<PdfEditResult> {
-  const bytes = new Uint8Array(await pdf.save());
+  const bytes = await pdf.save();
   const output: OutputFile = {
     name: safeName(file.name.replace(/\.pdf$/iu, '') + '_已处理') + '.pdf',
-    blob: new Blob([bytes.buffer], { type: 'application/pdf' }),
+    blob: new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/pdf' }),
   };
   return { output, count: pdf.getPageCount(), originalSize: file.size };
 }
