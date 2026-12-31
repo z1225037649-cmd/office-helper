@@ -217,6 +217,11 @@ describe('模板基准和交标残留扫描', () => {
     const preview = await previewWordAction({ kind: 'residuals', previousTerms: ['旧项目甲'] }, [
       file,
     ]);
+    const combined = await previewWordAction({ kind: 'audit', previousTerms: ['旧项目甲'] }, [
+      file,
+    ]);
+    expect(combined.lines.join()).toContain('5 处候选');
+    expect(new TextDecoder().decode(confirmWordPreview(combined).bytes)).toContain('旧项目甲');
     expect(preview.lines.join()).toContain('5 处候选');
     expect(preview.lines.join()).toContain('第 1 段，第 6–9 字符');
     expect(new TextDecoder().decode(confirmWordPreview(preview).bytes)).toContain('TODO');

@@ -1,5 +1,5 @@
 import { PDFDict, PDFDocument, PDFName, PDFNumber, PDFPage, type PDFImage } from 'pdf-lib';
-import { pageNumbers, safeName } from './layout';
+import { stampPageNumbers, safeName } from './layout';
 import { canvasBlob, releaseCanvas, renderPdfPage } from './pdf-render';
 import { openPdfDocument, type Progress } from './reader';
 import { redactionSharedPages, safeVectorResources } from './pdf-safe-resources';
@@ -125,12 +125,7 @@ function validateOptions(options: PdfEditOptions, total: number) {
     )
       throw new Error('请选用不超过 20 MB 的有效 PNG 印章。');
     if (typeof stamp.pagesSpec !== 'string') throw new Error('请填写盖章页码。');
-    stampPages = pageNumbers(stamp.pagesSpec.trim() === '全部' ? '' : stamp.pagesSpec, total);
-    if (stamp.mode === 'crossPage') {
-      if (stampPages.length < 2) throw new Error('骑缝章至少需要选择 2 页。');
-      if (new Set(stampPages).size !== stampPages.length) throw new Error('骑缝章页码不能重复。');
-      if (stampPages.length > 200) throw new Error('骑缝章一次最多跨越 200 页，请分批处理。');
-    }
+    stampPages = stampPageNumbers(stamp.pagesSpec, total, stamp.mode);
   }
   const redactions = options.redactions ?? [];
   if (redactions.length > 5000) throw new Error('涂黑框最多 5000 个，请分批处理。');

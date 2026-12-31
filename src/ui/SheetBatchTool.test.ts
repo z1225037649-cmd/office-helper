@@ -105,6 +105,7 @@ describe('批次重复与漏填检查的缺失列保护', () => {
             hasHeader: true,
           },
           cleaningRules: [],
+          cleaningFields: { MissingAmount: 'amount' },
         },
       ]),
     );
@@ -117,6 +118,9 @@ describe('批次重复与漏填检查的缺失列保护', () => {
     savedPreset.selected = true;
     act(() => preset.dispatchEvent(new window.Event('change', { bubbles: true })));
     clickButton('应用方案');
+    expect(document.body.textContent).toContain('当前批次缺少清洗列「MissingAmount」');
+    clickButton('取消缺失清洗列');
+    expect(document.body.textContent).not.toContain('当前批次缺少清洗列');
 
     const section = recordCheck();
     expect(section.querySelector('[role="alert"]')?.textContent).toContain('判重列「MissingKey」');

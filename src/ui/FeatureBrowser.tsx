@@ -1,3 +1,5 @@
+import { configChangedEvent } from '../services/preset-library';
+import { useEffect } from 'react';
 import { useId, useRef, useState } from 'react';
 import {
   AlignCenter,
@@ -38,8 +40,8 @@ const featureLabels: Record<string, { label: string; Icon: LucideIcon }> = {
   'paragraph.indent': { label: '首行缩进', Icon: IndentIncrease },
   'sheet.sum': { label: '计算合计', Icon: Sigma },
   'sheet.average': { label: '计算平均值', Icon: Calculator },
-  'sheet.writeFormula': { label: '向导式写公式', Icon: Calculator },
-  'sheet.cleanValues': { label: '清洗选区金额', Icon: Columns3 },
+  'sheet.writeFormula': { label: '当前格写公式', Icon: Calculator },
+  'sheet.cleanValues': { label: '文本金额转数值', Icon: Columns3 },
   'sheet.cleanDates': { label: '清洗选区日期', Icon: Columns3 },
   'selection.inspect': { label: '查看选区', Icon: ScanText },
   'sheet.autofit': { label: '自动调整列宽', Icon: Columns3 },
@@ -100,25 +102,29 @@ export function FeatureBrowser({
     (feature) => feature.kinds.includes('sheet') && !feature.kinds.includes('text'),
   );
   const preferredIds = isSheet
-    ? ['sheet.writeFormula', 'sheet.cleanValues', 'sheet.sum', 'selection.inspect']
-    : ['text.enlarge', 'text.bold', 'paragraph.center', 'selection.inspect'];
-  const pinnedFeatures = pinnedIds.flatMap((id) => {
-    const entry = entries.find(({ feature }) => feature.id === id);
-    return entry ? [entry] : [];
-  });
-  const defaultQuickFeatures = [
-    ...preferredIds.flatMap((id) => {
-      const entry = entries.find(({ feature }) => feature.id === id);
-      return entry ? [entry] : [];
-    }),
-    ...entries.filter(
-      ({ feature }) => !preferredIds.includes(feature.id) && !pinnedIds.includes(feature.id),
-    ),
-  ].slice(0, maximumQuickFeatures);
-  const quickFeatures = [
-    ...pinnedFeatures,
-    ...defaultQuickFeatures.filter(({ feature }) => !pinnedIds.includes(feature.id)),
-  ].slice(0, maximumQuickFeatures);
+    ? ['sheet.cleanValues', 'sheet.writeFormula', 'sheet.sum', 'selection.inspect']
+    : ['text.cleanPunctuation', 'text.enlarge', 'paragraph.spacing', 'selection.inspect'];
+  const available = new Map(
+    entries.filter(({ reason }) => !reason).map((entry) => [entry.feature.id, entry]),
+  );
+  useEffect(() => {
+    function refresh() {
+      try {
+        setPinnedIds(readPinnedFeatureIds(localStorage));
+        setPinError('');
+      } catch {
+        setPinError('无法读取常用功能设置。');
+      }
+    }
+    window.addEventListener(configChangedEvent, refresh);
+    return () => window.removeEventListener(configChangedEvent, refresh);
+  }, []);
+  const pinnedCount = pinnedIds.filter((id) => available.has(id)).length;
+  const priority = new Set([...pinnedIds, ...preferredIds, ...available.keys()]);
+  const quickFeatures = Array.from(priority)
+    .filter((id) => available.has(id))
+    .slice(0, maximumQuickFeatures)
+    .map((id) => available.get(id)!);
   const query = search.trim().toLocaleLowerCase();
   const batchLabels = [
     '批量合并与数据检查',
@@ -213,13 +219,13 @@ export function FeatureBrowser({
     <>
       <section className="feature-section" aria-labelledby={headingId}>
         <div className="feature-section-heading">
-          <h2 id={headingId}>常用功能</h2>
+          <h2 id={headingId}>快捷操作</h2>
           <span className="feature-count">{quickFeatures.length}</span>
         </div>
         <div className="quick-features">{quickFeatures.map((entry) => renderFeature(entry))}</div>
-        {pinnedFeatures.length > maximumQuickFeatures && (
+        {pinnedCount > maximumQuickFeatures && (
           <p className="feature-management-hint" role="status">
-            已固定 {pinnedFeatures.length} 项，这里显示前 {maximumQuickFeatures}{' '}
+            已固定 {pinnedCount} 项，这里显示前 {maximumQuickFeatures}{' '}
             项。展开“全部功能”，点击实心星号可取消固定。
           </p>
         )}
@@ -228,7 +234,7 @@ export function FeatureBrowser({
             {pinError}
           </p>
         )}
-        {!features.length && <p className="feature-empty">当前没有可用功能。</p>}
+        {!quickFeatures.length && <p className="feature-empty">当前没有可用功能。</p>}
       </section>
       <details className="feature-catalog">
         <summary>

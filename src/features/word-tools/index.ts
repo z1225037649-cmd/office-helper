@@ -37,7 +37,7 @@ export const tools = {
 
 export type WordAction =
   | { kind: 'structure' | 'compare' | 'format' | 'text' | 'merge' | 'clean' }
-  | { kind: 'audit'; profile?: DocxTemplateProfile }
+  | { kind: 'audit'; profile?: DocxTemplateProfile; previousTerms?: string[] }
   | { kind: 'residuals'; previousTerms?: string[] }
   | { kind: 'contents'; mode?: 'static' | 'dynamic' | 'word' }
   | ({ kind: 'pages' } & PageOptions)
@@ -164,6 +164,8 @@ export async function previewWordAction(
           ? residualReport(first, action.previousTerms)
           : auditReport(first, action.kind === 'audit' ? action.profile : undefined);
     const lines = [first.source.name, ...report];
+    if (action.kind === 'audit' && action.previousTerms)
+      lines.push('', tools.residuals, ...residualReport(first, action.previousTerms));
     return prepareOutput(lines, [textFile(`${stem}.${tools[action.kind]}`, lines)]);
   }
   const lines: string[] = [];

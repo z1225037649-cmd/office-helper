@@ -1,3 +1,11 @@
+import { PresetControls } from './PresetControls';
+import {
+  captureOverlays,
+  overlayDefaults,
+  pdfPresetLibrary,
+  type PdfOverlaySettings,
+} from '../features/file-tools/pdf-presets';
+import { stampPageNumbers } from '../features/file-tools/layout';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import {
   maskKinds,
@@ -566,54 +574,13 @@ function FileOperation({
 
 type Redaction = NonNullable<PdfEditOptions['redactions']>[number];
 type PageRotation = NonNullable<PdfEditOptions['rotations']>[number];
-interface PdfUiSettings {
-  pageNumber: boolean;
-  numberFormat: 'page-of-total' | 'page-only';
-  numberPosition: 'bottom-center' | 'bottom-right';
-  skipFirst: boolean;
-  numberSize: number;
-  watermark: boolean;
-  watermarkText: string;
-  watermarkOpacity: number;
-  watermarkSize: number;
-  watermarkAngle: number;
-  tiled: boolean;
-  stamp: boolean;
-  stampMode: 'single' | 'crossPage';
-  stampEdge: 'right' | 'left';
-  removeWhite: boolean;
-  whiteStrength: number;
-  stampWidth: number;
-  stampOpacity: number;
-  stampPages: string;
-  stampX: number;
-  stampY: number;
+interface PdfUiSettings extends PdfOverlaySettings {
   compress: boolean;
   dpi: 96 | 150 | 200;
   jpegQuality: number;
 }
 const pdfDefaults: PdfUiSettings = {
-  pageNumber: false,
-  numberFormat: 'page-of-total',
-  numberPosition: 'bottom-center',
-  skipFirst: false,
-  numberSize: 10,
-  watermark: false,
-  watermarkText: '仅供本次使用',
-  watermarkOpacity: 0.15,
-  watermarkSize: 28,
-  watermarkAngle: -35,
-  tiled: false,
-  stamp: false,
-  stampMode: 'single',
-  stampEdge: 'right',
-  removeWhite: true,
-  whiteStrength: 50,
-  stampWidth: 42,
-  stampOpacity: 0.9,
-  stampPages: '1',
-  stampX: 0.75,
-  stampY: 0.75,
+  ...overlayDefaults,
   compress: false,
   dpi: 150,
   jpegQuality: 0.8,
@@ -896,7 +863,7 @@ function PdfEditPanel({
   const stampSpec = settings.stampPages.trim() === '全部' ? '' : settings.stampPages;
   if (settings.stamp && total) {
     try {
-      stampHere = pageNumbers(stampSpec, total).includes(current);
+      stampHere = stampPageNumbers(stampSpec, total, settings.stampMode).includes(current);
     } catch (reason) {
       stampPageError = reason instanceof Error ? reason.message : '请检查盖章页码。';
     }
@@ -1085,6 +1052,28 @@ function PdfEditPanel({
           </p>
         )}
       </fieldset>
+      <PresetControls
+        context={file}
+        title="PDF 叠加方案"
+        description="保存页码、水印文字和盖章参数，不保存印章图片、涂黑框或原文件。水印文字会随配置备份导出。"
+        busy={disabled || loading || stampLoading}
+        ready={!!file && !!total}
+        library={pdfPresetLibrary}
+        capture={() => {
+          if (stampPageError) throw new TypeError(stampPageError);
+          return { settings: captureOverlays(settings) };
+        }}
+        apply={(preset) => {
+          update(preset.settings);
+          return '请核对当前 PDF 的页码范围和印章位置。';
+        }}
+      />
+      {stampPageError && (
+        <p role="alert">{stampPageError} 请在「电子印章 / 手写签名」中调整盖章页码。</p>
+      )}
+      {settings.stamp && !stampFile && (
+        <p role="status">请在「电子印章 / 手写签名」中上传本次使用的图片。</p>
+      )}
       {file && (
         <>
           <div className="pdf-preview-toolbar">
@@ -1409,7 +1398,17 @@ function PdfEditPanel({
                 <input
                   type="checkbox"
                   checked={settings.stamp}
-                  onChange={(event) => update({ stamp: event.target.checked })}
+                  onChange={(event) =>
+                    update({
+                      stamp: event.target.checked,
+                      ...(event.target.checked &&
+                      !stampFile &&
+                      settings.stampPages === '1' &&
+                      settings.stampMode === 'single'
+                        ? { stampPages: String(current) }
+                        : {}),
+                    })
+                  }
                 />
                 添加印章或签名
               </label>
@@ -1426,7 +1425,6 @@ function PdfEditPanel({
                         if (next) {
                           invalidate();
                           setStampFile(next);
-                          setSettings((previous) => ({ ...previous, stampPages: String(current) }));
                           setInteraction('stamp');
                         }
                       }}
@@ -1569,11 +1567,7 @@ function PdfEditPanel({
                       全部页面
                     </button>
                   </div>
-                  {stampPageError && (
-                    <p role="alert" className="pdf-field-error">
-                      {stampPageError}
-                    </p>
-                  )}
+
                   {!stampPageError && !stampHere && <p>当前第 {current} 页不在盖章页码范围内。</p>}
                   <div className="pdf-coordinate-fields">
                     <label>

@@ -1,3 +1,11 @@
+import { sheetPresetLibrary } from '../features/sheet-batch/presets';
+import { auditPresetLibrary } from '../features/word-tools/audit-presets';
+import {
+  overlayDefaults,
+  pdfPresetLibrary,
+  captureOverlays,
+} from '../features/file-tools/pdf-presets';
+import { stampPageNumbers } from '../features/file-tools/layout';
 import { describe, expect, it } from 'vitest';
 import { genericReportRequestProfile } from '../features/document-template/generic-profile';
 import {
@@ -70,7 +78,7 @@ describe('本机配置导出与导入备份', () => {
     const json = '\ufeff' + serializeLocalConfigBackup(source, Date.UTC(2026, 11, 17));
     const target = memoryStorage();
     const counts = importLocalConfigBackup(target, json, 'replace');
-    expect(counts).toEqual({ templates: 1, bankRules: 1, pinnedFeatures: 2 });
+    expect(counts).toMatchObject({ templates: 1, bankRules: 1, pinnedFeatures: 2 });
     expect(target.dump()).toEqual(source.dump());
   });
 
@@ -89,7 +97,7 @@ describe('本机配置导出与导入备份', () => {
       pinnedFeatures: ['sheet.cleanDates', 'text.enlarge'],
     });
     const counts = importLocalConfigBackup(storage, incoming, 'merge');
-    expect(counts).toEqual({ templates: 2, bankRules: 2, pinnedFeatures: 2 });
+    expect(counts).toMatchObject({ templates: 2, bankRules: 2, pinnedFeatures: 2 });
   });
 
   it('遇到损坏 JSON、未知版本或非法规则时原子拒绝，不破坏既有配置', () => {
@@ -102,7 +110,7 @@ describe('本机配置导出与导入备份', () => {
       importLocalConfigBackup(
         storage,
         JSON.stringify({
-          schemaVersion: 2,
+          schemaVersion: 3,
           product: 'office-helper',
           exportedAt: '2026-12-17T09:00:00.000Z',
           templates: [],
@@ -139,5 +147,120 @@ describe('本机配置导出与导入备份', () => {
     expect(storage.getItem(bankRulesStorageKey)).toBeNull();
     expect(storage.getItem(pinnedFeaturesStorageKey)).toBeNull();
     expect(storage.getItem('unrelated.key')).toBe('keep');
+  });
+});
+describe('工作方案备份', () => {
+  function sample() {
+    const source = memoryStorage();
+    sheetPresetLibrary.save(
+      source,
+      '报销',
+      {
+        mappings: [
+          {
+            sourceFile: '私密.xlsx',
+            sheetName: '私密表',
+            selectedRange: 'B3:B5',
+            sourceHeaders: ['合计'],
+            mappedHeaders: ['金额'],
+          },
+        ],
+        recordOptions: {
+          keyColumns: [],
+          requiredColumns: ['金额'],
+          hasHeader: true,
+          ignoreCase: false,
+          trimWhitespace: true,
+        },
+        cleaningRules: [],
+        cleaningFields: { 金额: 'amount' },
+      },
+      'sheet',
+    );
+    auditPresetLibrary.save(
+      source,
+      '审阅',
+      { baseline: 'generic', previousTerms: ['旧项目'] },
+      'audit',
+    );
+    const overlay = {
+      ...overlayDefaults,
+      stamp: true,
+      stampPages: '3-1',
+      stampMode: 'crossPage' as const,
+      stampImage: '私密印章',
+      compress: true,
+    };
+    pdfPresetLibrary.save(source, '骑缝章', { settings: captureOverlays(overlay) }, 'pdf');
+    return source;
+  }
+  it('三类方案可迁移、合并和清除，不导出来源及印章图片', () => {
+    const source = sample();
+    const json = serializeLocalConfigBackup(source);
+    expect(json).not.toMatch(/私密|B3:B5|stampImage|compress/);
+    const target = memoryStorage();
+    for (const mode of ['replace', 'merge'] as const)
+      expect(importLocalConfigBackup(target, json, mode)).toMatchObject({
+        sheetPresets: 1,
+        auditPresets: 1,
+        pdfPresets: 1,
+      });
+    expect(sheetPresetLibrary.read(target)[0]?.cleaningFields).toEqual({ 金额: 'amount' });
+    expect(auditPresetLibrary.read(target)).toEqual(auditPresetLibrary.read(source));
+    expect(pdfPresetLibrary.read(target)).toEqual(pdfPresetLibrary.read(source));
+    clearLocalConfig(target);
+    expect(target.dump()).toEqual({});
+  });
+  it('旧版覆盖导入保留三类方案', () => {
+    const target = sample();
+    const json = JSON.stringify({
+      schemaVersion: 1,
+      product: 'office-helper',
+      exportedAt: new Date().toISOString(),
+      templates: [],
+      pinnedFeatures: [],
+      bankRules: [],
+    });
+    const before = target.dump();
+    expect(importLocalConfigBackup(target, json, 'replace').legacy).toBe(true);
+    expect(target.dump()).toMatchObject(before);
+  });
+  it('拒绝附加字段、越界参数、重复骑缝页码，换文件重查范围', () => {
+    const backup = JSON.parse(serializeLocalConfigBackup(sample()));
+    const settings = backup.pdfPresets[0].settings;
+    expect(stampPageNumbers(settings.stampPages, 3, settings.stampMode)).toEqual([3, 2, 1]);
+    expect(() => stampPageNumbers(settings.stampPages, 2, settings.stampMode)).toThrow();
+    expect(() => stampPageNumbers('全部', 1, 'crossPage')).toThrow('至少');
+    for (const extra of [
+      { image: 'image' },
+      { stampX: -1 },
+      { stampPages: '1,1' },
+      { watermarkOpacity: 1 },
+    ]) {
+      backup.pdfPresets[0].settings = { ...settings, ...extra };
+      expect(() => parseLocalConfigBackup(JSON.stringify(backup))).toThrow();
+    }
+  });
+  it('合并遇到同名方案或写入失败时保留之前所有值', () => {
+    const target = memoryStorage();
+    auditPresetLibrary.save(target, '审阅', { baseline: 'common', previousTerms: null }, 'other');
+    const before = target.dump();
+    const json = serializeLocalConfigBackup(sample());
+    expect(() => importLocalConfigBackup(target, json)).toThrow('同名');
+    expect(target.dump()).toEqual(before);
+    expect(() =>
+      importLocalConfigBackup(
+        {
+          ...target,
+          setItem(key, value) {
+            if (key === pdfPresetLibrary.key) throw new Error();
+            target.setItem(key, value);
+          },
+        },
+        json,
+        'replace',
+      ),
+    ).toThrow('撤销');
+    expect(target.dump()).toEqual(before);
   });
 });

@@ -107,8 +107,12 @@ describe('助手界面可读性样式契约', () => {
   it('keeps common actions and form controls at least 44px high', () => {
     const rules = stylesheetRules();
 
+    expect(
+      styleRule(rules, '.assistant-body .quick-feature', 'min-height')?.style.getPropertyValue(
+        'min-height',
+      ),
+    ).toBe('56px');
     for (const selector of [
-      '.assistant-body .quick-feature',
       '.assistant-body .feature-search input',
       '.assistant-body .primary-button',
       '.assistant-body .feature-form button',

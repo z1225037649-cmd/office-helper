@@ -66,13 +66,14 @@ describe('本机 WPS 不可用时切换到内置文档工具', () => {
   });
 
   afterEach(() => {
+    Reflect.deleteProperty(dom.HTMLTextAreaElement.prototype, 'defaultValue');
     act(() => root.unmount());
     vi.unstubAllGlobals();
     vi.mocked(checkWordFiles).mockReset();
     vi.mocked(previewWordAction).mockReset();
   });
 
-  async function chooseOperation(kind: 'contents' | 'pages') {
+  async function chooseOperation(kind: 'contents' | 'pages' | 'audit') {
     const operation = document.querySelector<HTMLSelectElement>('.word-tools select')!;
     for (const option of Array.from(operation.options)) option.removeAttribute('selected');
     operation.querySelector('option[value="' + kind + '"]')!.setAttribute('selected', '');
@@ -98,6 +99,48 @@ describe('本机 WPS 不可用时切换到内置文档工具', () => {
     });
   }
 
+  it('文档方案应用时恢复扫描词；引用不存在的个人模板时明确提示', async () => {
+    const presets = [
+      { id: 'one', name: '核查', baseline: 'common', previousTerms: ['旧名称'] },
+      { id: 'two', name: '个人', baseline: 'personal:missing', previousTerms: null },
+    ].map((item) => ({ ...item, createdAt: new Date().toISOString() }));
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => (key.includes('audit-presets') ? JSON.stringify(presets) : null),
+    });
+    Object.defineProperty(dom.HTMLTextAreaElement.prototype, 'defaultValue', {
+      configurable: true,
+      get(this: HTMLTextAreaElement) {
+        return this.textContent;
+      },
+      set(this: HTMLTextAreaElement, value: string) {
+        this.textContent = value;
+      },
+    });
+    await chooseOperation('audit');
+    function apply(id: string) {
+      const picker = document.querySelector<HTMLSelectElement>('.preset-library select')!;
+      for (const option of Array.from(picker.options)) option.removeAttribute('selected');
+      picker.querySelector('option[value="' + id + '"]')!.setAttribute('selected', '');
+      act(() => picker.dispatchEvent(new dom.Event('change', { bubbles: true })));
+      const button = Array.from(document.querySelectorAll('button')).find(
+        (item) => item.textContent === '应用方案',
+      )!;
+      act(() => button.click());
+    }
+    apply('one');
+    expect(
+      document.querySelector<HTMLTextAreaElement>('textarea[name="previousTerms"]')?.value,
+    ).toBe('旧名称');
+    await submit();
+    expect(vi.mocked(previewWordAction).mock.calls[0]?.[0]).toMatchObject({
+      kind: 'audit',
+      previousTerms: ['旧名称'],
+    });
+    apply('two');
+    expect(document.querySelector('.preset-library [role="alert"]')?.textContent).toContain(
+      '个人模板已不可用',
+    );
+  });
   function checkUseWord() {
     const checkbox = document.querySelector<HTMLInputElement>('.word-tools input[name="useWord"]')!;
     Object.defineProperty(checkbox, 'checked', { configurable: true, value: true });

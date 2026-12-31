@@ -1,3 +1,6 @@
+import { PresetControls } from './PresetControls';
+import { auditPresetLibrary } from '../features/word-tools/audit-presets';
+import { configChangedEvent } from '../services/preset-library';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { backupFiles, downloadFile } from '../services/local-files';
 import { NativeOfficeUnavailableError } from '../services/native-office';
@@ -69,10 +72,16 @@ function options(
       let profile: DocxTemplateProfile | undefined;
       if (baseline === 'generic') profile = genericReportRequestProfile;
       else if (baseline !== 'common') {
-        profile = profiles.find((entry) => entry.id === baseline)?.profile;
+        profile = profiles.find((entry) => 'personal:' + entry.id === baseline)?.profile;
         if (!profile) throw new Error('所选个人模板已不可用，请刷新模板列表。');
       }
-      return { kind, profile };
+      return {
+        kind,
+        profile,
+        previousTerms: data.has('scanResiduals')
+          ? parseResidualTerms(text('previousTerms'))
+          : undefined,
+      };
     }
     case 'residuals':
       return { kind, previousTerms: parseResidualTerms(text('previousTerms')) };
@@ -129,6 +138,9 @@ export function WordTools({ busy, autoOpen = false }: { busy: boolean; autoOpen?
   const [contentsMode, setContentsMode] = useState<'static' | 'dynamic' | 'word'>('static');
   const [useWordPagination, setUseWordPagination] = useState(false);
   const [message, setMessage] = useState('');
+  const [baseline, setBaseline] = useState('generic');
+  const [scan, setScan] = useState(false);
+  const [terms, setTerms] = useState('');
   const [profiles, setProfiles] = useState<SavedDocxTemplate[]>([]);
   const [libraryError, setLibraryError] = useState('');
   const generation = useRef(0);
@@ -157,6 +169,11 @@ export function WordTools({ busy, autoOpen = false }: { busy: boolean; autoOpen?
     },
     [],
   );
+  useEffect(() => {
+    if (kind !== 'audit') return;
+    window.addEventListener(configChangedEvent, reloadProfiles);
+    return () => window.removeEventListener(configChangedEvent, reloadProfiles);
+  }, [kind]);
   function invalidate() {
     if (preview) cancelWordPreview(preview);
     setPreview(undefined);
@@ -237,7 +254,12 @@ export function WordTools({ busy, autoOpen = false }: { busy: boolean; autoOpen?
                 setFiles([]);
                 setContentsMode('static');
                 setUseWordPagination(false);
-                if (event.currentTarget.value === 'audit') reloadProfiles();
+                if (event.currentTarget.value === 'audit') {
+                  setBaseline('generic');
+                  setScan(false);
+                  setTerms('');
+                  reloadProfiles();
+                }
               }}
             >
               {Object.entries(tools).map(([id, title]) => (
@@ -250,13 +272,72 @@ export function WordTools({ busy, autoOpen = false }: { busy: boolean; autoOpen?
           <p>{descriptions[kind]}</p>
           {kind === 'audit' && (
             <>
+              <PresetControls
+                context={files}
+                title="文档核查方案"
+                description="保存格式基准和可选的占位扫描设置。自定义残留词会随配置备份导出。"
+                busy={blocked}
+                library={auditPresetLibrary}
+                capture={() => {
+                  if (
+                    baseline.startsWith('personal:') &&
+                    !readSavedDocxTemplates(window.localStorage).some(
+                      (entry) => 'personal:' + entry.id === baseline,
+                    )
+                  )
+                    throw new TypeError('个人模板已不可用，请重新选择。');
+                  return { baseline, previousTerms: scan ? parseResidualTerms(terms) : null };
+                }}
+                apply={(preset) => {
+                  invalidate();
+                  const currentProfiles = readSavedDocxTemplates(window.localStorage);
+                  setProfiles(currentProfiles);
+                  if (
+                    preset.baseline.startsWith('personal:') &&
+                    !currentProfiles.some((entry) => 'personal:' + entry.id === preset.baseline)
+                  )
+                    throw new TypeError('方案引用的个人模板已不可用，请先恢复模板或更新方案。');
+                  setBaseline(preset.baseline);
+                  setScan(preset.previousTerms !== null);
+                  setTerms(preset.previousTerms?.join('\n') ?? '');
+                }}
+              />
+              <label className="tool-option">
+                <input
+                  type="checkbox"
+                  name="scanResiduals"
+                  checked={scan}
+                  onChange={(event) => setScan(event.target.checked)}
+                />
+                同时扫描占位与残留词
+              </label>
+              {scan && (
+                <label>
+                  旧项目名称或残留词（可选，每行一项，最多 30 项）
+                  <textarea
+                    name="previousTerms"
+                    maxLength={3030}
+                    rows={3}
+                    value={terms}
+                    onChange={(event) => setTerms(event.target.value)}
+                  />
+                </label>
+              )}
               <label>
                 格式核对基准
-                <select name="baseline" defaultValue="generic">
+                <select
+                  name="baseline"
+                  value={baseline}
+                  onChange={(event) => setBaseline(event.currentTarget.value)}
+                >
+                  {baseline.startsWith('personal:') &&
+                    !profiles.some((entry) => 'personal:' + entry.id === baseline) && (
+                      <option value={baseline}>个人模板已不可用，请重新选择</option>
+                    )}
                   <option value="generic">通用中文报告／请示固定基准</option>
                   <option value="common">同类段落多数格式</option>
                   {profiles.map((entry) => (
-                    <option key={entry.id} value={entry.id}>
+                    <option key={entry.id} value={'personal:' + entry.id}>
                       {entry.name}
                     </option>
                   ))}

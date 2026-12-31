@@ -185,3 +185,12 @@ export function renamedFile(
   );
   return reserveName(name, file.name.slice(file.name.lastIndexOf('.')), used);
 }
+export function stampPageNumbers(spec: string, total: number, mode?: 'single' | 'crossPage') {
+  const pages = pageNumbers(spec.trim() === '全部' ? '' : spec, total);
+  if (mode === 'crossPage') {
+    if (pages.length < 2) throw new TypeError('骑缝章至少需要选择 2 页。');
+    if (new Set(pages).size !== pages.length) throw new TypeError('骑缝章页码不能重复。');
+    if (pages.length > 200) throw new TypeError('骑缝章一次最多跨越 200 页，请分批处理。');
+  }
+  return pages;
+}

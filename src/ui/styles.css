@@ -1756,37 +1756,37 @@ p {
   white-space: nowrap;
   border: 0;
 }
-.sheet-batch-presets {
+.preset-library {
   margin: 14px 0;
   padding: 12px;
   border: 1px solid #dfe6d8;
   border-radius: 8px;
   background: #fafbf8;
 }
-.sheet-batch-presets h3 {
+.preset-library h3 {
   margin: 0 0 4px;
   font-size: 14px;
 }
-.sheet-batch-presets > p {
+.preset-library > p {
   margin: 5px 0 10px;
   color: #68776e;
   font-size: 12px;
   line-height: 1.6;
 }
-.sheet-batch-preset-controls {
+.preset-fields {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
   gap: 8px;
 }
-.sheet-batch-preset-controls label {
+.preset-fields label {
   display: grid;
   gap: 4px;
   min-width: 0;
   color: #59675f;
   font-size: 12px;
 }
-.sheet-batch-preset-controls input,
-.sheet-batch-preset-controls select {
+.preset-fields input,
+.preset-fields select {
   width: 100%;
   min-width: 0;
   min-height: 36px;
@@ -1797,9 +1797,13 @@ p {
   color: var(--ink);
   font-size: 13px;
 }
-.sheet-batch-preset-applied {
-  color: #42644d !important;
-  font-weight: 600;
+.preset-library > [role='alert'] {
+  color: #a02e24;
+  overflow-wrap: anywhere;
+}
+.preset-library > [role='status'] {
+  color: var(--green);
+  overflow-wrap: anywhere;
 }
 .sheet-batch-files,
 .sheet-batch-findings ul {
@@ -2030,8 +2034,8 @@ p {
 .assistant-body .sheet-batch-note,
 .assistant-body .sheet-batch-sources,
 .assistant-body .sheet-batch-provenance-note,
-.assistant-body .sheet-batch-presets > p,
-.assistant-body .sheet-batch-preset-controls label,
+.assistant-body .preset-library > p,
+.assistant-body .preset-fields label,
 .assistant-body .sheet-batch-findings li,
 .assistant-body .sheet-batch-findings > p,
 .assistant-body .sheet-reconcile-heading p,
@@ -2055,8 +2059,8 @@ p {
   font-size: 16px;
 }
 
-.assistant-body .sheet-batch-preset-controls input,
-.assistant-body .sheet-batch-preset-controls select,
+.assistant-body .preset-fields input,
+.assistant-body .preset-fields select,
 .assistant-body .document-template-tool :is(select, input[type='text'], input[type='file']) {
   min-height: 44px;
   font-size: var(--body-copy-size);
@@ -2104,8 +2108,8 @@ p {
 .large-text .assistant-body .sheet-batch-note,
 .large-text .assistant-body .sheet-batch-sources,
 .large-text .assistant-body .sheet-batch-provenance-note,
-.large-text .assistant-body .sheet-batch-presets > p,
-.large-text .assistant-body .sheet-batch-preset-controls label,
+.large-text .assistant-body .preset-library > p,
+.large-text .assistant-body .preset-fields label,
 .large-text .assistant-body .sheet-batch-findings li,
 .large-text .assistant-body .sheet-batch-findings > p,
 .large-text .assistant-body .sheet-reconcile-heading p,
@@ -2129,8 +2133,8 @@ p {
   font-size: 18px;
 }
 
-.large-text .assistant-body .sheet-batch-preset-controls input,
-.large-text .assistant-body .sheet-batch-preset-controls select,
+.large-text .assistant-body .preset-fields input,
+.large-text .assistant-body .preset-fields select,
 .large-text
   .assistant-body
   .document-template-tool
@@ -2164,9 +2168,9 @@ p {
 
 .assistant-body .quick-feature {
   font-size: 15px;
+  min-height: 56px;
 }
 
-.assistant-body .quick-feature,
 .assistant-body .catalog-item,
 .assistant-body .feature-catalog > summary,
 .assistant-body .feature-search input,

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { PresetControls } from './PresetControls';
 import { RetryablePanel } from './RetryablePanel';
 import { Download, FileSpreadsheet, Trash2, X } from 'lucide-react';
 import { analyzeSheetNormalization } from '../features/sheet-batch/analyze';
@@ -26,10 +27,8 @@ import {
   type SheetBatchRecordOptions,
 } from '../features/sheet-batch/records';
 import {
-  deleteSheetBatchPreset,
-  maximumSheetBatchPresetNameLength,
-  readSheetBatchPresets,
-  saveSheetBatchPreset,
+  rebindSheetHeaders,
+  sheetPresetLibrary,
   type SheetBatchPreset,
   type SheetBatchPresetMapping,
   type SheetBatchPresetSettings,
@@ -333,7 +332,7 @@ export function SheetBatchTool({
   workflow?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [inputs, setInputs] = useState<BatchInput[]>([]);
+  const [inputs, replaceInputs] = useState<BatchInput[]>([]);
   const [workbooks, setWorkbooks] = useState<XlsxWorkbookDraft[]>([]);
   const [loading, setLoading] = useState(false);
   const [a4Print, setA4Print] = useState<XlsxA4Print>(false);
@@ -358,27 +357,11 @@ export function SheetBatchTool({
   });
   const [selectedCleaningRules, setSelectedCleaningRules] = useState<SheetCleaningRule[]>([]);
   const [cleaningFields, setCleaningFields] = useState<SheetCleaningFields>({});
-  useLayoutEffect(() => {
-    setCleaningFields({});
-  }, [inputs]);
+  function setInputs(next: React.SetStateAction<BatchInput[]>, fields: SheetCleaningFields = {}) {
+    replaceInputs(next);
+    setCleaningFields(fields);
+  }
   const [confirmedCleaning, setConfirmedCleaning] = useState<SheetCleaningPreview>();
-  const [initialPresets] = useState(() => {
-    try {
-      return { presets: readSheetBatchPresets(localStorage), error: '' };
-    } catch (cause) {
-      return {
-        presets: [] as readonly SheetBatchPreset[],
-        error: cause instanceof Error ? cause.message : '无法读取本地方案。',
-      };
-    }
-  });
-  const [presets, setPresets] = useState<readonly SheetBatchPreset[]>(initialPresets.presets);
-  const [selectedPresetId, setSelectedPresetId] = useState('');
-  const [appliedPresetId, setAppliedPresetId] = useState<string>();
-  const [presetName, setPresetName] = useState('');
-  const [presetError, setPresetError] = useState(initialPresets.error);
-  const [presetNotice, setPresetNotice] = useState('');
-
   const plan = useMemo(
     () => (inputs.length ? createSheetBatchPlan(inputs.map(({ source }) => source)) : undefined),
     [inputs],
@@ -418,9 +401,22 @@ export function SheetBatchTool({
   const missingColumns = [
     ...new Set([...missingRecordColumns.keyColumns, ...missingRecordColumns.requiredColumns]),
   ];
+  const missingFields = Object.keys(cleaningFields).filter(
+    (column) => cleaningFields[column] && !plan?.columns.includes(column),
+  );
+  const partialFields = plan?.sources.flatMap(({ sourceLabel, missingColumns }) => {
+    const missing = missingColumns.filter(
+      (column) => Object.hasOwn(cleaningFields, column) && cleaningFields[column],
+    );
+    return missing.length ? [sourceLabel + ' 缺少 ' + missing.join('、')] : [];
+  });
+  const missingFieldCount = missingFields.length;
   const cleaningPreview = useMemo(
-    () => (plan ? previewSheetCleaning(plan, selectedCleaningRules, cleaningFields) : undefined),
-    [plan, selectedCleaningRules, cleaningFields],
+    () =>
+      plan && !missingFieldCount
+        ? previewSheetCleaning(plan, selectedCleaningRules, cleaningFields)
+        : undefined,
+    [plan, selectedCleaningRules, cleaningFields, missingFieldCount],
   );
   const cleaningExportSources = useMemo(() => {
     if (!plan || !exportTable || !cleaningPreview?.changes.length) return undefined;
@@ -511,8 +507,6 @@ export function SheetBatchTool({
 
   function clearConfirmedResult() {
     setConfirmedCleaning(undefined);
-    setAppliedPresetId(undefined);
-    setPresetNotice('');
     setNeedsReconfirmation(false);
     setStatus('');
   }
@@ -536,134 +530,75 @@ export function SheetBatchTool({
     checkBatchLimits(next);
     backupFiles([...files]);
     setInputs(next);
-    setCleaningFields({});
     clearConfirmedResult();
   }
 
-  function presetMappings(): SheetBatchPresetMapping[] {
-    return workbooks.flatMap((workbook) =>
-      workbook.selections.flatMap((selection) => {
+  function capturePreset(): SheetBatchPresetSettings {
+    const mappings: SheetBatchPresetMapping[] = [];
+    for (const workbook of workbooks) {
+      for (const selection of workbook.selections) {
         const preview = selection.preview;
-        if (!preview || !selection.mappedHeaders.length) return [];
-        return [
-          {
-            sourceFile: preview.provenance.sourceFile,
-            sheetName: preview.provenance.sheetName,
-            selectedRange: preview.provenance.selectedRange,
-            sourceHeaders: [...preview.sourceHeaders],
-            mappedHeaders: [...selection.mappedHeaders],
-          },
-        ];
+        if (!selection.inputId || !preview) continue;
+        mappings.push({
+          sourceHeaders: preview.sourceHeaders,
+          mappedHeaders: selection.mappedHeaders.map((header) => header.trim()),
+        });
+      }
+    }
+    return {
+      mappings,
+      recordOptions,
+      cleaningRules: selectedCleaningRules,
+      cleaningFields: Object.fromEntries(
+        Object.entries(cleaningFields).filter(([, field]) => field),
+      ),
+    };
+  }
+
+  function applyPreset(preset: SheetBatchPreset) {
+    clearConfirmedResult();
+    const sources = new Map<string, SheetBatchSource>();
+    const unmatched: string[] = [];
+    const nextWorkbooks = workbooks.map((workbook) => ({
+      ...workbook,
+      selections: workbook.selections.map((selection) => {
+        const { preview, inputId } = selection;
+        if (!preview || !inputId || !preset.mappings.length) return selection;
+        const current = inputs.find((input) => input.id === inputId);
+        if (!current) return selection;
+        const mappedHeaders = rebindSheetHeaders(
+          preset.mappings,
+          preview.sourceHeaders,
+          preview.provenance,
+        );
+        if (!mappedHeaders) {
+          unmatched.push(current.source.sourceLabel);
+          return selection;
+        }
+        sources.set(
+          inputId,
+          mapXlsxRangeColumns(
+            { ...preview, sourceLabel: current.source.sourceLabel },
+            mappedHeaders,
+          ),
+        );
+        return { ...selection, mappedHeaders };
       }),
-    );
-  }
-
-  function saveCurrentPreset() {
-    setPresetError('');
-    setPresetNotice('');
-    try {
-      const settings: SheetBatchPresetSettings = {
-        mappings: presetMappings(),
-        recordOptions,
-        cleaningRules: selectedCleaningRules,
-      };
-      const id = crypto.randomUUID();
-      const next = saveSheetBatchPreset(localStorage, presetName, settings, id);
-      setPresets(next);
-      setSelectedPresetId(id);
-      setPresetName('');
-      setPresetNotice('已保存方案。方案只包含列映射和检查、清洗设置，不包含表格内容。');
-    } catch (cause) {
-      setPresetError(cause instanceof Error ? cause.message : '无法保存方案。');
-    }
-  }
-
-  function applySelectedPreset() {
-    const preset = presets.find(({ id }) => id === selectedPresetId);
-    if (!preset || !plan) return;
-    setPresetError('');
-    setPresetNotice('');
-
-    try {
-      let matchedMappings = 0;
-      let ambiguousMappings = 0;
-      let nextInputs = [...inputs];
-      const nextWorkbooks = workbooks.map((workbook) => ({
-        ...workbook,
-        selections: workbook.selections.map((selection) => {
-          const preview = selection.preview;
-          if (!preview) return selection;
-          const matches = preset.mappings.filter(
-            (mapping) =>
-              mapping.sourceFile === preview.provenance.sourceFile &&
-              mapping.sheetName === preview.provenance.sheetName &&
-              mapping.selectedRange === preview.provenance.selectedRange &&
-              mapping.sourceHeaders.length === preview.sourceHeaders.length &&
-              mapping.sourceHeaders.every(
-                (header, index) => header === preview.sourceHeaders[index],
-              ),
-          );
-          if (matches.length !== 1) {
-            if (matches.length > 1) ambiguousMappings += 1;
-            return selection;
-          }
-
-          const mappedHeaders = [...matches[0]!.mappedHeaders];
-          matchedMappings += 1;
-          if (selection.inputId) {
-            const currentInput = nextInputs.find(({ id }) => id === selection.inputId);
-            if (currentInput) {
-              const source = mapXlsxRangeColumns(
-                { ...preview, sourceLabel: currentInput.source.sourceLabel },
-                mappedHeaders,
-              );
-              nextInputs = nextInputs.map((input) =>
-                input.id === currentInput.id ? { ...input, source } : input,
-              );
-            }
-          }
-          return { ...selection, mappedHeaders };
-        }),
-      }));
-
-      checkBatchLimits(nextInputs);
-      const appliedPreset: SheetBatchRecordOptions = {
-        ...preset.recordOptions,
-        keyColumns: [...preset.recordOptions.keyColumns],
-        requiredColumns: [...preset.recordOptions.requiredColumns],
-      };
-
-      setInputs(nextInputs);
-      setWorkbooks(nextWorkbooks);
-      setRecordOptions(appliedPreset);
-      setSelectedCleaningRules([...preset.cleaningRules]);
-      setConfirmedCleaning(undefined);
-      setAppliedPresetId(preset.id);
-      const notes = [
-        `已应用「${preset.name}」`,
-        `匹配到 ${matchedMappings} 个工作表范围映射`,
-        ambiguousMappings ? `${ambiguousMappings} 个重复来源映射未应用` : '',
-      ].filter(Boolean);
-      setPresetNotice(`${notes.join('。')}。请检查映射与预览后继续。`);
-      setStatus('');
-    } catch (cause) {
-      setPresetError(cause instanceof Error ? cause.message : '无法应用方案。');
-    }
-  }
-
-  function deleteSelectedPreset() {
-    if (!selectedPresetId) return;
-    setPresetError('');
-    setPresetNotice('');
-    try {
-      const next = deleteSheetBatchPreset(localStorage, selectedPresetId);
-      setPresets(next);
-      setSelectedPresetId('');
-      if (appliedPresetId === selectedPresetId) setAppliedPresetId(undefined);
-      setPresetNotice('已删除所选方案。');
-    } catch (cause) {
-      setPresetError(cause instanceof Error ? cause.message : '无法删除方案。');
-    }
+    }));
+    const nextInputs = inputs.map((input) => ({
+      ...input,
+      source: sources.get(input.id) ?? input.source,
+    }));
+    checkBatchLimits(nextInputs);
+    setInputs(nextInputs, preset.cleaningFields);
+    setWorkbooks(nextWorkbooks);
+    setRecordOptions(preset.recordOptions);
+    setSelectedCleaningRules([...preset.cleaningRules]);
+    const notes = [];
+    if (sources.size) notes.push(`已按表头重绑 ${sources.size} 个范围。`);
+    if (unmatched.length)
+      notes.push(`${unmatched.join('、')} 表头与方案不符，沿用当前映射，请核对。`);
+    return notes.join('') + '请核对当前批次的检查列和清洗预览。';
   }
 
   async function downloadXlsxOutput(
@@ -782,10 +717,6 @@ export function SheetBatchTool({
       checkBatchLimits(next);
       setInputs(next);
       setWorkbooks((current) => [...current, ...addedWorkbooks]);
-      if (parsed.length || addedWorkbooks.length) {
-        setAppliedPresetId(undefined);
-        setPresetNotice('');
-      }
       const notice = [`本次收到 ${incoming.length} 个文件。`];
       if (parsed.length) notice.push(`已加入 ${parsed.length} 个 CSV／TSV 文件。`);
       if (addedWorkbooks.length)
@@ -944,8 +875,6 @@ export function SheetBatchTool({
       setError('');
       setStatus('所选工作表范围已加入批次。');
       setConfirmedCleaning(undefined);
-      setAppliedPresetId(undefined);
-      setPresetNotice('');
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : '无法加入所选工作表范围。';
       setWorkbooks((current) =>
@@ -984,8 +913,6 @@ export function SheetBatchTool({
             },
       ),
     );
-    setAppliedPresetId(undefined);
-    setPresetNotice('');
   }
 
   function removeWorkbook(workbookId: string) {
@@ -1050,8 +977,6 @@ export function SheetBatchTool({
         ? current[key].filter((candidate) => candidate !== column)
         : [...current[key], column],
     }));
-    setAppliedPresetId(undefined);
-    setPresetNotice('');
   }
 
   function discardMissingColumns() {
@@ -1067,8 +992,6 @@ export function SheetBatchTool({
     setSelectedCleaningRules([]);
     setCleaningFields({});
     setConfirmedCleaning(undefined);
-    setAppliedPresetId(undefined);
-    setPresetNotice('');
     setNeedsReconfirmation(false);
     setStatus(
       confirmedCleaning
@@ -1270,78 +1193,16 @@ export function SheetBatchTool({
           workflow,
         }}
       />
-      <section className="sheet-batch-presets" aria-label="表格处理方案">
-        <h3>处理方案</h3>
-        <p>方案保存在此浏览器中，只包含列映射、检查选项和清洗规则。</p>
-        <div className="sheet-batch-preset-controls">
-          <label>
-            已保存方案
-            <select
-              value={selectedPresetId}
-              disabled={busy || loading}
-              onChange={(event) => setSelectedPresetId(event.currentTarget.value)}
-            >
-              <option value="">选择方案</option>
-              {presets.map((preset) => (
-                <option key={preset.id} value={preset.id}>
-                  {preset.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            方案名称
-            <input
-              type="text"
-              value={presetName}
-              maxLength={maximumSheetBatchPresetNameLength}
-              disabled={busy || loading}
-              onChange={(event) => setPresetName(event.currentTarget.value)}
-            />
-          </label>
-        </div>
-        <div className="preview-buttons">
-          <button
-            type="button"
-            className="secondary-button"
-            disabled={busy || loading || !selectedPresetId || !plan}
-            onClick={applySelectedPreset}
-          >
-            应用方案
-          </button>
-          <button
-            type="button"
-            className="secondary-button"
-            disabled={busy || loading || !plan}
-            onClick={saveCurrentPreset}
-          >
-            保存当前方案
-          </button>
-          <button
-            type="button"
-            className="secondary-button"
-            disabled={busy || loading || !selectedPresetId}
-            onClick={deleteSelectedPreset}
-          >
-            删除所选方案
-          </button>
-        </div>
-        {appliedPresetId && (
-          <p className="sheet-batch-preset-applied">
-            当前已应用：{presets.find(({ id }) => id === appliedPresetId)?.name ?? '已删除方案'}
-          </p>
-        )}
-        {presetError && (
-          <p className="sheet-batch-error" role="alert">
-            {presetError}
-          </p>
-        )}
-        {presetNotice && (
-          <p className="sheet-batch-status" role="status">
-            {presetNotice}
-          </p>
-        )}
-      </section>
+      <PresetControls
+        context={inputs.map((input) => input.id).join(',')}
+        title="表格处理方案"
+        description="加入批次后，按表头复用列映射、检查选项和逐列清洗规则。"
+        library={sheetPresetLibrary}
+        ready={!!plan}
+        busy={busy || loading}
+        capture={capturePreset}
+        apply={applyPreset}
+      />
 
       {!!workbooks.length && (
         <section className="sheet-batch-sources" aria-label="XLSX 工作簿范围选择">
@@ -1683,8 +1544,6 @@ export function SheetBatchTool({
                   onChange={(event) => {
                     const checked = event.currentTarget.checked;
                     setRecordOptions((current) => ({ ...current, hasHeader: checked }));
-                    setAppliedPresetId(undefined);
-                    setPresetNotice('');
                   }}
                 />
                 合并结果的列名行作为表头（不参与检查）
@@ -1697,8 +1556,6 @@ export function SheetBatchTool({
                   onChange={(event) => {
                     const checked = event.currentTarget.checked;
                     setRecordOptions((current) => ({ ...current, trimWhitespace: checked }));
-                    setAppliedPresetId(undefined);
-                    setPresetNotice('');
                   }}
                 />
                 判重时忽略文本首尾空格
@@ -1711,8 +1568,6 @@ export function SheetBatchTool({
                   onChange={(event) => {
                     const checked = event.currentTarget.checked;
                     setRecordOptions((current) => ({ ...current, ignoreCase: checked }));
-                    setAppliedPresetId(undefined);
-                    setPresetNotice('');
                   }}
                 />
                 判重时忽略英文大小写
@@ -1775,14 +1630,43 @@ export function SheetBatchTool({
               <legend>逐列指定金额、日期或编号</legend>
               <p>
                 只转换明确选择的列。编号文本保留原字样；长数字和前导零不会被猜作金额，Excel
-                日期序列号不会被猜作日期。列类型每批次重新选择，不保存到旧清洗方案。
+                日期序列号不会被猜作日期。换文件后可应用已保存的方案。
               </p>
+              {missingFields.length > 0 && (
+                <div role="alert">
+                  <p>
+                    当前批次缺少清洗列「{missingFields.join('」、「')}
+                    」，已暂停清洗。请补齐来源或取消缺失选择后重新指定。
+                  </p>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => {
+                      setCleaningFields(
+                        Object.fromEntries(
+                          Object.entries(cleaningFields).filter(
+                            ([column]) => !missingFields.includes(column),
+                          ),
+                        ),
+                      );
+                      clearConfirmedResult();
+                    }}
+                  >
+                    取消缺失清洗列
+                  </button>
+                </div>
+              )}
+              {!!partialFields?.length && (
+                <p role="alert">{partialFields.join('。')}。仅清洗包含相应列的来源。</p>
+              )}
               {plan.columns.map((column) => (
                 <label key={column}>
                   {column}
                   <select
                     aria-label={column + ' 清洗字段类型'}
-                    value={cleaningFields[column] ?? ''}
+                    value={
+                      Object.hasOwn(cleaningFields, column) ? (cleaningFields[column] ?? '') : ''
+                    }
                     onChange={(event) => {
                       const value = event.currentTarget.value as SheetCleaningFieldType | '';
                       setCleaningFields((current) => ({

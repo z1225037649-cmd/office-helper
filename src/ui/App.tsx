@@ -860,6 +860,13 @@ export function App({
             {import.meta.env.DEV && host.info.id === 'wps' && host.info.kind === 'text' && (
               <WpsHeadingDiagnostic host={host} busy={busy} onBusyChange={setBusy} />
             )}
+            <FeatureBrowser
+              features={visibleFeatures}
+              busy={busy}
+              unavailableReason={(feature) => registry.unavailableReason(feature, host.info)}
+              onPrepare={(id) => void prepare(id)}
+              onOpenBatchTool={() => openBatch()}
+            />
             <BeginnerGuide
               sheet={host.info.kind === 'sheet'}
               busy={busy}
@@ -1186,21 +1193,6 @@ export function App({
                 </div>
               </div>
             )}
-            <section className="scenario-group" aria-label="当前 WPS 快修">
-              <h2>当前 WPS 快修</h2>
-              <p className="scenario-description">
-                {host.info.kind === 'text'
-                  ? '处理当前选中的文字、段落与标题。'
-                  : '向当前单元格写入公式，或清洗选区金额、调整列宽、定位重复记录。'}
-              </p>
-              <FeatureBrowser
-                features={visibleFeatures}
-                busy={busy}
-                unavailableReason={(feature) => registry.unavailableReason(feature, host.info)}
-                onPrepare={(id) => void prepare(id)}
-                onOpenBatchTool={() => openBatch()}
-              />
-            </section>
             <DocumentPanels
               busy={busy}
               setBusy={setBusy}

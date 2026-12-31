@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   deleteSheetBatchPreset,
+  updateSheetBatchPreset,
+  rebindSheetHeaders,
   maximumSheetBatchPresets,
   readSheetBatchPresets,
   saveSheetBatchPreset,
@@ -141,4 +143,40 @@ describe('sheet batch presets', () => {
       '无法保存本地方案，请检查浏览器本地存储空间后重试。',
     );
   });
+});
+it('按列名重绑不同文件、列序和新增列，遇到多义映射停止', () => {
+  const origin = { sourceFile: '次月.xlsx', sheetName: '本月', selectedRange: 'A1:C4' };
+  expect(rebindSheetHeaders(settings.mappings, ['姓名', '新增', '原编号'], origin)).toEqual([
+    '联系人',
+    '新增',
+    '编号',
+  ]);
+  expect(() =>
+    rebindSheetHeaders(
+      [...settings.mappings, { ...settings.mappings[0]!, mappedHeaders: ['编码', '姓名'] }],
+      ['原编号', '姓名'],
+      origin,
+    ),
+  ).toThrow('多种');
+});
+it('升级旧方案保留编号和创建时间，禁止过期覆盖', () => {
+  const storage = new MemoryStorage();
+  storage.setItem(
+    storageKey,
+    JSON.stringify([
+      { ...settings, id: 'first', name: '旧方案', createdAt: '2026-12-13T00:00:00Z' },
+    ]),
+  );
+  const old = readSheetBatchPresets(storage)[0]!;
+  expect(old.cleaningFields).toEqual({});
+  const next = updateSheetBatchPreset(storage, old, '报销', {
+    ...settings,
+    cleaningFields: { 编号: 'identifier' },
+  });
+  expect(next[0]).toMatchObject({
+    id: old.id,
+    createdAt: old.createdAt,
+    cleaningFields: { 编号: 'identifier' },
+  });
+  expect(() => updateSheetBatchPreset(storage, old, '再次更新', settings)).toThrow('已更改');
 });

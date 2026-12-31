@@ -1,9 +1,11 @@
+import { configChangedEvent } from '../services/preset-library';
 import { useRef, useEffect, useState, useSyncExternalStore } from 'react';
 import { RetryablePanel } from './RetryablePanel';
 import { ClipboardCheck, FileClock, MousePointerClick, ScanLine } from 'lucide-react';
 import {
   clearLocalConfig,
   importLocalConfigBackup,
+  localConfigBackupLimits,
   serializeLocalConfigBackup,
 } from '../services/config-backup';
 import {
@@ -453,7 +455,9 @@ export function BeginnerGuide({
   );
 }
 
-export function ConfigBackupPanel({ busy = false }: { busy?: boolean }) {
+export function ConfigBackupPanel({ busy: blocked = false }: { busy?: boolean }) {
+  const [pending, setPending] = useState(false);
+  const busy = blocked || pending;
   const [mode, setMode] = useState<'merge' | 'replace'>('merge');
   const [confirmClear, setConfirmClear] = useState(false);
   const [status, setStatus] = useState('');
@@ -470,25 +474,30 @@ export function ConfigBackupPanel({ busy = false }: { busy?: boolean }) {
         new Blob([json], { type: 'application/json;charset=utf-8' }),
         false,
       );
-      setStatus('已导出本机模板、银行流水规则和常用功能设置。');
+      setStatus('已导出本机模板、银行流水规则、常用功能和工作方案。');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : '无法导出本机配置。');
     }
   }
 
   async function handleImport(file?: File) {
-    if (!file) return;
+    if (!file || busy) return;
+    setPending(true);
+    setConfirmClear(false);
     setError('');
     setStatus('');
     try {
-      if (file.size > 512_000 || !/\.json$/iu.test(file.name))
+      if (file.size > localConfigBackupLimits.maxBytes || !/\.json$/iu.test(file.name))
         throw new TypeError('请选择不超过 500 KB 的 .json 配置备份文件。');
       const counts = importLocalConfigBackup(window.localStorage, await file.text(), mode);
+      window.dispatchEvent(new window.Event(configChangedEvent));
       setStatus(
-        `已${mode === 'merge' ? '合并' : '覆盖'}导入：${counts.templates} 份模板、${counts.bankRules} 条流水规则、${counts.pinnedFeatures} 项常用功能。重新打开对应面板后生效。`,
+        `已${mode === 'merge' ? '合并' : '覆盖'}导入：${counts.templates} 份模板、${counts.bankRules} 条流水规则、${counts.pinnedFeatures} 项常用功能。${counts.legacy ? '旧版备份不改变现有工作方案。' : `现有表格、文档、PDF 方案分别为 ${counts.sheetPresets}、${counts.auditPresets}、${counts.pdfPresets} 份。`}重新打开对应面板后生效。`,
       );
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : '配置导入失败，原设置未改动。');
+      setError(reason instanceof Error ? reason.message : '配置导入失败。');
+    } finally {
+      setPending(false);
     }
   }
 
@@ -501,8 +510,8 @@ export function ConfigBackupPanel({ busy = false }: { busy?: boolean }) {
     >
       <summary>个人配置备份与迁移</summary>
       <p>
-        导出或导入本机保存的个人 DOCX
-        模板、银行流水分类规则与固定常用功能（不包含任何文档正文或表格数据）。升级新版便携压缩包时可一键迁移配置。
+        导出或导入本机保存的个人 DOCX 模板、银行流水分类规则、固定常用功能和表格、文档、PDF
+        方案。备份包含列名、自定义残留词和水印文字，不含源文件、数据行或印章图片，请妥善保管。覆盖导入旧版备份会保留现有工作方案。
       </p>
       <div className="preview-buttons">
         <button type="button" className="secondary-button" disabled={busy} onClick={handleExport}>
@@ -553,10 +562,16 @@ export function ConfigBackupPanel({ busy = false }: { busy?: boolean }) {
             className="primary-button"
             disabled={busy}
             onClick={() => {
-              clearLocalConfig(window.localStorage);
-              setConfirmClear(false);
-              setError('');
-              setStatus('已清空本机模板、流水规则与常用功能设置。');
+              try {
+                clearLocalConfig(window.localStorage);
+                window.dispatchEvent(new window.Event(configChangedEvent));
+                setConfirmClear(false);
+                setError('');
+                setStatus('已清空本机模板、流水规则、常用功能与工作方案。');
+              } catch (reason) {
+                setStatus('');
+                setError(reason instanceof Error ? reason.message : '清空失败。');
+              }
             }}
           >
             确认清空配置
