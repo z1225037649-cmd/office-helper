@@ -1,3 +1,4 @@
+import { genericReportRequestProfile } from '../document-template/generic-profile';
 import JSZip from 'jszip';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -112,6 +113,107 @@ describe('本机文件预览与批处理', () => {
     await expect(
       result({ kind: 'text' }, file, { ...file, bytes: new Uint8Array([1, 2, 3]) }),
     ).rejects.toThrow();
+  });
+});
+
+describe('DOCX 审计的有效格式', () => {
+  const defaults =
+    '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:eastAsia="仿宋_GB2312" w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="32"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:lineRule="exact" w:line="560"/><w:jc w:val="both"/></w:pPr></w:pPrDefault></w:docDefaults>';
+  const profile = structuredClone(genericReportRequestProfile);
+  profile.specification.rules = [
+    {
+      id: 'body',
+      role: 'body',
+      kind: 'paragraph',
+      sourceIds: ['project-choice'],
+      properties: {
+        fontEastAsia: '仿宋_GB2312',
+        fontLatin: 'Arial',
+        fontComplexScript: 'Arial',
+        fontSize: { unit: 'pt', value: 16 },
+        lineSpacing: { mode: 'exact', unit: 'pt', value: 28 },
+        alignment: 'both',
+      },
+    },
+  ];
+  async function audit(styles: string, body = p('正文。')) {
+    const file = await sample(p('报告标题') + body, '格式.docx', {
+      'word/styles.xml': '<w:styles xmlns:w="' + W + '">' + styles + '</w:styles>',
+    });
+    const original = file.bytes.slice();
+    const preview = await previewWordAction({ kind: 'audit', profile }, [file]);
+    expect(file.bytes).toEqual(original);
+    return preview.lines.join('\n');
+  }
+  it('仅有文档默认值也可核对，缺少样式和默认值时保留提示', async () => {
+    expect(await audit(defaults)).toContain('0 个位置不符或待核');
+    expect(await audit('')).toContain('中文字体为 无法确定（需复核）');
+  });
+  it('默认段落、多级字符样式和直接格式分别覆盖对应属性', async () => {
+    const styles =
+      defaults +
+      '<w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:rFonts w:eastAsia="宋体"/><w:sz w:val="20"/></w:rPr><w:pPr><w:spacing w:line="440"/><w:jc w:val="left"/></w:pPr></w:style>' +
+      '<w:style w:type="paragraph" w:styleId="Body" w:default="1"><w:basedOn w:val="Base"/><w:pPr><w:jc w:val="both"/></w:pPr></w:style>' +
+      '<w:style w:type="character" w:styleId="Face"><w:rPr><w:rFonts w:eastAsia="仿宋_GB2312"/></w:rPr></w:style>' +
+      '<w:style w:type="character" w:styleId="Strong"><w:basedOn w:val="Face"/><w:rPr><w:sz w:val="28"/></w:rPr></w:style>';
+    const body =
+      '<w:p><w:pPr><w:spacing w:line="560"/></w:pPr><w:r><w:rPr><w:rStyle w:val="Strong"/><w:sz w:val="32"/></w:rPr><w:t>正文。</w:t></w:r></w:p>';
+    expect(await audit(styles, body)).toContain('0 个位置不符或待核');
+    expect(await audit(styles, body.replace('<w:sz w:val="32"/>', ''))).toContain('字号为 14 磅');
+    expect(await audit(styles)).toContain('中文字体为 宋体');
+  });
+  it.each([
+    '<w:basedOn w:val="Absent"/>',
+    '<w:basedOn w:val="Loop"/>',
+    '<w:basedOn w:val="Char"/>',
+  ])('不以默认值掩盖断链、循环或类型不符 %s', async (parent) => {
+    const styles =
+      defaults +
+      '<w:style w:type="character" w:styleId="Char"/><w:style w:type="paragraph" w:styleId="Loop">' +
+      parent +
+      '</w:style>';
+    const report = await audit(styles, p('正文。', '<w:pStyle w:val="Loop"/><w:jc w:val="both"/>'));
+    expect(report).toContain('行距为 无法确定（需复核）');
+    expect(report).not.toContain('对齐为');
+  });
+  it('默认字符样式作用于未指定样式的文字，主题字体和非法行距不回退', async () => {
+    const styles =
+      defaults +
+      '<w:style w:type="character" w:styleId="Default" w:default="true"><w:rPr><w:rFonts w:eastAsia="仿宋_GB2312" w:eastAsiaTheme="minorEastAsia"/></w:rPr></w:style>';
+    const report = await audit(styles, p('正文。', '<w:spacing w:lineRule="unknown"/>'));
+    expect(report).toContain('中文字体为 无法确定（需复核）');
+    expect(report).toContain('行距为 无法确定（需复核）');
+    expect(report).not.toContain('西文字体为');
+  });
+  it('循环字符样式不回退，仍保留每个文字片段的直接字号', async () => {
+    const styles =
+      defaults +
+      '<w:style w:type="character" w:styleId="Alpha"><w:basedOn w:val="Beta"/></w:style><w:style w:type="character" w:styleId="Beta"><w:basedOn w:val="Alpha"/></w:style>';
+    const report = await audit(
+      styles,
+      '<w:p><w:r><w:t>甲</w:t></w:r><w:r><w:rPr><w:rStyle w:val="Alpha"/><w:sz w:val="24"/></w:rPr><w:t>文字。</w:t></w:r></w:p>',
+    );
+    expect(report).toContain('中文字体为 仿宋_GB2312、无法确定（需复核）');
+    expect(report).toContain('字号为 16 磅、12 磅');
+    expect(report).not.toContain('行距为');
+  });
+  it('同类段落全部缺失格式时仍列出复核位置', async () => {
+    const file = await sample(p('文档标题') + p('文字。'));
+    const report = (await previewWordAction({ kind: 'audit' }, [file])).lines.join();
+    expect(report).toContain('格式无法确定（需复核），涉及 2 段：第 1、2 段');
+  });
+  it('同类比较中直接设置和继承同值不算偏差', async () => {
+    const file = await sample(
+      p('报告标题') +
+        p('正文甲。') +
+        p('正文乙。') +
+        '<w:p><w:r><w:rPr><w:sz w:val="32"/></w:rPr><w:t>正文丙。</w:t></w:r></w:p>',
+      '报告.docx',
+      { 'word/styles.xml': '<w:styles xmlns:w="' + W + '">' + defaults + '</w:styles>' },
+    );
+    expect((await previewWordAction({ kind: 'audit' }, [file])).lines.join()).toContain(
+      '0 段需复核',
+    );
   });
 });
 

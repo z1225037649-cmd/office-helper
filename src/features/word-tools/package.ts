@@ -35,6 +35,7 @@ export interface WordDocument {
   paragraphs: Element[];
   styles: Map<string, WordStyle>;
   defaultParagraphStyle: string;
+  stylesRoot?: Element;
 }
 
 export function parseXml(value: string): Document {
@@ -174,9 +175,11 @@ export async function openDocument(source: WordFile): Promise<WordDocument> {
     throw new Error('段落位置与检查结果不一致。');
   const styles: WordDocument['styles'] = new Map();
   let defaultParagraphStyle = '';
+  let stylesRoot: Element | undefined;
   const styleFile = zip.file('word/styles.xml');
   if (styleFile) {
     const styleXml = parseXml(await styleFile.async('string'));
+    stylesRoot = styleXml.documentElement;
     for (const style of all(styleXml, 'style')) {
       const id = attr(style, 'styleId');
       if (!id) continue;
@@ -194,7 +197,17 @@ export async function openDocument(source: WordFile): Promise<WordDocument> {
         defaultParagraphStyle = id;
     }
   }
-  return { source, inspection, zip, xml, body, paragraphs, styles, defaultParagraphStyle };
+  return {
+    source,
+    inspection,
+    zip,
+    xml,
+    body,
+    paragraphs,
+    styles,
+    defaultParagraphStyle,
+    stylesRoot,
+  };
 }
 
 export function serialize(xml: Node) {

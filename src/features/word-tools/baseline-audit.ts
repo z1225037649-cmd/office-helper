@@ -3,6 +3,7 @@ import {
   type TemplateParagraphProperties,
 } from '../document-styles/template-spec';
 import type { DocxTemplateProfile } from '../document-template/generic-profile';
+import { missing, type AuditFormat } from './audit-format';
 import type { ParagraphInfo } from './analysis';
 import { all, attr, child, type WordDocument } from './package';
 
@@ -28,7 +29,6 @@ const margins: Record<string, string> = {
   headerDistance: 'header',
   footerDistance: 'footer',
 };
-const missing = '未直接指定（需核对继承属性）';
 
 function targetValue(name: string, value: unknown): string {
   if (typeof value === 'string') return value;
@@ -43,7 +43,7 @@ function targetValue(name: string, value: unknown): string {
   return String(Math.round(number.value * 20));
 }
 
-function readable(name: string, value: string): string {
+export function readable(name: string, value: string): string {
   if (value === missing) return value;
   if (name === 'fontSize') return Number(value) / 2 + ' 磅';
   if (name === 'lineSpacing') {
@@ -65,22 +65,13 @@ function readable(name: string, value: string): string {
   return value;
 }
 
-function paragraphValues(info: ParagraphInfo, name: keyof TemplateParagraphProperties): string[] {
-  const pPr = child(info.node, 'pPr');
-  if (name === 'alignment') return [attr(child(pPr, 'jc')) || missing];
-  if (name === 'lineSpacing') {
-    const spacing = child(pPr, 'spacing');
-    const value = attr(spacing, 'line');
-    return [value ? (attr(spacing, 'lineRule') || 'auto') + ':' + Number(value) : missing];
-  }
-  const runs = all(info.node, 'r').filter((run) => all(run, 't').some((node) => node.textContent));
-  const values = runs.flatMap((run) => {
-    const props = child(run, 'rPr');
-    if (name === 'fontSize') return [attr(child(props, 'sz')) || missing];
-    const fonts = child(props, 'rFonts');
-    const names =
-      name === 'fontLatin' ? ['ascii', 'hAnsi'] : [name === 'fontEastAsia' ? 'eastAsia' : 'cs'];
-    return names.map((font) => attr(fonts, font) || missing);
+function paragraphValues(format: AuditFormat, name: keyof TemplateParagraphProperties): string[] {
+  if (name === 'alignment' || name === 'lineSpacing') return [format[name]];
+  const values = format.runs.flatMap((run) => {
+    if (name === 'fontLatin') return [run.ascii ?? missing, run.hAnsi ?? missing];
+    if (name === 'fontComplexScript') return [run.cs ?? missing];
+    if (name === 'fontEastAsia') return [run.eastAsia ?? missing];
+    return [run.size ?? missing];
   });
   return [...new Set(values.length ? values : [missing])];
 }
@@ -88,14 +79,14 @@ function paragraphValues(info: ParagraphInfo, name: keyof TemplateParagraphPrope
 /** Fixed targets stay independent of the majority of formatting in this document. */
 export function auditAgainstTemplate(
   doc: WordDocument,
-  rows: ParagraphInfo[],
+  rows: { info: ParagraphInfo; format: AuditFormat }[],
   profile: DocxTemplateProfile,
 ): string[] {
   const specification = parseDocumentTemplateSpec(profile.specification);
   const findings: string[] = [];
   let checked = 0;
   let unmatched = 0;
-  for (const info of rows) {
+  for (const { info, format } of rows) {
     const rules = specification.rules.filter(
       (rule) => rule.kind === 'paragraph' && rule.role === info.role,
     );
@@ -111,7 +102,7 @@ export function auditAgainstTemplate(
     for (const [name, target] of Object.entries(properties)) {
       checked++;
       const expected = targetValue(name, target);
-      const current = paragraphValues(info, name as keyof TemplateParagraphProperties);
+      const current = paragraphValues(format, name as keyof TemplateParagraphProperties);
       if (current.some((value) => value !== expected))
         issues.push(
           labels[name] +
@@ -148,12 +139,12 @@ export function auditAgainstTemplate(
       specification.version +
       '）。核对 ' +
       checked +
-      ' 项直接属性，' +
+      ' 项格式属性，' +
       findings.length +
       ' 个位置不符或待核；' +
       unmatched +
       ' 段未找到对应角色规则。',
-    '角色按大纲和文字特征建议，请人工核对。未直接指定的属性需检查样式继承；此报告不认证实际字体、分页或标准符合性。' +
+    '角色按大纲和文字特征建议，请人工核对。已按直接格式、字符样式、段落样式及文档默认值逐项核对。缺失、循环引用或不支持的格式需复核；此报告不认证实际字体、分页或标准符合性。' +
       (sectionRules.length > 1 ? '模板含多个节角色，无法自动绑定，请在个人模板工具逐节核对。' : ''),
     ...findings,
   ];

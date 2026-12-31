@@ -1,7 +1,8 @@
 import { suggestDocxTemplateRole } from '../document-template/authoring';
 import type { DocxTemplateProfile } from '../document-template/generic-profile';
-import { auditAgainstTemplate } from './baseline-audit';
-import { all, attr, child, paragraphStyle, paragraphText, type WordDocument } from './package';
+import { auditFormat, missing, type AuditFormat } from './audit-format';
+import { auditAgainstTemplate, readable } from './baseline-audit';
+import { child, paragraphStyle, paragraphText, type WordDocument } from './package';
 import { parseResidualTerms, scanResidualText } from './residuals';
 import { normalizePunctuationAndWhitespace } from './text-cleaning';
 
@@ -78,53 +79,39 @@ export function structureReport(doc: WordDocument) {
   });
 }
 
-function formatAttributes(info: ParagraphInfo) {
-  const pPr = child(info.node, 'pPr');
-  const spacing = child(pPr, 'spacing');
-  const indent = child(pPr, 'ind');
-  const runs = all(info.node, 'r').filter((run) => all(run, 't').length > 0);
+function formatAttributes(format: AuditFormat) {
   const fonts = new Set<string>();
   const sizes = new Set<string>();
-  for (const run of runs) {
-    const properties = child(run, 'rPr');
-    const names = child(properties, 'rFonts');
-    const size = attr(child(properties, 'sz'));
-    fonts.add(attr(names, 'eastAsia') || attr(names, 'ascii') || '未直接指定');
-    sizes.add(size ? `${Number(size) / 2} 磅` : '未直接指定');
+  for (const run of format.runs) {
+    fonts.add(run.eastAsia ?? run.ascii ?? missing);
+    sizes.add(readable('fontSize', run.size ?? missing));
   }
-  const line = attr(spacing, 'line');
-  const lineRule = attr(spacing, 'lineRule') || 'auto';
-  const indentValues = [
-    'firstLine',
-    'firstLineChars',
-    'hanging',
-    'hangingChars',
-    'left',
-    'right',
-    'start',
-    'end',
-  ]
-    .map((name) => (attr(indent, name) ? `${name}=${attr(indent, name)}` : ''))
-    .filter(Boolean);
-  const lineText =
-    lineRule === 'auto'
-      ? `${Number(line) / 240} 倍`
-      : `${lineRule === 'exact' ? '固定' : '最小'} ${Number(line) / 20} 磅`;
   return {
-    字体: [...fonts].join('、') || '未直接指定',
-    字号: [...sizes].join('、') || '未直接指定',
-    行距: line ? lineText : '未直接指定',
-    缩进: indentValues.join('，') || '未直接指定',
+    字体: [...fonts].join('、') || missing,
+    字号: [...sizes].join('、') || missing,
+    行距: readable('lineSpacing', format.lineSpacing),
+    缩进: format.indent,
   };
 }
 
 export function auditReport(doc: WordDocument, profile?: DocxTemplateProfile) {
+  const resolve = auditFormat(doc);
   const rows = analyze(doc)
     .filter((row) => row.text.trim())
-    .map((info) => ({ info, attrs: formatAttributes(info) }));
+    .map((info) => {
+      const format = resolve(info.node);
+      return {
+        info,
+        format,
+        attrs: profile ? undefined : formatAttributes(format),
+      };
+    });
+  const unresolved = rows.filter(
+    ({ attrs }) => attrs && Object.values(attrs).some((value) => value.includes(missing)),
+  );
   const counts = new Map<string, Map<string, number>>();
   for (const { info, attrs } of rows) {
-    for (const [name, value] of Object.entries(attrs)) {
+    for (const [name, value] of Object.entries(attrs ?? {})) {
       const key = `${info.role}/${name}`;
       const values = counts.get(key) ?? new Map<string, number>();
       values.set(value, (values.get(value) ?? 0) + 1);
@@ -137,7 +124,7 @@ export function auditReport(doc: WordDocument, profile?: DocxTemplateProfile) {
   const findings: string[] = [];
   for (const { info, attrs } of rows) {
     const issues: string[] = [];
-    for (const [name, value] of Object.entries(profile ? {} : attrs)) {
+    for (const [name, value] of Object.entries(attrs ?? {})) {
       const expected = common.get(`${info.role}/${name}`);
       if (value.includes('、')) issues.push(`段内${name}混用（${value}）`);
       else if (value !== expected) issues.push(`${name}为 ${value}，同类常见 ${expected}`);
@@ -158,14 +145,18 @@ export function auditReport(doc: WordDocument, profile?: DocxTemplateProfile) {
       );
   }
   return [
-    ...(profile
-      ? auditAgainstTemplate(
-          doc,
-          rows.map(({ info }) => info),
-          profile,
-        )
+    ...(profile ? auditAgainstTemplate(doc, rows, profile) : []),
+    profile
+      ? `另查标点与空格：${rows.length} 个非空段落中，${findings.length} 段需复核。`
+      : `按同类段落的直接及继承格式比较，出现次数相同取首项。核对 ${rows.length} 个非空段落，发现偏差或文字问题的有 ${findings.length} 段需复核。`,
+    ...(unresolved.length
+      ? [
+          `另有格式无法确定（需复核），涉及 ${unresolved.length} 段：第 ${unresolved
+            .slice(0, 20)
+            .map(({ info }) => info.index + 1)
+            .join('、')}${unresolved.length > 20 ? ' 等' : ''} 段。未发现偏差不代表格式已确认。`,
+        ]
       : []),
-    `核对 ${rows.length} 个非空段落，${findings.length} 段需复核。${profile ? '另查标点与空格问题。' : '按同类段落的直接属性比较，出现次数相同取首项。'}继承样式和实际字体请在 WPS 核对。`,
     ...findings,
   ];
 }
