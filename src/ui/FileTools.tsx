@@ -1,3 +1,9 @@
+import {
+  batchOutputs,
+  processQueue,
+  type BatchItem,
+  type BatchAction,
+} from '../features/file-tools/batch-queue';
 import { PresetControls } from './PresetControls';
 import {
   captureOverlays,
@@ -236,11 +242,20 @@ function FileOperation({
   const [details, setDetails] = useState<string[]>([]);
   const [output, setOutput] = useState<OutputFile>();
   const cancelled = useRef(false);
+  const running = useRef(false);
+  const batch = op === 'convert' || op === 'rename';
+  const [queue, setQueue] = useState<BatchItem[]>([]);
+  const successes = batchOutputs(queue);
+  const failed = queue.filter((item) => item.state === 'failed').length;
+  const pending = queue.filter((item) => item.state === 'pending').length;
+  const active = queue.some((item) => item.state === 'running');
+  const started = queue.length > pending;
   const search = op === 'search';
   const arrange = op === 'arrange';
   const read = op === 'read';
   const limit = search ? 300 : read ? 1 : 30;
   function reset() {
+    if (batch) setQueue(inputs.map(() => ({ state: 'pending' })));
     setError('');
     setCanUseBuiltin(false);
     setStatus('');
@@ -249,86 +264,127 @@ function FileOperation({
     setPages(undefined);
   }
   function select(files: File[]) {
+    if (!files.length) return;
     reset();
     setInputs([]);
-    const selected = files.filter(
-      (file) => supportedFiles.test(file.name) && !file.name.startsWith('~$'),
-    );
+    setQueue([]);
+    const selected = batch
+      ? files
+      : files.filter((file) => supportedFiles.test(file.name) && !file.name.startsWith('~$'));
     if (arrange && selected.some((file) => !/\.pdf$/iu.test(file.name)))
       return setError('页面整理仅支持 PDF 文件。');
-    if (op === 'convert' && selected.some((file) => /\.pdf$/iu.test(file.name)))
-      return setError('请选用文档、表格、文字或图片转换为 PDF。');
     if (!selected.length) return setError('没有找到支持的文档或图片。');
-    if (!search && selected.length !== files.length)
+    if (!batch && !search && selected.length !== files.length)
       return setError('所选文件中含有不支持的格式。');
     if (selected.length > limit) return setError(`一次最多处理 ${limit} 份文件，请分批选择。`);
     if (!search && selected.reduce((sum, file) => sum + file.size, 0) > 100 * 1024 * 1024)
       return setError('所选文件合计超过 100 MB，请分批处理。');
+    if (batch) setQueue(selected.map(() => ({ state: 'pending' })));
     setInputs(selected.map((file) => ({ file, pages: '' })));
   }
-  async function processBatch(reader: LocalReader, preserveLayout: boolean) {
+  async function searchFiles(reader: LocalReader) {
     const result: string[] = [];
-    const files: OutputFile[] = [];
-    const used = new Set<string>();
     let found = 0;
     let skipped = 0;
-    let bytes = 0;
     for (const [index, { file }] of inputs.entries()) {
       if (cancelled.current) break;
       setStatus(`${index + 1}/${inputs.length} · ${file.name}`);
-      if (search) {
-        const path = file.webkitRelativePath || file.name;
-        try {
-          const content = await reader.read(file, '', mode);
-          if (!content.some((p) => p.text.trim())) throw new Error('未提取到可检索文字');
-          for (const page of content) {
-            const at = page.text.toLocaleLowerCase().indexOf(query.trim().toLocaleLowerCase());
-            if (at < 0) continue;
-            found++;
-            if (found <= 300)
-              result.push(
-                `${path} · ${page.label} · 第 ${page.text.slice(0, at).split('\n').length} 行\n${page.text.slice(Math.max(0, at - 32), at + query.trim().length + 50)}`,
-              );
-          }
-        } catch (reason) {
-          skipped++;
-          result.push(`${path} · ${reason instanceof Error ? reason.message : '读取失败'}`);
+      const path = file.webkitRelativePath || file.name;
+      try {
+        const content = await reader.read(file, '', mode);
+        if (!content.some((p) => p.text.trim())) throw new Error('未提取到可检索文字');
+        for (const page of content) {
+          const at = page.text.toLocaleLowerCase().indexOf(query.trim().toLocaleLowerCase());
+          if (at < 0) continue;
+          found++;
+          if (found <= 300)
+            result.push(
+              `${path} · ${page.label} · 第 ${page.text.slice(0, at).split('\n').length} 行\n${page.text.slice(Math.max(0, at - 32), at + query.trim().length + 50)}`,
+            );
         }
-        continue;
+      } catch (reason) {
+        skipped++;
+        result.push(`${path} · ${reason instanceof Error ? reason.message : '读取失败'}`);
       }
-      if (op === 'rename') {
-        const text = rule.includes('{内容}')
-          ? ((await reader.read(file, /\.pdf$/iu.test(file.name) ? '1' : ''))[0]?.text ?? '')
-          : '';
-        files.push({ name: renamedFile(file, rule, index, text, used), blob: file });
-      } else files.push(await convertPdf(file, used, repeatHeader, preserveLayout));
-      bytes += files.at(-1)!.blob.size;
-      if (bytes > 150 * 1024 * 1024) throw new Error('结果超过 150 MB，请分批处理。');
-      result.push(`${file.name} → ${files.at(-1)!.name}`);
     }
-    if (search)
-      setStatus(
-        `命中 ${found} 个页面或工作表，${skipped} 份文件未读出。${found > 300 ? '仅显示前 300 条命中。' : ''}`,
-      );
-    else if (!cancelled.current) {
-      setOutput(
-        files.length === 1
-          ? files[0]
-          : await packageFiles(files, op === 'rename' ? '重命名副本.zip' : '转换结果.zip'),
-      );
-      setStatus(`已生成 ${files.length} 份副本，请核对文件名。`);
-    }
+    setStatus(
+      `命中 ${found} 个页面或工作表，${skipped} 份文件未读出。${found > 300 ? '仅显示前 300 条命中。' : ''}`,
+    );
     setDetails(result);
   }
-  async function run(preserveLayout = originalLayout) {
-    if (busy || working) return;
-    reset();
+
+  async function processBatch(reader: LocalReader, action: BatchAction) {
+    const next = await processQueue(
+      queue,
+      action,
+      async (index, used) => {
+        const { file } = inputs[index]!;
+        setStatus(`${index + 1}/${inputs.length} · ${file.name}`);
+        if (!supportedFiles.test(file.name) || file.name.startsWith('~$'))
+          throw new Error('不支持该文件格式或临时文件。');
+        if (op === 'rename') {
+          const text = rule.includes('{内容}')
+            ? ((await reader.read(file, /\.pdf$/iu.test(file.name) ? '1' : ''))[0]?.text ?? '')
+            : '';
+          return { name: renamedFile(file, rule, index, text, used), blob: file };
+        }
+        if (/\.pdf$/iu.test(file.name)) throw new Error('请选用文档、表格、文字或图片转换为 PDF。');
+        return convertPdf(file, used, repeatHeader, action !== 'builtin' && originalLayout);
+      },
+      setQueue,
+      () => cancelled.current,
+    );
+    const failures = next.filter((item) => item.state === 'failed');
+    if (failures.length) {
+      setError(failures.length === 1 ? failures[0]!.message : '部分文件处理失败，请查看逐项原因。');
+      setCanUseBuiltin(op === 'convert' && failures.some((item) => item.builtin));
+    }
+    setStatus('');
+  }
+
+  async function downloadBatch() {
+    if (busy || working || running.current) return;
+    running.current = true;
+    setWorking(true);
+    setStatus('正在打包成功项…');
+    try {
+      const archive = await packageFiles(
+        successes,
+        op === 'rename' ? '重命名副本.zip' : '转换结果.zip',
+      );
+      downloadFile(archive.name, archive.blob);
+      setStatus('');
+    } catch (reason) {
+      setStatus(reason instanceof Error ? reason.message : '打包失败，请逐项下载。');
+    } finally {
+      running.current = false;
+      setWorking(false);
+    }
+  }
+  async function run(action: BatchAction = 'pending') {
+    if (busy || working || running.current) return;
+    running.current = true;
+    if (!batch) reset();
+    else {
+      setError('');
+      setCanUseBuiltin(false);
+    }
     setWorking(true);
     cancelled.current = false;
     setStatus('正在本机处理…');
     const reader = new LocalReader(setStatus);
     try {
-      if (!search) backupFiles(inputs.map((input) => input.file));
+      if (!search && !started)
+        backupFiles(
+          inputs
+            .map((input) => input.file)
+            .filter(
+              (file) =>
+                supportedFiles.test(file.name) &&
+                !file.name.startsWith('~$') &&
+                !(op === 'convert' && /\.pdf$/iu.test(file.name)),
+            ),
+        );
       if (read) {
         const first = inputs[0]!;
         const content = await readLocalFile(first.file, first.pages, mode, setStatus);
@@ -340,7 +396,8 @@ function FileOperation({
         const planned = await arrangePdf(inputs, split);
         setOutput(planned.output);
         setStatus(`共 ${planned.count} 页，${split ? '逐页输出并打包' : '已按指定顺序合并'}。`);
-      } else await processBatch(reader, preserveLayout);
+      } else if (search) await searchFiles(reader);
+      else await processBatch(reader, action);
       if (cancelled.current) setStatus('处理已停止。');
     } catch (reason) {
       setStatus('');
@@ -350,6 +407,7 @@ function FileOperation({
       try {
         await reader.close();
       } finally {
+        running.current = false;
         setWorking(false);
       }
     }
@@ -405,7 +463,12 @@ function FileOperation({
           </label>
         )}
         {!!inputs.length &&
-          (search ? (
+          (batch ? (
+            <p>
+              本次选择 {inputs.length}{' '}
+              份文件。更换文件、修改参数或切换工具会清空本次结果，请先下载。
+            </p>
+          ) : search ? (
             <p>已选择 {inputs.length} 份可检索文件</p>
           ) : (
             <ol className="tool-list">
@@ -510,15 +573,22 @@ function FileOperation({
             </small>
           </label>
         )}
-        <button
-          className="primary-button"
-          disabled={!inputs.length || (search && !query.trim())}
-          onClick={() => void run()}
-        >
-          {search ? '开始搜索' : read ? '读取并核对' : '生成预览'}
-        </button>
+        {(!batch || !started || pending > 0) && (
+          <button
+            className="primary-button"
+            disabled={!inputs.length || (search && !query.trim())}
+            onClick={() => void run()}
+          >
+            {search ? '开始搜索' : read ? '读取并核对' : started ? '继续未处理项' : '生成预览'}
+          </button>
+        )}
+        {batch && failed > 0 && (
+          <button className="secondary-button" onClick={() => void run('failed')}>
+            仅重试失败项
+          </button>
+        )}
       </fieldset>
-      {working && inputs.length > 1 && !arrange && (
+      {working && inputs.length > 1 && !arrange && (!batch || active) && (
         <button
           className="secondary-button"
           onClick={() => {
@@ -534,14 +604,17 @@ function FileOperation({
           <p>{error}</p>
           {canUseBuiltin && (
             <>
-              <p>内置转换会重新排版，插图、图表和打印布局可能变化，请核对生成结果。</p>
+              <p>
+                仅重试 WPS
+                不可用的失败项。内置转换会重新排版，插图、图表和打印布局可能变化，请核对生成结果。
+              </p>
               <button
                 type="button"
                 className="secondary-button"
                 disabled={busy || working}
                 onClick={() => {
-                  setOriginalLayout(false);
-                  void run(false);
+                  if (queue.length === 1) setOriginalLayout(false);
+                  void run('builtin');
                 }}
               >
                 改用内置 DOCX/PDF 工具生成预览
@@ -551,6 +624,58 @@ function FileOperation({
         </div>
       )}
       {status && <p role="status">{status}</p>}
+      {batch && queue.length > 0 && (
+        <section aria-label="文件处理队列">
+          <p role="status">
+            共 {queue.length} 份 · 成功 {successes.length} · 失败 {failed} · 待处理 {pending}
+            {active ? ' · 处理中 1' : ''}
+          </p>
+          {successes.length > 1 && (
+            <button
+              className="primary-button"
+              disabled={busy || working}
+              onClick={() => void downloadBatch()}
+            >
+              打包下载成功项（{successes.length}）
+            </button>
+          )}
+          <ol className="tool-list">
+            {queue.map((item, index) => (
+              <li key={index}>
+                {index + 1}. {inputs[index]!.file.name} ·{' '}
+                {item.state === 'done' ? (
+                  <>
+                    成功{' '}
+                    <button
+                      className="secondary-button"
+                      disabled={busy || working}
+                      onClick={() => downloadFile(item.output.name, item.output.blob)}
+                    >
+                      下载 {item.output.name}
+                    </button>
+                  </>
+                ) : item.state === 'failed' ? (
+                  <>
+                    失败：{item.message}{' '}
+                    <button
+                      className="secondary-button"
+                      disabled={working || busy}
+                      aria-label={`重试第 ${index + 1} 项`}
+                      onClick={() => void run(index)}
+                    >
+                      重试
+                    </button>
+                  </>
+                ) : item.state === 'running' ? (
+                  '处理中'
+                ) : (
+                  '待处理'
+                )}
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
       {!!details.length && (
         <ol className="tool-list">
           {details.map((text, index) => (
